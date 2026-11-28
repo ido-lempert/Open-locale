@@ -167,6 +167,8 @@ export class AuthController {
   async revokeToken(@CurrentUser() user: AuthPrincipal, @Param('id') id: string) {
     this.requireSession(user);
     await this.auth.requireStepUp(user.userId, user);
+    // Keep session/step-up checks ahead of path validation, as for identity unlink.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new BadRequestException('Invalid token id');
     const result = await this.auth.revokeApiToken(user.userId, id);
     if (!result) throw new NotFoundException('Token not found');
     return result;

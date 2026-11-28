@@ -4333,3 +4333,10 @@ MT provider CRUD/pretranslation rejects malformed project/provider path IDs400,
 retains absent404/auth401, and preserves providers/translations. SDK445/API34/318/
 MT55/OTA117 pass. Local pseudo driver only, no external MT setup or UI change.
 [Review0928](reviews/0928-mt-path-uuids.md).
+
+
+### Token-revocation path validation
+Malformed token IDs return400 after session/step-up checks, not database500.
+Absent/foreign valid404 and unauthenticated401/API-token403 preserved. Auth token
+suite45/authz29/2FA37/API34/318/SDK445/OTA117 pass. Local fixtures only, no UI change.
+[Review0929](reviews/0929-token-revocation-path.md).

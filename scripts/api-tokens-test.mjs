@@ -98,6 +98,34 @@ try {
   const revokeViaToken = await call(`/auth/tokens/${ro.json.id}`, { apiKey: rwToken, method: 'DELETE' });
   check('API token cannot revoke tokens', revokeViaToken.status === 403);
 
+  // Malformed revocation paths must not reach PostgreSQL's UUID cast.
+  const stableMetadata = rows => rows.map(({ lastUsedAt, ...metadata }) => metadata);
+  const beforeInvalid = stableMetadata((await call('/auth/tokens', { jwt })).json);
+  for (const id of ['not-a-uuid', '2147483648', 'token/with?punctuation#']) {
+    const res = await call(`/auth/tokens/${encodeURIComponent(id)}`, { jwt, method: 'DELETE' });
+    check(`malformed revocation id400 ${id}`, res.status === 400, `status=${res.status}`);
+  }
+  check('malformed revocation still requires auth401', (await call('/auth/tokens/not-a-uuid', { method: 'DELETE' })).status === 401);
+  for (const apiKey of [rwToken, roToken]) {
+    check('malformed revocation API token remains403', (await call('/auth/tokens/not-a-uuid', { apiKey, method: 'DELETE' })).status === 403);
+  }
+  const absent = '00000000-0000-4000-8000-000000000000';
+  check('absent valid revocation id404', (await call(`/auth/tokens/${absent}`, { jwt, method: 'DELETE' })).status === 404);
+  const outsider = (await call('/auth/signup', { method: 'POST', body: { email: `outsider${Date.now()}@t.dev`, password: 'pass1234', displayName: 'Other' } })).json;
+  check('foreign valid token id404', (await call(`/auth/tokens/${ro.json.id}`, { jwt: outsider.accessToken, method: 'DELETE' })).status === 404);
+  // Toggle only this isolated fixture account's 2FA flag to exercise step-up
+  // ordering with its authentic, current-epoch non-MFA session. No real account.
+  const stepDb = new Client({ connectionString: url }); await stepDb.connect();
+  try {
+    await stepDb.query('UPDATE users SET "totpEnabled"=true WHERE email=$1', [email]);
+    check('step-up precedes malformed id403', (await call('/auth/tokens/not-a-uuid', { jwt, method: 'DELETE' })).status === 403);
+  } finally {
+    await stepDb.query('UPDATE users SET "totpEnabled"=false WHERE email=$1', [email]);
+    await stepDb.end();
+  }
+  check('invalid revocations preserve token metadata', JSON.stringify(stableMetadata((await call('/auth/tokens', { jwt })).json)) === JSON.stringify(beforeInvalid));
+  check('invalid revocations leave read token usable', (await call(`/projects/${pid}/keys`, { apiKey: roToken })).status === 200);
+
   // Expiry.
   const exp = await call('/auth/tokens', { jwt, method: 'POST', body: { name: 'expired', scopes: ['read'], expiresAt: new Date(Date.now() + 60_000).toISOString() } });
   check('create token with future expiry', exp.status === 201);
