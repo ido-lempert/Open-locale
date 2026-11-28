@@ -354,9 +354,12 @@ export class TranslationsService {
     });
   }
 
-  async exportJson(userId: string, projectId: string, locale: string, flat: boolean, branch?: string) {
+  async exportJson(userId: string, projectId: string, locale: string, flat: boolean, branch?: unknown) {
     await this.projects.getFor(userId, projectId);
-    const b = await this.branches.branchFor(projectId, branch);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
     const translations = await this.prisma.translation.findMany({
       where: { projectId, localeCode: locale, key: { branchId: b.id } },
       include: { key: true },

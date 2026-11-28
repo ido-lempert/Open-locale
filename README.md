@@ -3931,3 +3931,10 @@ Task lists reject repeated assignee queries400 after membership rather than
 silently ignoring mine filtering. Single me/empty/other strings and status/group
 combinations retained. Tasks103/API34/318/SDK445/OTA166 pass. No UI change.
 [Review0940](docs/reviews/0940-task-assignee-query-shape.md).
+
+
+### JSON export branch query shape
+JSON exports reject repeated branch queries400 after membership rather than
+coerced404. Empty/main/unknown string branch behavior and export data retained.
+SDK458/API34/318/formats269/OTA166 pass. No UI change.
+[Review0941](docs/reviews/0941-json-export-branch-shape.md).

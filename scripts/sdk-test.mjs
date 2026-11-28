@@ -442,6 +442,21 @@ try {
   }
   check('invalid MT paths preserve providers and translations', JSON.stringify((await call(`/projects/${proj.id}/mt/providers`, { token: a.accessToken })).json) === JSON.stringify(mtBeforeInvalid) && (await ol.translations.get(proj.id, 'en'))['sdk.greeting'] === 'Hello from the SDK');
 
+  const exportBeforeInvalid = (await call(`/projects/${proj.id}/export/en`, { token: a.accessToken })).json;
+  const exportOutsider = (await call('/auth/signup', { method: 'POST', body: { email: 'export-outsider@sdk.io', password: 'password-x', displayName: 'Other' } })).json;
+  for (const query of ['branch=main&branch=main', 'branch=main&branch=other', 'branch=&branch=']) {
+    const path = `/projects/${proj.id}/export/en?${query}`;
+    check(`JSON export duplicate branch400 ${query}`, (await call(path, { token: a.accessToken })).status === 400);
+    check(`JSON export duplicate branch auth401 ${query}`, (await call(path)).status === 401);
+    check(`JSON export duplicate branch nonmember404 ${query}`, (await call(path, { token: exportOutsider.accessToken })).status === 404);
+  }
+  for (const query of ['branch=', 'branch=main']) {
+    const res = await call(`/projects/${proj.id}/export/en?${query}`, { token: a.accessToken });
+    check(`JSON export default branch compatibility ${query}`, res.status === 200 && JSON.stringify(res.json) === JSON.stringify(exportBeforeInvalid));
+  }
+  check('JSON export unknown branch404', (await call(`/projects/${proj.id}/export/en?branch=missing-export-branch`, { token: a.accessToken })).status === 404);
+  check('JSON export invalid branch preserves data', JSON.stringify((await call(`/projects/${proj.id}/export/en`, { token: a.accessToken })).json) === JSON.stringify(exportBeforeInvalid));
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });
