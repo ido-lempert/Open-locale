@@ -3882,3 +3882,10 @@ QA rejects repeated locale/branch queries400 after membership, rather than empty
 issues200 or unknown-branch404 from implicit array coercion. Empty/default/unknown
 string behavior retained. QA40/API34/318/SDK445/OTA117 pass. No UI change.
 [Review0933](docs/reviews/0933-qa-query-shapes.md).
+
+
+### Activity text-filter query shapes
+Activity rejects repeated action/key queries400 rather than implicit array-to-text
+filtering. Auth401/membership404, empty/unknown strings and existing action/key
+combinations retained. Activity84/API34/318/SDK445/OTA117 pass. No UI change.
+[Review0934](docs/reviews/0934-activity-text-query-shapes.md).

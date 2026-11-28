@@ -69,6 +69,13 @@ try {
   check('unauthenticated invalid limit401', (await call(`${act}?limit=1.5`)).status === 401);
   check('nonmember invalid limit404', (await call(`${act}?limit=1.5`, { token: bt })).status === 404);
 
+  for (const query of ['action=key.created&action=key.created', 'action=key.created&action=key.deleted', 'key=cta&key=cta', 'key=cta&key=other']) {
+    const res = await call(`${act}?${query}`, { token: at });
+    check(`repeated activity text filter400 ${query}`, res.status === 400, `got ${res.status}`);
+    check(`repeated activity text filter auth401 ${query}`, (await call(`${act}?${query}`)).status === 401);
+    check(`repeated activity text filter nonmember404 ${query}`, (await call(`${act}?${query}`, { token: bt })).status === 404);
+  }
+
   // Drive one of each auditable action
   const key = (await call(`/projects/${proj.id}/keys`, { token: at, method: 'POST', body: { name: 'cta.save' } })).json;
   const upsertRes = await call(`/projects/${proj.id}/keys/${key.id}/translations`, { token: at, method: 'PUT', body: { locale: 'en', value: 'Save now' } });
@@ -115,6 +122,13 @@ try {
     const res = await call(`${act}?limit=${value}`, { token: at });
     check(`minimum activity limit one ${value}`, res.status === 200 && res.json?.items.length === 1 && !!res.json.nextCursor);
   }
+
+  for (const query of ['action=', 'key=']) {
+    const res = await call(`${act}?${query}`, { token: at });
+    check(`empty activity text filter ignored ${query}`, res.status === 200 && JSON.stringify(res.json) === JSON.stringify(feed));
+  }
+  const unknownAction = await call(`${act}?action=not-a-recorded-action`, { token: at });
+  check('unknown string action empty200', unknownAction.status === 200 && unknownAction.json.items.length === 0);
 
   const page1 = (await call(`${act}?limit=3`, { token: at })).json;
   check('page 1 has 3 + cursor', page1.items.length === 3 && !!page1.nextCursor);

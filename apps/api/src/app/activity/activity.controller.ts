@@ -17,13 +17,19 @@ export class ActivityController {
   async list(
     @CurrentUser() user: AuthPrincipal,
     @Param('projectId', new ParseUUIDPipe()) projectId: string,
-    @Query('action') action?: string,
+    @Query('action') action?: unknown,
     @Query('actorId') actorId?: string,
-    @Query('key') key?: string,
+    @Query('key') key?: unknown,
     @Query('limit') limit?: string,
     @Query('cursor') cursor?: string,
   ) {
     await this.projects.getFor(user.userId, projectId);
+    if (action !== undefined && typeof action !== 'string') {
+      throw new BadRequestException('action must be a single string');
+    }
+    if (key !== undefined && typeof key !== 'string') {
+      throw new BadRequestException('key must be a single string');
+    }
     // Validate only after membership, without changing empty-filter behavior.
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     for (const [field, value] of [['actorId', actorId], ['cursor', cursor]]) {
@@ -36,9 +42,9 @@ export class ActivityController {
       throw new BadRequestException('limit must be a finite integer');
     }
     return this.activity.list(projectId, {
-      action: action || undefined,
+      action: typeof action === 'string' ? action || undefined : undefined,
       actorId: actorId || undefined,
-      key: key || undefined,
+      key: typeof key === 'string' ? key || undefined : undefined,
       limit: Math.min(Math.max(pageSize || 50, 1), 100),
       cursor: cursor || undefined,
     });
