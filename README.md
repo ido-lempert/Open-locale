@@ -3903,3 +3903,10 @@ Comment lists reject repeated locale queries400 after project/key checks instead
 of implicit text coercion. Auth401/nonmember or missing-key404, empty filter and
 unknown-locale global comments retained. Comments48/API34/318/SDK445/OTA117 pass.
 [Review0936](docs/reviews/0936-comment-locale-query-shape.md). No UI change.
+
+
+### Cross-controller query validation checkpoint
+Fresh local PostgreSQL/HTTP checkpoint: tasks91/comments48/activity84/QA40/TM34/
+tokens45/authz29/MT55/SDK445/OTA117, 988 integration assertions. Uncached API34/318
+and SDK contracts pass. No new behavior or UI change; external gaps unchanged.
+[Review0937](docs/reviews/0937-query-validation-checkpoint.md).
