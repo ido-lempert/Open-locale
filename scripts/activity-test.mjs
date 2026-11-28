@@ -61,6 +61,14 @@ try {
     check(`unknown valid ${field} empty200`, unknown.status === 200 && unknown.json?.items.length === 0);
   }
 
+  for (const value of ['1.5', '-2.5', 'NaN', 'Infinity', '-Infinity', '1e309', 'abc']) {
+    const res = await call(`${act}?limit=${encodeURIComponent(value)}`, { token: at });
+    check(`invalid activity limit400 ${value}`, res.status === 400, `got ${res.status}`);
+  }
+  check('repeated activity limit400', (await call(`${act}?limit=3&limit=4`, { token: at })).status === 400);
+  check('unauthenticated invalid limit401', (await call(`${act}?limit=1.5`)).status === 401);
+  check('nonmember invalid limit404', (await call(`${act}?limit=1.5`, { token: bt })).status === 404);
+
   // Drive one of each auditable action
   const key = (await call(`/projects/${proj.id}/keys`, { token: at, method: 'POST', body: { name: 'cta.save' } })).json;
   const upsertRes = await call(`/projects/${proj.id}/keys/${key.id}/translations`, { token: at, method: 'PUT', body: { locale: 'en', value: 'Save now' } });
@@ -98,6 +106,15 @@ try {
 
   const onlyComments = (await call(`${act}?action=comment.added`, { token: at })).json;
   check('action filter returns only that action', onlyComments.items.length === 1 && onlyComments.items[0].action === 'comment.added');
+
+  for (const value of ['', '0', '1000', '2147483648', '1e3']) {
+    const res = await call(`${act}?limit=${value}`, { token: at });
+    check(`compatible activity limit200 ${value || 'empty'}`, res.status === 200 && res.json?.items.length === feed.items.length);
+  }
+  for (const value of ['-2', '1']) {
+    const res = await call(`${act}?limit=${value}`, { token: at });
+    check(`minimum activity limit one ${value}`, res.status === 200 && res.json?.items.length === 1 && !!res.json.nextCursor);
+  }
 
   const page1 = (await call(`${act}?limit=3`, { token: at })).json;
   check('page 1 has 3 + cursor', page1.items.length === 3 && !!page1.nextCursor);

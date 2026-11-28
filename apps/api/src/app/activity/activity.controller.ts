@@ -31,11 +31,15 @@ export class ActivityController {
         throw new BadRequestException(`${field} must be a uuid`);
       }
     }
+    const pageSize = Number(limit);
+    if (limit !== undefined && (typeof limit !== 'string' || !Number.isInteger(pageSize))) {
+      throw new BadRequestException('limit must be a finite integer');
+    }
     return this.activity.list(projectId, {
       action: action || undefined,
       actorId: actorId || undefined,
       key: key || undefined,
-      limit: Math.min(Math.max(Number(limit) || 50, 1), 100),
+      limit: Math.min(Math.max(pageSize || 50, 1), 100),
       cursor: cursor || undefined,
     });
   }

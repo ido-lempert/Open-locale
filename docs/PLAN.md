@@ -4347,3 +4347,10 @@ Activity actor/cursor filters reject malformed and repeated identifiers400 after
 membership checks; unauthenticated401/nonmember404, empty filters, unknown valid
 UUIDs and pagination retained. Activity52/API34/318/SDK445/OTA117 pass. No UI change.
 [Review0930](reviews/0930-activity-query-uuids.md).
+
+
+### Activity page-size validation
+Activity rejects fractional/non-finite/nonnumeric/repeated page sizes400 instead
+of silently coercing them. Default50, integer clamping1..100 and membership/auth
+precedence retained. Activity69/API34/318/SDK445/OTA117 pass. No UI change.
+[Review0931](reviews/0931-activity-page-size.md).
