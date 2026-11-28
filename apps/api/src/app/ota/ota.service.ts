@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { ActivityService } from '../activity/activity.service';
@@ -87,13 +87,16 @@ export class OtaService {
 
   // Returns the bundle plus its caching validators. Callers translate a null
   // row into 404 and handle If-None-Match against etag.
-  async bundle(userId: string, projectId: string, opts: { branch?: string; locale: string; version?: number; publicationId?: string }) {
+  async bundle(userId: string, projectId: string, opts: { branch?: unknown; locale: string; version?: number; publicationId?: string }) {
     await this.projects.getFor(userId, projectId);
     const project = await this.projects.getFor(userId, projectId);
+    if (opts.branch !== undefined && typeof opts.branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
     if (!project.locales.some((l) => l.code === opts.locale)) {
       throw new NotFoundException(`Locale ${opts.locale} is not part of this project`);
     }
-    const branch = await this.branches.branchFor(projectId, opts.branch ?? DEFAULT_BRANCH);
+    const branch = await this.branches.branchFor(projectId, typeof opts.branch === 'string' ? opts.branch : DEFAULT_BRANCH);
     const row = opts.version !== undefined
       ? await this.prisma.otaPublication.findUnique({
           where: { projectId_branchId_version: { projectId, branchId: branch.id, version: opts.version } },

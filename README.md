@@ -3910,3 +3910,10 @@ Fresh local PostgreSQL/HTTP checkpoint: tasks91/comments48/activity84/QA40/TM34/
 tokens45/authz29/MT55/SDK445/OTA117, 988 integration assertions. Uncached API34/318
 and SDK contracts pass. No new behavior or UI change; external gaps unchanged.
 [Review0937](docs/reviews/0937-query-validation-checkpoint.md).
+
+
+### OTA branch query shape validation
+OTA latest/version pulls reject repeated branch queries400 after membership,
+previously404 from implicit coercion. Default/main/unknown string branch behavior
+and conditional caching retained. OTA141/API34/318/SDK445 pass. No UI change.
+[Review0938](docs/reviews/0938-ota-branch-query-shape.md).

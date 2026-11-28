@@ -37,7 +37,7 @@ export class OtaController {
   @UseGuards(JwtAuthGuard)
   async latest(
     @CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string,
-    @Query('locale') locale: string, @Query('branch') branch: string | undefined,
+    @Query('locale') locale: string, @Query('branch') branch: unknown,
     @Query('publicationId') publicationId: string | undefined,
     @Req() req: { headers: Record<string, string | undefined> }, @Res({ passthrough: true }) res: Response,
   ) {
@@ -49,7 +49,7 @@ export class OtaController {
   async version(
     @CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string,
     @Param('version', ParseIntPipe) version: number, @Param('locale') locale: string,
-    @Query('branch') branch: string | undefined,
+    @Query('branch') branch: unknown,
     @Query('publicationId') publicationId: string | undefined,
     @Req() req: { headers: Record<string, string | undefined> }, @Res({ passthrough: true }) res: Response,
   ) {
@@ -62,7 +62,7 @@ export class OtaController {
 
   private async respond(
     ota: OtaService, user: AuthPrincipal, projectId: string,
-    opts: { locale?: string; branch?: string; version?: number; publicationId?: string },
+    opts: { locale?: string; branch?: unknown; version?: number; publicationId?: string },
     req: { headers: Record<string, string | undefined> }, res: Response,
   ) {
     if (!opts.locale) throw new NotFoundException('locale query parameter is required');

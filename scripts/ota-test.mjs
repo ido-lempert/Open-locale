@@ -71,6 +71,23 @@ try {
   const acts = (await call(`/projects/${pid}/activity?action=ota.published`, { jwt })).json;
   check('publish recorded in activity', acts.items?.length >= 1);
 
+  const outsider = (await call('/auth/signup', { method: 'POST', body: { email: `otao${Date.now()}@t.dev`, password: 'pass1234', displayName: 'Other' } })).json;
+  for (const endpoint of ['latest?locale=he', '1/he?']) {
+    const separator = endpoint.endsWith('?') ? '' : '&';
+    for (const query of ['branch=main&branch=main', 'branch=main&branch=other', 'branch=&branch=']) {
+      const path = `/projects/${pid}/ota/${endpoint}${separator}${query}`;
+      const res = await call(path, { jwt, headers: { 'If-None-Match': '*' } });
+      check(`repeated OTA branch400 ${endpoint} ${query}`, res.status === 400 && !res.etag?.includes('ota-') && res.sha256 === null, `got ${res.status}`);
+      check(`repeated OTA branch auth401 ${endpoint} ${query}`, (await call(path)).status === 401);
+      check(`repeated OTA branch nonmember404 ${endpoint} ${query}`, (await call(path, { jwt: outsider.accessToken })).status === 404);
+    }
+    for (const query of ['branch=', 'branch=main']) {
+      const res = await call(`/projects/${pid}/ota/${endpoint}${separator}${query}`, { jwt });
+      check(`OTA branch default compatible ${endpoint} ${query}`, res.status === 200 && res.json?.branch === 'main' && res.json?.translations['app.title'] === 'כותרת');
+    }
+    check(`unknown OTA branch404 ${endpoint}`, (await call(`/projects/${pid}/ota/${endpoint}${separator}branch=missing-ota-branch`, { jwt })).status === 404);
+  }
+
   // Bound version before Prisma Int lookup. Missing signed-int32 versions
   // remain ordinary 404s, including zero and negative values.
   for (const version of ['2147483648', '-2147483649', '9007199254740993', '9999999999999999999999999999999999999999']) {
@@ -140,7 +157,7 @@ try {
     ['version publication pin', `1/he?publicationId=${p1.id}&publicationId=${p1.id}`],
   ]) {
     const response = await call(`/projects/${pid}/ota/${path}`, { jwt, headers: { 'If-None-Match': l1.etag } });
-    check(`duplicate scalar OTA ${label} cannot select bundle or false304`, response.status === 404, `got ${response.status}`);
+    check(`duplicate scalar OTA ${label} cannot select bundle or false304`, response.status === (label.endsWith('branch') ? 400 : 404), `got ${response.status}`);
   }
 
   // Read-scope API token can pull (SDK path) but a token of another project cannot.
