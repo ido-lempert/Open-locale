@@ -370,8 +370,11 @@ export class TranslationsService {
     return flat ? map : unflattenJson(map);
   }
 
-  async exportCsv(userId: string, projectId: string, locale: string, mode?: string, branch?: string) {
+  async exportCsv(userId: string, projectId: string, locale: string, mode?: unknown, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
+    if (mode !== undefined && typeof mode !== 'string') {
+      throw new BadRequestException('mode must be a single string');
+    }
     return toCsv(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), { spreadsheetSafe: mode !== 'raw' });
   }
 

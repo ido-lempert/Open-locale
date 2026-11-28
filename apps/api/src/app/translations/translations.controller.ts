@@ -39,7 +39,7 @@ export class TranslationsController {
 
   @Get('export/:locale/csv')
   @Header('Content-Type', 'text/csv; charset=utf-8')
-  exportCsv(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('mode') mode?: string, @Query('branch') branch?: string) {
+  exportCsv(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('mode') mode?: unknown, @Query('branch') branch?: unknown) {
     return this.translations.exportCsv(user.userId, projectId, locale, mode, branch);
   }
 

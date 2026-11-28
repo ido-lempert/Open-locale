@@ -185,6 +185,19 @@ try {
   check('default CSV export shields formula values', safeText.includes("'=HYPERLINK"), safeText.split('\n').find((l) => l.includes('evil')) ?? '');
   const rawText = await (await fetch(`${API}${P}/export/en/csv?mode=raw`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('raw mode preserves formula values losslessly', rawText.includes('evil.formula,"=HYPERLINK') && !rawText.includes("'=HYPERLINK"), rawText.split('\n').find((l) => l.includes('evil')) ?? '');
+  for (const query of ['branch=main&branch=main', 'branch=main&branch=other', 'branch=&branch=', 'mode=raw&mode=raw', 'mode=raw&mode=safe', 'mode=&mode=']) {
+    const path = `${P}/export/en/csv?${query}`;
+    check(`CSV repeated query400 ${query}`, (await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${at}` } })).status === 400);
+    check(`CSV repeated query auth401 ${query}`, (await fetch(`${API}${path}`)).status === 401);
+    check(`CSV repeated query nonmember404 ${query}`, (await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${bt}` } })).status === 404);
+  }
+  for (const query of ['branch=', 'branch=main', 'mode=', 'mode=safe', 'mode=unknown']) {
+    const res = await fetch(`${API}${P}/export/en/csv?${query}`, { headers: { Authorization: `Bearer ${at}` } });
+    check(`CSV compatible query ${query}`, res.status === 200 && await res.text() === safeText);
+  }
+  check('CSV unknown branch remains404', (await fetch(`${API}${P}/export/en/csv?branch=missing-csv-branch`, { headers: { Authorization: `Bearer ${at}` } })).status === 404);
+  check('invalid CSV queries preserve raw data', await (await fetch(`${API}${P}/export/en/csv?mode=raw`, { headers: { Authorization: `Bearer ${at}` } })).text() === rawText);
+
   await call(`${P}/import/en`, { token: at, method: 'POST', body: { csv: rawText } });
   const roundtrip = await (await fetch(`${API}${P}/export/en/csv?mode=raw`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('raw export-import roundtrip is lossless', roundtrip === rawText);

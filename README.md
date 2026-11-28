@@ -3938,3 +3938,10 @@ JSON exports reject repeated branch queries400 after membership rather than
 coerced404. Empty/main/unknown string branch behavior and export data retained.
 SDK458/API34/318/formats269/OTA166 pass. No UI change.
 [Review0941](docs/reviews/0941-json-export-branch-shape.md).
+
+
+### CSV export query shapes
+CSV exports reject repeated branch/mode queries400 after access checks. Single
+raw/safe/default output, unknown mode fallback and branch behavior retained.
+Formats294/API34/318/SDK458/OTA166 pass. No UI change.
+[Review0942](docs/reviews/0942-csv-export-query-shapes.md).
