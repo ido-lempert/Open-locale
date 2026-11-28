@@ -4326,3 +4326,10 @@ or delivery behavior change. [Review0926](reviews/0926-webhook-path-uuids.md).
 Automation CRUD rejects malformed project/rule IDs400, retains absent404/auth401
 and rules. SDK425/API34/318/automations132/OTA117 pass. Default workers unchanged.
 [Review0927](reviews/0927-automation-path-uuids.md).
+
+
+### Machine-translation path UUID validation
+MT provider CRUD/pretranslation rejects malformed project/provider path IDs400,
+retains absent404/auth401, and preserves providers/translations. SDK445/API34/318/
+MT55/OTA117 pass. Local pseudo driver only, no external MT setup or UI change.
+[Review0928](reviews/0928-mt-path-uuids.md).

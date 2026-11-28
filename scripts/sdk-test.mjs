@@ -423,6 +423,25 @@ try {
   }
   check('invalid automation paths preserve rules', JSON.stringify((await call(`/projects/${proj.id}/automations`, { token: a.accessToken })).json) === JSON.stringify(rulesBeforeInvalid));
 
+  const mtBeforeInvalid = (await call(`/projects/${proj.id}/mt/providers`, { token: a.accessToken })).json;
+  for (const [label, method, providerScoped, endpoint, body] of [
+    ['list', 'GET', false, '/providers', undefined], ['create', 'POST', false, '/providers', { name: 'must-not-create', type: 'pseudo', enabled: false }],
+    ['update', 'PATCH', true, '/providers', { enabled: false }], ['delete', 'DELETE', true, '/providers', undefined],
+    ['pretranslate', 'POST', false, '/pretranslate', { providerId: absentUuid, locale: 'he' }],
+  ]) {
+    const path = (projectId, providerId = absentUuid) => `/projects/${encodeURIComponent(projectId)}/mt${endpoint}${providerScoped ? '/' + encodeURIComponent(providerId) : ''}`;
+    for (const field of ['project', ...(providerScoped ? ['provider'] : [])]) {
+      const args = [proj.id, absentUuid]; args[field === 'project' ? 0 : 1] = 'not-a-uuid';
+      const res = await call(path(...args), { token: a.accessToken, method, body });
+      check(`MT ${label} malformed ${field}400`, res.status === 400, String(res.status));
+      args[field === 'project' ? 0 : 1] = absentUuid;
+      const missing = await call(path(...args), { token: a.accessToken, method, body });
+      check(`MT ${label} absent valid ${field}404`, missing.status === 404, String(missing.status));
+    }
+    check(`MT ${label} malformed auth401`, (await call(path('not-a-uuid', 'not-a-uuid'), { method, body })).status === 401);
+  }
+  check('invalid MT paths preserve providers and translations', JSON.stringify((await call(`/projects/${proj.id}/mt/providers`, { token: a.accessToken })).json) === JSON.stringify(mtBeforeInvalid) && (await ol.translations.get(proj.id, 'en'))['sdk.greeting'] === 'Hello from the SDK');
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });
