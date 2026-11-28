@@ -24,8 +24,12 @@ export class ActivityController {
     @Query('cursor') cursor?: string,
   ) {
     await this.projects.getFor(user.userId, projectId);
-    if (actorId && !/^[0-9a-fA-F-]{36}$/.test(actorId)) {
-      throw new BadRequestException('actorId must be a uuid');
+    // Validate only after membership, without changing empty-filter behavior.
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    for (const [field, value] of [['actorId', actorId], ['cursor', cursor]]) {
+      if (value && (typeof value !== 'string' || !uuid.test(value))) {
+        throw new BadRequestException(`${field} must be a uuid`);
+      }
     }
     return this.activity.list(projectId, {
       action: action || undefined,

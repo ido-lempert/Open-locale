@@ -43,6 +43,24 @@ try {
   const proj = (await call('/projects', { token: at, method: 'POST', body: { name: 'ACT', slug: 'act', locales: ['en', 'he'] } })).json;
   const act = `/projects/${proj.id}/activity`;
 
+  // Invalid filter identifiers must not reach database UUID casts. Check
+  // membership ordering before Bob is added to this project below.
+  for (const field of ['actorId', 'cursor']) {
+    for (const value of ['not-a-uuid', '-'.repeat(36), 'a'.repeat(36), '00000000-0000-0000-0000-00000000000-']) {
+      const query = `${field}=${encodeURIComponent(value)}`;
+      const res = await call(`${act}?${query}`, { token: at });
+      check(`malformed ${field}400 ${value}`, res.status === 400, `got ${res.status}`);
+    }
+    const repeated = `${field}=00000000-0000-0000-0000-000000000000&${field}=00000000-0000-0000-0000-000000000000`;
+    check(`repeated ${field}400`, (await call(`${act}?${repeated}`, { token: at })).status === 400);
+    check(`unauthenticated invalid ${field}401`, (await call(`${act}?${field}=not-a-uuid`)).status === 401);
+    check(`nonmember invalid ${field}404`, (await call(`${act}?${field}=not-a-uuid`, { token: bt })).status === 404);
+    const empty = await call(`${act}?${field}=`, { token: at });
+    check(`empty ${field} ignored`, empty.status === 200 && Array.isArray(empty.json?.items));
+    const unknown = await call(`${act}?${field}=00000000-0000-0000-0000-000000000000`, { token: at });
+    check(`unknown valid ${field} empty200`, unknown.status === 200 && unknown.json?.items.length === 0);
+  }
+
   // Drive one of each auditable action
   const key = (await call(`/projects/${proj.id}/keys`, { token: at, method: 'POST', body: { name: 'cta.save' } })).json;
   const upsertRes = await call(`/projects/${proj.id}/keys/${key.id}/translations`, { token: at, method: 'PUT', body: { locale: 'en', value: 'Save now' } });
@@ -116,6 +134,12 @@ try {
   check('key filter with no match yields an empty list', Array.isArray(missKey.items) && missKey.items.length === 0);
   const combo = (await call(`${act}?action=comment.added&key=${encodeURIComponent(kn)}`, { token: at })).json;
   check('action and key filters combine', combo.items.length > 0 && combo.items.every((e) => e.action === 'comment.added' && e.keyName === kn), `${combo.items.length}`);
+  const upperActor = await call(`${act}?actorId=${a.user.id.toUpperCase()}`, { token: at });
+  check('uppercase UUID actor remains accepted', upperActor.status === 200 && upperActor.json.items.length === byA.items.length);
+  const beforeInvalidRead = (await call(act, { token: at })).json;
+  await call(`${act}?cursor=not-a-uuid`, { token: at });
+  await call(`${act}?actorId=${'-'.repeat(36)}`, { token: at });
+  check('invalid filters leave existing activity unchanged', JSON.stringify((await call(act, { token: at })).json) === JSON.stringify(beforeInvalidRead));
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

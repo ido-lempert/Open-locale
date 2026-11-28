@@ -3854,3 +3854,10 @@ Malformed token IDs return400 after session/step-up checks, not database500.
 Absent/foreign valid404 and unauthenticated401/API-token403 preserved. Auth token
 suite45/authz29/2FA37/API34/318/SDK445/OTA117 pass. Local fixtures only, no UI change.
 [Review0929](docs/reviews/0929-token-revocation-path.md).
+
+
+### Activity query UUID validation
+Activity actor/cursor filters reject malformed and repeated identifiers400 after
+membership checks; unauthenticated401/nonmember404, empty filters, unknown valid
+UUIDs and pagination retained. Activity52/API34/318/SDK445/OTA117 pass. No UI change.
+[Review0930](docs/reviews/0930-activity-query-uuids.md).
