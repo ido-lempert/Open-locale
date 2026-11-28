@@ -43,6 +43,22 @@ try {
   const proj = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT', slug: 'fmt', locales: ['en', 'he'] } })).json;
   const P = `/projects/${proj.id}`;
 
+  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml']) {
+    const path = `${API}${P}/export/en/${format}`;
+    const headers = { Authorization: `Bearer ${at}` };
+    const original = await (await fetch(path, { headers })).text();
+    for (const query of ['branch=main&branch=main', 'branch=main&branch=other', 'branch=&branch=']) {
+      check(`${format} repeated branch400 ${query}`, (await fetch(`${path}?${query}`, { headers })).status === 400);
+    }
+    check(`${format} repeated branch auth401`, (await fetch(`${path}?branch=main&branch=main`)).status === 401);
+    check(`${format} repeated branch nonmember404`, (await fetch(`${path}?branch=main&branch=main`, { headers: { Authorization: `Bearer ${bt}` } })).status === 404);
+    for (const query of ['branch=', 'branch=main']) {
+      const response = await fetch(`${path}?${query}`, { headers });
+      check(`${format} branch compatible ${query}`, response.status === 200 && await response.text() === original);
+    }
+    check(`${format} unknown branch404`, (await fetch(`${path}?branch=missing-format-branch`, { headers })).status === 404);
+  }
+
   // Isolated project: prototype-named keys must survive real import/export.
   const protoProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Prototype data', slug: 'proto-data', locales: ['en'] } })).json;
   const protoPath = `/projects/${protoProject.id}`;

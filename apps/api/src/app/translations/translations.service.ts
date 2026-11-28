@@ -378,9 +378,12 @@ export class TranslationsService {
     return toCsv(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), { spreadsheetSafe: mode !== 'raw' });
   }
 
-  async exportAndroid(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportAndroid(userId: string, projectId: string, locale: string, branch?: unknown) {
     await this.projects.getFor(userId, projectId);
-    const b = await this.branches.branchFor(projectId, branch);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
     const translations = await this.prisma.translation.findMany({
       where: { projectId, localeCode: locale, key: { branchId: b.id } },
       include: { key: true },
@@ -399,9 +402,12 @@ export class TranslationsService {
     return toAndroidXml(rows, plurals);
   }
 
-  async exportStringsdict(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportStringsdict(userId: string, projectId: string, locale: string, branch?: unknown) {
     await this.projects.getFor(userId, projectId);
-    const b = await this.branches.branchFor(projectId, branch);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
     const translations = await this.prisma.translation.findMany({
       where: { projectId, localeCode: locale, key: { branchId: b.id, isPlural: true } },
       include: { key: true },
@@ -417,14 +423,17 @@ export class TranslationsService {
     return toStringsdict(plurals);
   }
 
-  async exportIos(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportIos(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     return toIosStrings(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
   }
 
-  async exportPo(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportPo(userId: string, projectId: string, locale: string, branch?: unknown) {
     await this.projects.getFor(userId, projectId);
-    const b = await this.branches.branchFor(projectId, branch);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
     const translations = await this.prisma.translation.findMany({
       where: { projectId, localeCode: locale, key: { branchId: b.id } },
       include: { key: true },
@@ -443,30 +452,33 @@ export class TranslationsService {
     return toPo(rows, plurals, locale);
   }
 
-  async exportPot(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportPot(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     return toPot(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
   }
 
-  async exportXliff(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportXliff(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     const project = await this.projects.getFor(userId, projectId);
     return toXliff(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), project.baseLocale, locale);
   }
 
-  async exportResx(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportResx(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     return toResx(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
   }
 
-  async exportProperties(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportProperties(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     return toProperties(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
   }
 
-  async exportArb(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportArb(userId: string, projectId: string, locale: string, branch?: unknown) {
     await this.projects.getFor(userId, projectId);
-    const b = await this.branches.branchFor(projectId, branch);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
     const translations = await this.prisma.translation.findMany({
       where: { projectId, localeCode: locale, key: { branchId: b.id } },
       include: { key: true },
@@ -486,7 +498,7 @@ export class TranslationsService {
     return toArb(rows, plurals, locale);
   }
 
-  async exportYaml(userId: string, projectId: string, locale: string, branch?: string) {
+  async exportYaml(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     return toYaml(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), locale);
   }
