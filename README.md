@@ -3924,3 +3924,10 @@ OTA pulls reject repeated locale/publicationId queries400 after membership rathe
 than coerced404. Missing/empty/unknown strings and valid pins/cache behavior
 retained. OTA166/API34/318/SDK445 pass. No UI change.
 [Review0939](docs/reviews/0939-ota-scalar-query-shapes.md).
+
+
+### Task-list assignee query shape
+Task lists reject repeated assignee queries400 after membership rather than
+silently ignoring mine filtering. Single me/empty/other strings and status/group
+combinations retained. Tasks103/API34/318/SDK445/OTA166 pass. No UI change.
+[Review0940](docs/reviews/0940-task-assignee-query-shape.md).

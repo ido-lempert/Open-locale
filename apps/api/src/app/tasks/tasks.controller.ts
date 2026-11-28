@@ -12,8 +12,8 @@ export class TasksController {
 
   @Get()
   list(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string,
-    @Query('status') status?: string, @Query('assignee') assignee?: string) {
-    return this.tasks.list(user.userId, projectId, status, assignee === 'me');
+    @Query('status') status?: string, @Query('assignee') assignee?: unknown) {
+    return this.tasks.list(user.userId, projectId, status, assignee);
   }
 
   @Post()

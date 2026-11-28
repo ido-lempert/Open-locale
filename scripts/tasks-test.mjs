@@ -71,6 +71,18 @@ try {
   check('valid DONE filter empty200', doneStatus.status === 200 && doneStatus.json.length === 0);
   check('invalid status filters leave tasks unchanged', JSON.stringify((await call(base, { token: at })).json) === JSON.stringify(beforeInvalidFilters));
 
+  for (const query of ['assignee=me&assignee=me', 'assignee=me&assignee=other', 'assignee=&assignee=']) {
+    const res = await call(`${base}?${query}`, { token: at });
+    check(`repeated task assignee400 ${query}`, res.status === 400, `got ${res.status}`);
+    check(`repeated task assignee auth401 ${query}`, (await call(`${base}?${query}`)).status === 401);
+    check(`repeated task assignee nonmember404 ${query}`, (await call(`${base}?${query}`, { token: bt })).status === 404);
+  }
+  for (const value of ['', 'other']) {
+    const res = await call(`${base}?assignee=${value}`, { token: at });
+    check(`single task assignee compatibility ${value || 'empty'}`, res.status === 200 && JSON.stringify(res.json) === JSON.stringify(beforeInvalidFilters));
+  }
+  check('invalid assignee filters leave tasks unchanged', JSON.stringify((await call(base, { token: at })).json) === JSON.stringify(beforeInvalidFilters));
+
   const assignOutsider = await call(`${base}/${t1.id}`, { token: at, method: 'PATCH', body: { assigneeId: b.user.id } });
   check('assignee outside team rejected (400)', assignOutsider.status === 400, `got ${assignOutsider.status}`);
 

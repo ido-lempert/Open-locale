@@ -152,11 +152,15 @@ export class TasksService {
     creator: { select: { id: true, displayName: true, email: true } },
   } as const;
 
-  async list(userId: string, projectId: string, status?: string, mine?: boolean) {
+  async list(userId: string, projectId: string, status?: string, assignee?: unknown) {
     await this.projects.getFor(userId, projectId);
     if (status && (typeof status !== 'string' || !Object.values(TaskStatus).includes(status as TaskStatus))) {
       throw new BadRequestException('status must be OPEN, IN_PROGRESS or DONE');
     }
+    if (assignee !== undefined && typeof assignee !== 'string') {
+      throw new BadRequestException('assignee must be a single string');
+    }
+    const mine = assignee === 'me';
     return this.prisma.task.findMany({
       where: {
         projectId,
