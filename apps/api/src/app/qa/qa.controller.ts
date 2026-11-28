@@ -10,7 +10,7 @@ export class QaController {
   constructor(private readonly qa: QaService) {}
 
   @Get()
-  run(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Query('locale') locale?: string, @Query('branch') branch?: string) {
+  run(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Query('locale') locale?: unknown, @Query('branch') branch?: unknown) {
     return this.qa.run(user.userId, projectId, locale, branch);
   }
 }

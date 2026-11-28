@@ -77,6 +77,19 @@ try {
   const heOnly = (await call(`${P}/qa?locale=he`, { token: at })).json;
   check('locale filter narrows results', heOnly.issues.every((i) => i.locale === 'he') && heOnly.issues.length === 3, String(heOnly.issues.length));
 
+  for (const query of ['locale=he&locale=de', 'locale=he&locale=he', 'branch=main&branch=main', 'branch=main&branch=other']) {
+    const res = await call(`${P}/qa?${query}`, { token: at });
+    check(`repeated QA filter400 ${query}`, res.status === 400, `got ${res.status}`);
+    check(`repeated QA filter auth401 ${query}`, (await call(`${P}/qa?${query}`)).status === 401);
+    check(`repeated QA filter nonmember404 ${query}`, (await call(`${P}/qa?${query}`, { token: bt })).status === 404);
+  }
+  for (const query of ['locale=', 'branch=', 'branch=main']) {
+    const res = await call(`${P}/qa?${query}`, { token: at });
+    check(`QA default compatibility ${query}`, res.status === 200 && JSON.stringify(res.json) === JSON.stringify(all));
+  }
+  check('unknown QA branch remains404', (await call(`${P}/qa?branch=missing-qa-branch`, { token: at })).status === 404);
+  check('invalid QA queries leave issues unchanged', JSON.stringify((await call(`${P}/qa`, { token: at })).json) === JSON.stringify(all));
+
   const badLocale = (await call(`${P}/qa?locale=fr`, { token: at })).json;
   check('non-project locale yields empty', badLocale.issues.length === 0);
 

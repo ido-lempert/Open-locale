@@ -3875,3 +3875,10 @@ Task lists reject invalid/repeated status filters400 instead of database500,
 after membership checks. Auth401/nonmember404, empty filter and supported enum
 values/mine combinations retained. Tasks91/API34/318/SDK445/OTA117 pass. No UI change.
 [Review0932](docs/reviews/0932-task-list-status.md).
+
+
+### QA repeated-filter validation
+QA rejects repeated locale/branch queries400 after membership, rather than empty
+issues200 or unknown-branch404 from implicit array coercion. Empty/default/unknown
+string behavior retained. QA40/API34/318/SDK445/OTA117 pass. No UI change.
+[Review0933](docs/reviews/0933-qa-query-shapes.md).

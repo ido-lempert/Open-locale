@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BranchesService } from '../branches/branches.service';
 import { ProjectsService } from '../projects/projects.service';
@@ -43,9 +43,15 @@ export class QaService {
     private readonly branches: BranchesService,
   ) {}
 
-  async run(userId: string, projectId: string, locale?: string, branch?: string): Promise<{ issues: QaIssue[] }> {
+  async run(userId: string, projectId: string, locale?: unknown, branch?: unknown): Promise<{ issues: QaIssue[] }> {
     const project = await this.projects.getFor(userId, projectId);
-    const b = await this.branches.branchFor(projectId, branch);
+    if (locale !== undefined && typeof locale !== 'string') {
+      throw new BadRequestException('locale must be a single string');
+    }
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
     const base = project.baseLocale;
     const targets = project.locales
       .map((l) => l.code)
