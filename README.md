@@ -3896,3 +3896,10 @@ TM suggestions reject repeated locale/source queries400 after membership, avoidi
 implicit source coercion. Empty/missing/whitespace source and ordinary target-locale
 validation retained. TM34/API34/318/SDK445/OTA117 pass. No UI change.
 [Review0935](docs/reviews/0935-tm-suggestion-query-shapes.md).
+
+
+### Comment-list locale query shapes
+Comment lists reject repeated locale queries400 after project/key checks instead
+of implicit text coercion. Auth401/nonmember or missing-key404, empty filter and
+unknown-locale global comments retained. Comments48/API34/318/SDK445/OTA117 pass.
+[Review0936](docs/reviews/0936-comment-locale-query-shape.md). No UI change.

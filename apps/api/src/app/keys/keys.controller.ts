@@ -33,7 +33,7 @@ export class KeysController {
   }
 
   @Get(':keyId/comments')
-  listComments(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('keyId', new ParseUUIDPipe()) keyId: string, @Query('locale') locale?: string) {
+  listComments(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('keyId', new ParseUUIDPipe()) keyId: string, @Query('locale') locale?: unknown) {
     return this.keys.listComments(user.userId, projectId, keyId, locale);
   }
 

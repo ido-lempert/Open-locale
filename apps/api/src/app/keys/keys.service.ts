@@ -125,12 +125,15 @@ export class KeysService {
     return { removed: existing.name };
   }
 
-  async listComments(userId: string, projectId: string, keyId: string, locale?: string) {
+  async listComments(userId: string, projectId: string, keyId: string, locale?: unknown) {
     await this.projects.getFor(userId, projectId);
     const key = await this.prisma.key.findFirst({ where: { id: keyId, projectId } });
     if (!key) throw new NotFoundException('Key not found');
+    if (locale !== undefined && typeof locale !== 'string') {
+      throw new BadRequestException('locale must be a single string');
+    }
     return this.prisma.comment.findMany({
-      where: { keyId, ...(locale ? { OR: [{ localeCode: locale }, { localeCode: null }] } : {}) },
+      where: { keyId, ...(typeof locale === 'string' && locale ? { OR: [{ localeCode: locale }, { localeCode: null }] } : {}) },
       include: {
         author: { select: { displayName: true, email: true } },
         mentions: { include: { user: { select: { id: true, displayName: true, email: true } } } },

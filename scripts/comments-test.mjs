@@ -58,6 +58,20 @@ try {
   const enOnly = (await call(`${base}?locale=en`, { token: at })).json;
   check('en filter excludes he-only comment', enOnly.length === 1 && enOnly[0].localeCode === null);
 
+  for (const query of ['locale=he&locale=he', 'locale=he&locale=en', 'locale=&locale=']) {
+    const res = await call(`${base}?${query}`, { token: at });
+    check(`repeated comment locale400 ${query}`, res.status === 400, `got ${res.status}`);
+    check(`repeated comment locale auth401 ${query}`, (await call(`${base}?${query}`)).status === 401);
+    check(`repeated comment locale nonmember404 ${query}`, (await call(`${base}?${query}`, { token: bt })).status === 404);
+    const missingKey = `/projects/${proj.id}/keys/00000000-0000-4000-8000-000000000000/comments`;
+    check(`missing key precedes comment locale404 ${query}`, (await call(`${missingKey}?${query}`, { token: at })).status === 404);
+  }
+  const emptyLocale = await call(`${base}?locale=`, { token: at });
+  check('empty comment locale remains unfiltered', emptyLocale.status === 200 && JSON.stringify(emptyLocale.json) === JSON.stringify(all));
+  const unknownLocale = await call(`${base}?locale=fr`, { token: at });
+  check('unknown comment locale retains global comments', unknownLocale.status === 200 && unknownLocale.json.length === 1 && unknownLocale.json[0].id === c1.id);
+  check('invalid comment filters leave comments unchanged', JSON.stringify((await call(base, { token: at })).json) === JSON.stringify(all));
+
   const badLocale = await call(base, { token: at, method: 'POST', body: { body: 'x', locale: 'fr' } });
   check('comment on unknown locale rejected (404)', badLocale.status === 404, `got ${badLocale.status}`);
   const tooLong = await call(base, { token: at, method: 'POST', body: { body: 'x'.repeat(2001) } });
