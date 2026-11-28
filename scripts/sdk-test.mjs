@@ -405,6 +405,24 @@ try {
   }
   check('invalid webhook paths preserve configuration', JSON.stringify((await call(`/projects/${proj.id}/webhooks`, { token: a.accessToken })).json) === JSON.stringify(hooksBeforeInvalid));
 
+  const rulesBeforeInvalid = (await call(`/projects/${proj.id}/automations`, { token: a.accessToken })).json;
+  for (const [label, method, ruleScoped, body] of [
+    ['list', 'GET', false, undefined], ['create', 'POST', false, { name: 'must-not-create', trigger: 'key.created', action: 'notify', config: { message: 'test' }, enabled: false }],
+    ['update', 'PATCH', true, { enabled: false }], ['delete', 'DELETE', true, undefined],
+  ]) {
+    const path = (projectId, ruleId = absentUuid) => `/projects/${encodeURIComponent(projectId)}/automations${ruleScoped ? '/' + encodeURIComponent(ruleId) : ''}`;
+    for (const field of ['project', ...(ruleScoped ? ['rule'] : [])]) {
+      const args = [proj.id, absentUuid]; args[field === 'project' ? 0 : 1] = 'not-a-uuid';
+      const res = await call(path(...args), { token: a.accessToken, method, body });
+      check(`automation ${label} malformed ${field}400`, res.status === 400, String(res.status));
+      args[field === 'project' ? 0 : 1] = absentUuid;
+      const missing = await call(path(...args), { token: a.accessToken, method, body });
+      check(`automation ${label} absent valid ${field}404`, missing.status === 404, String(missing.status));
+    }
+    check(`automation ${label} malformed auth401`, (await call(path('not-a-uuid', 'not-a-uuid'), { method, body })).status === 401);
+  }
+  check('invalid automation paths preserve rules', JSON.stringify((await call(`/projects/${proj.id}/automations`, { token: a.accessToken })).json) === JSON.stringify(rulesBeforeInvalid));
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { AutomationsService } from './automations.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -11,23 +11,23 @@ export class AutomationsController {
   constructor(private readonly automations: AutomationsService) {}
 
   @Get()
-  list(@CurrentUser() user: AuthPrincipal, @Param('projectId') projectId: string) {
+  list(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string) {
     return this.automations.list(user.userId, projectId);
   }
 
   @Post()
-  create(@CurrentUser() user: AuthPrincipal, @Param('projectId') projectId: string, @Body() dto: CreateAutomationRuleDto) {
+  create(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Body() dto: CreateAutomationRuleDto) {
     return this.automations.create(user.userId, projectId, dto);
   }
 
   @Patch(':ruleId')
-  update(@CurrentUser() user: AuthPrincipal, @Param('projectId') projectId: string,
-    @Param('ruleId') ruleId: string, @Body() dto: UpdateAutomationRuleDto) {
+  update(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Param('ruleId', new ParseUUIDPipe()) ruleId: string, @Body() dto: UpdateAutomationRuleDto) {
     return this.automations.update(user.userId, projectId, ruleId, dto);
   }
 
   @Delete(':ruleId')
-  remove(@CurrentUser() user: AuthPrincipal, @Param('projectId') projectId: string, @Param('ruleId') ruleId: string) {
+  remove(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('ruleId', new ParseUUIDPipe()) ruleId: string) {
     return this.automations.remove(user.userId, projectId, ruleId);
   }
 }

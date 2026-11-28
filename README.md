@@ -3834,3 +3834,9 @@ SDK386/API34/318/QA23/activity32/OTA117 pass. Query filters unchanged.
 Webhook CRUD/delivery list reject malformed project/hook IDs400, retain absent
 404/auth401 and configuration. SDK408/API34/318/webhooks45/OTA117 pass. No worker
 or delivery behavior change. [Review0926](docs/reviews/0926-webhook-path-uuids.md).
+
+
+### Automation path UUID validation
+Automation CRUD rejects malformed project/rule IDs400, retains absent404/auth401
+and rules. SDK425/API34/318/automations132/OTA117 pass. Default workers unchanged.
+[Review0927](docs/reviews/0927-automation-path-uuids.md).
