@@ -88,6 +88,22 @@ try {
     check(`unknown OTA branch404 ${endpoint}`, (await call(`/projects/${pid}/ota/${endpoint}${separator}branch=missing-ota-branch`, { jwt })).status === 404);
   }
 
+  for (const path of [
+    `latest?locale=he&locale=he`, `latest?locale=he&locale=en`, `latest?locale=&locale=`,
+    `latest?locale=he&publicationId=${p1.id}&publicationId=${p1.id}`,
+    `latest?locale=he&publicationId=${p1.id}&publicationId=other`,
+    `1/he?publicationId=${p1.id}&publicationId=${p1.id}`, `1/he?publicationId=&publicationId=`,
+  ]) {
+    const fullPath = `/projects/${pid}/ota/${path}`;
+    const res = await call(fullPath, { jwt, headers: { 'If-None-Match': '*' } });
+    check(`repeated OTA scalar400 ${path}`, res.status === 400 && res.sha256 === null && !res.etag?.includes('ota-'), `got ${res.status}`);
+    check(`repeated OTA scalar auth401 ${path}`, (await call(fullPath)).status === 401);
+    check(`repeated OTA scalar nonmember404 ${path}`, (await call(fullPath, { jwt: outsider.accessToken })).status === 404);
+  }
+  for (const path of ['latest', 'latest?locale=', 'latest?locale=he&publicationId=', '1/he?publicationId=']) {
+    check(`OTA missing or empty scalar retains404 ${path}`, (await call(`/projects/${pid}/ota/${path}`, { jwt })).status === 404);
+  }
+
   // Bound version before Prisma Int lookup. Missing signed-int32 versions
   // remain ordinary 404s, including zero and negative values.
   for (const version of ['2147483648', '-2147483649', '9007199254740993', '9999999999999999999999999999999999999999']) {
@@ -157,7 +173,7 @@ try {
     ['version publication pin', `1/he?publicationId=${p1.id}&publicationId=${p1.id}`],
   ]) {
     const response = await call(`/projects/${pid}/ota/${path}`, { jwt, headers: { 'If-None-Match': l1.etag } });
-    check(`duplicate scalar OTA ${label} cannot select bundle or false304`, response.status === (label.endsWith('branch') ? 400 : 404), `got ${response.status}`);
+    check(`duplicate scalar OTA ${label} cannot select bundle or false304`, response.status === 400, `got ${response.status}`);
   }
 
   // Read-scope API token can pull (SDK path) but a token of another project cannot.

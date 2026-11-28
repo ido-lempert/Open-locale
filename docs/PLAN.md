@@ -4403,3 +4403,10 @@ OTA latest/version pulls reject repeated branch queries400 after membership,
 previously404 from implicit coercion. Default/main/unknown string branch behavior
 and conditional caching retained. OTA141/API34/318/SDK445 pass. No UI change.
 [Review0938](reviews/0938-ota-branch-query-shape.md).
+
+
+### OTA locale/publication query shapes
+OTA pulls reject repeated locale/publicationId queries400 after membership rather
+than coerced404. Missing/empty/unknown strings and valid pins/cache behavior
+retained. OTA166/API34/318/SDK445 pass. No UI change.
+[Review0939](reviews/0939-ota-scalar-query-shapes.md).

@@ -37,8 +37,8 @@ export class OtaController {
   @UseGuards(JwtAuthGuard)
   async latest(
     @CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string,
-    @Query('locale') locale: string, @Query('branch') branch: unknown,
-    @Query('publicationId') publicationId: string | undefined,
+    @Query('locale') locale: unknown, @Query('branch') branch: unknown,
+    @Query('publicationId') publicationId: unknown,
     @Req() req: { headers: Record<string, string | undefined> }, @Res({ passthrough: true }) res: Response,
   ) {
     return this.respond(this.ota, user, projectId, { locale, branch, publicationId }, req, res);
@@ -50,7 +50,7 @@ export class OtaController {
     @CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string,
     @Param('version', ParseIntPipe) version: number, @Param('locale') locale: string,
     @Query('branch') branch: unknown,
-    @Query('publicationId') publicationId: string | undefined,
+    @Query('publicationId') publicationId: unknown,
     @Req() req: { headers: Record<string, string | undefined> }, @Res({ passthrough: true }) res: Response,
   ) {
     // Prisma Int is a signed 32-bit value, not every JavaScript integer.
@@ -62,7 +62,7 @@ export class OtaController {
 
   private async respond(
     ota: OtaService, user: AuthPrincipal, projectId: string,
-    opts: { locale?: string; branch?: unknown; version?: number; publicationId?: string },
+    opts: { locale?: unknown; branch?: unknown; version?: number; publicationId?: unknown },
     req: { headers: Record<string, string | undefined> }, res: Response,
   ) {
     if (!opts.locale) throw new NotFoundException('locale query parameter is required');

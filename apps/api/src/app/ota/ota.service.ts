@@ -87,12 +87,19 @@ export class OtaService {
 
   // Returns the bundle plus its caching validators. Callers translate a null
   // row into 404 and handle If-None-Match against etag.
-  async bundle(userId: string, projectId: string, opts: { branch?: unknown; locale: string; version?: number; publicationId?: string }) {
+  async bundle(userId: string, projectId: string, opts: { branch?: unknown; locale: unknown; version?: number; publicationId?: unknown }) {
     await this.projects.getFor(userId, projectId);
     const project = await this.projects.getFor(userId, projectId);
     if (opts.branch !== undefined && typeof opts.branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }
+    if (typeof opts.locale !== 'string') {
+      throw new BadRequestException('locale must be a single string');
+    }
+    if (opts.publicationId !== undefined && typeof opts.publicationId !== 'string') {
+      throw new BadRequestException('publicationId must be a single string');
+    }
+    const locale = opts.locale;
     if (!project.locales.some((l) => l.code === opts.locale)) {
       throw new NotFoundException(`Locale ${opts.locale} is not part of this project`);
     }
@@ -112,11 +119,11 @@ export class OtaService {
     // project or branch, or identical content re-published after a branch
     // delete/recreate, must never share an ETag. projectId + branchId +
     // version + a content hash of this locale's payload achieves that.
-    const hash = createHash('sha256').update(JSON.stringify(payload[opts.locale] ?? {})).digest('hex').slice(0, 12);
+    const hash = createHash('sha256').update(JSON.stringify(payload[locale] ?? {})).digest('hex').slice(0, 12);
     const body = {
       project: project.slug, branch: row.branch.name, locale: opts.locale,
       version: row.version, publishedAt: row.createdAt,
-      translations: payload[opts.locale] ?? {},
+      translations: payload[locale] ?? {},
     };
     // Full-content integrity digest over the EXACT bytes served: the
     // controller serializes with JSON.stringify (Nest default), which is the
