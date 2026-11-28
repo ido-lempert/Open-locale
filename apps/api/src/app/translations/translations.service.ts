@@ -320,8 +320,11 @@ export class TranslationsService {
     return toTmx(entries.map((e): [string, string] => [e.sourceText, e.targetText]), project.baseLocale, locale);
   }
 
-  async suggest(userId: string, projectId: string, locale: string, source: string) {
+  async suggest(userId: string, projectId: string, locale: unknown, source: unknown) {
     const project = await this.projects.getFor(userId, projectId);
+    if (typeof locale !== 'string' || typeof source !== 'string') {
+      throw new BadRequestException('locale and source must each be a single string');
+    }
     if (!project.locales.some((l) => l.code === locale) || locale === project.baseLocale) {
       throw new BadRequestException(`Locale ${locale} is not a target locale of this project`);
     }

@@ -53,6 +53,19 @@ try {
   const baseOnly = await suggest('he', 'Welcome to the shop');
   check('saving base locale alone remembers nothing', baseOnly.json.suggestions.length === 0);
 
+  const suggestPath = `/projects/${proj.id}/tm/suggest`;
+  for (const query of ['locale=he&locale=he&source=Welcome', 'locale=he&locale=de&source=Welcome', 'locale=he&source=Welcome&source=Welcome', 'locale=he&source=Welcome&source=Other']) {
+    const res = await call(`${suggestPath}?${query}`, { token: at });
+    check(`repeated TM filter400 ${query}`, res.status === 400, `got ${res.status}`);
+    check(`repeated TM filter auth401 ${query}`, (await call(`${suggestPath}?${query}`)).status === 401);
+    check(`repeated TM filter nonmember404 ${query}`, (await call(`${suggestPath}?${query}`, { token: bt })).status === 404);
+  }
+  for (const suffix of ['?locale=he', '?locale=he&source=', '?locale=he&source=%20%20']) {
+    const res = await call(`${suggestPath}${suffix}`, { token: at });
+    check(`empty TM source compatible ${suffix}`, res.status === 200 && res.json?.suggestions.length === 0);
+  }
+  check('missing TM locale remains400', (await call(`${suggestPath}?source=Welcome`, { token: at })).status === 400);
+
   await put(k1.id, 'he', 'ברוכים הבאים לחנות');
   const exact = await suggest('he', 'Welcome to the shop');
   check('exact match returns target at score 1', exact.json.suggestions[0]?.score === 1 && exact.json.suggestions[0]?.targetText === 'ברוכים הבאים לחנות', JSON.stringify(exact.json.suggestions[0]));

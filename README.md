@@ -3889,3 +3889,10 @@ Activity rejects repeated action/key queries400 rather than implicit array-to-te
 filtering. Auth401/membership404, empty/unknown strings and existing action/key
 combinations retained. Activity84/API34/318/SDK445/OTA117 pass. No UI change.
 [Review0934](docs/reviews/0934-activity-text-query-shapes.md).
+
+
+### Translation-memory suggestion query shapes
+TM suggestions reject repeated locale/source queries400 after membership, avoiding
+implicit source coercion. Empty/missing/whitespace source and ordinary target-locale
+validation retained. TM34/API34/318/SDK445/OTA117 pass. No UI change.
+[Review0935](docs/reviews/0935-tm-suggestion-query-shapes.md).

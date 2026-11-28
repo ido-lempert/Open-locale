@@ -119,7 +119,7 @@ export class TranslationsController {
 
   @Get('tm/suggest')
   suggest(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string,
-    @Query('locale') locale?: string, @Query('source') source?: string) {
+    @Query('locale') locale?: unknown, @Query('source') source?: unknown) {
     return this.translations.suggest(user.userId, projectId, locale ?? '', source ?? '');
   }
 
