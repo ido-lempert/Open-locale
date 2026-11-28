@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { TaskStatus, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { ActivityService, truncate } from '../activity/activity.service';
@@ -154,10 +154,13 @@ export class TasksService {
 
   async list(userId: string, projectId: string, status?: string, mine?: boolean) {
     await this.projects.getFor(userId, projectId);
+    if (status && (typeof status !== 'string' || !Object.values(TaskStatus).includes(status as TaskStatus))) {
+      throw new BadRequestException('status must be OPEN, IN_PROGRESS or DONE');
+    }
     return this.prisma.task.findMany({
       where: {
         projectId,
-        ...(status ? { status: status as never } : {}),
+        ...(status ? { status: status as TaskStatus } : {}),
         // "mine" = assigned to me directly or to a group I belong to.
         ...(mine ? { OR: [{ assigneeId: userId }, { assigneeGroup: { members: { some: { userId } } } }] } : {}),
       },

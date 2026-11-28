@@ -57,6 +57,20 @@ try {
   check('invalid title/date/status rejected (400)', badTitle.status === 400 && badDate.status === 400 && badStatus.status === 400,
     `${badTitle.status}/${badDate.status}/${badStatus.status}`);
 
+  const beforeInvalidFilters = (await call(base, { token: at })).json;
+  for (const value of ['MAYBE', 'open', 'IN PROGRESS', 'null', '0']) {
+    const res = await call(`${base}?status=${encodeURIComponent(value)}`, { token: at });
+    check(`invalid list status400 ${value}`, res.status === 400, `got ${res.status}`);
+  }
+  check('repeated list status400', (await call(`${base}?status=OPEN&status=DONE`, { token: at })).status === 400);
+  check('invalid list status auth401', (await call(`${base}?status=MAYBE`)).status === 401);
+  check('invalid list status nonmember404', (await call(`${base}?status=MAYBE`, { token: bt })).status === 404);
+  const emptyStatus = await call(`${base}?status=`, { token: at });
+  check('empty list status ignored', emptyStatus.status === 200 && JSON.stringify(emptyStatus.json) === JSON.stringify(beforeInvalidFilters));
+  const doneStatus = await call(`${base}?status=DONE`, { token: at });
+  check('valid DONE filter empty200', doneStatus.status === 200 && doneStatus.json.length === 0);
+  check('invalid status filters leave tasks unchanged', JSON.stringify((await call(base, { token: at })).json) === JSON.stringify(beforeInvalidFilters));
+
   const assignOutsider = await call(`${base}/${t1.id}`, { token: at, method: 'PATCH', body: { assigneeId: b.user.id } });
   check('assignee outside team rejected (400)', assignOutsider.status === 400, `got ${assignOutsider.status}`);
 

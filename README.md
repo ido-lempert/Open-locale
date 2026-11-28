@@ -3868,3 +3868,10 @@ Activity rejects fractional/non-finite/nonnumeric/repeated page sizes400 instead
 of silently coercing them. Default50, integer clamping1..100 and membership/auth
 precedence retained. Activity69/API34/318/SDK445/OTA117 pass. No UI change.
 [Review0931](docs/reviews/0931-activity-page-size.md).
+
+
+### Task-list status validation
+Task lists reject invalid/repeated status filters400 instead of database500,
+after membership checks. Auth401/nonmember404, empty filter and supported enum
+values/mine combinations retained. Tasks91/API34/318/SDK445/OTA117 pass. No UI change.
+[Review0932](docs/reviews/0932-task-list-status.md).
