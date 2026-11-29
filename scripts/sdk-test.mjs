@@ -497,6 +497,34 @@ try {
     check(`explicit import compatibility ${suffix || 'absent'}`, res.status === 201 && res.json?.status === 'COMPLETED' && (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json?.['allowed.write'] === 'compatible');
   }
 
+  const ambiguousBodies = [
+    { entries: { 'ambiguous.json': 'json' }, csv: 'key,value\nambiguous.csv,csv' },
+    { yaml: 'ambiguous_yaml: yaml', po: 'msgid "ambiguous.po"\nmsgstr "po"\n' },
+    { entries: {}, csv: '', yaml: '' },
+  ];
+  const ambiguityBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [index, body] of ambiguousBodies.entries()) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body });
+      check(`ambiguous format body400 ${index} ${suffix}`, res.status === 400 && /one import format/i.test(res.json?.message ?? ''));
+      check(`ambiguous format auth401 ${index} ${suffix}`, (await call(path, { method: 'POST', body })).status === 401);
+      check(`ambiguous format nonmember404 ${index} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body })).status === 404);
+    }
+  }
+  for (const format of ['csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml']) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const res = await call(`${probeBase}/import/he${suffix}`, { token: a.accessToken, method: 'POST', body: { entries: {}, [format]: '' } });
+      check(`all format selectors reject ambiguity ${format} ${suffix}`, res.status === 400 && /one import format/i.test(res.json?.message ?? ''));
+    }
+  }
+  const ambiguityAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('ambiguous formats leave keys runs snapshots unchanged', ambiguityBefore === ambiguityAfter);
+  for (const suffix of ['', '?dryRun=true']) {
+    const res = await call(`${probeBase}/import/he${suffix}`, { token: a.accessToken, method: 'POST', body: { entries: {}, csv: null, yaml: null } });
+    check(`null format fields do not create ambiguity ${suffix}`, res.status === 201);
+  }
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

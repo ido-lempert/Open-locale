@@ -906,7 +906,7 @@ export class TranslationsService {
     };
   }
 
-  async validateImportQuery(userId: string, projectId: string, locale: string, branch: unknown, dryRun: unknown): Promise<{ branch?: string; dryRun?: string }> {
+  async validateImportQuery(userId: string, projectId: string, locale: string, branch: unknown, dryRun: unknown, dto: ImportJsonDto): Promise<{ branch?: string; dryRun?: string }> {
     await this.projects.assertLocaleWrite(userId, projectId, [locale]);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
@@ -916,6 +916,12 @@ export class TranslationsService {
     }
     if (dryRun !== undefined && dryRun !== '' && dryRun !== 'true' && dryRun !== 'false') {
       throw new BadRequestException('dryRun must be true or false');
+    }
+    // Preview and commit must select the same parser. Reject ambiguity before
+    // either dispatch path can parse a body, take a snapshot or create a run.
+    const formats: (keyof ImportJsonDto)[] = ['entries', 'csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
+    if (formats.filter(format => dto[format] != null).length > 1) {
+      throw new BadRequestException('Provide only one import format');
     }
     return { branch: typeof branch === 'string' ? branch : undefined, dryRun: typeof dryRun === 'string' ? dryRun : undefined };
   }

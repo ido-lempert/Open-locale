@@ -4487,3 +4487,10 @@ Served spec now describes scalar dryRun true/false/empty and branch selectors,
 invalid query400, and per-key partial imports instead of file-atomic claims.
 Tokens48/SDK524/formats430/API34/318 pass; three negative spec probes verified.
 [Review0950](reviews/0950-import-openapi-preview-contract.md). No UI change.
+
+
+### Reject ambiguous import format bodies
+Preview and real import reject multiple non-null format fields400 before parser
+dispatch, avoiding different preview/commit format precedence. Null fields remain
+absent-compatible. SDK567/formats430/permissions50/tokens48/API34/318 pass.
+[Review0951](reviews/0951-import-format-ambiguity.md). No UI change.

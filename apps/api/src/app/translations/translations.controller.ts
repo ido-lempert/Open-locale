@@ -136,7 +136,7 @@ export class TranslationsController {
 
   @Post('import/:locale')
   async importJson(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: unknown, @Query('dryRun') dryRun: unknown, @Body() dto: ImportJsonDto) {
-    const query = await this.translations.validateImportQuery(user.userId, projectId, locale, branch, dryRun);
+    const query = await this.translations.validateImportQuery(user.userId, projectId, locale, branch, dryRun, dto);
     if (query.dryRun === 'true') return this.translations.importPreview(user.userId, projectId, locale, dto, query.branch);
     if (dto.po != null) return this.translations.importPo(user.userId, projectId, locale, dto.po, query.branch);
     if (dto.pot != null) return this.translations.importPot(user.userId, projectId, locale, dto.pot, query.branch);
