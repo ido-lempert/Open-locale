@@ -4640,3 +4640,9 @@ Decoded top-level plural entry names must be unique before preview/write.
 Equal/different/prototype/entity-named duplicates reject400 without state.
 SDK823/formats460/permissions50/tokens48/API36/336 pass.
 [Review0972](reviews/0972-stringsdict-duplicate-names.md). No UI change.
+
+
+### Stringsdict XML comment isolation
+Ignore commented plist entries before scanning; invalid/unfinished comments
+reject. Escaped literal comment text preserved. SDK830/formats460/permissions50/
+tokens48/API37/339 pass. [Review0973](reviews/0973-stringsdict-comment-isolation.md). No UI change.

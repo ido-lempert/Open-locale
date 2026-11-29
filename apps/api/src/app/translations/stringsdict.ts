@@ -32,6 +32,13 @@ export function toStringsdict(plurals: [string, Record<string, string>][]): stri
 export function parseStringsdict(text: string): { plurals: [string, Record<string, string>][]; rejected: number } {
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
+  // Disabled plist entries inside XML comments are not translations.
+  text = text.replace(/<!--([\s\S]*?)-->/g, (_comment, body: string) => {
+    if (body.includes('--') || body.endsWith('-')) rejected++;
+    return '';
+  });
+  if (text.includes('<!--') || text.includes('-->')) rejected++;
+
   if (!/<plist[\s>]/.test(text)) {
     // No <plist> root: not a stringsdict document. Reject instead of
     // silently importing zero keys (wrong-format file pick).

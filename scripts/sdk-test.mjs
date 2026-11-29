@@ -778,6 +778,19 @@ try {
   const dictAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('duplicate stringsdict keys leave keys runs snapshots unchanged', dictBefore === dictAfter);
 
+  const commentedDict = `<plist><dict><!-- ${dictEntry('dict.ghost', 'disabled')} -->${dictEntry('dict.live', '&lt;!-- literal --&gt;')}</dict></plist>`;
+  const dictCommentPreview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { stringsdict: commentedDict } });
+  check('stringsdict comment preview counts only active entry', dictCommentPreview.status === 201 && dictCommentPreview.json?.keysCreated === 1);
+  const dictCommentActual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { stringsdict: commentedDict } });
+  const dictCommentFlat = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+  check('stringsdict comments never import disabled entry', dictCommentActual.status === 201 && dictCommentActual.json?.keysCreated === 1 && !Object.hasOwn(dictCommentFlat, 'dict.ghost') && dictCommentFlat['dict.live'] === '<!-- literal -->');
+  const dictCommentBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const stringsdict of [`<plist><dict><!-- unfinished ${dictEntry('dict.bad', 'bad')}</dict></plist>`, `<plist><dict><!-- bad -- inner -->${dictEntry('dict.bad', 'bad')}</dict></plist>`]) {
+    for (const suffix of ['', '?dryRun=true']) check(`stringsdict malformed comment400 ${suffix}`, (await call(`${probeBase}/import/he${suffix}`, { token: a.accessToken, method: 'POST', body: { stringsdict } })).status === 400);
+  }
+  const dictCommentAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('stringsdict invalid comments leave keys runs snapshots unchanged', dictCommentBefore === dictCommentAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });
