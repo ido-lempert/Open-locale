@@ -354,6 +354,17 @@ export class TranslationsService {
     });
   }
 
+  async exportJsonQuery(userId: string, projectId: string, locale: string, flat: unknown, format: unknown, branch: unknown) {
+    await this.projects.getFor(userId, projectId);
+    if (flat !== undefined && typeof flat !== 'string') {
+      throw new BadRequestException('flat must be a single string');
+    }
+    if (format !== undefined && typeof format !== 'string') {
+      throw new BadRequestException('format must be a single string');
+    }
+    return this.exportJson(userId, projectId, locale, flat === 'true' || format === 'flat', branch);
+  }
+
   async exportJson(userId: string, projectId: string, locale: string, flat: boolean, branch?: unknown) {
     await this.projects.getFor(userId, projectId);
     if (branch !== undefined && typeof branch !== 'string') {

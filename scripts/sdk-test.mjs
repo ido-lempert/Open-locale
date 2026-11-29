@@ -457,6 +457,21 @@ try {
   check('JSON export unknown branch404', (await call(`/projects/${proj.id}/export/en?branch=missing-export-branch`, { token: a.accessToken })).status === 404);
   check('JSON export invalid branch preserves data', JSON.stringify((await call(`/projects/${proj.id}/export/en`, { token: a.accessToken })).json) === JSON.stringify(exportBeforeInvalid));
 
+  for (const query of ['flat=true&flat=true', 'flat=true&flat=false', 'flat=&flat=', 'format=flat&format=flat', 'format=flat&format=nested', 'format=&format=']) {
+    const path = `/projects/${proj.id}/export/en?${query}`;
+    check(`JSON export repeated shape400 ${query}`, (await call(path, { token: a.accessToken })).status === 400);
+    check(`JSON export repeated shape auth401 ${query}`, (await call(path)).status === 401);
+    check(`JSON export repeated shape nonmember404 ${query}`, (await call(path, { token: exportOutsider.accessToken })).status === 404);
+  }
+  for (const query of ['flat=true', 'format=flat', 'flat=false&format=flat']) {
+    const res = await call(`/projects/${proj.id}/export/en?${query}`, { token: a.accessToken });
+    check(`JSON export flat compatibility ${query}`, res.status === 200 && res.json?.['sdk.greeting'] === 'Hello from the SDK');
+  }
+  for (const query of ['flat=', 'flat=false', 'format=', 'format=unknown']) {
+    const res = await call(`/projects/${proj.id}/export/en?${query}`, { token: a.accessToken });
+    check(`JSON export nested compatibility ${query}`, res.status === 200 && JSON.stringify(res.json) === JSON.stringify(exportBeforeInvalid));
+  }
+
   const importProbe = (await call('/projects', { token: a.accessToken, method: 'POST', body: { name: 'Import query fixture', slug: 'import-query-fixture', locales: ['en', 'he'] } })).json;
   const probeBase = `/projects/${importProbe.id}`;
   const probeBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });

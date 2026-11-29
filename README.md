@@ -3973,3 +3973,10 @@ ZIP imports reject repeated branch400 after format/membership checks, before
 archive parsing or locale dispatch. No keys/runs/snapshots from invalid queries.
 Formats430/permissions50/API34/318/SDK475/OTA166 pass. No UI change.
 [Review0946](docs/reviews/0946-import-bundle-branch-shape.md).
+
+
+### JSON export shape-selector validation
+JSON export rejects repeated flat/format queries400 after membership rather than
+silently changing nested/flat output. Single-selector precedence/defaults retained.
+SDK500/formats430/API34/318/OTA166 pass. No UI change.
+[Review0947](docs/reviews/0947-json-shape-selector-queries.md).

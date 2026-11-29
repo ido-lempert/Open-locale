@@ -33,8 +33,8 @@ export class TranslationsController {
 
   @Get('export/:locale')
   @Header('Cache-Control', 'no-store')
-  exportJson(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('flat') flat?: string, @Query('format') format?: string, @Query('branch') branch?: unknown) {
-    return this.translations.exportJson(user.userId, projectId, locale, flat === 'true' || format === 'flat', branch);
+  exportJson(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('flat') flat?: unknown, @Query('format') format?: unknown, @Query('branch') branch?: unknown) {
+    return this.translations.exportJsonQuery(user.userId, projectId, locale, flat, format, branch);
   }
 
   @Get('export/:locale/csv')
