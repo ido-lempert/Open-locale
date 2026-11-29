@@ -692,6 +692,24 @@ try {
   const depthExportRound = await call(`${depthExportBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: depthExportNested } });
   check('deep dotted JSON export reimports unchanged', depthExportRound.status === 201 && depthExportRound.json?.translationsUpserted === 0 && depthExportRound.json?.unchangedSkipped === 2);
 
+  const iosDuplicateBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [index, strings] of [
+    '"ios.duplicate" = "first";\n"ios.duplicate" = "second";',
+    '"ios.duplicate" = "same";\n"ios.duplicate" = "same";',
+    '"__proto__" = "first";\n"__proto__" = "second";',
+    '"ios.tab\\t" = "first";\n"ios.tab\t" = "second";',
+  ].entries()) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body: { strings } });
+      check(`duplicate iOS key rejects400 ${index} ${suffix}`, res.status === 400 && /duplicate/i.test(res.json?.message ?? ''));
+      check(`duplicate iOS key auth401 ${index} ${suffix}`, (await call(path, { method: 'POST', body: { strings } })).status === 401);
+      check(`duplicate iOS key nonmember404 ${index} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { strings } })).status === 404);
+    }
+  }
+  const iosDuplicateAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('duplicate iOS keys leave keys runs snapshots unchanged', iosDuplicateBefore === iosDuplicateAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

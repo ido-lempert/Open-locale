@@ -4600,3 +4600,10 @@ Default JSON falls back to complete flat map when dotted keys would nest beyond
 100 levels, matching import depth bound. Normal nesting remains. SDK728/formats460/
 permissions50/tokens48/API34/329 pass.
 [Review0966](reviews/0966-json-export-depth-fallback.md). No UI change.
+
+
+### Reject duplicate iOS strings import names
+Decoded .strings key duplicates reject400 before preview/write instead of last
+row silently winning. Equal/escaped-equivalent/prototype names covered.
+SDK753/formats460/permissions50/tokens48/API34/329 pass.
+[Review0967](reviews/0967-ios-duplicate-import-keys.md). No UI change.

@@ -206,7 +206,7 @@ export const OPENAPI = {
             schema: { type: 'string' } },
         ],
         responses: { ...p('', 'import/export').responses,
-          '400': { description: 'Invalid body (provide only one non-null format field; parsed names, values and plural forms must not contain NUL; flattened key names and CSV row keys must be unique; JSON object nesting depth at most100), repeated scalar query or unsupported dryRun value; no import dispatched for invalid query selectors or ambiguous formats' },
+          '400': { description: 'Invalid body (provide only one non-null format field; parsed names, values and plural forms must not contain NUL; flattened key names, CSV row keys and decoded iOS .strings keys must be unique; JSON object nesting depth at most100), repeated scalar query or unsupported dryRun value; no import dispatched for invalid query selectors or ambiguous formats' },
           '404': { description: 'Project or branch unavailable' },
         },
       },

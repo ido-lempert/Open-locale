@@ -730,6 +730,11 @@ export class TranslationsService {
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} line(s) are not valid "key" = "value"; entries`);
       }
+      const names = new Set<string>();
+      for (const [name] of rows) {
+        if (names.has(name)) throw new BadRequestException('Duplicate iOS .strings key');
+        names.add(name);
+      }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.stringsdict != null) {
