@@ -4688,3 +4688,10 @@ Reject indented content beneath scalar leaves instead of treating it as a
 sibling key. Nested map children and normal sibling dedents remain accepted.
 Formats479/SDK830/permissions50/tokens48/API37/345 pass.
 [Review0979](reviews/0979-yaml-scalar-children.md). No UI change.
+
+
+### YAML duplicate mappings
+Reject duplicate decoded sibling names across maps and leaves rather than
+merging distinct children. Literal dotted names and flat fallback stay valid.
+Formats483/SDK830/permissions50/tokens48/API37/346 pass.
+[Review0980](reviews/0980-yaml-duplicate-mappings.md). No UI change.

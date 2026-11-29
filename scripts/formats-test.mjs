@@ -889,6 +889,12 @@ try {
     check(`YAML ${label} child indentation rejects without writes`, scalarChildYaml.status === 400 && JSON.stringify(scalarChildAfter) === JSON.stringify(spacedYamlAfter));
   }
 
+  for (const [label, yaml] of [['maps', 'a:\n  x: first\na:\n  y: second\n'], ['leaf-map', 'a: leaf\na:\n  x: child\n'], ['map-leaf', 'a:\n  x: child\na: leaf\n'], ['nested-quoted', 'root:\n  a:\n    x: first\n  "a":\n    y: second\n']]) {
+    const duplicateMapYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml } });
+    const duplicateMapAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+    check(`YAML duplicate sibling ${label} rejects without writes`, duplicateMapYaml.status === 400 && JSON.stringify(duplicateMapAfter) === JSON.stringify(spacedYamlAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

@@ -59,6 +59,13 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('root:\n  a: first\n  b: second\noutside: third\n')).toEqual({ rows: [['root.a', 'first'], ['root.b', 'second'], ['outside', 'third']], rejected: 0 });
   });
 
+  it('rejects duplicate sibling mapping names before merging distinct children', () => {
+    for (const text of ['a:\n  x: first\na:\n  y: second\n', 'a: leaf\na:\n  x: child\n', 'a:\n  x: child\na: leaf\n', 'root:\n  a:\n    x: first\n  "a":\n    y: second\n']) {
+      expect(parseYaml(text).rejected).toBeGreaterThan(0);
+    }
+    expect(parseYaml('a:\n  x: first\nb:\n  x: second\n')).toEqual({ rows: [['a.x', 'first'], ['b.x', 'second']], rejected: 0 });
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],
