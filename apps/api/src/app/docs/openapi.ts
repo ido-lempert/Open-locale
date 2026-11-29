@@ -195,7 +195,21 @@ export const OPENAPI = {
     '/api/projects/{projectId}/export-bundle/{format}': { get: p('Export all locales as one store-only zip (one entry per locale; same read boundary as single-locale exports)', 'import/export') },
     '/api/projects/{projectId}/import-bundle/{format}': { post: p('Import a bundle zip (application/zip body; STORE-ONLY subset - compressed/deflated archives are rejected, not decompressed): one entry per locale, per-locale partial results with skips and failures reported', 'import/export', true) },
     '/api/projects/{projectId}/import/{locale}': {
-      post: p('Import translations (JSON, CSV, Android XML, iOS strings/.stringsdict, PO, XLIFF, .properties, ARB or YAML; atomic). ?dryRun=true returns the same counters without writing (no snapshot, no import run)', 'import/export', true),
+      post: {
+        ...p('Import translations with per-key partial results (JSON, CSV, Android XML, iOS strings/.stringsdict, PO/POT, XLIFF, .properties, ARB, YAML or RESX). dryRun=true previews without writes, snapshots or import runs', 'import/export', true),
+        parameters: [
+          { name: 'dryRun', in: 'query', required: false,
+            description: 'Single scalar only; repeated values reject400. true previews; false, empty or absent imports. Other values reject400 after write permission checks.',
+            schema: { type: 'string', enum: ['true', 'false', ''] } },
+          { name: 'branch', in: 'query', required: false,
+            description: 'Single branch name; repeated values reject400. Empty or absent uses main. Unknown branch rejects404.',
+            schema: { type: 'string' } },
+        ],
+        responses: { ...p('', 'import/export').responses,
+          '400': { description: 'Invalid body, repeated scalar query or unsupported dryRun value; no import dispatched for invalid query selectors' },
+          '404': { description: 'Project or branch unavailable' },
+        },
+      },
     },
     '/api/projects/{projectId}/imports': { get: p('List import runs', 'import/export') },
     '/api/projects/{projectId}/tm/suggest': { get: p('Translation memory suggestions', 'translations') },

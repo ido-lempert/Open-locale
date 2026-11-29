@@ -4480,3 +4480,10 @@ Unknown nonempty dryRun values reject400 instead of running a real import.
 True previews, absent/empty/false import compatibility retained. Invalid requests
 leave keys/runs/snapshots unchanged. SDK524/formats430/permissions50/API34/318/
 OTA166 pass. [Review0949](reviews/0949-import-dryrun-scalar-safety.md). No UI change.
+
+
+### Import OpenAPI preview contract
+Served spec now describes scalar dryRun true/false/empty and branch selectors,
+invalid query400, and per-key partial imports instead of file-atomic claims.
+Tokens48/SDK524/formats430/API34/318 pass; three negative spec probes verified.
+[Review0950](reviews/0950-import-openapi-preview-contract.md). No UI change.

@@ -186,6 +186,14 @@ try {
   const docs = await fetch(`${API}/openapi.json`);
   const spec = await docs.json().catch(() => null);
   check('openapi.json served without auth', docs.status === 200 && spec?.openapi === '3.0.3');
+  const importOp = spec?.paths?.['/api/projects/{projectId}/import/{locale}']?.post;
+  const importParams = importOp?.parameters ?? [];
+  const dryParam = importParams.find(p => p.name === 'dryRun' && p.in === 'query');
+  const branchParam = importParams.find(p => p.name === 'branch' && p.in === 'query');
+  check('import spec documents scalar dryRun true false empty', dryParam?.schema?.type === 'string' && JSON.stringify(dryParam.schema.enum) === JSON.stringify(['true', 'false', '']) && /repeat/i.test(dryParam.description ?? ''));
+  check('import spec documents single branch and invalid query400', branchParam?.schema?.type === 'string' && /repeat/i.test(branchParam.description ?? '') && !!importOp?.responses?.['400']);
+  check('import spec describes partial results not atomic file', /partial/i.test(importOp?.summary ?? '') && !/atomic/i.test(importOp?.summary ?? ''));
+
   const docPaths = Object.keys(spec?.paths ?? {});
   const ops = docPaths.reduce((n, k) => n + Object.keys(spec.paths[k]).length, 0);
   check('spec covers the v1 surface (49+ operations)', ops >= 49, `${docPaths.length} paths, ${ops} operations`);
