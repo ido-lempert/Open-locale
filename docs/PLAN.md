@@ -4723,3 +4723,10 @@ Document marker rejection uses token boundaries, preserving ordinary plain
 names that start with three dashes/dots. Actual document markers still reject.
 Formats496/SDK830/permissions50/tokens48/API37/350 pass.
 [Review0984](reviews/0984-yaml-marker-boundaries.md). No UI change.
+
+
+### YAML import guard checkpoint
+SDK matrix covers9 malformed YAML cases in import/preview paths with authorization
+precedence and no key/history/snapshot writes. No application behavior change.
+SDK885/formats496/permissions50/tokens48 pass.
+[Review0985](reviews/0985-yaml-import-guard-checkpoint.md). No UI change.

@@ -577,6 +577,29 @@ try {
   const prefixRound = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: prefixDefault.json } });
   check('prefix fallback JSON reimport preserves every value unchanged', prefixRound.status === 201 && prefixRound.json?.translationsUpserted === 0 && prefixRound.json?.unchangedSkipped === Object.keys(prefixFlat).length && JSON.stringify((await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json) === JSON.stringify(prefixFlat));
 
+  const yamlGuardState = async () => JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  const yamlGuardBefore = await yamlGuardState();
+  for (const [label, yaml] of [
+    ['double-quotes', 'valid: safe\nbad: "one" "two"\n'],
+    ['single-quotes', "valid: safe\nbad: 'one' 'two'\n"],
+    ['separator-flow', 'valid: safe\nbad:   {a: b}\n'],
+    ['tab-indent', 'valid: safe\n \tbad: value\n'],
+    ['scalar-child', 'valid: safe\n  bad: value\n'],
+    ['duplicate-map', 'a:\n  x: first\na:\n  y: second\n'],
+    ['partial-dedent', 'root:\n    a: first\n  b: second\n'],
+    ['plain-key-alias', 'valid: safe\n*bad: value\n'],
+    ['document-marker', '--- # document\nvalid: safe\n'],
+  ]) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body: { yaml } });
+      check(`YAML guard400 ${label} ${suffix}`, res.status === 400);
+      check(`YAML guard auth401 ${label} ${suffix}`, (await call(path, { method: 'POST', body: { yaml } })).status === 401);
+      check(`YAML guard nonmember404 ${label} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { yaml } })).status === 404);
+    }
+  }
+  check('YAML rejection leaves keys runs snapshots unchanged', yamlGuardBefore === await yamlGuardState());
+
   const duplicateCsvBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   for (const [index, csv] of [
     'key,value\nduplicate.csv,first\nduplicate.csv,second',
