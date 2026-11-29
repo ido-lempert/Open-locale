@@ -4550,3 +4550,11 @@ Consume one leading file BOM before CSV quote/header parsing. Quoted/unquoted
 headers work without fake translation keys; interior BOM characters preserved.
 SDK715/formats430/permissions50/tokens48/API34/326 pass.
 [Review0959](reviews/0959-csv-leading-bom.md). No UI change.
+
+
+### Import downstream regression checkpoint
+Fresh imports15/snapshots61/automations132/sync644 =852 completed checks, plus
+SDK native-browser26/crypto132/URL81/redirect100/startup3/package2 pass.
+Sync first timed out mid-suite then hit stale socket; alternate-port unchanged
+full run completed644. Staged checkpoint, not uninterrupted/UI acceptance.
+[Review0960](reviews/0960-import-downstream-checkpoint.md).
