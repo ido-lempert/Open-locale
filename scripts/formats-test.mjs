@@ -868,6 +868,15 @@ try {
     check(`YAML malformed ${label} quotes reject whole import without writes`, malformedYaml.status === 400 && JSON.stringify(malformedYamlAfter) === JSON.stringify(yamlQuotedAfter));
   }
 
+  const spacedYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `spaced:   "  padded  "\n"apostrophe":   'it''s'\nplain:   text\n` } });
+  const spacedYamlAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML separator spaces do not change scalar values', spacedYaml.status === 201 && spacedYamlAfter.spaced === '  padded  ' && spacedYamlAfter.apostrophe === "it's" && spacedYamlAfter.plain === 'text');
+  for (const [label, scalar] of [['tag', '!tag value'], ['flow', '{a: b}'], ['list', '[a]'], ['block', '|'], ['escape', '"bad\\q"']]) {
+    const badSpacedYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `valid: safe\nmalformed:   ${scalar}\n` } });
+    const badSpacedAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+    check(`YAML extra separator spaces cannot bypass ${label} rejection`, badSpacedYaml.status === 400 && JSON.stringify(badSpacedAfter) === JSON.stringify(spacedYamlAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

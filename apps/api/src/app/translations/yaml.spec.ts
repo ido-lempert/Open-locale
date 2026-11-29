@@ -37,6 +37,14 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml(`a: 'it''s good'\nb: "say \\"hi\\""\n`).rows).toEqual([['a', "it's good"], ['b', 'say "hi"']]);
   });
 
+  it('ignores separator spaces before scalars without losing quoted interior spaces', () => {
+    expect(parseYaml(`a:   "  padded  "\n"b":   'it''s'\nc:   plain\nroot:   \n  child:   value\n`)).toEqual({ rows: [['a', '  padded  '], ['b', "it's"], ['c', 'plain'], ['root.child', 'value']], rejected: 0 });
+    for (const scalar of ['!tag value', '{a: b}', '[a]', '|', '>', '- item', '"bad\\q"']) {
+      expect(parseYaml(`a:   ${scalar}\n`).rejected).toBe(1);
+      expect(parseYaml(`"a":   ${scalar}\n`).rejected).toBe(1);
+    }
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

@@ -132,7 +132,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       }
       if (end === -1 || content[end + 1] !== ':') { rejected++; continue; }
       keyText = content.slice(0, end + 1);
-      rest = content.slice(end + 2).replace(/^ /, '');
+      rest = content.slice(end + 2);
     } else {
       const m = /^([^:]+):(?: (.*))?$/.exec(content);
       if (!m) { rejected++; continue; }
@@ -140,6 +140,9 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       rest = m[2] ?? '';
       if (keyText === '') { rejected++; continue; }
     }
+    // Separation spaces are syntax, not part of the scalar. Quoted interior
+    // spaces remain untouched, and syntax checks see the actual first token.
+    rest = rest.replace(/^ +/, '');
     const key = keyText.startsWith('"') || keyText.startsWith("'") ? unquote(keyText) : keyText;
     if (key === null || key === '') { rejected++; continue; }
     // Popped frames with no children were bare `key:` null leaves: reject.

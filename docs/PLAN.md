@@ -4667,3 +4667,10 @@ Single and double quoted YAML scalars reject unescaped interior closing quotes,
 while doubled apostrophes and escaped double quotes retain their meaning.
 Formats468/SDK830/permissions50/tokens48/API37/342 pass.
 [Review0976](reviews/0976-yaml-malformed-quotes.md). No UI change.
+
+
+### YAML separator spaces
+Extra spaces after a map colon are syntax rather than scalar text, so quote
+decoding and unsupported-syntax checks see the actual value token.
+Formats474/SDK830/permissions50/tokens48/API37/343 pass.
+[Review0977](reviews/0977-yaml-separator-spaces.md). No UI change.
