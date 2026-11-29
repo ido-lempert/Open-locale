@@ -3952,3 +3952,10 @@ Ten locale-format exports reject repeated branches400 after membership. Empty/ma
 compatibility and unknown branch404 retained. Formats374/API34/318/SDK458/OTA166
 pass. Bundle/import query metadata unchanged. No UI change.
 [Review0943](docs/reviews/0943-format-export-branch-shapes.md).
+
+
+### Export-bundle query shapes
+Export bundles reject repeated branch/mode queries400 after format/access checks.
+Default ZIP bytes, branch compatibility and raw/safe CSV retained. Formats420/
+API34/318/SDK458/OTA166 pass. Import query metadata unchanged. No UI change.
+[Review0944](docs/reviews/0944-export-bundle-query-shapes.md).

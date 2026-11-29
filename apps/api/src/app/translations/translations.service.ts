@@ -510,7 +510,7 @@ export class TranslationsService {
   // exporters, so text formats are byte-equal to their single-locale
   // endpoints; the json entry is the flat map pretty-printed (the flat
   // endpoint body is the same map, serialized without whitespace).
-  async exportBundle(userId: string, projectId: string, format: string, branch?: string, mode?: string): Promise<{ zip: Buffer; filename: string }> {
+  async exportBundle(userId: string, projectId: string, format: string, branch?: unknown, mode?: unknown): Promise<{ zip: Buffer; filename: string }> {
     const exporters: Record<string, { ext: string; run: (locale: string) => Promise<string> }> = {
       json: { ext: '.json', run: async (l) => JSON.stringify(await this.exportJson(userId, projectId, l, true, branch), null, 2) + '\n' },
       // Same default as the single-locale CSV export: spreadsheet-safe.
@@ -530,6 +530,12 @@ export class TranslationsService {
     const exporter = Object.prototype.hasOwnProperty.call(exporters, format) ? exporters[format] : undefined;
     if (!exporter) throw new BadRequestException(`Unknown bundle format ${format}; expected one of ${Object.keys(exporters).join(', ')}`);
     const project = await this.projects.getFor(userId, projectId);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    if (mode !== undefined && typeof mode !== 'string') {
+      throw new BadRequestException('mode must be a single string');
+    }
     const locales = project.locales.map((l) => l.code).sort((a, b) => a.localeCompare(b));
     const entries = [] as { name: string; data: Buffer }[];
     for (const locale of locales) {

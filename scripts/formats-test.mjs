@@ -59,6 +59,23 @@ try {
     check(`${format} unknown branch404`, (await fetch(`${path}?branch=missing-format-branch`, { headers })).status === 404);
   }
 
+  for (const format of ['json', 'csv']) {
+    const path = `${API}${P}/export-bundle/${format}`;
+    const headers = { Authorization: `Bearer ${at}` };
+    const original = Buffer.from(await (await fetch(path, { headers })).arrayBuffer());
+    for (const query of ['branch=main&branch=main', 'branch=main&branch=other', 'branch=&branch=', 'mode=raw&mode=raw', 'mode=raw&mode=safe', 'mode=&mode=']) {
+      const res = await fetch(`${path}?${query}`, { headers });
+      check(`${format} bundle repeated query400 ${query}`, res.status === 400 && !res.headers.has('content-disposition'));
+      check(`${format} bundle repeated query auth401 ${query}`, (await fetch(`${path}?${query}`)).status === 401);
+      check(`${format} bundle repeated query nonmember404 ${query}`, (await fetch(`${path}?${query}`, { headers: { Authorization: `Bearer ${bt}` } })).status === 404);
+    }
+    for (const query of ['branch=', 'branch=main', 'mode=', 'mode=safe']) {
+      const res = await fetch(`${path}?${query}`, { headers });
+      check(`${format} bundle compatible ${query}`, res.status === 200 && Buffer.from(await res.arrayBuffer()).equals(original));
+    }
+    check(`${format} bundle unknown branch404`, (await fetch(`${path}?branch=missing-bundle-branch`, { headers })).status === 404);
+  }
+
   // Isolated project: prototype-named keys must survive real import/export.
   const protoProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Prototype data', slug: 'proto-data', locales: ['en'] } })).json;
   const protoPath = `/projects/${protoProject.id}`;
