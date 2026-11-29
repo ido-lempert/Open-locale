@@ -4008,3 +4008,10 @@ Preview and real import reject multiple non-null format fields400 before parser
 dispatch, avoiding different preview/commit format precedence. Null fields remain
 absent-compatible. SDK567/formats430/permissions50/tokens48/API34/318 pass.
 [Review0951](docs/reviews/0951-import-format-ambiguity.md). No UI change.
+
+
+### Import NUL text parity
+Preview and import reject NUL in parsed string names/values/plural forms400
+before snapshot/run creation, rather than predicting writes PostgreSQL rejects.
+SDK598/formats430/permissions50/tokens48/API34/318 pass.
+[Review0952](docs/reviews/0952-import-nul-text-parity.md). No UI change.

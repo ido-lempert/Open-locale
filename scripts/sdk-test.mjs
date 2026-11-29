@@ -525,6 +525,25 @@ try {
     check(`null format fields do not create ambiguity ${suffix}`, res.status === 201);
   }
 
+  const nulBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [label, body] of [
+    ['JSON key', { entries: { ['nul'+String.fromCharCode(0)+'key']: 'value' } }],
+    ['JSON value', { entries: { 'nul.value': 'a'+String.fromCharCode(0)+'b' } }],
+    ['CSV key', { csv: 'key,value\nnul'+String.fromCharCode(0)+'key,value' }],
+    ['CSV value', { csv: 'key,value\nnul.csv,a'+String.fromCharCode(0)+'b' }],
+    ['ARB plural one', { arb: JSON.stringify({ 'nul.plural': '{count, plural, one {a'+String.fromCharCode(0)+'b} other {many}}' }) }],
+  ]) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body });
+      check(`NUL ${label} rejects400 ${suffix}`, res.status === 400 && /NUL/.test(res.json?.message ?? '') && !/Prisma/.test(JSON.stringify(res.json)));
+      check(`NUL ${label} auth401 ${suffix}`, (await call(path, { method: 'POST', body })).status === 401);
+      check(`NUL ${label} nonmember404 ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body })).status === 404);
+    }
+  }
+  const nulAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('NUL imports leave keys runs snapshots unchanged', nulBefore === nulAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

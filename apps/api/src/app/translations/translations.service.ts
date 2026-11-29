@@ -845,6 +845,16 @@ export class TranslationsService {
     return null;
   }
 
+  private assertImportText(flat: Record<string, string>, plurals?: Record<string, Record<string, string>>) {
+    // PostgreSQL text/JSONB cannot preserve NUL. Check parsed values as well
+    // as names, including plural forms that differ from the plain other value.
+    const hasNul = (value: string) => value.includes('\u0000');
+    if (Object.entries(flat).some(([name, value]) => hasNul(name) || hasNul(value)) ||
+        (plurals && Object.values(plurals).some(forms => Object.values(forms).some(hasNul)))) {
+      throw new BadRequestException('Import names and values must not contain NUL characters');
+    }
+  }
+
   async importPreview(userId: string, projectId: string, locale: string, dto: ImportJsonDto, branch?: string) {
     const parsed = dto.yaml != null
       ? { entries: this.parseYamlEntries(dto, locale), untranslatedSkipped: 0 }
@@ -858,6 +868,7 @@ export class TranslationsService {
       throw new BadRequestException(`Locale ${locale} is not part of this project`);
     }
     const { flat, rejected } = flattenJson(parsed.entries);
+    this.assertImportText(flat, 'plurals' in parsed ? parsed.plurals : undefined);
     let keysCreated = 0;
     let translationsUpserted = 0;
     let unchangedSkipped = 0;
@@ -934,6 +945,7 @@ export class TranslationsService {
       throw new BadRequestException(`Locale ${locale} is not part of this project`);
     }
     const { flat, rejected } = flattenJson(entries);
+    this.assertImportText(flat, plurals);
     // Serialize bulk mutations per project (imports and restores share the
     // same lock) so automatic snapshots capture an authoritative pre-mutation
     // state. Single-instance in-process mutex; see LocksService for why not a
