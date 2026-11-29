@@ -4160,3 +4160,10 @@ SDK823/formats460/permissions50/tokens48/API36/336 pass.
 Ignore commented plist entries before scanning; invalid/unfinished comments
 reject. Escaped literal comment text preserved. SDK830/formats460/permissions50/
 tokens48/API37/339 pass. [Review0973](docs/reviews/0973-stringsdict-comment-isolation.md). No UI change.
+
+
+### YAML empty-segment export fallback
+Nonempty names with empty dot segments export as one complete flat map, avoiding
+empty nested keys the subset parser rejects. Ordinary nesting retained.
+Formats462/SDK830/permissions50/tokens48/API37/340 pass.
+[Review0974](docs/reviews/0974-yaml-empty-segment-fallback.md). No UI change.

@@ -850,6 +850,16 @@ try {
   const brBundle = readZip(Buffer.from(await (await fetch(`${API}${P}/export-bundle/json?branch=preview-branch`, { headers: { Authorization: `Bearer ${at}` } })).arrayBuffer()));
   check('bundle respects the branch scope', !JSON.parse(mainBundle.get('en.json').toString('utf8'))['pv.scoped'] && JSON.parse(brBundle.get('en.json').toString('utf8'))['pv.scoped'] === 'on branch');
 
+  const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
+  const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
+  const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
+  await call(`${yamlEmptyBase}/import/en`, { token: at, method: 'POST', body: { entries: yamlEmptyEntries } });
+  const yamlEmptyOut = await (await fetch(`${API}${yamlEmptyBase}/export/en/yaml`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('YAML empty dotted segments export complete flat map', yamlEmptyOut.includes('(flat: a key contains an empty dot segment)') && Object.keys(yamlEmptyEntries).every(name => yamlEmptyOut.includes('"'+name+'":')));
+  const yamlEmptyRound = await call(`${yamlEmptyBase}/import/en`, { token: at, method: 'POST', body: { yaml: yamlEmptyOut } });
+  const yamlEmptyAfter = (await call(`${yamlEmptyBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML empty dotted segments reimport exact names unchanged', yamlEmptyRound.status === 201 && yamlEmptyRound.json?.translationsUpserted === 0 && yamlEmptyRound.json?.unchangedSkipped === 4 && Object.keys(yamlEmptyAfter).length === 4 && Object.entries(yamlEmptyEntries).every(([name,value]) => yamlEmptyAfter[name] === value));
+
   // Import bundle: export a zip from FMT and import it into a fresh project.
   const proj2 = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT2', slug: 'fmt2', locales: ['en', 'he'] } })).json;
   const P2 = `/projects/${proj2.id}`;

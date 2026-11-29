@@ -15,6 +15,14 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(out).not.toContain('"a":\n');
   });
 
+  it('exports nonempty names with empty dotted segments as a complete flat map', () => {
+    const rows: [string, string][] = [['.a', 'lead'], ['b.', 'trail'], ['c..d', 'middle'], ['normal.child', 'normal']];
+    const out = toYaml(rows, 'en');
+    expect(out).toContain('flat: a key contains an empty dot segment');
+    expect(out).toContain('"normal.child": "normal"');
+    expect(parseYaml(out, 'en')).toEqual({ rows, rejected: 0 });
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

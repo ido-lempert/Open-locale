@@ -23,9 +23,10 @@ export function toYaml(rows: [string, string][], localeRoot?: string): string {
   const pad1 = localeRoot ? '  ' : '';
   const keys = rows.map(([k]) => k);
   const collides = keys.some((k) => keys.some((o) => o !== k && o.startsWith(k + '.')));
-  if (collides) {
+  const emptySegment = keys.some(key => key.length > 0 && key.split('.').some(part => part === ''));
+  if (collides || emptySegment) {
     const body = rows.map(([k, v]) => `${pad1}"${yamlEscapeDouble(k)}": "${yamlEscapeDouble(v)}"`).join('\n');
-    return `# open-locale export (flat: a key is a dot-prefix of another)\n${rootLine}${body}\n`;
+    return `# open-locale export (flat: ${collides ? 'a key is a dot-prefix of another' : 'a key contains an empty dot segment'})\n${rootLine}${body}\n`;
   }
   // Build a nested tree, then emit with 2-space indentation.
   const tree = new Map<string, unknown>();
