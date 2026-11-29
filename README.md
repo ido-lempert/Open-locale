@@ -4072,3 +4072,10 @@ SDK native-browser26/crypto132/URL81/redirect100/startup3/package2 pass.
 Sync first timed out mid-suite then hit stale socket; alternate-port unchanged
 full run completed644. Staged checkpoint, not uninterrupted/UI acceptance.
 [Review0960](docs/reviews/0960-import-downstream-checkpoint.md).
+
+
+### Sync startup fail-closed verification
+Sync suite skips stopping an already-failed PostgreSQL start, avoiding silent
+exit0 during unresolved cleanup. Real occupied-port harness baseline fails then
+passes3; unchanged full sync644 passes. [Review0961](docs/reviews/0961-sync-startup-fail-closed.md).
+No application/UI change.

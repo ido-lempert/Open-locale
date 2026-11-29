@@ -61,12 +61,13 @@ async function call(path, { jwt, apiKey, method = 'GET', body } = {}) {
 const dataDir = mkdtempSync(join(tmpdir(), 'ol-pg-sync-'));
 const pg = new EmbeddedPostgres({ databaseDir: dataDir, user: 'postgres', password: 'postgres', port: PG_PORT, persistent: false });
 let api,prisma,repositoryFixture;
+let pgStarted = false;
 let repoCalls=0,repoText='{"fromRepo":"verified bytes"}',repoStatus=200,repoGate,releaseRepo,repoSeen,repoMethod,repoAuth;
 repositoryFixture=createServer(async(req,res)=>{repoCalls++;repoMethod=req.method;repoAuth=req.headers.authorization;req.resume();if(repoSeen)repoSeen();if(repoGate)await repoGate;const bytes=Buffer.from(repoText);res.writeHead(repoStatus,{'content-type':'application/json'});res.end(JSON.stringify({type:'file',path:'updated/en.json',encoding:'base64',size:bytes.length,sha:createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'),content:bytes.toString('base64')}));});
 await new Promise(r=>repositoryFixture.listen(0,'127.0.0.1',r));
 const repoOrigin=`http://127.0.0.1:${repositoryFixture.address().port}`;
 try {
-  await pg.initialise(); await pg.start(); await pg.createDatabase('openlocale_sync');
+  await pg.initialise(); await pg.start(); pgStarted = true; await pg.createDatabase('openlocale_sync');
   const url = `postgresql://postgres:postgres@localhost:${PG_PORT}/openlocale_sync`;
   execFileSync(join(root, 'node_modules', '.bin', 'prisma'), ['migrate', 'deploy'], {
     env: { ...process.env, DATABASE_URL: url }, stdio: 'pipe' });
@@ -1903,7 +1904,11 @@ export {runRepositoryEffectStep} from './apps/api/src/app/github/repository-effe
 finally {
  for(const file of [freshBundle,join(root,'.tmp-fresh-services.cjs'),join(root,'.tmp-fresh-services.ts')])rmSync(file,{force:true});
  if(api) { const stopped=new Promise(resolve=>api.once('close',resolve));api.kill('SIGTERM');await stopped; }
- await new Promise(r=>repositoryFixture.close(r));await prisma?.$disconnect();await pg.stop();rmSync(dataDir,{recursive:true,force:true});
+ await new Promise(r=>repositoryFixture.close(r));await prisma?.$disconnect();
+ // Failed start already exited the child; stop() would wait for an exit that
+ // cannot fire again and allow an incomplete suite to exit through beforeExit.
+ if(pgStarted)await pg.stop();
+ rmSync(dataDir,{recursive:true,force:true});
 }
 console.log(failures ? `sync-preview: ${failures} FAILURES` : 'sync-preview pass complete');
 process.exit(failures?1:0);
