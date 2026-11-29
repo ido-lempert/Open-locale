@@ -613,6 +613,20 @@ try {
   const quoteAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('malformed CSV quoting leaves keys runs snapshots unchanged', quoteBefore === quoteAfter);
 
+  for (const [label, csv, expected] of [
+    ['CR', 'key,value\rcr.first,one\rcr.second,two\r', { 'cr.first': 'one', 'cr.second': 'two' }],
+    ['mixed', 'key,value\r\nmixed.first,"a\rb"\rmixed.second,two\nmixed.third,three\r\n', { 'mixed.first': 'a\rb', 'mixed.second': 'two', 'mixed.third': 'three' }],
+  ]) {
+    const before = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+    const preview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { csv } });
+    check(`CSV ${label} preview counts all rows`, preview.status === 201 && preview.json?.keysCreated === Object.keys(expected).length && preview.json?.failed === 0);
+    const after = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+    check(`CSV ${label} preview remains read only`, before === after);
+    const actual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { csv } });
+    const exported = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+    check(`CSV ${label} actual matches preview and exact text`, actual.status === 201 && actual.json?.keysCreated === Object.keys(expected).length && actual.json?.translationsUpserted === preview.json?.translationsUpserted && Object.entries(expected).every(([name, value]) => exported[name] === value));
+  }
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

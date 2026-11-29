@@ -4529,3 +4529,10 @@ Unterminated quoted fields, bare quotes in unquoted fields and trailing text
 after closing quotes reject400 before preview/write. Quoted multiline/escaped
 quotes/empty fields and LF/CRLF retained. SDK683/formats430/permissions50/
 tokens48/API34/323 pass. [Review0956](reviews/0956-csv-quote-validation.md). No UI change.
+
+
+### Preserve CSV carriage-return row boundaries
+Standalone CR now ends a CSV record; CRLF counts once, quoted CR stays literal.
+Mixed row endings import exact values instead of merging/discarding rows.
+SDK689/formats430/permissions50/tokens48/API34/324 pass.
+[Review0957](reviews/0957-csv-cr-row-boundaries.md). No UI change.

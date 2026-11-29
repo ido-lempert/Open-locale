@@ -22,6 +22,11 @@ describe('csv', () => {
     expect(parseCsv('"a","b""c"')).toEqual({ rows: [['a', 'b"c']], rejected: 0 });
   });
 
+  it('accepts standalone CR and mixed row endings without dropping quoted CR', () => {
+    expect(parseCsv('key,value\ra,one\rb,two\r')).toEqual({ rows: [['a', 'one'], ['b', 'two']], rejected: 0 });
+    expect(parseCsv('key,value\r\na,"x\ry"\rb,two\nc,three\r\n')).toEqual({ rows: [['a', 'x\ry'], ['b', 'two'], ['c', 'three']], rejected: 0 });
+  });
+
   it('drops a key,value header', () => {
     expect(parseCsv('key,value\na,b\n').rows).toEqual([['a', 'b']]);
   });

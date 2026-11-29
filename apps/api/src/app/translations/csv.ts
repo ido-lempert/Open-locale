@@ -33,7 +33,7 @@ export function parseCsv(text: string): { rows: [string, string][]; rejected: nu
       inQuotes = true; i++; continue;
     }
     if (c === ',') { endField(); i++; continue; }
-    if (c === '\r') { i++; continue; }
+    if (c === '\r') { endRecord(); i += text[i + 1] === '\n' ? 2 : 1; continue; }
     if (c === '\n') { endRecord(); i++; continue; }
     if (closedQuote) malformed = true;
     field += c; i++;
