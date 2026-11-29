@@ -55,13 +55,15 @@ export function parseIosStrings(text: string): { rows: [string, string][]; rejec
   const rows: [string, string][] = [];
   let rejected = 0;
   const masked = maskComments(text);
-  // One entry per line: "key" = "value"; with escaped quotes allowed inside.
-  const re = /^"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;\s*$/gm;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(masked.text)) !== null) {
-    rows.push([unesc(m[1]), unesc(m[2])]);
+  // Match each physical line separately: whitespace must never join entries
+  // across line boundaries. Masked comments can precede the opening quote.
+  const re = /^[ \t\ufeff]*"((?:[^"\\]|\\.)*)"[ \t]*=[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*;[ \t]*$/;
+  for (const line of masked.text.split(/\r\n|\r|\n/)) {
+    if (!line.trim()) continue;
+    const match = re.exec(line);
+    if (!match) { rejected++; continue; }
+    rows.push([unesc(match[1]), unesc(match[2])]);
   }
-  const nonEmpty = masked.text.split('\n').filter(line => line.trim());
-  rejected = Math.max(0, nonEmpty.length - rows.length) + Number(masked.unfinished);
+  rejected += Number(masked.unfinished);
   return { rows, rejected };
 }

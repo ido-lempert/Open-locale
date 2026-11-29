@@ -4614,3 +4614,9 @@ Mask comments before parsing entries, preserving comment-like quoted text and
 trailing comments. Disabled rows never become translations; unfinished block
 comments reject. SDK758/formats460/permissions50/tokens48/API35/332 pass.
 [Review0968](reviews/0968-ios-comment-isolation.md). No UI change.
+
+
+### iOS indented and commented entry lines
+Parse iOS strings per physical line with horizontal indentation/prefix comments
+allowed; never join lines into one entry. SDK760/formats460/permissions50/
+tokens48/API35/333 pass. [Review0969](reviews/0969-ios-entry-line-whitespace.md). No UI change.

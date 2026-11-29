@@ -724,6 +724,13 @@ try {
   const commentAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('iOS unfinished comments leave keys runs snapshots unchanged', commentBefore === commentAfter);
 
+  const indentedIos = '  "indent.first" = "first";\n/* context */ "indent.second" = "second";\n\t"indent.third" = "third";';
+  const indentPreview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { strings: indentedIos } });
+  check('iOS indented and prefix-comment entries preview', indentPreview.status === 201 && indentPreview.json?.keysCreated === 3 && indentPreview.json?.failed === 0);
+  const indentActual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { strings: indentedIos } });
+  const indentFlat = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+  check('iOS indented and prefix-comment entries import exact text', indentActual.status === 201 && indentActual.json?.keysCreated === 3 && indentFlat['indent.first'] === 'first' && indentFlat['indent.second'] === 'second' && indentFlat['indent.third'] === 'third');
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });
