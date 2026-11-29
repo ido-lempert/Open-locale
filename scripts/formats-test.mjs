@@ -870,6 +870,24 @@ try {
   const bundleProbeAfter = JSON.stringify({ keys: (await call(`${P2}/keys`, { token: at })).json, runs: (await call(`${P2}/imports`, { token: at })).json, snapshots: (await call(`${P2}/snapshots`, { token: at })).json });
   check('invalid bundle import branch creates no keys runs snapshots', bundleProbeAfter === bundleProbeBefore);
 
+  const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
+  const { buildZip: buildFixtureZip } = await import('data:text/javascript;base64,'+Buffer.from(zipSource).toString('base64'));
+  const encodingProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Encoding fixture', slug: 'encoding-fixture', locales: ['en', 'he'] } })).json;
+  const encodingBase = `/projects/${encodingProject.id}`;
+  for (const [label, invalid] of [['invalid', Buffer.from([0xff])], ['truncated', Buffer.from([0xe2,0x82])], ['overlong', Buffer.from([0xc0,0xaf])]]) {
+    const archive = buildFixtureZip([
+      { name: 'en.json', data: Buffer.concat([Buffer.from('{"bad":"'), invalid, Buffer.from('"}')]) },
+      { name: 'he.json', data: Buffer.from(JSON.stringify({ literal: 'valid replacement '+String.fromCharCode(0xfffd) })) },
+    ]);
+    const response = await fetch(`${API}${encodingBase}/import-bundle/json`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: archive });
+    const result = await response.json();
+    check(`bundle ${label} UTF8 reports locale400 without replacement import`, response.status === 201 && result.failedLocales?.some(l => l.locale === 'en' && l.status === 400 && /UTF-8/.test(l.error)) && !result.imported?.some(l => l.locale === 'en'));
+    check(`bundle ${label} UTF8 valid neighbor still imports exact replacement character`, result.imported?.some(l => l.locale === 'he') && (await call(`${encodingBase}/export/he?flat=true`, { token: at })).json.literal === 'valid replacement '+String.fromCharCode(0xfffd));
+    const encodingRuns = (await call(`${encodingBase}/imports`, { token: at })).json;
+    const encodingSnaps = (await call(`${encodingBase}/snapshots`, { token: at })).json;
+    check(`bundle ${label} UTF8 invalid locale creates no key run or snapshot`, Object.keys((await call(`${encodingBase}/export/en?flat=true`, { token: at })).json).length === 0 && encodingRuns.every(r => r.localeCode !== 'en') && encodingSnaps.length === encodingRuns.length);
+  }
+
   const impBundle = await fetch(`${API}${P2}/import-bundle/json`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip });
   const impBundleJson = await impBundle.json();
   const heIn2 = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

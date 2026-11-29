@@ -622,7 +622,15 @@ export class TranslationsService {
         else if (candidates.length > 1) { skipped.push({ name: entry.name, reason: `stem matches multiple locales (${candidates.join(', ')})` }); continue; }
       }
       if (!locale) { skipped.push({ name: entry.name, reason: 'no project locale matches the entry name' }); continue; }
-      const text = entry.data.toString('utf8');
+      let text: string;
+      try {
+        // Do not silently turn invalid source bytes into replacement characters.
+        // Preserve a decoded BOM for each format's existing parser policy.
+        text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(entry.data);
+      } catch {
+        failedLocales.push({ locale, status: 400, error: 'Bundle entry must contain valid UTF-8 text' });
+        continue;
+      }
       if (text.length > 2_000_000) { failedLocales.push({ locale, status: 413, error: 'entry exceeds the 2,000,000 character per-file limit' }); continue; }
       try {
         const res = (await importer.run(locale, text)) as Record<string, unknown>;

@@ -4565,3 +4565,10 @@ Sync suite skips stopping an already-failed PostgreSQL start, avoiding silent
 exit0 during unresolved cleanup. Real occupied-port harness baseline fails then
 passes3; unchanged full sync644 passes. [Review0961](reviews/0961-sync-startup-fail-closed.md).
 No application/UI change.
+
+
+### Strict UTF-8 bundle import text
+ZIP locale entries with invalid UTF-8 report locale400 before writes rather
+than replacement-decoding corrupted bytes. Valid neighboring locales still
+import; literal replacement characters preserved. Formats439/SDK715/permissions50/
+tokens48/API34/326 pass. [Review0962](reviews/0962-bundle-utf8-text.md). No UI change.
