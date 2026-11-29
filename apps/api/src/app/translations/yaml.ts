@@ -184,7 +184,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     } else {
       // Plain scalar comments are not value syntax. No scalar typing.
       value = rest.replace(/ #.*$/, '');
-      if (FORBIDDEN_PLAIN_START.test(value) || FORBIDDEN_ANYWHERE_RE.test(value)) { rejected++; continue; }
+      if (FORBIDDEN_PLAIN_START.test(value) || FORBIDDEN_ANYWHERE_RE.test(value) || /:(?:\s|$)/.test(value)) { rejected++; continue; }
     }
     if (seen.has(flat)) { rejected++; continue; }
     seen.add(flat);

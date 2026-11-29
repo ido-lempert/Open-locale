@@ -932,6 +932,12 @@ try {
   const realAnchorAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML real syntax before a comment still rejects without writes', realAnchorYaml.status === 400 && JSON.stringify(realAnchorAfter) === JSON.stringify(commentTokenAfter));
 
+  for (const [label, value] of [['mapping', 'inner: value'], ['trailing', 'trailing:'], ['tab', 'inner:\tvalue']]) {
+    const colonYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `valid: safe\nbad: ${value}\n` } });
+    const colonAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+    check(`YAML plain colon ${label} rejects without writes`, colonYaml.status === 400 && JSON.stringify(colonAfter) === JSON.stringify(commentTokenAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

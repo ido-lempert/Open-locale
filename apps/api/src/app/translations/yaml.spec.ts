@@ -101,6 +101,11 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('a: "literal # &anchor"\n')).toEqual({ rows: [['a', 'literal # &anchor']], rejected: 0 });
   });
 
+  it('rejects mapping-like plain values but preserves literal quoted colons and URLs', () => {
+    for (const value of ['inner: value', 'trailing:', 'inner:\tvalue']) expect(parseYaml(`a: ${value}\n`).rejected).toBe(1);
+    expect(parseYaml('a: https://example.invalid/path\nb: a:b\nc: "inner: value"\nd: plain # comment: text\n')).toEqual({ rows: [['a', 'https://example.invalid/path'], ['b', 'a:b'], ['c', 'inner: value'], ['d', 'plain']], rejected: 0 });
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

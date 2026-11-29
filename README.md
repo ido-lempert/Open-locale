@@ -4251,3 +4251,10 @@ Existing plain-scalar trailing comment removal precedes unsupported-token
 checks, so syntax-like comment text does not reject ordinary values.
 Formats498/SDK885/permissions50/tokens48/API37/351 pass.
 [Review0986](docs/reviews/0986-yaml-comment-boundary.md). No UI change.
+
+
+### YAML plain colon syntax
+Reject mapping-like plain scalar colon tokens followed by whitespace/end.
+Quoted literal colons, URLs and comment-only colons remain valid.
+Formats501/SDK885/permissions50/tokens48/API37/352 pass.
+[Review0987](docs/reviews/0987-yaml-plain-colons.md). No UI change.
