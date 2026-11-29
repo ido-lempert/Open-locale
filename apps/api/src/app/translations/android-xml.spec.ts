@@ -1,0 +1,16 @@
+import { parseAndroidXml, toAndroidXml } from './android-xml';
+
+describe('Android XML comments', () => {
+  it('does not parse disabled resources or a commented root', () => {
+    expect(parseAndroidXml('<resources><!-- <string name="ghost">bad</string> --><string name="live">good</string></resources>')).toEqual({ rows: [['live', 'good']], plurals: [], rejected: 0 });
+    expect(parseAndroidXml('<!-- <resources><string name="ghost">bad</string></resources> -->').rejected).toBeGreaterThan(0);
+  });
+  it('preserves escaped comment-like values and joins text around real comments', () => {
+    const rows: [string, string][] = [['k', '<!-- literal -->']];
+    expect(parseAndroidXml(toAndroidXml(rows)).rows).toEqual(rows);
+    expect(parseAndroidXml('<resources><string name="k">a<!-- note -->b</string></resources>').rows).toEqual([['k', 'ab']]);
+  });
+  it('rejects unfinished comments and invalid double hyphens', () => {
+    for (const text of ['<resources><!-- unfinished', '<resources><!-- bad -- text --></resources>']) expect(parseAndroidXml(text).rejected).toBeGreaterThan(0);
+  });
+});

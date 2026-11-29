@@ -750,6 +750,19 @@ try {
   const androidDuplicateAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('duplicate Android keys leave keys runs snapshots unchanged', androidDuplicateBefore === androidDuplicateAfter);
 
+  const commentedAndroid = '<resources><!-- <string name="android.ghost">disabled</string><plurals name="android.ghostplural"><item quantity="other">disabled</item></plurals> --><string name="android.live">active &lt;!-- literal --&gt;</string></resources>';
+  const androidCommentPreview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { xml: commentedAndroid } });
+  check('Android comment preview counts only active resource', androidCommentPreview.status === 201 && androidCommentPreview.json?.keysCreated === 1);
+  const androidCommentActual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { xml: commentedAndroid } });
+  const androidCommentFlat = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+  check('Android comments never import disabled strings plurals', androidCommentActual.status === 201 && androidCommentActual.json?.keysCreated === 1 && !Object.hasOwn(androidCommentFlat, 'android.ghost') && !Object.hasOwn(androidCommentFlat, 'android.ghostplural') && androidCommentFlat['android.live'] === 'active <!-- literal -->');
+  const androidCommentBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const xml of ['<resources><!-- unfinished <string name="android.bad">bad</string></resources>', '<resources><!-- invalid -- inner --><string name="android.bad">bad</string></resources>']) {
+    for (const suffix of ['', '?dryRun=true']) check(`Android malformed comment400 ${suffix}`, (await call(`${probeBase}/import/he${suffix}`, { token: a.accessToken, method: 'POST', body: { xml } })).status === 400);
+  }
+  const androidCommentAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('Android invalid comments leave keys runs snapshots unchanged', androidCommentBefore === androidCommentAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

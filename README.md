@@ -4141,3 +4141,9 @@ Decoded names must be unique across Android string/plural entries before
 preview/write. Equal values and cross-type collisions reject400. SDK791/
 formats460/permissions50/tokens48/API35/333 pass.
 [Review0970](docs/reviews/0970-android-duplicate-import-names.md). No UI change.
+
+
+### Android XML comment isolation
+Ignore commented resources before scanning; reject unfinished/invalid comments.
+Escaped literal comment-like text remains exact. SDK798/formats460/permissions50/
+tokens48/API36/336 pass. [Review0971](docs/reviews/0971-android-comment-isolation.md). No UI change.

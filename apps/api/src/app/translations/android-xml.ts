@@ -63,6 +63,14 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   const rows: [string, string][] = [];
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
+  // Comments are not resources, even when they contain valid-looking tags.
+  // Remove complete comments before scanning, reject invalid/unfinished ones.
+  text = text.replace(/<!--([\s\S]*?)-->/g, (_comment, body: string) => {
+    if (body.includes('--') || body.endsWith('-')) rejected++;
+    return '';
+  });
+  if (text.includes('<!--') || text.includes('-->')) rejected++;
+
   if (!/<resources[\s>]/.test(text)) {
     // No <resources> root: not an Android strings document. Reject instead
     // of silently importing zero keys (wrong-format file pick).
