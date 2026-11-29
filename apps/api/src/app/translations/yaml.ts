@@ -147,12 +147,12 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       stack.push({ indent, prefix: flat, children: 0 });
       continue;
     }
-    if (FORBIDDEN_PLAIN_START.test(rest) || FORBIDDEN_ANYWHERE_RE.test(rest)) { rejected++; continue; }
     let value: string | null;
     if (rest.startsWith('"') || rest.startsWith("'")) {
       value = unquote(rest);
       if (value === null) { rejected++; continue; }
     } else {
+      if (FORBIDDEN_PLAIN_START.test(rest) || FORBIDDEN_ANYWHERE_RE.test(rest)) { rejected++; continue; }
       // Plain scalar: strip a trailing ' # comment', no typing.
       value = rest.replace(/ #.*$/, '');
     }

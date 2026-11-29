@@ -850,6 +850,18 @@ try {
   const brBundle = readZip(Buffer.from(await (await fetch(`${API}${P}/export-bundle/json?branch=preview-branch`, { headers: { Authorization: `Bearer ${at}` } })).arrayBuffer()));
   check('bundle respects the branch scope', !JSON.parse(mainBundle.get('en.json').toString('utf8'))['pv.scoped'] && JSON.parse(brBundle.get('en.json').toString('utf8'))['pv.scoped'] === 'on branch');
 
+  const yamlQuotedProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML quoted', slug: 'yaml-quoted', locales: ['en'] } })).json;
+  const yamlQuotedBase = `/projects/${yamlQuotedProject.id}`;
+  const yamlQuotedEntries = { anchor: 'use &name here', alias: 'use *name here', tag: 'use !name here', list: '- item', flow: '{a: b}' };
+  await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { entries: yamlQuotedEntries } });
+  const yamlQuotedOut = await (await fetch(`${API}${yamlQuotedBase}/export/en/yaml`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const yamlQuotedRound = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: yamlQuotedOut } });
+  const yamlQuotedAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML quoted syntax-like values reimport unchanged', yamlQuotedRound.status === 201 && yamlQuotedRound.json?.unchangedSkipped === 5 && yamlQuotedRound.json?.translationsUpserted === 0 && Object.keys(yamlQuotedAfter).length === 5 && Object.entries(yamlQuotedEntries).every(([name,value]) => yamlQuotedAfter[name] === value));
+  const yamlPlainSyntax = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'bad: use &name here\nother: use *name here\nthird: use !name here\n' } });
+  const yamlPlainAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML unquoted syntax-like values still rejected without writes', yamlPlainSyntax.status === 400 && JSON.stringify(yamlPlainAfter) === JSON.stringify(yamlQuotedAfter));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

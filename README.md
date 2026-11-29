@@ -4167,3 +4167,10 @@ Nonempty names with empty dot segments export as one complete flat map, avoiding
 empty nested keys the subset parser rejects. Ordinary nesting retained.
 Formats462/SDK830/permissions50/tokens48/API37/340 pass.
 [Review0974](docs/reviews/0974-yaml-empty-segment-fallback.md). No UI change.
+
+
+### Quoted YAML scalar roundtrips
+Quoted literal anchor/alias/tag-like text no longer trips plain YAML syntax
+rejection. Unquoted unsupported syntax still rejects before writes.
+Formats464/SDK830/permissions50/tokens48/API37/341 pass.
+[Review0975](docs/reviews/0975-yaml-quoted-scalars.md). No UI change.

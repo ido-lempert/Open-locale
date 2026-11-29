@@ -23,6 +23,13 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml(out, 'en')).toEqual({ rows, rejected: 0 });
   });
 
+  it('preserves quoted syntax-like text rather than treating it as YAML structure', () => {
+    const rows: [string, string][] = [['anchor', 'use &name here'], ['alias', 'use *name here'], ['tag', 'use !name here'], ['list', '- item'], ['flow', '{a: b}']];
+    expect(parseYaml(toYaml(rows, 'en'), 'en')).toEqual({ rows: [...rows].sort(([a], [b]) => a.localeCompare(b)), rejected: 0 });
+    expect(parseYaml("a: 'use &name here'\nb: 'use *name here'\nc: 'use !name here'\n")).toEqual({ rows: [['a', 'use &name here'], ['b', 'use *name here'], ['c', 'use !name here']], rejected: 0 });
+    expect(parseYaml('a: use &name here\nb: use *name here\nc: use !name here\n').rejected).toBe(3);
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],
