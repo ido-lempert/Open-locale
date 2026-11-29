@@ -4466,3 +4466,10 @@ JSON export rejects repeated flat/format queries400 after membership rather than
 silently changing nested/flat output. Single-selector precedence/defaults retained.
 SDK500/formats430/API34/318/OTA166 pass. No UI change.
 [Review0947](reviews/0947-json-shape-selector-queries.md).
+
+
+### Fresh web/API and import-export checkpoint
+Uncached web/API builds, web315/3864 (three disjoint shards), API34/318 pass.
+Fresh formats430/SDK500/OTA166/permissions50 =1146 integration checks plus SDK
+contracts pass. Staged, not uninterrupted; no new UI/browser acceptance claim.
+[Review0948](reviews/0948-web-api-import-export-checkpoint.md).
