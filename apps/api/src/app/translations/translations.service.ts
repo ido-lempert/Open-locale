@@ -716,6 +716,11 @@ export class TranslationsService {
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} unsupported or unparsable element(s) in Android XML: a missing <resources> root, string-array, DOCTYPE/entity declarations, nested markup, and plurals items with a non-CLDR quantity, duplicate quantities or inner markup are not supported`);
       }
+      const names = new Set<string>();
+      for (const [name] of [...rows, ...plurals]) {
+        if (names.has(name)) throw new BadRequestException('Duplicate Android resource key');
+        names.add(name);
+      }
       // Plural entries join the entries map with their "other" form as the
       // plain value; the full category map rides separately.
       const pluralRows = plurals.map(([n, f]) => [n, f.other ?? ''] as [string, string]);

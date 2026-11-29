@@ -731,6 +731,25 @@ try {
   const indentFlat = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
   check('iOS indented and prefix-comment entries import exact text', indentActual.status === 201 && indentActual.json?.keysCreated === 3 && indentFlat['indent.first'] === 'first' && indentFlat['indent.second'] === 'second' && indentFlat['indent.third'] === 'third');
 
+  const androidDuplicateBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [index, xml] of [
+    '<resources><string name="android.duplicate">first</string><string name="android.duplicate">second</string></resources>',
+    '<resources><string name="android.duplicate">same</string><string name="android.duplicate">same</string></resources>',
+    '<resources><string name="android&amp;duplicate">first</string><string name="android&amp;duplicate">second</string></resources>',
+    '<resources><string name="android.duplicate">first</string><plurals name="android.duplicate"><item quantity="other">many</item></plurals></resources>',
+    '<resources><plurals name="android.duplicate"><item quantity="other">first</item></plurals><plurals name="android.duplicate"><item quantity="other">second</item></plurals></resources>',
+  ].entries()) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body: { xml } });
+      check(`duplicate Android key rejects400 ${index} ${suffix}`, res.status === 400 && /duplicate/i.test(res.json?.message ?? ''));
+      check(`duplicate Android key auth401 ${index} ${suffix}`, (await call(path, { method: 'POST', body: { xml } })).status === 401);
+      check(`duplicate Android key nonmember404 ${index} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { xml } })).status === 404);
+    }
+  }
+  const androidDuplicateAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('duplicate Android keys leave keys runs snapshots unchanged', androidDuplicateBefore === androidDuplicateAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

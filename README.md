@@ -4134,3 +4134,10 @@ comments reject. SDK758/formats460/permissions50/tokens48/API35/332 pass.
 Parse iOS strings per physical line with horizontal indentation/prefix comments
 allowed; never join lines into one entry. SDK760/formats460/permissions50/
 tokens48/API35/333 pass. [Review0969](docs/reviews/0969-ios-entry-line-whitespace.md). No UI change.
+
+
+### Reject duplicate Android resource names
+Decoded names must be unique across Android string/plural entries before
+preview/write. Equal values and cross-type collisions reject400. SDK791/
+formats460/permissions50/tokens48/API35/333 pass.
+[Review0970](docs/reviews/0970-android-duplicate-import-names.md). No UI change.
