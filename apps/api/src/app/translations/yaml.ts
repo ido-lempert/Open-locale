@@ -108,6 +108,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   let topMapRoots = 0;
   let topRoot: string | null = null;
   let topLeaf = false;
+  let scalarIndent: number | null = null;
   const stack: { indent: number; prefix: string; children: number }[] = [];
   for (const rawLine of text.split('\n')) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
@@ -115,6 +116,8 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     if (/^(---|\.\.\.)/.test(line.trimStart())) { rejected++; continue; }
     const indent = line.length - line.trimStart().length;
     if (line.slice(0, indent).includes('\t')) { rejected++; continue; }
+    if (scalarIndent !== null && indent > scalarIndent) { rejected++; continue; }
+    scalarIndent = null;
     const content = line.trimStart();
     if (content.startsWith('- ') || content === '-') { rejected++; continue; } // list item
     // Split key from value at the first unquoted ': ' or trailing ':'.
@@ -172,6 +175,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     seen.add(flat);
     if (stack.length === 0) topLeaf = true;
     rows.push([flat, value]);
+    scalarIndent = indent;
   }
   while (stack.length > 0) {
     const frame = stack.pop()!;

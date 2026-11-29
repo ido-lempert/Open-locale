@@ -883,6 +883,12 @@ try {
     check(`YAML ${label} tab indentation rejects without writes`, tabIndentYaml.status === 400 && JSON.stringify(tabIndentAfter) === JSON.stringify(spacedYamlAfter));
   }
 
+  for (const [label, yaml] of [['root-scalar', 'valid: safe\n  child: wrong\n'], ['nested-scalar', 'root:\n  valid: safe\n    child: wrong\n']]) {
+    const scalarChildYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml } });
+    const scalarChildAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+    check(`YAML ${label} child indentation rejects without writes`, scalarChildYaml.status === 400 && JSON.stringify(scalarChildAfter) === JSON.stringify(spacedYamlAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

@@ -53,6 +53,12 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml(toYaml([['a', 'left\tright']]))).toEqual({ rows: [['a', 'left\tright']], rejected: 0 });
   });
 
+  it('rejects indented children of scalar leaves', () => {
+    expect(parseYaml('a: leaf\n  b: child\n').rejected).toBe(1);
+    expect(parseYaml('root:\n  a: leaf\n    b: child\n').rejected).toBe(1);
+    expect(parseYaml('root:\n  a: first\n  b: second\noutside: third\n')).toEqual({ rows: [['root.a', 'first'], ['root.b', 'second'], ['outside', 'third']], rejected: 0 });
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

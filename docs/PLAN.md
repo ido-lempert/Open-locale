@@ -4681,3 +4681,10 @@ Reject any tab in a content line indentation prefix, including tabs after
 spaces. Quoted scalar tabs and escaped export roundtrips are preserved.
 Formats477/SDK830/permissions50/tokens48/API37/344 pass.
 [Review0978](reviews/0978-yaml-indentation-tabs.md). No UI change.
+
+
+### YAML scalar indentation
+Reject indented content beneath scalar leaves instead of treating it as a
+sibling key. Nested map children and normal sibling dedents remain accepted.
+Formats479/SDK830/permissions50/tokens48/API37/345 pass.
+[Review0979](reviews/0979-yaml-scalar-children.md). No UI change.
