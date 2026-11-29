@@ -891,6 +891,17 @@ export class TranslationsService {
     };
   }
 
+  async validateImportQuery(userId: string, projectId: string, locale: string, branch: unknown, dryRun: unknown): Promise<{ branch?: string; dryRun?: string }> {
+    await this.projects.assertLocaleWrite(userId, projectId, [locale]);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    if (dryRun !== undefined && typeof dryRun !== 'string') {
+      throw new BadRequestException('dryRun must be a single string');
+    }
+    return { branch: typeof branch === 'string' ? branch : undefined, dryRun: typeof dryRun === 'string' ? dryRun : undefined };
+  }
+
   async importJson(userId: string, projectId: string, locale: string, entries: Record<string, unknown>, branch?: string, opts?: { preserveOnBlank?: boolean }, plurals?: Record<string, Record<string, string>>) {
     await this.projects.assertLocaleWrite(userId, projectId, [locale]);
     const b = await this.branches.branchFor(projectId, branch);

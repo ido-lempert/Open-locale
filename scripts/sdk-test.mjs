@@ -457,6 +457,20 @@ try {
   check('JSON export unknown branch404', (await call(`/projects/${proj.id}/export/en?branch=missing-export-branch`, { token: a.accessToken })).status === 404);
   check('JSON export invalid branch preserves data', JSON.stringify((await call(`/projects/${proj.id}/export/en`, { token: a.accessToken })).json) === JSON.stringify(exportBeforeInvalid));
 
+  const importProbe = (await call('/projects', { token: a.accessToken, method: 'POST', body: { name: 'Import query fixture', slug: 'import-query-fixture', locales: ['en', 'he'] } })).json;
+  const probeBase = `/projects/${importProbe.id}`;
+  const probeBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const query of ['dryRun=true&dryRun=true', 'dryRun=true&dryRun=false', 'dryRun=&dryRun=', 'branch=main&branch=main', 'branch=main&branch=other']) {
+    const path = `${probeBase}/import/he?${query}`;
+    check(`import repeated query400 ${query}`, (await call(path, { token: a.accessToken, method: 'POST', body: { entries: { 'must.not.write': 'probe' } } })).status === 400);
+    check(`import repeated query auth401 ${query}`, (await call(path, { method: 'POST', body: { entries: {} } })).status === 401);
+    check(`import repeated query nonmember404 ${query}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { entries: {} } })).status === 404);
+  }
+  const probeAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('invalid import queries create no keys runs or snapshots', probeAfter === probeBefore);
+  const previewProbe = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { entries: { 'preview.only': 'value' } } });
+  check('single dryRun remains preview', previewProbe.status === 201 && previewProbe.json?.dryRun === true && !(await call(`${probeBase}/keys`, { token: a.accessToken })).json.some(k => k.name === 'preview.only'));
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

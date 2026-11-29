@@ -135,20 +135,21 @@ export class TranslationsController {
   }
 
   @Post('import/:locale')
-  importJson(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: string | undefined, @Query('dryRun') dryRun: string | undefined, @Body() dto: ImportJsonDto) {
-    if (dryRun === 'true') return this.translations.importPreview(user.userId, projectId, locale, dto, branch);
-    if (dto.po != null) return this.translations.importPo(user.userId, projectId, locale, dto.po, branch);
-    if (dto.pot != null) return this.translations.importPot(user.userId, projectId, locale, dto.pot, branch);
-    if (dto.xliff != null) return this.translations.importXliff(user.userId, projectId, locale, dto.xliff, branch);
-    if (dto.resx != null) return this.translations.importResx(user.userId, projectId, locale, dto.resx, branch);
-    if (dto.properties != null) return this.translations.importProperties(user.userId, projectId, locale, dto.properties, branch);
-    if (dto.arb != null) return this.translations.importArb(user.userId, projectId, locale, dto.arb, branch);
-    if (dto.yaml != null) return this.translations.importYaml(user.userId, projectId, locale, dto.yaml, branch);
-    if (dto.csv != null) return this.translations.importCsv(user.userId, projectId, locale, dto.csv, branch);
-    if (dto.xml != null) return this.translations.importAndroid(user.userId, projectId, locale, dto.xml, branch);
-    if (dto.strings != null) return this.translations.importIos(user.userId, projectId, locale, dto.strings, branch);
-    if (dto.stringsdict != null) return this.translations.importStringsdict(user.userId, projectId, locale, dto.stringsdict, branch);
-    if (dto.entries != null) return this.translations.importJson(user.userId, projectId, locale, dto.entries, branch);
+  async importJson(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: unknown, @Query('dryRun') dryRun: unknown, @Body() dto: ImportJsonDto) {
+    const query = await this.translations.validateImportQuery(user.userId, projectId, locale, branch, dryRun);
+    if (query.dryRun === 'true') return this.translations.importPreview(user.userId, projectId, locale, dto, query.branch);
+    if (dto.po != null) return this.translations.importPo(user.userId, projectId, locale, dto.po, query.branch);
+    if (dto.pot != null) return this.translations.importPot(user.userId, projectId, locale, dto.pot, query.branch);
+    if (dto.xliff != null) return this.translations.importXliff(user.userId, projectId, locale, dto.xliff, query.branch);
+    if (dto.resx != null) return this.translations.importResx(user.userId, projectId, locale, dto.resx, query.branch);
+    if (dto.properties != null) return this.translations.importProperties(user.userId, projectId, locale, dto.properties, query.branch);
+    if (dto.arb != null) return this.translations.importArb(user.userId, projectId, locale, dto.arb, query.branch);
+    if (dto.yaml != null) return this.translations.importYaml(user.userId, projectId, locale, dto.yaml, query.branch);
+    if (dto.csv != null) return this.translations.importCsv(user.userId, projectId, locale, dto.csv, query.branch);
+    if (dto.xml != null) return this.translations.importAndroid(user.userId, projectId, locale, dto.xml, query.branch);
+    if (dto.strings != null) return this.translations.importIos(user.userId, projectId, locale, dto.strings, query.branch);
+    if (dto.stringsdict != null) return this.translations.importStringsdict(user.userId, projectId, locale, dto.stringsdict, query.branch);
+    if (dto.entries != null) return this.translations.importJson(user.userId, projectId, locale, dto.entries, query.branch);
     throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, pot, xliff, properties, arb, yaml or resx');
   }
 }
