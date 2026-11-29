@@ -681,6 +681,17 @@ try {
   const emptySegmentRound = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: emptySegmentNested } });
   check('empty JSON segment export reimport is unchanged', emptySegmentRound.status === 201 && emptySegmentRound.json?.translationsUpserted === 0 && emptySegmentRound.json?.unchangedSkipped === Object.keys(emptySegmentFlat).length);
 
+  const depthExportProject = (await call('/projects', { token: a.accessToken, method: 'POST', body: { name: 'Depth export fixture', slug: 'depth-export-fixture', locales: ['en', 'he'] } })).json;
+  const depthExportBase = `/projects/${depthExportProject.id}`;
+  const longName = 'n.'.repeat(101)+'leaf';
+  const depthFixture = await call(`${depthExportBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: { [longName]: 'deep literal', 'ordinary.child': 'ordinary' } } });
+  check('literal deeply dotted key remains importable', depthFixture.status === 201 && depthFixture.json?.keysCreated === 2);
+  const depthExportFlat = (await call(`${depthExportBase}/export/he?flat=true`, { token: a.accessToken })).json;
+  const depthExportNested = (await call(`${depthExportBase}/export/he`, { token: a.accessToken })).json;
+  check('JSON nesting beyond import depth falls back to complete flat map', JSON.stringify(depthExportNested) === JSON.stringify(depthExportFlat) && depthExportNested[longName] === 'deep literal' && depthExportNested['ordinary.child'] === 'ordinary');
+  const depthExportRound = await call(`${depthExportBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: depthExportNested } });
+  check('deep dotted JSON export reimports unchanged', depthExportRound.status === 201 && depthExportRound.json?.translationsUpserted === 0 && depthExportRound.json?.unchangedSkipped === 2);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

@@ -49,6 +49,15 @@ describe('json-flatten', () => {
     expect(() => flattenJson({ '.a': 'literal', '': { a: 'nested' } })).toThrow('collision');
   });
 
+  it('falls back flat when export nesting would exceed import depth', () => {
+    const boundary = { ['n.'.repeat(100)+'leaf']: 'ok' };
+    expect(flattenJson(unflattenJson(boundary)).flat).toEqual(boundary);
+    expect(Object.keys(unflattenJson(boundary))).toEqual(['n']);
+    const excessive = { ['n.'.repeat(101)+'leaf']: 'deep', 'other.child': 'ordinary' };
+    expect(unflattenJson(excessive)).toEqual(excessive);
+    expect(flattenJson(unflattenJson(excessive)).flat).toEqual(excessive);
+  });
+
   it('round-trips through unflatten', () => {
     const flat = { 'a.b.c': 'x', 'a.b.d': 'y', e: 'z' };
     expect(flattenJson(unflattenJson(flat) as Record<string, unknown>).flat).toEqual(flat);

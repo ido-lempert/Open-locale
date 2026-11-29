@@ -4593,3 +4593,10 @@ Flatten distinguishes empty nested names from root, preserving .child separately
 from child. Leading/trailing/repeated empty segments roundtrip without renaming.
 SDK725/formats460/permissions50/tokens48/API34/328 pass.
 [Review0965](reviews/0965-json-empty-path-segments.md). No UI change.
+
+
+### JSON export depth roundtrip parity
+Default JSON falls back to complete flat map when dotted keys would nest beyond
+100 levels, matching import depth bound. Normal nesting remains. SDK728/formats460/
+permissions50/tokens48/API34/329 pass.
+[Review0966](reviews/0966-json-export-depth-fallback.md). No UI change.
