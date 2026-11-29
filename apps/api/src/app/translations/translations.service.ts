@@ -914,6 +914,9 @@ export class TranslationsService {
     if (dryRun !== undefined && typeof dryRun !== 'string') {
       throw new BadRequestException('dryRun must be a single string');
     }
+    if (dryRun !== undefined && dryRun !== '' && dryRun !== 'true' && dryRun !== 'false') {
+      throw new BadRequestException('dryRun must be true or false');
+    }
     return { branch: typeof branch === 'string' ? branch : undefined, dryRun: typeof dryRun === 'string' ? dryRun : undefined };
   }
 

@@ -481,10 +481,21 @@ try {
     check(`import repeated query auth401 ${query}`, (await call(path, { method: 'POST', body: { entries: {} } })).status === 401);
     check(`import repeated query nonmember404 ${query}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { entries: {} } })).status === 404);
   }
+  for (const value of ['TRUE', 'True', 'tru', '1', 'yes', 'null', ' true ']) {
+    const path = `${probeBase}/import/he?dryRun=${encodeURIComponent(value)}`;
+    check(`invalid dryRun scalar400 ${value}`, (await call(path, { token: a.accessToken, method: 'POST', body: { entries: { 'must.not.write': 'scalar probe' } } })).status === 400);
+    check(`invalid dryRun scalar auth401 ${value}`, (await call(path, { method: 'POST', body: { entries: {} } })).status === 401);
+    check(`invalid dryRun scalar nonmember404 ${value}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { entries: {} } })).status === 404);
+  }
   const probeAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('invalid import queries create no keys runs or snapshots', probeAfter === probeBefore);
   const previewProbe = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { entries: { 'preview.only': 'value' } } });
   check('single dryRun remains preview', previewProbe.status === 201 && previewProbe.json?.dryRun === true && !(await call(`${probeBase}/keys`, { token: a.accessToken })).json.some(k => k.name === 'preview.only'));
+
+  for (const suffix of ['', '?dryRun=', '?dryRun=false']) {
+    const res = await call(`${probeBase}/import/he${suffix}`, { token: a.accessToken, method: 'POST', body: { entries: { 'allowed.write': 'compatible' } } });
+    check(`explicit import compatibility ${suffix || 'absent'}`, res.status === 201 && res.json?.status === 'COMPLETED' && (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json?.['allowed.write'] === 'compatible');
+  }
 
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));

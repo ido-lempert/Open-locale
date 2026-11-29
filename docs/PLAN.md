@@ -4473,3 +4473,10 @@ Uncached web/API builds, web315/3864 (three disjoint shards), API34/318 pass.
 Fresh formats430/SDK500/OTA166/permissions50 =1146 integration checks plus SDK
 contracts pass. Staged, not uninterrupted; no new UI/browser acceptance claim.
 [Review0948](reviews/0948-web-api-import-export-checkpoint.md).
+
+
+### Import dryRun scalar safety
+Unknown nonempty dryRun values reject400 instead of running a real import.
+True previews, absent/empty/false import compatibility retained. Invalid requests
+leave keys/runs/snapshots unchanged. SDK524/formats430/permissions50/API34/318/
+OTA166 pass. [Review0949](reviews/0949-import-dryrun-scalar-safety.md). No UI change.
