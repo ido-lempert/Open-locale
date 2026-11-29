@@ -180,7 +180,7 @@ export const OPENAPI = {
     '/api/projects/{projectId}/keys/{keyId}/translations/{locale}/history': {
       get: p('Translation history for a key and locale', 'translations'),
     },
-    '/api/projects/{projectId}/export/{locale}': { get: p('Export a locale as JSON', 'import/export') },
+    '/api/projects/{projectId}/export/{locale}': { get: p('Export a locale as nested JSON; if a stored key is a dot-prefix of another, returns the complete flat map to avoid data loss (flat=true or format=flat always returns flat)', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/csv': { get: p('Export a locale as CSV', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/android': { get: p('Export a locale as Android strings.xml (plural keys with stored forms as <plurals> CLDR-quantity items; plural keys without forms as plain <string>)', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/stringsdict': { get: p('Export plural keys with stored forms as an iOS .stringsdict (one-level NSStringPluralRuleType entries; plural keys without forms are omitted)', 'import/export') },

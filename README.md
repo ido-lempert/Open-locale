@@ -4022,3 +4022,10 @@ Dotted/nested leaf names that resolve to the same key reject400 before writes
 in preview and actual imports, regardless of order or equal values. Distinct
 dotted siblings retained. SDK630/formats430/permissions50/tokens48/API34/320 pass.
 [Review0953](docs/reviews/0953-json-flatten-collisions.md). No UI change.
+
+
+### Lossless JSON prefix-collision exports
+When keys include a dot-prefix pair, nested JSON falls back to one complete flat
+map instead of dropping a value. Normal nesting and explicit flat selectors stay
+unchanged. SDK633/formats430/permissions50/tokens48/API34/321 pass.
+[Review0954](docs/reviews/0954-json-export-prefix-fallback.md). No UI change.

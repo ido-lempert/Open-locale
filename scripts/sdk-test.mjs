@@ -568,6 +568,15 @@ try {
   const distinctExport = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
   check('distinct nested and dotted siblings preview and import unchanged', distinctPreview.json?.keysCreated === 2 && distinctActual.json?.keysCreated === 2 && distinctExport['distinct.a'] === 'a' && distinctExport['distinct.b'] === 'b');
 
+  const prefixBody = { entries: { parent: 'parent text', 'parent.child': 'child text', 'other.nested': 'other text' } };
+  const prefixImport = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: prefixBody });
+  check('prefix collision fixture imports distinct keys', prefixImport.status === 201 && prefixImport.json?.keysCreated === 3);
+  const prefixFlat = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+  const prefixDefault = await call(`${probeBase}/export/he`, { token: a.accessToken });
+  check('default JSON falls back to complete flat map for prefix collision', prefixDefault.status === 200 && JSON.stringify(prefixDefault.json) === JSON.stringify(prefixFlat) && prefixDefault.json.parent === 'parent text' && prefixDefault.json['parent.child'] === 'child text' && prefixDefault.json['other.nested'] === 'other text');
+  const prefixRound = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: prefixDefault.json } });
+  check('prefix fallback JSON reimport preserves every value unchanged', prefixRound.status === 201 && prefixRound.json?.translationsUpserted === 0 && prefixRound.json?.unchangedSkipped === Object.keys(prefixFlat).length && JSON.stringify((await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json) === JSON.stringify(prefixFlat));
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

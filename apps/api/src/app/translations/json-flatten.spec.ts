@@ -21,6 +21,15 @@ describe('json-flatten', () => {
     expect(flattenJson({ 'a.b': 'x', a: { c: 'y' } }).flat).toEqual({ 'a.b': 'x', 'a.c': 'y' });
   });
 
+  it('returns the whole flat map for dot-prefix collisions in either order', () => {
+    for (const flat of [
+      { a: 'parent', 'a.b': 'child', 'z.x': 'sibling' },
+      { 'a.b': 'child', a: 'parent', 'z.x': 'sibling' },
+      { 'a.b': 'parent', 'a.b.c': 'child' },
+      JSON.parse('{"__proto__":"parent","__proto__.x":"child"}'),
+    ]) expect(unflattenJson(flat)).toEqual(flat);
+  });
+
   it('round-trips through unflatten', () => {
     const flat = { 'a.b.c': 'x', 'a.b.d': 'y', e: 'z' };
     expect(flattenJson(unflattenJson(flat) as Record<string, unknown>).flat).toEqual(flat);
