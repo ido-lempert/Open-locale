@@ -113,8 +113,8 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     if (/^(---|\.\.\.)/.test(line.trimStart())) { rejected++; continue; }
-    if (line.startsWith('\t') || /\t /.test(line.slice(0, line.length - line.trimStart().length))) { rejected++; continue; }
     const indent = line.length - line.trimStart().length;
+    if (line.slice(0, indent).includes('\t')) { rejected++; continue; }
     const content = line.trimStart();
     if (content.startsWith('- ') || content === '-') { rejected++; continue; } // list item
     // Split key from value at the first unquoted ': ' or trailing ':'.

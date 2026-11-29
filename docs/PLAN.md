@@ -4674,3 +4674,10 @@ Extra spaces after a map colon are syntax rather than scalar text, so quote
 decoding and unsupported-syntax checks see the actual value token.
 Formats474/SDK830/permissions50/tokens48/API37/343 pass.
 [Review0977](reviews/0977-yaml-separator-spaces.md). No UI change.
+
+
+### YAML indentation tabs
+Reject any tab in a content line indentation prefix, including tabs after
+spaces. Quoted scalar tabs and escaped export roundtrips are preserved.
+Formats477/SDK830/permissions50/tokens48/API37/344 pass.
+[Review0978](reviews/0978-yaml-indentation-tabs.md). No UI change.

@@ -45,6 +45,14 @@ describe('YAML interchange (Rails-style subset)', () => {
     }
   });
 
+  it('rejects every tab in indentation but preserves quoted scalar tabs', () => {
+    for (const indent of ['\t', ' \t', '  \t', ' \t  ', ' \t\t']) {
+      expect(parseYaml(`${indent}a: value\n`).rejected).toBe(1);
+    }
+    expect(parseYaml('a: "left\tright"\n')).toEqual({ rows: [['a', 'left\tright']], rejected: 0 });
+    expect(parseYaml(toYaml([['a', 'left\tright']]))).toEqual({ rows: [['a', 'left\tright']], rejected: 0 });
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

@@ -877,6 +877,12 @@ try {
     check(`YAML extra separator spaces cannot bypass ${label} rejection`, badSpacedYaml.status === 400 && JSON.stringify(badSpacedAfter) === JSON.stringify(spacedYamlAfter));
   }
 
+  for (const [label, indent] of [['one-space', ' \t'], ['two-spaces', '  \t'], ['multiple-tabs', ' \t\t']]) {
+    const tabIndentYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `valid: safe\n${indent}malformed: value\n` } });
+    const tabIndentAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+    check(`YAML ${label} tab indentation rejects without writes`, tabIndentYaml.status === 400 && JSON.stringify(tabIndentAfter) === JSON.stringify(spacedYamlAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
