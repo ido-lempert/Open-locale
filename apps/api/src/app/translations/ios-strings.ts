@@ -28,21 +28,40 @@ const unesc = (v: string) => {
   return out;
 };
 
+// Replace comments with whitespace, preserving line boundaries and quoted text.
+function maskComments(text: string): { text: string; unfinished: boolean } {
+  let out = '', quoted = false, block = false, line = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], next = text[i + 1];
+    if (block) {
+      if (c === '*' && next === '/') { out += '  '; i++; block = false; }
+      else out += c === '\n' || c === '\r' ? c : ' ';
+    } else if (line) {
+      if (c === '\n' || c === '\r') { line = false; out += c; }
+      else out += ' ';
+    } else if (quoted) {
+      out += c;
+      if (c === '\\' && next !== undefined) { out += next; i++; }
+      else if (c === '"') quoted = false;
+    } else if (c === '"') { quoted = true; out += c; }
+    else if (c === '/' && next === '*') { block = true; out += '  '; i++; }
+    else if (c === '/' && next === '/') { line = true; out += '  '; i++; }
+    else out += c;
+  }
+  return { text: out, unfinished: block };
+}
+
 export function parseIosStrings(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
   let rejected = 0;
+  const masked = maskComments(text);
   // One entry per line: "key" = "value"; with escaped quotes allowed inside.
   const re = /^"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;\s*$/gm;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
+  while ((m = re.exec(masked.text)) !== null) {
     rows.push([unesc(m[1]), unesc(m[2])]);
   }
-  // Count real content lines that produced no entry. Strip /* ... */ blocks first
-  // so their continuation lines are not counted as rejections.
-  const withoutBlocks = text.replace(/\/\*[\s\S]*?\*\//g, '');
-  const nonEmpty = withoutBlocks
-    .split('\n')
-    .filter((l) => l.trim() && !l.trim().startsWith('//'));
-  rejected = Math.max(0, nonEmpty.length - rows.length);
+  const nonEmpty = masked.text.split('\n').filter(line => line.trim());
+  rejected = Math.max(0, nonEmpty.length - rows.length) + Number(masked.unfinished);
   return { rows, rejected };
 }

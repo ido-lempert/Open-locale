@@ -4607,3 +4607,10 @@ Decoded .strings key duplicates reject400 before preview/write instead of last
 row silently winning. Equal/escaped-equivalent/prototype names covered.
 SDK753/formats460/permissions50/tokens48/API34/329 pass.
 [Review0967](reviews/0967-ios-duplicate-import-keys.md). No UI change.
+
+
+### iOS strings comment isolation
+Mask comments before parsing entries, preserving comment-like quoted text and
+trailing comments. Disabled rows never become translations; unfinished block
+comments reject. SDK758/formats460/permissions50/tokens48/API35/332 pass.
+[Review0968](reviews/0968-ios-comment-isolation.md). No UI change.

@@ -710,6 +710,20 @@ try {
   const iosDuplicateAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('duplicate iOS keys leave keys runs snapshots unchanged', iosDuplicateBefore === iosDuplicateAfter);
 
+  const commentedIos = '/* disabled translations\n"comment.phantom" = "must not import";\n*/\n"comment.live" = "literal /* text */ and // text"; // trailing note';
+  const commentPreview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { strings: commentedIos } });
+  check('iOS comment preview predicts only active entry', commentPreview.status === 201 && commentPreview.json?.keysCreated === 1 && commentPreview.json?.failed === 0);
+  const commentActual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { strings: commentedIos } });
+  const commentFlat = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+  check('iOS comments never import disabled rows or strip quoted text', commentActual.status === 201 && commentActual.json?.keysCreated === 1 && !Object.hasOwn(commentFlat, 'comment.phantom') && commentFlat['comment.live'] === 'literal /* text */ and // text');
+  const commentBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const suffix of ['', '?dryRun=true']) {
+    const res = await call(`${probeBase}/import/he${suffix}`, { token: a.accessToken, method: 'POST', body: { strings: '/* unfinished\n"comment.bad" = "bad";' } });
+    check(`iOS unfinished block comment400 ${suffix}`, res.status === 400);
+  }
+  const commentAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('iOS unfinished comments leave keys runs snapshots unchanged', commentBefore === commentAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });
