@@ -4216,3 +4216,10 @@ Reject inconsistent sibling indentation and partial dedents instead of silently
 reparenting keys. Consistent arbitrary space widths remain supported.
 Formats486/SDK830/permissions50/tokens48/API37/347 pass.
 [Review0981](docs/reviews/0981-yaml-sibling-indentation.md). No UI change.
+
+
+### YAML nested export budget
+Names beyond100 dotted map levels use complete flat export, avoiding depth-
+proportional recursion/indentation. Stored literal names/imports stay unchanged.
+Formats488/SDK830/permissions50/tokens48/API37/348 pass.
+[Review0982](docs/reviews/0982-yaml-export-depth.md). No UI change.

@@ -901,6 +901,17 @@ try {
     check(`YAML inconsistent ${label} rejects without writes`, siblingIndentYaml.status === 400 && JSON.stringify(siblingIndentAfter) === JSON.stringify(spacedYamlAfter));
   }
 
+  const yamlDeepProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML depth', slug: 'yaml-depth', locales: ['en'] } })).json;
+  const yamlDeepBase = `/projects/${yamlDeepProject.id}`;
+  const yamlDeepName = Array(102).fill('part').join('.');
+  const yamlDeepEntries = { [yamlDeepName]: 'deep', 'normal.child': 'normal' };
+  await call(`${yamlDeepBase}/import/en`, { token: at, method: 'POST', body: { entries: yamlDeepEntries } });
+  const yamlDeepOut = await (await fetch(`${API}${yamlDeepBase}/export/en/yaml`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('YAML deep dotted names export complete flat map within depth budget', yamlDeepOut.includes('(flat: a key exceeds 100 nested map levels)') && yamlDeepOut.split('\n').length === 5 && yamlDeepOut.includes('"normal.child": "normal"'));
+  const yamlDeepRound = await call(`${yamlDeepBase}/import/en`, { token: at, method: 'POST', body: { yaml: yamlDeepOut } });
+  const yamlDeepAfter = (await call(`${yamlDeepBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML deep flat fallback reimports exact names unchanged', yamlDeepRound.status === 201 && yamlDeepRound.json?.unchangedSkipped === 2 && yamlDeepRound.json?.translationsUpserted === 0 && Object.keys(yamlDeepAfter).length === 2 && Object.entries(yamlDeepEntries).every(([name,value]) => yamlDeepAfter[name] === value));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

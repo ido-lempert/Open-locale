@@ -11,7 +11,8 @@
 // bare leaf keys with no value (YAML null).
 // Export always double-quotes keys and values: uniform and lossless.
 // If one stored key is a dot-prefix of another (cannot nest), the whole
-// file falls back to a flat map of quoted keys.
+// file falls back to a flat map of quoted keys. Empty dotted segments and
+// names beyond 100 nested map levels also use complete flat fallback.
 
 const yamlEscapeDouble = (v: string) =>
   v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')
@@ -24,9 +25,10 @@ export function toYaml(rows: [string, string][], localeRoot?: string): string {
   const keys = rows.map(([k]) => k);
   const collides = keys.some((k) => keys.some((o) => o !== k && o.startsWith(k + '.')));
   const emptySegment = keys.some(key => key.length > 0 && key.split('.').some(part => part === ''));
-  if (collides || emptySegment) {
+  const tooDeep = keys.some(key => key.split('.').length - 1 > 100);
+  if (collides || emptySegment || tooDeep) {
     const body = rows.map(([k, v]) => `${pad1}"${yamlEscapeDouble(k)}": "${yamlEscapeDouble(v)}"`).join('\n');
-    return `# open-locale export (flat: ${collides ? 'a key is a dot-prefix of another' : 'a key contains an empty dot segment'})\n${rootLine}${body}\n`;
+    return `# open-locale export (flat: ${collides ? 'a key is a dot-prefix of another' : emptySegment ? 'a key contains an empty dot segment' : 'a key exceeds 100 nested map levels'})\n${rootLine}${body}\n`;
   }
   // Build a nested tree, then emit with 2-space indentation.
   const tree = new Map<string, unknown>();

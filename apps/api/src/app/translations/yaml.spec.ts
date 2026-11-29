@@ -73,6 +73,16 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml(' root:\n    a: first\n    b: second\n outside: third\n')).toEqual({ rows: [['root.a', 'first'], ['root.b', 'second'], ['outside', 'third']], rejected: 0 });
   });
 
+  it('bounds nested export depth with complete flat fallback for deep dotted names', () => {
+    const key = Array(102).fill('part').join('.');
+    const rows: [string, string][] = [[key, 'deep'], ['normal.child', 'normal']];
+    const out = toYaml(rows, 'en');
+    expect(out).toContain('flat: a key exceeds 100 nested map levels');
+    expect(out.split('\n').length).toBe(5);
+    expect(parseYaml(out, 'en')).toEqual({ rows, rejected: 0 });
+    expect(toYaml([[Array(101).fill('part').join('.'), 'boundary']], 'en')).not.toContain('(flat:');
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],
