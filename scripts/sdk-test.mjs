@@ -544,6 +544,30 @@ try {
   const nulAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('NUL imports leave keys runs snapshots unchanged', nulBefore === nulAfter);
 
+  const collisionBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [index, entries] of [
+    { 'collision.key': 'literal', collision: { key: 'nested' } },
+    { collision: { key: 'nested' }, 'collision.key': 'literal' },
+    { 'collision.key': 'same', collision: { key: 'same' } },
+    { 'collision.key': 4, collision: { key: 'nested' } },
+    { collision: { key: 'nested' }, 'collision.key': null },
+  ].entries()) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body: { entries } });
+      check(`flatten collision rejects400 ${index} ${suffix}`, res.status === 400 && /collision/i.test(res.json?.message ?? ''));
+      check(`flatten collision auth401 ${index} ${suffix}`, (await call(path, { method: 'POST', body: { entries } })).status === 401);
+      check(`flatten collision nonmember404 ${index} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { entries } })).status === 404);
+    }
+  }
+  const collisionAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('flatten collisions leave keys runs snapshots unchanged', collisionBefore === collisionAfter);
+  const distinctDotted = { 'distinct.a': 'a', distinct: { b: 'b' } };
+  const distinctPreview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { entries: distinctDotted } });
+  const distinctActual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: distinctDotted } });
+  const distinctExport = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+  check('distinct nested and dotted siblings preview and import unchanged', distinctPreview.json?.keysCreated === 2 && distinctActual.json?.keysCreated === 2 && distinctExport['distinct.a'] === 'a' && distinctExport['distinct.b'] === 'b');
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

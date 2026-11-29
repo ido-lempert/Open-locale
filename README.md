@@ -4015,3 +4015,10 @@ Preview and import reject NUL in parsed string names/values/plural forms400
 before snapshot/run creation, rather than predicting writes PostgreSQL rejects.
 SDK598/formats430/permissions50/tokens48/API34/318 pass.
 [Review0952](docs/reviews/0952-import-nul-text-parity.md). No UI change.
+
+
+### Reject duplicate flattened JSON import names
+Dotted/nested leaf names that resolve to the same key reject400 before writes
+in preview and actual imports, regardless of order or equal values. Distinct
+dotted siblings retained. SDK630/formats430/permissions50/tokens48/API34/320 pass.
+[Review0953](docs/reviews/0953-json-flatten-collisions.md). No UI change.

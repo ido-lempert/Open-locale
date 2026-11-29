@@ -206,7 +206,7 @@ export const OPENAPI = {
             schema: { type: 'string' } },
         ],
         responses: { ...p('', 'import/export').responses,
-          '400': { description: 'Invalid body (provide only one non-null format field; parsed names, values and plural forms must not contain NUL), repeated scalar query or unsupported dryRun value; no import dispatched for invalid query selectors or ambiguous formats' },
+          '400': { description: 'Invalid body (provide only one non-null format field; parsed names, values and plural forms must not contain NUL; flattened key names must be unique), repeated scalar query or unsupported dryRun value; no import dispatched for invalid query selectors or ambiguous formats' },
           '404': { description: 'Project or branch unavailable' },
         },
       },

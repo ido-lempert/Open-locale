@@ -11,6 +11,16 @@ describe('json-flatten', () => {
     });
   });
 
+  it('rejects duplicate flattened names in either order including invalid leaves', () => {
+    for (const input of [
+      { 'a.b': 'x', a: { b: 'y' } }, { a: { b: 'y' }, 'a.b': 'x' },
+      { 'a.b': 'x', a: { b: 'x' } }, { 'a.b': null, a: { b: 'x' } },
+    ]) expect(() => flattenJson(input)).toThrow('collision');
+  });
+  it('preserves dotted siblings when flattened names differ', () => {
+    expect(flattenJson({ 'a.b': 'x', a: { c: 'y' } }).flat).toEqual({ 'a.b': 'x', 'a.c': 'y' });
+  });
+
   it('round-trips through unflatten', () => {
     const flat = { 'a.b.c': 'x', 'a.b.d': 'y', e: 'z' };
     expect(flattenJson(unflattenJson(flat) as Record<string, unknown>).flat).toEqual(flat);
