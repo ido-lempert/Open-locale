@@ -90,6 +90,11 @@ describe('YAML interchange (Rails-style subset)', () => {
     }
   });
 
+  it('distinguishes document markers from ordinary key prefixes', () => {
+    expect(parseYaml('---name: first\n...name: second\n---: third\n...: fourth\n')).toEqual({ rows: [['---name', 'first'], ['...name', 'second'], ['---', 'third'], ['...', 'fourth']], rejected: 0 });
+    for (const marker of ['---', '...', '--- # comment', '... # comment', '--- value']) expect(parseYaml(`${marker}\n`).rejected).toBe(1);
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

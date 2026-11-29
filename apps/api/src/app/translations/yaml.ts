@@ -117,7 +117,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   for (const rawLine of text.split('\n')) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
-    if (/^(---|\.\.\.)/.test(line.trimStart())) { rejected++; continue; }
+    if (/^(---|\.\.\.)(?:\s|$)/.test(line.trimStart())) { rejected++; continue; }
     const indent = line.length - line.trimStart().length;
     if (line.slice(0, indent).includes('\t')) { rejected++; continue; }
     if (scalarIndent !== null && indent > scalarIndent) { rejected++; continue; }

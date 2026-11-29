@@ -4230,3 +4230,10 @@ Reject unsupported plain key tokens for anchor/alias/tag/flow and complex-key
 forms. Quoted literal names remain valid string keys.
 Formats494/SDK830/permissions50/tokens48/API37/349 pass.
 [Review0983](docs/reviews/0983-yaml-plain-key-syntax.md). No UI change.
+
+
+### YAML marker token boundaries
+Document marker rejection uses token boundaries, preserving ordinary plain
+names that start with three dashes/dots. Actual document markers still reject.
+Formats496/SDK830/permissions50/tokens48/API37/350 pass.
+[Review0984](docs/reviews/0984-yaml-marker-boundaries.md). No UI change.

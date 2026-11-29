@@ -918,6 +918,13 @@ try {
     check(`YAML unsupported plain ${label} key rejects without writes`, syntaxKeyYaml.status === 400 && JSON.stringify(syntaxKeyAfter) === JSON.stringify(spacedYamlAfter));
   }
 
+  const markerNameYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: '---name: first\n...name: second\n---: third\n...: fourth\n' } });
+  const markerNameAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML plain names with document marker prefixes remain literal', markerNameYaml.status === 201 && markerNameAfter['---name'] === 'first' && markerNameAfter['...name'] === 'second' && markerNameAfter['---'] === 'third' && markerNameAfter['...'] === 'fourth');
+  const actualMarkerYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: '--- # document\nvalid: safe\n' } });
+  const actualMarkerAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML actual document marker still rejects without writes', actualMarkerYaml.status === 400 && JSON.stringify(actualMarkerAfter) === JSON.stringify(markerNameAfter));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
