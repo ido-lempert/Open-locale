@@ -58,13 +58,22 @@ export function toYaml(rows: [string, string][], localeRoot?: string): string {
 function unquote(text: string): string | null {
   if (text.startsWith("'")) {
     if (text.length < 2 || !text.endsWith("'")) return null;
-    return text.slice(1, -1).replace(/''/g, "'");
+    const inner = text.slice(1, -1);
+    let out = '';
+    for (let i = 0; i < inner.length; i++) {
+      if (inner[i] !== "'") { out += inner[i]; continue; }
+      if (inner[i + 1] !== "'") return null;
+      out += "'";
+      i++;
+    }
+    return out;
   }
   if (text.startsWith('"')) {
     if (text.length < 2 || !text.endsWith('"')) return null;
     const inner = text.slice(1, -1);
     let out = '';
     for (let i = 0; i < inner.length; i++) {
+      if (inner[i] === '"') return null;
       if (inner[i] !== '\\') { out += inner[i]; continue; }
       if (i + 1 >= inner.length) return null;
       const c = inner[++i];

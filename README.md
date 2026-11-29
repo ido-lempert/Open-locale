@@ -4174,3 +4174,10 @@ Quoted literal anchor/alias/tag-like text no longer trips plain YAML syntax
 rejection. Unquoted unsupported syntax still rejects before writes.
 Formats464/SDK830/permissions50/tokens48/API37/341 pass.
 [Review0975](docs/reviews/0975-yaml-quoted-scalars.md). No UI change.
+
+
+### Reject malformed YAML quoting
+Single and double quoted YAML scalars reject unescaped interior closing quotes,
+while doubled apostrophes and escaped double quotes retain their meaning.
+Formats468/SDK830/permissions50/tokens48/API37/342 pass.
+[Review0976](docs/reviews/0976-yaml-malformed-quotes.md). No UI change.

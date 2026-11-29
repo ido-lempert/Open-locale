@@ -30,6 +30,13 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('a: use &name here\nb: use *name here\nc: use !name here\n').rejected).toBe(3);
   });
 
+  it('rejects unescaped interior quotes in quoted scalars', () => {
+    for (const scalar of ['"one" "two"', "'one' 'two'", '"one"junk"', "'one'junk'"]) {
+      expect(parseYaml(`a: ${scalar}\n`)).toEqual({ rows: [], rejected: 1 });
+    }
+    expect(parseYaml(`a: 'it''s good'\nb: "say \\"hi\\""\n`).rows).toEqual([['a', "it's good"], ['b', 'say "hi"']]);
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

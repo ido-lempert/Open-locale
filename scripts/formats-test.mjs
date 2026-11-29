@@ -862,6 +862,12 @@ try {
   const yamlPlainAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML unquoted syntax-like values still rejected without writes', yamlPlainSyntax.status === 400 && JSON.stringify(yamlPlainAfter) === JSON.stringify(yamlQuotedAfter));
 
+  for (const [label, scalar] of [['double', '"one" "two"'], ['single', "'one' 'two'"], ['double-junk', '"one"junk"'], ['single-junk', "'one'junk'"]]) {
+    const malformedYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `valid: safe\nmalformed: ${scalar}\n` } });
+    const malformedYamlAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+    check(`YAML malformed ${label} quotes reject whole import without writes`, malformedYaml.status === 400 && JSON.stringify(malformedYamlAfter) === JSON.stringify(yamlQuotedAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
