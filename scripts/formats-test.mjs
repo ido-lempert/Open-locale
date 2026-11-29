@@ -895,6 +895,12 @@ try {
     check(`YAML duplicate sibling ${label} rejects without writes`, duplicateMapYaml.status === 400 && JSON.stringify(duplicateMapAfter) === JSON.stringify(spacedYamlAfter));
   }
 
+  for (const [label, yaml] of [['child-width', 'root:\n    a: first\n  b: second\n'], ['partial-dedent', 'root:\n  nested:\n    a: first\n   b: second\n'], ['root-width', '  a: first\nb: second\n']]) {
+    const siblingIndentYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml } });
+    const siblingIndentAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+    check(`YAML inconsistent ${label} rejects without writes`, siblingIndentYaml.status === 400 && JSON.stringify(siblingIndentAfter) === JSON.stringify(spacedYamlAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

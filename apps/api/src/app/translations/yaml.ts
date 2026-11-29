@@ -110,7 +110,8 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   let topLeaf = false;
   let scalarIndent: number | null = null;
   const rootKeys = new Set<string>();
-  const stack: { indent: number; prefix: string; children: number; keys: Set<string> }[] = [];
+  let rootIndent: number | null = null;
+  const stack: { indent: number; prefix: string; children: number; childIndent: number | null; keys: Set<string> }[] = [];
   for (const rawLine of text.split('\n')) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
@@ -154,6 +155,14 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       const frame = stack.pop()!;
       if (frame.children === 0) rejected++;
     }
+    const parent = stack[stack.length - 1];
+    if (parent) {
+      if (parent.childIndent === null) parent.childIndent = indent;
+      else if (parent.childIndent !== indent) { rejected++; continue; }
+    } else {
+      if (rootIndent === null) rootIndent = indent;
+      else if (rootIndent !== indent) { rejected++; continue; }
+    }
     const siblingKeys = stack.length > 0 ? stack[stack.length - 1].keys : rootKeys;
     if (siblingKeys.has(key)) { rejected++; continue; }
     siblingKeys.add(key);
@@ -163,7 +172,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     if (rest === '') {
       // Map node opens (children follow at greater indent).
       if (stack.length === 0) { topMapRoots++; topRoot = key; }
-      stack.push({ indent, prefix: flat, children: 0, keys: new Set<string>() });
+      stack.push({ indent, prefix: flat, children: 0, childIndent: null, keys: new Set<string>() });
       continue;
     }
     let value: string | null;

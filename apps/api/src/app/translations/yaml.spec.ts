@@ -66,6 +66,13 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('a:\n  x: first\nb:\n  x: second\n')).toEqual({ rows: [['a.x', 'first'], ['b.x', 'second']], rejected: 0 });
   });
 
+  it('rejects inconsistent sibling indentation without requiring two-space widths', () => {
+    for (const text of ['root:\n    a: first\n  b: second\n', 'root:\n  nested:\n    a: first\n   b: second\n', '  a: first\nb: second\n']) {
+      expect(parseYaml(text).rejected).toBeGreaterThan(0);
+    }
+    expect(parseYaml(' root:\n    a: first\n    b: second\n outside: third\n')).toEqual({ rows: [['root.a', 'first'], ['root.b', 'second'], ['outside', 'third']], rejected: 0 });
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

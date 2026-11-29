@@ -4695,3 +4695,10 @@ Reject duplicate decoded sibling names across maps and leaves rather than
 merging distinct children. Literal dotted names and flat fallback stay valid.
 Formats483/SDK830/permissions50/tokens48/API37/346 pass.
 [Review0980](reviews/0980-yaml-duplicate-mappings.md). No UI change.
+
+
+### YAML sibling indentation
+Reject inconsistent sibling indentation and partial dedents instead of silently
+reparenting keys. Consistent arbitrary space widths remain supported.
+Formats486/SDK830/permissions50/tokens48/API37/347 pass.
+[Review0981](reviews/0981-yaml-sibling-indentation.md). No UI change.
