@@ -685,7 +685,7 @@ export class TranslationsService {
     if (dto.csv != null) {
       const { rows, rejected } = parseCsv(dto.csv);
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} CSV row(s) have more than 2 columns`);
+        throw new BadRequestException(`${rejected} CSV row(s) have malformed quoting or more than 2 columns`);
       }
       // Detect parsed names before fromEntries can discard an earlier row.
       const names = new Set<string>();

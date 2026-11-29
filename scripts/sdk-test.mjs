@@ -595,6 +595,24 @@ try {
   const duplicateCsvAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('duplicate CSV keys leave keys runs snapshots unchanged', duplicateCsvBefore === duplicateCsvAfter);
 
+  const quoteBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [index, csv] of [
+    'key,value\nquote.bad,"unterminated',
+    'key,value\nquote.bad,un"quoted"',
+    'key,value\nquote.bad,"closed"tail',
+    'key,value\n"',
+  ].entries()) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body: { csv } });
+      check(`malformed CSV quoting400 ${index} ${suffix}`, res.status === 400 && /CSV/.test(res.json?.message ?? ''));
+      check(`malformed CSV quoting auth401 ${index} ${suffix}`, (await call(path, { method: 'POST', body: { csv } })).status === 401);
+      check(`malformed CSV quoting nonmember404 ${index} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { csv } })).status === 404);
+    }
+  }
+  const quoteAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('malformed CSV quoting leaves keys runs snapshots unchanged', quoteBefore === quoteAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

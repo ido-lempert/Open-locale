@@ -12,6 +12,16 @@ describe('csv', () => {
     expect(parsed.rows).toEqual(rows);
     expect(parsed.rejected).toBe(0);
   });
+  it('rejects unterminated quotes, bare quotes and text after a closing quote', () => {
+    for (const text of ['a,"unfinished', 'a,un"quoted"', 'a,"closed"tail', '"']) {
+      expect(parseCsv(text).rejected).toBeGreaterThan(0);
+    }
+  });
+  it('accepts quoted empty fields and escaped quotes at EOF', () => {
+    expect(parseCsv('"a",""').rows).toEqual([['a', '']]);
+    expect(parseCsv('"a","b""c"')).toEqual({ rows: [['a', 'b"c']], rejected: 0 });
+  });
+
   it('drops a key,value header', () => {
     expect(parseCsv('key,value\na,b\n').rows).toEqual([['a', 'b']]);
   });

@@ -4036,3 +4036,10 @@ Repeated parsed CSV keys reject400 before preview or writes, including equal
 values/quoted-equivalent/prototype names. Ordinary CSV roundtrip unchanged.
 SDK658/formats430/permissions50/tokens48/API34/321 pass.
 [Review0955](docs/reviews/0955-csv-duplicate-import-keys.md). No UI change.
+
+
+### Reject malformed CSV quoting
+Unterminated quoted fields, bare quotes in unquoted fields and trailing text
+after closing quotes reject400 before preview/write. Quoted multiline/escaped
+quotes/empty fields and LF/CRLF retained. SDK683/formats430/permissions50/
+tokens48/API34/323 pass. [Review0956](docs/reviews/0956-csv-quote-validation.md). No UI change.
