@@ -30,6 +30,17 @@ describe('json-flatten', () => {
     ]) expect(unflattenJson(flat)).toEqual(flat);
   });
 
+  it('bounds recursive object depth at100 without limiting literal dotted names', () => {
+    let input: Record<string, unknown> = { leaf: 'ok' };
+    for (let i = 0; i < 100; i++) input = { n: input };
+    expect(Object.values(flattenJson(input).flat)).toEqual(['ok']);
+    expect(() => flattenJson({ n: input })).toThrow('depth');
+    let extreme: Record<string, unknown> = { leaf: 'ok' };
+    for (let i = 0; i < 6000; i++) extreme = { n: extreme };
+    expect(() => flattenJson(extreme)).toThrow('depth');
+    expect(flattenJson({ ['n.'.repeat(101)+'leaf']: 'ok' }).rejected).toEqual([]);
+  });
+
   it('round-trips through unflatten', () => {
     const flat = { 'a.b.c': 'x', 'a.b.d': 'y', e: 'z' };
     expect(flattenJson(unflattenJson(flat) as Record<string, unknown>).flat).toEqual(flat);

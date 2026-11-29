@@ -658,6 +658,19 @@ try {
     check(`CSV BOM actual imports one key and preserves interior BOM ${index}`, actual.status === 201 && actual.json?.keysCreated === 1 && actual.json?.translationsUpserted === 1 && exported[name] === 'a'+String.fromCharCode(0xfeff)+'b' && !Object.hasOwn(exported, String.fromCharCode(0xfeff)+'key'));
   }
 
+  let deepEntries = { leaf: 'deep' };
+  for (let depth = 0; depth < 101; depth++) deepEntries = { n: deepEntries };
+  const depthBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const suffix of ['', '?dryRun=true']) {
+    const path = `${probeBase}/import/he${suffix}`;
+    const res = await call(path, { token: a.accessToken, method: 'POST', body: { entries: deepEntries } });
+    check(`deep JSON import rejects400 ${suffix}`, res.status === 400 && /depth/.test(res.json?.message ?? ''));
+    check(`deep JSON auth401 ${suffix}`, (await call(path, { method: 'POST', body: { entries: deepEntries } })).status === 401);
+    check(`deep JSON nonmember404 ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { entries: deepEntries } })).status === 404);
+  }
+  const depthAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('deep JSON rejection leaves keys runs snapshots unchanged', depthBefore === depthAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

@@ -4579,3 +4579,10 @@ Malformed JSON and non-object roots report locale400 instead of bundle500,
 bogus numbered keys or empty runs. Valid neighbor locales still import.
 Formats460/SDK715/permissions50/tokens48/API34/326 pass.
 [Review0963](reviews/0963-bundle-json-root-validation.md). No UI change.
+
+
+### Bound JSON import nesting
+Object nesting beyond100 rejects400 before preview/write, preventing unbounded
+flatten recursion. Root depth0; literal dotted names unaffected. SDK722/formats460/
+permissions50/tokens48/API34/327 pass.
+[Review0964](reviews/0964-json-import-depth-bound.md). No UI change.
