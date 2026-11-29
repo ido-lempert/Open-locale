@@ -83,6 +83,13 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(toYaml([[Array(101).fill('part').join('.'), 'boundary']], 'en')).not.toContain('(flat:');
   });
 
+  it('rejects unsupported plain key tokens but preserves their quoted literal names', () => {
+    for (const key of ['&anchor', '*alias', '!tag', '[a]', '{a}', '? complex']) {
+      expect(parseYaml(`${key}: value\n`).rejected).toBeGreaterThan(0);
+      expect(parseYaml(`${JSON.stringify(key)}: "value"\n`)).toEqual({ rows: [[key, 'value']], rejected: 0 });
+    }
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

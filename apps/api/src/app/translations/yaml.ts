@@ -145,7 +145,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       if (!m) { rejected++; continue; }
       keyText = m[1].trim();
       rest = m[2] ?? '';
-      if (keyText === '') { rejected++; continue; }
+      if (keyText === '' || FORBIDDEN_PLAIN_START.test(keyText) || /^(?:\?|:)($|\s)/.test(keyText)) { rejected++; continue; }
     }
     // Separation spaces are syntax, not part of the scalar. Quoted interior
     // spaces remain untouched, and syntax checks see the actual first token.

@@ -4223,3 +4223,10 @@ Names beyond100 dotted map levels use complete flat export, avoiding depth-
 proportional recursion/indentation. Stored literal names/imports stay unchanged.
 Formats488/SDK830/permissions50/tokens48/API37/348 pass.
 [Review0982](docs/reviews/0982-yaml-export-depth.md). No UI change.
+
+
+### YAML plain key syntax
+Reject unsupported plain key tokens for anchor/alias/tag/flow and complex-key
+forms. Quoted literal names remain valid string keys.
+Formats494/SDK830/permissions50/tokens48/API37/349 pass.
+[Review0983](docs/reviews/0983-yaml-plain-key-syntax.md). No UI change.

@@ -912,6 +912,12 @@ try {
   const yamlDeepAfter = (await call(`${yamlDeepBase}/export/en?flat=true`, { token: at })).json;
   check('YAML deep flat fallback reimports exact names unchanged', yamlDeepRound.status === 201 && yamlDeepRound.json?.unchangedSkipped === 2 && yamlDeepRound.json?.translationsUpserted === 0 && Object.keys(yamlDeepAfter).length === 2 && Object.entries(yamlDeepEntries).every(([name,value]) => yamlDeepAfter[name] === value));
 
+  for (const [label, key] of [['anchor', '&anchor'], ['alias', '*alias'], ['tag', '!tag'], ['flow-list', '[a]'], ['flow-map', '{a}'], ['complex', '? complex']]) {
+    const syntaxKeyYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `valid: safe\n${key}: value\n` } });
+    const syntaxKeyAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+    check(`YAML unsupported plain ${label} key rejects without writes`, syntaxKeyYaml.status === 400 && JSON.stringify(syntaxKeyAfter) === JSON.stringify(spacedYamlAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
