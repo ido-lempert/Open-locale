@@ -27,6 +27,11 @@ describe('csv', () => {
     expect(parseCsv('key,value\r\na,"x\ry"\rb,two\nc,three\r\n')).toEqual({ rows: [['a', 'x\ry'], ['b', 'two'], ['c', 'three']], rejected: 0 });
   });
 
+  it('rejects missing columns but accepts explicit blank values and skips empty lines', () => {
+    for (const text of ['a', '"a"\n', '""']) expect(parseCsv(text).rejected).toBe(1);
+    expect(parseCsv('key,value\n\na,\r\n\r')).toEqual({ rows: [['a', '']], rejected: 0 });
+  });
+
   it('drops a key,value header', () => {
     expect(parseCsv('key,value\na,b\n').rows).toEqual([['a', 'b']]);
   });

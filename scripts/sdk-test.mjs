@@ -627,6 +627,24 @@ try {
     check(`CSV ${label} actual matches preview and exact text`, actual.status === 201 && actual.json?.keysCreated === Object.keys(expected).length && actual.json?.translationsUpserted === preview.json?.translationsUpserted && Object.entries(expected).every(([name, value]) => exported[name] === value));
   }
 
+  await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: { 'missing.column': 'keep me' } } });
+  const columnBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [index, csv] of ['key,value\nmissing.column', 'key,value\n"missing.column"\n', 'key,value\n""'].entries()) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body: { csv } });
+      check(`missing CSV value column400 ${index} ${suffix}`, res.status === 400 && /CSV/.test(res.json?.message ?? ''));
+      check(`missing CSV column auth401 ${index} ${suffix}`, (await call(path, { method: 'POST', body: { csv } })).status === 401);
+      check(`missing CSV column nonmember404 ${index} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { csv } })).status === 404);
+    }
+  }
+  const columnAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('missing CSV column leaves wording keys runs snapshots unchanged', columnBefore === columnAfter);
+  const emptyColumnCsv = 'key,value\n\nmissing.column,\r\n\r';
+  const emptyColumnPreview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { csv: emptyColumnCsv } });
+  const emptyColumnActual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { csv: emptyColumnCsv } });
+  check('explicit blank CSV value remains intentional write and blank lines ignored', emptyColumnPreview.status === 201 && emptyColumnPreview.json?.translationsUpserted === 1 && emptyColumnActual.status === 201 && emptyColumnActual.json?.translationsUpserted === 1 && emptyColumnActual.json?.keysCreated === 0 && (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json?.['missing.column'] === '');
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

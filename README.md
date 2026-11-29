@@ -4050,3 +4050,10 @@ Standalone CR now ends a CSV record; CRLF counts once, quoted CR stays literal.
 Mixed row endings import exact values instead of merging/discarding rows.
 SDK689/formats430/permissions50/tokens48/API34/324 pass.
 [Review0957](docs/reviews/0957-csv-cr-row-boundaries.md). No UI change.
+
+
+### Reject truncated CSV rows
+Nonblank CSV records require exactly key/value columns; missing value columns
+reject400 instead of erasing wording. Explicit key, empty values remain valid;
+empty separator lines ignored. SDK709/formats430/permissions50/tokens48/
+API34/325 pass. [Review0958](docs/reviews/0958-csv-missing-value-column.md). No UI change.

@@ -18,7 +18,17 @@ export function parseCsv(text: string): { rows: [string, string][]; rejected: nu
   let rejected = 0;
   let i = 0, field = '', record: string[] = [], inQuotes = false, closedQuote = false, malformed = false;
   const endField = () => { record.push(field); field = ''; closedQuote = false; };
-  const endRecord = () => { endField(); record.length && rows.push([record[0] ?? '', record[1] ?? ''] as [string, string]); if (record.length > 2 || malformed) rejected++; record = []; malformed = false; };
+  const endRecord = () => {
+    // An empty physical line is not a one-column translation. A quoted empty
+    // field is still a field and requires its explicit value-column separator.
+    const blankLine = !record.length && !field.length && !closedQuote && !malformed;
+    endField();
+    if (!blankLine) {
+      rows.push([record[0] ?? '', record[1] ?? '']);
+      if (record.length !== 2 || malformed) rejected++;
+    }
+    record = []; malformed = false;
+  };
   while (i < text.length) {
     const c = text[i];
     if (inQuotes) {
