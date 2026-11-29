@@ -41,6 +41,14 @@ describe('json-flatten', () => {
     expect(flattenJson({ ['n.'.repeat(101)+'leaf']: 'ok' }).rejected).toEqual([]);
   });
 
+  it('preserves empty nested segments instead of treating them as root', () => {
+    expect(flattenJson({ '': { child: 'nested' }, child: 'root' }).flat).toEqual({ '.child': 'nested', child: 'root' });
+    expect(flattenJson({ '': { '': { child: 'deep' } } }).flat).toEqual({ '..child': 'deep' });
+    const flat = { '.a': 'leading', 'b.': 'trailing', 'c..d': 'middle' };
+    expect(flattenJson(unflattenJson(flat)).flat).toEqual(flat);
+    expect(() => flattenJson({ '.a': 'literal', '': { a: 'nested' } })).toThrow('collision');
+  });
+
   it('round-trips through unflatten', () => {
     const flat = { 'a.b.c': 'x', 'a.b.d': 'y', e: 'z' };
     expect(flattenJson(unflattenJson(flat) as Record<string, unknown>).flat).toEqual(flat);

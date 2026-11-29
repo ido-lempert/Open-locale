@@ -671,6 +671,16 @@ try {
   const depthAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('deep JSON rejection leaves keys runs snapshots unchanged', depthBefore === depthAfter);
 
+  const emptySegmentBody = { entries: { '': { child: 'empty segment' }, child: 'root segment' } };
+  const emptySegmentPreview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: emptySegmentBody });
+  check('empty JSON segment preview distinguishes root child', emptySegmentPreview.status === 201 && emptySegmentPreview.json?.keysCreated === 2);
+  const emptySegmentActual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: emptySegmentBody });
+  const emptySegmentFlat = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+  const emptySegmentNested = (await call(`${probeBase}/export/he`, { token: a.accessToken })).json;
+  check('empty JSON segment actual preserves exact dotted and root names', emptySegmentActual.status === 201 && emptySegmentActual.json?.keysCreated === 2 && emptySegmentFlat['.child'] === 'empty segment' && emptySegmentFlat.child === 'root segment');
+  const emptySegmentRound = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: emptySegmentNested } });
+  check('empty JSON segment export reimport is unchanged', emptySegmentRound.status === 201 && emptySegmentRound.json?.translationsUpserted === 0 && emptySegmentRound.json?.unchangedSkipped === Object.keys(emptySegmentFlat).length);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

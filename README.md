@@ -4100,3 +4100,10 @@ Object nesting beyond100 rejects400 before preview/write, preventing unbounded
 flatten recursion. Root depth0; literal dotted names unaffected. SDK722/formats460/
 permissions50/tokens48/API34/327 pass.
 [Review0964](docs/reviews/0964-json-import-depth-bound.md). No UI change.
+
+
+### Preserve empty nested JSON path segments
+Flatten distinguishes empty nested names from root, preserving .child separately
+from child. Leading/trailing/repeated empty segments roundtrip without renaming.
+SDK725/formats460/permissions50/tokens48/API34/328 pass.
+[Review0965](docs/reviews/0965-json-empty-path-segments.md). No UI change.
