@@ -687,6 +687,12 @@ export class TranslationsService {
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} CSV row(s) have more than 2 columns`);
       }
+      // Detect parsed names before fromEntries can discard an earlier row.
+      const names = new Set<string>();
+      for (const [name] of rows) {
+        if (names.has(name)) throw new BadRequestException('Duplicate CSV key');
+        names.add(name);
+      }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.xml != null) {

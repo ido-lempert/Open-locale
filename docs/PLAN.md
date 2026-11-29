@@ -4515,3 +4515,10 @@ When keys include a dot-prefix pair, nested JSON falls back to one complete flat
 map instead of dropping a value. Normal nesting and explicit flat selectors stay
 unchanged. SDK633/formats430/permissions50/tokens48/API34/321 pass.
 [Review0954](reviews/0954-json-export-prefix-fallback.md). No UI change.
+
+
+### Reject duplicate CSV import keys
+Repeated parsed CSV keys reject400 before preview or writes, including equal
+values/quoted-equivalent/prototype names. Ordinary CSV roundtrip unchanged.
+SDK658/formats430/permissions50/tokens48/API34/321 pass.
+[Review0955](reviews/0955-csv-duplicate-import-keys.md). No UI change.

@@ -577,6 +577,24 @@ try {
   const prefixRound = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { entries: prefixDefault.json } });
   check('prefix fallback JSON reimport preserves every value unchanged', prefixRound.status === 201 && prefixRound.json?.translationsUpserted === 0 && prefixRound.json?.unchangedSkipped === Object.keys(prefixFlat).length && JSON.stringify((await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json) === JSON.stringify(prefixFlat));
 
+  const duplicateCsvBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [index, csv] of [
+    'key,value\nduplicate.csv,first\nduplicate.csv,second',
+    'key,value\nduplicate.csv,same\nduplicate.csv,same',
+    'key,value\n"duplicate.csv",first\nduplicate.csv,second',
+    'key,value\n__proto__,first\n__proto__,second',
+  ].entries()) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body: { csv } });
+      check(`duplicate CSV key rejects400 ${index} ${suffix}`, res.status === 400 && /duplicate CSV key/i.test(res.json?.message ?? ''));
+      check(`duplicate CSV key auth401 ${index} ${suffix}`, (await call(path, { method: 'POST', body: { csv } })).status === 401);
+      check(`duplicate CSV key nonmember404 ${index} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { csv } })).status === 404);
+    }
+  }
+  const duplicateCsvAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('duplicate CSV keys leave keys runs snapshots unchanged', duplicateCsvBefore === duplicateCsvAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });
