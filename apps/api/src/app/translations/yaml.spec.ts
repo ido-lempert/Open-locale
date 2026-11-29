@@ -95,6 +95,12 @@ describe('YAML interchange (Rails-style subset)', () => {
     for (const marker of ['---', '...', '--- # comment', '... # comment', '--- value']) expect(parseYaml(`${marker}\n`).rejected).toBe(1);
   });
 
+  it('ignores unsupported-looking tokens inside plain scalar comments only', () => {
+    expect(parseYaml('a: first # &anchor\nb: second # *alias\nc: third # !tag\n')).toEqual({ rows: [['a', 'first'], ['b', 'second'], ['c', 'third']], rejected: 0 });
+    expect(parseYaml('a: &anchor value # comment\n').rejected).toBe(1);
+    expect(parseYaml('a: "literal # &anchor"\n')).toEqual({ rows: [['a', 'literal # &anchor']], rejected: 0 });
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

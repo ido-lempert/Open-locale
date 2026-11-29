@@ -4730,3 +4730,10 @@ SDK matrix covers9 malformed YAML cases in import/preview paths with authorizati
 precedence and no key/history/snapshot writes. No application behavior change.
 SDK885/formats496/permissions50/tokens48 pass.
 [Review0985](reviews/0985-yaml-import-guard-checkpoint.md). No UI change.
+
+
+### YAML comment syntax boundary
+Existing plain-scalar trailing comment removal precedes unsupported-token
+checks, so syntax-like comment text does not reject ordinary values.
+Formats498/SDK885/permissions50/tokens48/API37/351 pass.
+[Review0986](reviews/0986-yaml-comment-boundary.md). No UI change.

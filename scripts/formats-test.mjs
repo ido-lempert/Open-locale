@@ -925,6 +925,13 @@ try {
   const actualMarkerAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML actual document marker still rejects without writes', actualMarkerYaml.status === 400 && JSON.stringify(actualMarkerAfter) === JSON.stringify(markerNameAfter));
 
+  const commentTokenYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'comment.anchor: first # &anchor\ncomment.alias: second # *alias\ncomment.tag: third # !tag\n' } });
+  const commentTokenAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML unsupported-looking plain comment text is ignored', commentTokenYaml.status === 201 && commentTokenAfter['comment.anchor'] === 'first' && commentTokenAfter['comment.alias'] === 'second' && commentTokenAfter['comment.tag'] === 'third');
+  const realAnchorYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'valid: safe\nbad: &anchor value # ordinary comment\n' } });
+  const realAnchorAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML real syntax before a comment still rejects without writes', realAnchorYaml.status === 400 && JSON.stringify(realAnchorAfter) === JSON.stringify(commentTokenAfter));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

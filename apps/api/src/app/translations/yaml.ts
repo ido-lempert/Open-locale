@@ -182,9 +182,9 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       value = unquote(rest);
       if (value === null) { rejected++; continue; }
     } else {
-      if (FORBIDDEN_PLAIN_START.test(rest) || FORBIDDEN_ANYWHERE_RE.test(rest)) { rejected++; continue; }
-      // Plain scalar: strip a trailing ' # comment', no typing.
+      // Plain scalar comments are not value syntax. No scalar typing.
       value = rest.replace(/ #.*$/, '');
+      if (FORBIDDEN_PLAIN_START.test(value) || FORBIDDEN_ANYWHERE_RE.test(value)) { rejected++; continue; }
     }
     if (seen.has(flat)) { rejected++; continue; }
     seen.add(flat);
