@@ -150,6 +150,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     // Separation spaces are syntax, not part of the scalar. Quoted interior
     // spaces remain untouched, and syntax checks see the actual first token.
     rest = rest.replace(/^ +/, '');
+    if (rest.startsWith('#')) rest = ''; // comment-only value opens a map, never a string
     const key = keyText.startsWith('"') || keyText.startsWith("'") ? unquote(keyText) : keyText;
     if (key === null || key === '') { rejected++; continue; }
     // Popped frames with no children were bare `key:` null leaves: reject.

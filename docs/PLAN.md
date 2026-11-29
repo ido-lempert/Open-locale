@@ -4744,3 +4744,10 @@ Reject mapping-like plain scalar colon tokens followed by whitespace/end.
 Quoted literal colons, URLs and comment-only colons remain valid.
 Formats501/SDK885/permissions50/tokens48/API37/352 pass.
 [Review0987](reviews/0987-yaml-plain-colons.md). No UI change.
+
+
+### YAML comment-only values
+A comment-only value opens a map, or rejects as an unsupported null leaf if
+no children follow. Quoted literal hashes stay scalar text.
+Formats503/SDK885/permissions50/tokens48/API37/353 pass.
+[Review0988](reviews/0988-yaml-comment-only-values.md). No UI change.

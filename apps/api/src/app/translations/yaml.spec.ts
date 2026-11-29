@@ -106,6 +106,12 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('a: https://example.invalid/path\nb: a:b\nc: "inner: value"\nd: plain # comment: text\n')).toEqual({ rows: [['a', 'https://example.invalid/path'], ['b', 'a:b'], ['c', 'inner: value'], ['d', 'plain']], rejected: 0 });
   });
 
+  it('treats comment-only values as map openings or rejected null leaves', () => {
+    expect(parseYaml('root: # context\n  child: value\n')).toEqual({ rows: [['root.child', 'value']], rejected: 0 });
+    expect(parseYaml('a: # no value\n').rejected).toBe(1);
+    expect(parseYaml('a: "# literal"\n')).toEqual({ rows: [['a', '# literal']], rejected: 0 });
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home"'],

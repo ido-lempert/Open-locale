@@ -938,6 +938,13 @@ try {
     check(`YAML plain colon ${label} rejects without writes`, colonYaml.status === 400 && JSON.stringify(colonAfter) === JSON.stringify(commentTokenAfter));
   }
 
+  const mapCommentYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'commentmap: # context\n  child: value\n' } });
+  const mapCommentAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML comment-only map opener retains child path', mapCommentYaml.status === 201 && mapCommentAfter['commentmap.child'] === 'value' && !Object.hasOwn(mapCommentAfter, 'commentmap'));
+  const nullCommentYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'valid: safe\nnullcomment: # no scalar\n' } });
+  const nullCommentAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML comment-only null leaf rejects without writes', nullCommentYaml.status === 400 && JSON.stringify(nullCommentAfter) === JSON.stringify(mapCommentAfter));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
