@@ -32,6 +32,14 @@ describe('csv', () => {
     expect(parseCsv('key,value\n\na,\r\n\r')).toEqual({ rows: [['a', '']], rejected: 0 });
   });
 
+  it('consumes only a leading BOM and preserves BOM characters inside fields', () => {
+    for (const header of ['key,value', '"key","value"']) {
+      expect(parseCsv('\ufeff'+header+'\na,"x\ufeffy"')).toEqual({ rows: [['a', 'x\ufeffy']], rejected: 0 });
+    }
+    expect(parseCsv('\ufeff"a",b')).toEqual({ rows: [['a', 'b']], rejected: 0 });
+    expect(parseCsv('key,value\n\ufeffa,b')).toEqual({ rows: [['\ufeffa', 'b']], rejected: 0 });
+  });
+
   it('drops a key,value header', () => {
     expect(parseCsv('key,value\na,b\n').rows).toEqual([['a', 'b']]);
   });

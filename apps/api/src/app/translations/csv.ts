@@ -16,7 +16,8 @@ export function toCsv(rows: [string, string][], opts: { spreadsheetSafe?: boolea
 export function parseCsv(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
   let rejected = 0;
-  let i = 0, field = '', record: string[] = [], inQuotes = false, closedQuote = false, malformed = false;
+  // A single leading BOM is a file marker, not part of the first CSV field.
+  let i = text.charCodeAt(0) === 0xfeff ? 1 : 0, field = '', record: string[] = [], inQuotes = false, closedQuote = false, malformed = false;
   const endField = () => { record.push(field); field = ''; closedQuote = false; };
   const endRecord = () => {
     // An empty physical line is not a one-column translation. A quoted empty

@@ -645,6 +645,19 @@ try {
   const emptyColumnActual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { csv: emptyColumnCsv } });
   check('explicit blank CSV value remains intentional write and blank lines ignored', emptyColumnPreview.status === 201 && emptyColumnPreview.json?.translationsUpserted === 1 && emptyColumnActual.status === 201 && emptyColumnActual.json?.translationsUpserted === 1 && emptyColumnActual.json?.keysCreated === 0 && (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json?.['missing.column'] === '');
 
+  for (const [index, header] of ['key,value', '"key","value"'].entries()) {
+    const name = `bom.${index}`;
+    const csv = String.fromCharCode(0xfeff) + header + '\r\n' + name + ',"a' + String.fromCharCode(0xfeff) + 'b"\r\n';
+    const before = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+    const preview = await call(`${probeBase}/import/he?dryRun=true`, { token: a.accessToken, method: 'POST', body: { csv } });
+    check(`CSV BOM preview recognizes header ${index}`, preview.status === 201 && preview.json?.keysCreated === 1 && preview.json?.failed === 0);
+    const after = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+    check(`CSV BOM preview remains read only ${index}`, before === after);
+    const actual = await call(`${probeBase}/import/he`, { token: a.accessToken, method: 'POST', body: { csv } });
+    const exported = (await call(`${probeBase}/export/he?flat=true`, { token: a.accessToken })).json;
+    check(`CSV BOM actual imports one key and preserves interior BOM ${index}`, actual.status === 201 && actual.json?.keysCreated === 1 && actual.json?.translationsUpserted === 1 && exported[name] === 'a'+String.fromCharCode(0xfeff)+'b' && !Object.hasOwn(exported, String.fromCharCode(0xfeff)+'key'));
+  }
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

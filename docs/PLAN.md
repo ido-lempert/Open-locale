@@ -4543,3 +4543,10 @@ Nonblank CSV records require exactly key/value columns; missing value columns
 reject400 instead of erasing wording. Explicit key, empty values remain valid;
 empty separator lines ignored. SDK709/formats430/permissions50/tokens48/
 API34/325 pass. [Review0958](reviews/0958-csv-missing-value-column.md). No UI change.
+
+
+### CSV leading BOM support
+Consume one leading file BOM before CSV quote/header parsing. Quoted/unquoted
+headers work without fake translation keys; interior BOM characters preserved.
+SDK715/formats430/permissions50/tokens48/API34/326 pass.
+[Review0959](reviews/0959-csv-leading-bom.md). No UI change.
