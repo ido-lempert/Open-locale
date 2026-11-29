@@ -747,6 +747,11 @@ export class TranslationsService {
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} .stringsdict ${rejected === 1 ? 'entry' : 'entries'} rejected: a missing <plist> root, non-plural or unknown dict keys, duplicate categories, inner markup, nested dicts and DOCTYPE/entity declarations are not supported`);
       }
+      const names = new Set<string>();
+      for (const [name] of plurals) {
+        if (names.has(name)) throw new BadRequestException('Duplicate iOS .stringsdict key');
+        names.add(name);
+      }
       const pluralRows = plurals.map(([n, f]) => [n, f.other ?? ''] as [string, string]);
       return {
         entries: Object.fromEntries(pluralRows),

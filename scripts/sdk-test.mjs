@@ -763,6 +763,21 @@ try {
   const androidCommentAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   check('Android invalid comments leave keys runs snapshots unchanged', androidCommentBefore === androidCommentAfter);
 
+  const dictEntry = (name, value) => `<key>${name}</key><dict><key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>other</key><string>${value}</string></dict>`;
+  const dictBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  for (const [index, [name, first, second]] of [['dict.duplicate','first','second'], ['dict.duplicate','same','same'], ['__proto__','first','second'], ['dict&amp;duplicate','first','second']].entries()) {
+    const stringsdict = `<plist><dict>${dictEntry(name, first)}${dictEntry(name, second)}</dict></plist>`;
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      const res = await call(path, { token: a.accessToken, method: 'POST', body: { stringsdict } });
+      check(`duplicate stringsdict key rejects400 ${index} ${suffix}`, res.status === 400 && /duplicate/i.test(res.json?.message ?? ''));
+      check(`duplicate stringsdict key auth401 ${index} ${suffix}`, (await call(path, { method: 'POST', body: { stringsdict } })).status === 401);
+      check(`duplicate stringsdict key nonmember404 ${index} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { stringsdict } })).status === 404);
+    }
+  }
+  const dictAfter = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  check('duplicate stringsdict keys leave keys runs snapshots unchanged', dictBefore === dictAfter);
+
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });

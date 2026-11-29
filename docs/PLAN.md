@@ -4633,3 +4633,10 @@ formats460/permissions50/tokens48/API35/333 pass.
 Ignore commented resources before scanning; reject unfinished/invalid comments.
 Escaped literal comment-like text remains exact. SDK798/formats460/permissions50/
 tokens48/API36/336 pass. [Review0971](reviews/0971-android-comment-isolation.md). No UI change.
+
+
+### Reject duplicate stringsdict entry names
+Decoded top-level plural entry names must be unique before preview/write.
+Equal/different/prototype/entity-named duplicates reject400 without state.
+SDK823/formats460/permissions50/tokens48/API36/336 pass.
+[Review0972](reviews/0972-stringsdict-duplicate-names.md). No UI change.
