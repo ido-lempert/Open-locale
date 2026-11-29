@@ -3966,3 +3966,10 @@ Import dispatch rejects repeated dryRun/branch400 after locale write checks.
 Prevents duplicate dryRun=true becoming a real import. Invalid requests create
 no keys/runs/snapshots. SDK475/formats420/permissions50/API34/318/OTA166 pass.
 [Review0945](docs/reviews/0945-import-query-safety.md). No UI change.
+
+
+### Import-bundle branch query shape
+ZIP imports reject repeated branch400 after format/membership checks, before
+archive parsing or locale dispatch. No keys/runs/snapshots from invalid queries.
+Formats430/permissions50/API34/318/SDK475/OTA166 pass. No UI change.
+[Review0946](docs/reviews/0946-import-bundle-branch-shape.md).

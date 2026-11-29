@@ -860,6 +860,16 @@ try {
     const badImport = await fetch(`${API}${P2}/import-bundle/${format}`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip });
     check(`inherited-name bundle import ${format} rejects400`, badImport.status === 400, `got ${badImport.status}`);
   }
+  const bundleProbeBefore = JSON.stringify({ keys: (await call(`${P2}/keys`, { token: at })).json, runs: (await call(`${P2}/imports`, { token: at })).json, snapshots: (await call(`${P2}/snapshots`, { token: at })).json });
+  for (const query of ['branch=main&branch=main', 'branch=main&branch=other', 'branch=&branch=']) {
+    const path = `${API}${P2}/import-bundle/json?${query}`;
+    check(`bundle import repeated branch400 ${query}`, (await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip })).status === 400);
+    check(`bundle import repeated branch auth401 ${query}`, (await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: expZip })).status === 401);
+    check(`bundle import repeated branch nonmember404 ${query}`, (await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${bt}` }, body: expZip })).status === 404);
+  }
+  const bundleProbeAfter = JSON.stringify({ keys: (await call(`${P2}/keys`, { token: at })).json, runs: (await call(`${P2}/imports`, { token: at })).json, snapshots: (await call(`${P2}/snapshots`, { token: at })).json });
+  check('invalid bundle import branch creates no keys runs snapshots', bundleProbeAfter === bundleProbeBefore);
+
   const impBundle = await fetch(`${API}${P2}/import-bundle/json`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip });
   const impBundleJson = await impBundle.json();
   const heIn2 = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

@@ -560,7 +560,8 @@ export class TranslationsService {
   // locale whose import is rejected (grant, parse, lock) is reported without
   // aborting the others. Read path: readZip's store-only subset with CRC
   // verification and the shared archive budgets.
-  async importBundle(userId: string, projectId: string, format: string, zip: Buffer, branch?: string) {
+  async importBundle(userId: string, projectId: string, format: string, zip: Buffer, rawBranch?: unknown) {
+    const branch = typeof rawBranch === 'string' ? rawBranch : undefined;
     const importers: Record<string, { ext: string; run: (locale: string, text: string) => Promise<unknown> }> = {
       json: { ext: '.json', run: (l, t) => this.importJson(userId, projectId, l, JSON.parse(t) as Record<string, unknown>, branch) },
       csv: { ext: '.csv', run: (l, t) => this.importCsv(userId, projectId, l, t, branch) },
@@ -578,6 +579,9 @@ export class TranslationsService {
     const importer = Object.prototype.hasOwnProperty.call(importers, format) ? importers[format] : undefined;
     if (!importer) throw new BadRequestException(`Unknown bundle format ${format}; expected one of ${Object.keys(importers).join(', ')}`);
     const project = await this.projects.getFor(userId, projectId);
+    if (rawBranch !== undefined && typeof rawBranch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
     let entries;
     try {
       entries = readZip(zip);
