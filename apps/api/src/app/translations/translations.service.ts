@@ -574,7 +574,15 @@ export class TranslationsService {
   async importBundle(userId: string, projectId: string, format: string, zip: Buffer, rawBranch?: unknown) {
     const branch = typeof rawBranch === 'string' ? rawBranch : undefined;
     const importers: Record<string, { ext: string; run: (locale: string, text: string) => Promise<unknown> }> = {
-      json: { ext: '.json', run: (l, t) => this.importJson(userId, projectId, l, JSON.parse(t) as Record<string, unknown>, branch) },
+      json: { ext: '.json', run: (l, t) => {
+        let entries: unknown;
+        try { entries = JSON.parse(t); }
+        catch { throw new BadRequestException('Bundle JSON entry must contain valid JSON'); }
+        if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) {
+          throw new BadRequestException('Bundle JSON entry root must be an object');
+        }
+        return this.importJson(userId, projectId, l, entries as Record<string, unknown>, branch);
+      } },
       csv: { ext: '.csv', run: (l, t) => this.importCsv(userId, projectId, l, t, branch) },
       android: { ext: '.xml', run: (l, t) => this.importAndroid(userId, projectId, l, t, branch) },
       ios: { ext: '.strings', run: (l, t) => this.importIos(userId, projectId, l, t, branch) },

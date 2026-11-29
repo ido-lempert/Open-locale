@@ -4572,3 +4572,10 @@ ZIP locale entries with invalid UTF-8 report locale400 before writes rather
 than replacement-decoding corrupted bytes. Valid neighboring locales still
 import; literal replacement characters preserved. Formats439/SDK715/permissions50/
 tokens48/API34/326 pass. [Review0962](reviews/0962-bundle-utf8-text.md). No UI change.
+
+
+### Bundle JSON entry validation
+Malformed JSON and non-object roots report locale400 instead of bundle500,
+bogus numbered keys or empty runs. Valid neighbor locales still import.
+Formats460/SDK715/permissions50/tokens48/API34/326 pass.
+[Review0963](reviews/0963-bundle-json-root-validation.md). No UI change.
