@@ -4764,3 +4764,10 @@ Escape literal key backslashes once, not twice. Mixed separator/space names
 reimport with exact original names and unchanged values.
 Formats504/SDK885/permissions50/tokens48/API37/354 pass.
 [Review0990](reviews/0990-properties-backslash-keys.md). No UI change.
+
+
+### Properties value padding
+Escape leading ASCII value spaces so separator whitespace handling does not
+remove intended padding on reimport. Trailing spaces/empty values stay intact.
+Formats505/SDK885/permissions50/tokens48/API37/355 pass.
+[Review0991](reviews/0991-properties-value-padding.md). No UI change.

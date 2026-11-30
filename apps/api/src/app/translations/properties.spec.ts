@@ -1,6 +1,11 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('preserves leading value spaces without changing trailing padding', () => {
+    const rows: [string, string][] = [['one', ' padded'], ['many', '   padded  '], ['spaces', '   '], ['tab', '\t padded'], ['empty', '']];
+    expect(parseProperties(toProperties(rows))).toEqual({ rows, rejected: 0 });
+  });
+
   it('roundtrips literal backslashes in names with separators and spaces', () => {
     const rows: [string, string][] = [['path\\name', 'slash'], ['mixed\\name=: part', 'mixed'], ['normal', 'plain']];
     expect(parseProperties(toProperties(rows))).toEqual({ rows, rejected: 0 });

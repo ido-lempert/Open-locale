@@ -26,7 +26,8 @@ function escapeValue(v: string): string {
     .replace(/\t/g, '\\t')
     .replace(/\n/g, '\\n')
     .replace(/\r/g, '\\r')
-    .replace(/\f/g, '\\f');
+    .replace(/\f/g, '\\f')
+    .replace(/^ +/, spaces => spaces.replace(/ /g, '\\ '));
 }
 
 export function toProperties(rows: [string, string][]): string {

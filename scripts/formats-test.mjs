@@ -954,6 +954,15 @@ try {
   const propsSlashAfter = (await call(`${propsSlashBase}/export/en?flat=true`, { token: at })).json;
   check('properties backslash names reimport exact unchanged map', propsSlashRound.status === 201 && propsSlashRound.json?.unchangedSkipped === 3 && propsSlashRound.json?.translationsUpserted === 0 && Object.keys(propsSlashAfter).length === 3 && Object.entries(propsSlashEntries).every(([name,value]) => propsSlashAfter[name] === value));
 
+  const propsPaddingProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties padding', slug: 'props-padding', locales: ['en'] } })).json;
+  const propsPaddingBase = `/projects/${propsPaddingProject.id}`;
+  const propsPaddingEntries = { one: ' padded', many: '   padded  ', spaces: '   ', tab: '\t padded', empty: '' };
+  await call(`${propsPaddingBase}/import/en`, { token: at, method: 'POST', body: { entries: propsPaddingEntries } });
+  const propsPaddingOut = await (await fetch(`${API}${propsPaddingBase}/export/en/properties`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const propsPaddingRound = await call(`${propsPaddingBase}/import/en`, { token: at, method: 'POST', body: { properties: propsPaddingOut } });
+  const propsPaddingAfter = (await call(`${propsPaddingBase}/export/en?flat=true`, { token: at })).json;
+  check('properties leading value spaces reimport exact unchanged map', propsPaddingRound.status === 201 && propsPaddingRound.json?.unchangedSkipped === 5 && propsPaddingRound.json?.translationsUpserted === 0 && Object.keys(propsPaddingAfter).length === 5 && Object.entries(propsPaddingEntries).every(([name,value]) => propsPaddingAfter[name] === value));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
