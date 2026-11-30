@@ -4862,3 +4862,9 @@ Reject non-predefined entity references in unit ids/source/target rather than
 leaving them literal. Numeric references remain outside this lexical subset.
 Formats535/SDK910/permissions50/tokens48/API37/368 pass.
 [Review1004](reviews/1004-xliff-entities.md). No UI change.
+
+### XLIFF duplicate ids
+A later trans-unit with an id already seen is rejected even when the first unit
+had no target (skipped). Previously only accepted units registered their id.
+API37/369, formats, SDK910, permissions, tokens, docs138 pass.
+[Review1005](reviews/1005-xliff-duplicate-ids.md). No UI change.

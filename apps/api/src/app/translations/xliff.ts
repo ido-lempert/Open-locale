@@ -71,6 +71,7 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     if (unknownEntity(idMatch[1])) { rejected++; continue; }
     const key = xmlUnescape(idMatch[1]);
     if (seen.has(key)) { rejected++; continue; }
+    seen.add(key);
     if (UNSUPPORTED_UNIT_RE.test(body)) { rejected++; continue; }
     const sourceMatch = SOURCE_RE.exec(body);
     if (!sourceMatch || unknownEntity(sourceMatch[1]) || INNER_MARKUP_RE.test(sourceMatch[1])) { rejected++; continue; }
@@ -78,7 +79,6 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     if (!targetMatch) { skipped++; continue; } // untranslated unit
     const target = targetMatch[1] ?? '';
     if (unknownEntity(target) || INNER_MARKUP_RE.test(target)) { rejected++; continue; }
-    seen.add(key);
     rows.push([key, xmlUnescape(target)]);
   }
   return { rows, rejected, skipped };

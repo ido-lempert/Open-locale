@@ -72,6 +72,13 @@ describe('XLIFF 1.2 interchange', () => {
     expect(noid.rejected).toBe(1);
   });
 
+  it('rejects a later duplicate id even when the first unit had no target', () => {
+    const back = parseXliff('<xliff><file><body><trans-unit id="a"><source>s</source></trans-unit><trans-unit id="a"><source>s</source><target>t</target></trans-unit></body></file></xliff>');
+    expect(back.rows).toEqual([]);
+    expect(back.skipped).toBe(1);
+    expect(back.rejected).toBe(1);
+  });
+
   it('skips units without a target instead of wiping the value', () => {
     const back = parseXliff('<xliff><file><body><trans-unit id="a"><source>only source</source></trans-unit><trans-unit id="b"><source>s</source><target>t</target></trans-unit></body></file></xliff>');
     expect(back.rows).toEqual([['b', 't']]);
