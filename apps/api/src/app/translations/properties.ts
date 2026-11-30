@@ -69,7 +69,7 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
     const trailingSlashes = logical.length > 0 ? logical[logical.length - 1].match(/\\+$/)?.[0].length ?? 0 : 0;
     if (trailingSlashes % 2 === 1) {
-      logical[logical.length - 1] = logical[logical.length - 1].slice(0, -1) + line.replace(/^\s+/, '');
+      logical[logical.length - 1] = logical[logical.length - 1].slice(0, -1) + line.replace(/^[ \t\f]+/, '');
     } else if (!/^[ \t\f]*[#!]/.test(line)) {
       // Comments never continue; comment-like text on a continuation is data.
       logical.push(line);

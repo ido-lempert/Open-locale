@@ -4320,3 +4320,10 @@ Standalone comments never consume following entries via a trailing backslash.
 Comment-like text on an actual value continuation remains literal data.
 Formats510/SDK885/permissions50/tokens48/API37/360 pass.
 [Review0996](docs/reviews/0996-properties-comment-continuation.md). No UI change.
+
+
+### Properties continuation Unicode whitespace
+Only ASCII syntax indentation is skipped on continuation lines. Nonbreaking
+space value text is preserved rather than silently removed.
+Formats511/SDK885/permissions50/tokens48/API37/361 pass.
+[Review0997](docs/reviews/0997-properties-continuation-unicode.md). No UI change.

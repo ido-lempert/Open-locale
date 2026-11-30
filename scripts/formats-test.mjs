@@ -999,6 +999,12 @@ try {
   const propsCommentAfter = (await call(`${propsCommentBase}/export/en?flat=true`, { token: at })).json;
   check('properties standalone comments cannot consume following entries', propsComment.status === 201 && Object.keys(propsCommentAfter).length === 4 && propsCommentAfter.one === 'first' && propsCommentAfter.two === 'second' && propsCommentAfter.three === 'third' && propsCommentAfter.value === 'first# literal');
 
+  const propsUnicodeProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties continuation Unicode', slug: 'props-cont-unicode', locales: ['en'] } })).json;
+  const propsUnicodeBase = `/projects/${propsUnicodeProject.id}`;
+  const propsUnicode = await call(`${propsUnicodeBase}/import/en`, { token: at, method: 'POST', body: { properties: 'unicode=first' + '\\' + '\n  \u00a0second\nascii=first' + '\\' + '\n \t\fsecond\n' } });
+  const propsUnicodeAfter = (await call(`${propsUnicodeBase}/export/en?flat=true`, { token: at })).json;
+  check('properties continuation preserves Unicode whitespace as data', propsUnicode.status === 201 && Object.keys(propsUnicodeAfter).length === 2 && propsUnicodeAfter.unicode === 'first\u00a0second' && propsUnicodeAfter.ascii === 'firstsecond');
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

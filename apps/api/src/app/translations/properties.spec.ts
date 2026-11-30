@@ -1,6 +1,11 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('preserves Unicode whitespace in continuation value text', () => {
+    expect(parseProperties('key=first' + '\\' + '\n  \u00a0second\n')).toEqual({ rows: [['key', 'first\u00a0second']], rejected: 0 });
+    expect(parseProperties('key=first' + '\\' + '\n \t\fsecond\n')).toEqual({ rows: [['key', 'firstsecond']], rejected: 0 });
+  });
+
   it('does not continue standalone comment lines but retains continuation hash text', () => {
     for (const marker of ['#', '!', '  #']) expect(parseProperties(marker + ' comment' + '\\' + '\nkey=value\n')).toEqual({ rows: [['key', 'value']], rejected: 0 });
     expect(parseProperties('key=first' + '\\' + '\n  # literal\n')).toEqual({ rows: [['key', 'first# literal']], rejected: 0 });
