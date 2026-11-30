@@ -73,9 +73,9 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
       logical.push(line);
     }
   }
-  for (const line of logical) {
-    const trimmed = line.replace(/^\s+/, '');
-    if (trimmed === '' || trimmed.startsWith('#') || trimmed.startsWith('!')) continue;
+  for (const rawLine of logical) {
+    const line = rawLine.replace(/^[ \t\f]+/, '');
+    if (line === '' || line.startsWith('#') || line.startsWith('!')) continue;
     // First unescaped = or : (or bare whitespace) separates key and value.
     let sep = -1;
     for (let i = 0; i < line.length; i++) {

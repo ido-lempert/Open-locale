@@ -1,6 +1,10 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('ignores entry indentation while preserving escaped leading key spaces', () => {
+    expect(parseProperties('  one=value\n\ttwo: other\n  \\ leading=literal\n')).toEqual({ rows: [['one', 'value'], ['two', 'other'], [' leading', 'literal']], rejected: 0 });
+  });
+
   it('preserves escaped trailing and all-space key names', () => {
     const rows: [string, string][] = [['trailing ', 'one'], ['both  ', 'two'], [' ', 'space'], [' leading', 'lead']];
     expect(parseProperties(toProperties(rows))).toEqual({ rows, rejected: 0 });

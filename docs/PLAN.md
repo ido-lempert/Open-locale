@@ -4785,3 +4785,10 @@ Do not trim escaped raw key spaces before decoding. Trailing/all-space literal
 names now survive export/reimport; separator scanning still handles syntax spaces.
 Formats507/SDK885/permissions50/tokens48/API37/357 pass.
 [Review0993](reviews/0993-properties-key-padding.md). No UI change.
+
+
+### Properties entry indentation
+Ignore leading space/tab/form-feed syntax before parsing entry keys. Escaped
+leading key spaces remain literal data.
+Formats508/SDK885/permissions50/tokens48/API37/358 pass.
+[Review0994](reviews/0994-properties-entry-indent.md). No UI change.

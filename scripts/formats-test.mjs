@@ -981,6 +981,12 @@ try {
   const propsKeyPaddingAfter = (await call(`${propsKeyPaddingBase}/export/en?flat=true`, { token: at })).json;
   check('properties padded key names reimport exact unchanged map', propsKeyPaddingRound.status === 201 && propsKeyPaddingRound.json?.unchangedSkipped === 4 && propsKeyPaddingRound.json?.translationsUpserted === 0 && Object.keys(propsKeyPaddingAfter).length === 4 && Object.entries(propsKeyPaddingEntries).every(([name,value]) => propsKeyPaddingAfter[name] === value));
 
+  const propsIndentedProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties indent', slug: 'props-indent', locales: ['en'] } })).json;
+  const propsIndentedBase = `/projects/${propsIndentedProject.id}`;
+  const propsIndented = await call(`${propsIndentedBase}/import/en`, { token: at, method: 'POST', body: { properties: '  one=value\n\ttwo: other\n  \\ leading=literal\n' } });
+  const propsIndentedAfter = (await call(`${propsIndentedBase}/export/en?flat=true`, { token: at })).json;
+  check('properties entry indentation is syntax not key text', propsIndented.status === 201 && Object.keys(propsIndentedAfter).length === 3 && propsIndentedAfter.one === 'value' && propsIndentedAfter.two === 'other' && propsIndentedAfter[' leading'] === 'literal');
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
