@@ -89,6 +89,12 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(noSpace).rows).toEqual([['p', '  padded  '], ['e', '']]);
   });
 
+  it('rejects a later duplicate name even when the first entry was rejected', () => {
+    const back = parseResx('<root><data name="a"><value>x<b/>y</value></data><data name="a"><value>ok</value></data></root>');
+    expect(back.rows).toEqual([]);
+    expect(back.rejected).toBe(2);
+  });
+
   it('rejects duplicate names, missing values and inner markup', () => {
     const dup = `<root><data name="k"><value>1</value></data><data name="k"><value>2</value></data></root>`;
     const dupBack = parseResx(dup);

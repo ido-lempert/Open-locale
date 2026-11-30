@@ -87,12 +87,12 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     if (TYPED_RE.test(attrs)) { rejected++; continue; } // typed/binary resource
     const key = xmlUnescape(nameMatch[1]);
     if (seen.has(key)) { rejected++; continue; }
+    seen.add(key);
     const valueMatch = VALUE_RE.exec(body);
     if (!valueMatch) { rejected++; continue; }
     const value = valueMatch[1] ?? '';
     if (unknownEntity(value)) { rejected++; continue; } // unresolvable entity reference
     if (INNER_MARKUP_RE.test(value)) { rejected++; continue; }
-    seen.add(key);
     rows.push([key, xmlUnescape(value)]);
   }
   return { rows, rejected };

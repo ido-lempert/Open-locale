@@ -4382,3 +4382,9 @@ A later trans-unit with an id already seen is rejected even when the first unit
 had no target (skipped). Previously only accepted units registered their id.
 API37/369, formats, SDK910, permissions, tokens, docs138 pass.
 [Review1005](docs/reviews/1005-xliff-duplicate-ids.md). No UI change.
+
+### RESX duplicate names
+A later data entry with a name already seen is rejected even when the first
+entry was rejected. Previously only accepted entries registered their name.
+API37/370, formats, SDK910, permissions, tokens, docs138 pass.
+[Review1006](docs/reviews/1006-resx-duplicate-names.md). No UI change.
