@@ -4751,3 +4751,9 @@ A comment-only value opens a map, or rejects as an unsupported null leaf if
 no children follow. Quoted literal hashes stay scalar text.
 Formats503/SDK885/permissions50/tokens48/API37/353 pass.
 [Review0988](reviews/0988-yaml-comment-only-values.md). No UI change.
+
+
+### Post-YAML downstream checkpoint
+Fresh import history15, snapshots61, automations132 and sync644 checks pass
+after YAML fixes. No application/test logic changed for this checkpoint.
+[Review0989](reviews/0989-post-yaml-downstream.md). No UI change.
