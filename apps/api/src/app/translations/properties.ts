@@ -12,7 +12,6 @@ const NEEDS_KEY_ESCAPE_RE = /([\\=:])/g;
 
 function escapeKey(k: string): string {
   return k
-    .replace(/\\/g, '\\\\')
     .replace(NEEDS_KEY_ESCAPE_RE, '\\$1')
     .replace(/ /g, '\\ ')
     .replace(/\t/g, '\\t')

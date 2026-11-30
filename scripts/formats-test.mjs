@@ -945,6 +945,15 @@ try {
   const nullCommentAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML comment-only null leaf rejects without writes', nullCommentYaml.status === 400 && JSON.stringify(nullCommentAfter) === JSON.stringify(mapCommentAfter));
 
+  const propsSlashProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties backslash', slug: 'props-backslash', locales: ['en'] } })).json;
+  const propsSlashBase = `/projects/${propsSlashProject.id}`;
+  const propsSlashEntries = { 'path\\name': 'slash', 'mixed\\name=: part': 'mixed', normal: 'plain' };
+  await call(`${propsSlashBase}/import/en`, { token: at, method: 'POST', body: { entries: propsSlashEntries } });
+  const propsSlashOut = await (await fetch(`${API}${propsSlashBase}/export/en/properties`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const propsSlashRound = await call(`${propsSlashBase}/import/en`, { token: at, method: 'POST', body: { properties: propsSlashOut } });
+  const propsSlashAfter = (await call(`${propsSlashBase}/export/en?flat=true`, { token: at })).json;
+  check('properties backslash names reimport exact unchanged map', propsSlashRound.status === 201 && propsSlashRound.json?.unchangedSkipped === 3 && propsSlashRound.json?.translationsUpserted === 0 && Object.keys(propsSlashAfter).length === 3 && Object.entries(propsSlashEntries).every(([name,value]) => propsSlashAfter[name] === value));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

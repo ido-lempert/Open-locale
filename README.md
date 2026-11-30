@@ -4271,3 +4271,10 @@ Formats503/SDK885/permissions50/tokens48/API37/353 pass.
 Fresh import history15, snapshots61, automations132 and sync644 checks pass
 after YAML fixes. No application/test logic changed for this checkpoint.
 [Review0989](docs/reviews/0989-post-yaml-downstream.md). No UI change.
+
+
+### Properties backslash key roundtrip
+Escape literal key backslashes once, not twice. Mixed separator/space names
+reimport with exact original names and unchanged values.
+Formats504/SDK885/permissions50/tokens48/API37/354 pass.
+[Review0990](docs/reviews/0990-properties-backslash-keys.md). No UI change.
