@@ -4778,3 +4778,10 @@ Escape hash/exclamation key characters so literal names are not mistaken for
 comment lines on reimport. Internal marker names retain exact values too.
 Formats506/SDK885/permissions50/tokens48/API37/356 pass.
 [Review0992](reviews/0992-properties-comment-keys.md). No UI change.
+
+
+### Properties escaped key padding
+Do not trim escaped raw key spaces before decoding. Trailing/all-space literal
+names now survive export/reimport; separator scanning still handles syntax spaces.
+Formats507/SDK885/permissions50/tokens48/API37/357 pass.
+[Review0993](reviews/0993-properties-key-padding.md). No UI change.

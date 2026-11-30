@@ -972,6 +972,15 @@ try {
   const propsMarkerAfter = (await call(`${propsMarkerBase}/export/en?flat=true`, { token: at })).json;
   check('properties comment-marker names reimport exact unchanged map', propsMarkerRound.status === 201 && propsMarkerRound.json?.unchangedSkipped === 3 && propsMarkerRound.json?.translationsUpserted === 0 && Object.keys(propsMarkerAfter).length === 3 && Object.entries(propsMarkerEntries).every(([name,value]) => propsMarkerAfter[name] === value));
 
+  const propsKeyPaddingProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties key padding', slug: 'props-key-padding', locales: ['en'] } })).json;
+  const propsKeyPaddingBase = `/projects/${propsKeyPaddingProject.id}`;
+  const propsKeyPaddingEntries = { 'trailing ': 'one', 'both  ': 'two', ' ': 'space', ' leading': 'lead' };
+  await call(`${propsKeyPaddingBase}/import/en`, { token: at, method: 'POST', body: { entries: propsKeyPaddingEntries } });
+  const propsKeyPaddingOut = await (await fetch(`${API}${propsKeyPaddingBase}/export/en/properties`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const propsKeyPaddingRound = await call(`${propsKeyPaddingBase}/import/en`, { token: at, method: 'POST', body: { properties: propsKeyPaddingOut } });
+  const propsKeyPaddingAfter = (await call(`${propsKeyPaddingBase}/export/en?flat=true`, { token: at })).json;
+  check('properties padded key names reimport exact unchanged map', propsKeyPaddingRound.status === 201 && propsKeyPaddingRound.json?.unchangedSkipped === 4 && propsKeyPaddingRound.json?.translationsUpserted === 0 && Object.keys(propsKeyPaddingAfter).length === 4 && Object.entries(propsKeyPaddingEntries).every(([name,value]) => propsKeyPaddingAfter[name] === value));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

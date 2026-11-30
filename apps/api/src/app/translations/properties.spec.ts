@@ -1,6 +1,11 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('preserves escaped trailing and all-space key names', () => {
+    const rows: [string, string][] = [['trailing ', 'one'], ['both  ', 'two'], [' ', 'space'], [' leading', 'lead']];
+    expect(parseProperties(toProperties(rows))).toEqual({ rows, rejected: 0 });
+  });
+
   it('preserves comment-marker names as escaped literal keys', () => {
     const rows: [string, string][] = [['#hash', 'hash'], ['!bang', 'bang'], ['mid#hash!bang', 'inside']];
     expect(parseProperties(toProperties(rows))).toEqual({ rows, rejected: 0 });

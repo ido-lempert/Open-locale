@@ -93,7 +93,9 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
       vi++;
     }
     while (vi < line.length && (line[vi] === ' ' || line[vi] === '\t')) vi++;
-    const key = unescape(rawKey.replace(/^\s+|\s+$/g, ''));
+    // Separator scanning already stops at unescaped whitespace. Any trailing
+    // whitespace still in rawKey is escaped key data, not padding to trim.
+    const key = unescape(rawKey);
     const value = unescape(line.slice(vi));
     if (key === null || value === null || key === '') { rejected++; continue; }
     if (seen.has(key)) { rejected++; continue; }
