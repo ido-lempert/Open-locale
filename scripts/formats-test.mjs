@@ -993,6 +993,12 @@ try {
   const propsParityAfter = (await call(`${propsParityBase}/export/en?flat=true`, { token: at })).json;
   check('properties continuation uses odd backslash parity', propsParity.status === 201 && Object.keys(propsParityAfter).length === 3 && propsParityAfter.odd === 'value\\joined' && propsParityAfter.even === 'value' + '\\'.repeat(2) && propsParityAfter.next === 'separate');
 
+  const propsCommentProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties comment continuation', slug: 'props-comment-cont', locales: ['en'] } })).json;
+  const propsCommentBase = `/projects/${propsCommentProject.id}`;
+  const propsComment = await call(`${propsCommentBase}/import/en`, { token: at, method: 'POST', body: { properties: '# note' + '\\' + '\none=first\n! note' + '\\' + '\ntwo=second\n  # note' + '\\' + '\nthree=third\nvalue=first' + '\\' + '\n  # literal\n' } });
+  const propsCommentAfter = (await call(`${propsCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('properties standalone comments cannot consume following entries', propsComment.status === 201 && Object.keys(propsCommentAfter).length === 4 && propsCommentAfter.one === 'first' && propsCommentAfter.two === 'second' && propsCommentAfter.three === 'third' && propsCommentAfter.value === 'first# literal');
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

@@ -4313,3 +4313,10 @@ Count the full trailing backslash run for continuation. Odd3+ runs continue
 correctly; even runs remain literal backslashes and separate entries.
 Formats509/SDK885/permissions50/tokens48/API37/359 pass.
 [Review0995](docs/reviews/0995-properties-continuation-parity.md). No UI change.
+
+
+### Properties comment continuation boundary
+Standalone comments never consume following entries via a trailing backslash.
+Comment-like text on an actual value continuation remains literal data.
+Formats510/SDK885/permissions50/tokens48/API37/360 pass.
+[Review0996](docs/reviews/0996-properties-comment-continuation.md). No UI change.

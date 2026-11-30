@@ -1,6 +1,11 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('does not continue standalone comment lines but retains continuation hash text', () => {
+    for (const marker of ['#', '!', '  #']) expect(parseProperties(marker + ' comment' + '\\' + '\nkey=value\n')).toEqual({ rows: [['key', 'value']], rejected: 0 });
+    expect(parseProperties('key=first' + '\\' + '\n  # literal\n')).toEqual({ rows: [['key', 'first# literal']], rejected: 0 });
+  });
+
   it('uses trailing backslash parity for continuation', () => {
     for (const count of [1, 3, 5]) {
       expect(parseProperties('key=value' + '\\'.repeat(count) + '\n  joined\n')).toEqual({ rows: [['key', 'value' + '\\'.repeat((count - 1) / 2) + 'joined']], rejected: 0 });
