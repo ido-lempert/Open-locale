@@ -1005,6 +1005,12 @@ try {
   const propsUnicodeAfter = (await call(`${propsUnicodeBase}/export/en?flat=true`, { token: at })).json;
   check('properties continuation preserves Unicode whitespace as data', propsUnicode.status === 201 && Object.keys(propsUnicodeAfter).length === 2 && propsUnicodeAfter.unicode === 'first\u00a0second' && propsUnicodeAfter.ascii === 'firstsecond');
 
+  const propsFormProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties form feed', slug: 'props-form-feed', locales: ['en'] } })).json;
+  const propsFormBase = `/projects/${propsFormProject.id}`;
+  const propsForm = await call(`${propsFormBase}/import/en`, { token: at, method: 'POST', body: { properties: 'one\fvalue\ntwo\f=\fother\nthree=\fthird\nfour=\\ffourth\n' } });
+  const propsFormAfter = (await call(`${propsFormBase}/export/en?flat=true`, { token: at })).json;
+  check('properties form-feed separators normalize without losing escaped data', propsForm.status === 201 && Object.keys(propsFormAfter).length === 4 && propsFormAfter.one === 'value' && propsFormAfter.two === 'other' && propsFormAfter.three === 'third' && propsFormAfter.four === '\ffourth');
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

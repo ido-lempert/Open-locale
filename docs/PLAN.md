@@ -4813,3 +4813,10 @@ Only ASCII syntax indentation is skipped on continuation lines. Nonbreaking
 space value text is preserved rather than silently removed.
 Formats511/SDK885/permissions50/tokens48/API37/361 pass.
 [Review0997](reviews/0997-properties-continuation-unicode.md). No UI change.
+
+
+### Properties form-feed separators
+Treat form-feed as separator whitespace consistently with entry/continuation
+indentation. Escaped literal form-feed remains value data.
+Formats512/SDK885/permissions50/tokens48/API37/362 pass.
+[Review0998](reviews/0998-properties-form-feed.md). No UI change.

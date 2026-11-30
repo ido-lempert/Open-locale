@@ -1,6 +1,10 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('uses form-feed as separator whitespace while retaining escaped form-feed data', () => {
+    expect(parseProperties('one\fvalue\ntwo\f=\fother\nthree=\fthird\nfour=\\ffourth\n')).toEqual({ rows: [['one', 'value'], ['two', 'other'], ['three', 'third'], ['four', '\ffourth']], rejected: 0 });
+  });
+
   it('preserves Unicode whitespace in continuation value text', () => {
     expect(parseProperties('key=first' + '\\' + '\n  \u00a0second\n')).toEqual({ rows: [['key', 'first\u00a0second']], rejected: 0 });
     expect(parseProperties('key=first' + '\\' + '\n \t\fsecond\n')).toEqual({ rows: [['key', 'firstsecond']], rejected: 0 });

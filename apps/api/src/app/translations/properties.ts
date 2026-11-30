@@ -83,18 +83,18 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
     for (let i = 0; i < line.length; i++) {
       if (line[i] === '\\') { i++; continue; }
       if (line[i] === '=' || line[i] === ':') { sep = i; break; }
-      if (line[i] === ' ' || line[i] === '\t') { sep = i; break; }
+      if (line[i] === ' ' || line[i] === '\t' || line[i] === '\f') { sep = i; break; }
     }
     if (sep === -1) { rejected++; continue; }
     const rawKey = line.slice(0, sep);
     let vi = sep;
-    if (line[vi] === ' ' || line[vi] === '\t') {
-      while (vi < line.length && (line[vi] === ' ' || line[vi] === '\t')) vi++;
+    if (line[vi] === ' ' || line[vi] === '\t' || line[vi] === '\f') {
+      while (vi < line.length && (line[vi] === ' ' || line[vi] === '\t' || line[vi] === '\f')) vi++;
       if (line[vi] === '=' || line[vi] === ':') vi++;
     } else {
       vi++;
     }
-    while (vi < line.length && (line[vi] === ' ' || line[vi] === '\t')) vi++;
+    while (vi < line.length && (line[vi] === ' ' || line[vi] === '\t' || line[vi] === '\f')) vi++;
     // Separator scanning already stops at unescaped whitespace. Any trailing
     // whitespace still in rawKey is escaped key data, not padding to trim.
     const key = unescape(rawKey);
