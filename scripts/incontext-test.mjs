@@ -265,6 +265,10 @@ try {
     () => (window.__embedEvents || []).some((d) => d && d.type === 'ol:highlighted' && d.key === 'hero.title' && d.found === true),
     { timeout: 10000 }, ).then(() => true).catch(() => false);
   check('click on a data-ol-key element highlights in the frame (found=true)', sdkHl);
+  const before = await page.evaluate(() => getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle);
+  const marked = await page.evaluate(() => ({ n: window.__handle.markKeys(true), style: getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle }));
+  const unmarked = await page.evaluate(() => { window.__handle.markKeys(false); return getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle; });
+  check('markKeys outlines data-ol-key elements and removes outlines', before !== 'dashed' && marked.n >= 1 && marked.style === 'dashed' && unmarked !== 'dashed', JSON.stringify({ before, marked, unmarked }));
   const beforeForged = await page.evaluate(() => window.__embedEvents.length);
   await page.evaluate(() => {
     window.dispatchEvent(new MessageEvent('message', {

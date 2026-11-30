@@ -4874,3 +4874,9 @@ A later data entry with a name already seen is rejected even when the first
 entry was rejected. Previously only accepted entries registered their name.
 API37/370, formats, SDK910, permissions, tokens, docs138 pass.
 [Review1006](reviews/1006-resx-duplicate-names.md). No UI change.
+
+### In-context host key markers
+Host script can outline data-ol-key elements (markKeys) so editors see what is
+editable; presentational only. Coverage row 26 stays PARTIAL (no automatic
+discovery of unmarked page text). Chrome incontext tests pass.
+[Review1007](reviews/1007-incontext-key-markers.md). No change to saved data.

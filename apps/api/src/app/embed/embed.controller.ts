@@ -82,7 +82,7 @@ input,button{font:inherit}
 // from that iframe's contentWindow AND that exact origin, and no credential
 // ever appears in a message (the frame protocol sends none).
 const HOST_JS = `(() => {
-  const init = ({ iframe }) => {
+  const init = ({ iframe, markKeys: markOnInit }) => {
     if (!iframe || !iframe.contentWindow) throw new Error('OpenLocaleEmbed.init: an iframe element is required');
     const target = new URL(iframe.src, location.href).origin;
     let ready = false;
@@ -107,7 +107,23 @@ const HOST_JS = `(() => {
       const key = el && el.getAttribute('data-ol-key');
       if (key && key.length <= 500) send({ type: 'ol:highlight', key });
     }, true);
-    return { send, isReady: () => ready };
+    // Visual key discovery on the host page: outline every element carrying a
+    // data-ol-key attribute so editors can see which page text is editable.
+    // Purely presentational: it never reads or sends text, and never writes.
+    const MARK_ID = 'ol-host-marks';
+    const markKeys = (on) => {
+      const existing = document.getElementById(MARK_ID);
+      if (!on) { if (existing) existing.remove(); return 0; }
+      if (!existing) {
+        const st = document.createElement('style');
+        st.id = MARK_ID;
+        st.textContent = '[data-ol-key]{outline:2px dashed #2563eb;outline-offset:2px;cursor:pointer}';
+        document.head.appendChild(st);
+      }
+      return document.querySelectorAll('[data-ol-key]').length;
+    };
+    if (markOnInit === true) markKeys(true);
+    return { send, isReady: () => ready, markKeys };
   };
   window.OpenLocaleEmbed = { init };
 })();

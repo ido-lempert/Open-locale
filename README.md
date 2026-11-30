@@ -4392,3 +4392,9 @@ API37/370, formats, SDK910, permissions, tokens, docs138 pass.
 ### Coverage ledger
 Visible per-capability table with the PARTIAL and MISSING rows named:
 [docs/COVERAGE.md](docs/COVERAGE.md). 22 FULL / 7 PARTIAL / 1 MISSING. No UI change.
+
+### In-context host key markers
+Host script can outline data-ol-key elements (markKeys) so editors see what is
+editable; presentational only. Coverage row 26 stays PARTIAL (no automatic
+discovery of unmarked page text). Chrome incontext tests pass.
+[Review1007](docs/reviews/1007-incontext-key-markers.md). No change to saved data.
