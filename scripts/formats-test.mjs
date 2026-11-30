@@ -1028,6 +1028,17 @@ try {
     check(`RESX malformed ${label} comment rejects without writes`, badResxComment.status === 400 && JSON.stringify(badResxAfter) === JSON.stringify(resxCommentAfter));
   }
 
+  const xliffCommentProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'XLIFF comments', slug: 'xliff-comments', locales: ['en'] } })).json;
+  const xliffCommentBase = `/projects/${xliffCommentProject.id}`;
+  const xliffComment = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: '<xliff><!-- <trans-unit id="disabled"><source>phantom</source><target>phantom</target></trans-unit> --><trans-unit id="real"><source>ok</source><target>ok</target></trans-unit></xliff>' } });
+  const xliffCommentAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('XLIFF comments cannot create phantom units', xliffComment.status === 201 && Object.keys(xliffCommentAfter).length === 1 && xliffCommentAfter.real === 'ok');
+  for (const [label, comment] of [['unfinished', '<!-- unfinished'], ['interior', '<!-- bad -- body -->'], ['trailing', '<!-- bad --->'], ['closer', '-->']]) {
+    const badXliffComment = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: `<xliff><trans-unit id="valid"><source>safe</source><target>safe</target></trans-unit>${comment}</xliff>` } });
+    const badXliffAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+    check(`XLIFF malformed ${label} comment rejects without writes`, badXliffComment.status === 400 && JSON.stringify(badXliffAfter) === JSON.stringify(xliffCommentAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

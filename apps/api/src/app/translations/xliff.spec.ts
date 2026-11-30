@@ -1,6 +1,12 @@
 import { parseXliff, toXliff } from './xliff';
 
 describe('XLIFF 1.2 interchange', () => {
+  it('ignores commented units and rejects malformed comments', () => {
+    const real = '<trans-unit id="real"><source>ok</source><target>ok</target></trans-unit>';
+    expect(parseXliff(`<xliff><!-- <trans-unit id="disabled"><source>phantom</source><target>phantom</target></trans-unit> -->${real}</xliff>`)).toEqual({ rows: [['real', 'ok']], rejected: 0, skipped: 0 });
+    for (const comment of ['<!-- unfinished', '<!-- bad -- body -->', '<!-- bad --->', '-->']) expect(parseXliff(`<xliff>${real}${comment}</xliff>`).rejected).toBeGreaterThan(0);
+  });
+
   it('exports units with XML-escaped source and target', () => {
     const out = toXliff([['app.title', 'A & B <C>'], ['quote', 'say "hi"']], 'en', 'he');
     expect(out).toContain('<xliff version="1.2"');

@@ -42,6 +42,13 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
   const rows: [string, string][] = [];
   let rejected = 0;
   let skipped = 0;
+  // Disabled units inside XML comments are not translations.
+  text = text.replace(/<!--([\s\S]*?)-->/g, (_comment, body: string) => {
+    if (body.includes('--') || body.endsWith('-')) rejected++;
+    return '';
+  });
+  if (text.includes('<!--') || text.includes('-->')) rejected++;
+  if (rejected > 0) return { rows, rejected, skipped };
   if (!/<xliff[\s>]/.test(text)) {
     // No XLIFF root element: this is not an XLIFF document at all. Reject
     // instead of silently importing zero keys (wrong-format file pick).

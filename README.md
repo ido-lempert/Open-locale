@@ -4355,3 +4355,10 @@ Ignore XML comment content before resource scanning; malformed or unfinished
 comments reject before import writes. Disabled resources cannot become keys.
 Formats518/SDK910/permissions50/tokens48/API37/365 pass.
 [Review1001](docs/reviews/1001-resx-comments.md). No UI change.
+
+
+### XLIFF comment isolation
+Ignore XML comments before unit scanning so disabled units cannot import.
+Malformed/unfinished comments reject before writes; source-only skipping retained.
+Formats523/SDK910/permissions50/tokens48/API37/366 pass.
+[Review1002](docs/reviews/1002-xliff-comments.md). No UI change.
