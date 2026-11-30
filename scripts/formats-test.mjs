@@ -1046,6 +1046,15 @@ try {
     check(`XLIFF active ${label} declaration rejects without writes`, xliffDtd.status === 400 && JSON.stringify(xliffDtdAfter) === JSON.stringify(xliffDtdBefore));
   }
 
+  const xliffEntityBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  for (const [label, raw] of [['custom', '&custom;'], ['numeric', '&#65;'], ['bare', '&bare']]) {
+    for (const [field, id, source, target] of [['id', raw, 's', 't'], ['source', 'valid', raw, 't'], ['target', 'valid', 's', raw]]) {
+      const xliffEntity = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: `<xliff><trans-unit id="${id}"><source>${source}</source><target>${target}</target></trans-unit></xliff>` } });
+      const xliffEntityAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+      check(`XLIFF unsupported ${label} entity in ${field} rejects without writes`, xliffEntity.status === 400 && JSON.stringify(xliffEntityAfter) === JSON.stringify(xliffEntityBefore));
+    }
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

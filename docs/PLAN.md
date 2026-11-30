@@ -4855,3 +4855,10 @@ Reject active DTD/entity declarations rather than guessing unimplemented XML
 semantics. Valid commented declaration text stays ignored.
 Formats526/SDK910/permissions50/tokens48/API37/367 pass.
 [Review1003](reviews/1003-xliff-declarations.md). No UI change.
+
+
+### XLIFF unsupported entities
+Reject non-predefined entity references in unit ids/source/target rather than
+leaving them literal. Numeric references remain outside this lexical subset.
+Formats535/SDK910/permissions50/tokens48/API37/368 pass.
+[Review1004](reviews/1004-xliff-entities.md). No UI change.

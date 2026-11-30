@@ -1,6 +1,14 @@
 import { parseXliff, toXliff } from './xliff';
 
 describe('XLIFF 1.2 interchange', () => {
+  it('rejects unsupported entities in unit ids source and target', () => {
+    for (const raw of ['&custom;', '&#65;', '&bare']) {
+      for (const [id, source, target] of [[raw, 's', 't'], ['a', raw, 't'], ['a', 's', raw]]) expect(parseXliff(`<xliff><trans-unit id="${id}"><source>${source}</source><target>${target}</target></trans-unit></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    const rows: [string, string][] = [['a&b', 'literal &custom; <ok>']];
+    expect(parseXliff(toXliff(rows, 'en', 'he'))).toEqual({ rows, rejected: 0, skipped: 0 });
+  });
+
   it('rejects active DTD/entity declarations but ignores declarations in comments', () => {
     const doc = '<xliff><trans-unit id="real"><source>ok</source><target>ok</target></trans-unit></xliff>';
     for (const declaration of ['<!DOCTYPE xliff>', '<!ENTITY custom "value">', '<!doctype xliff>']) expect(parseXliff(declaration + doc)).toEqual({ rows: [], rejected: 1, skipped: 0 });

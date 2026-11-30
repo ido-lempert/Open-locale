@@ -60,6 +60,7 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     // Nested group structure anywhere in the file is unsupported.
     return { rows, rejected: 1, skipped: 0 };
   }
+  const unknownEntity = (raw: string) => /&(?!amp;|lt;|gt;|quot;|apos;)/.test(raw);
   const seen = new Set<string>();
   let m: RegExpExecArray | null;
   while ((m = UNIT_RE.exec(text)) !== null) {
@@ -67,15 +68,16 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     const body = m[2];
     const idMatch = ID_RE.exec(attrs);
     if (!idMatch || idMatch[1] === '') { rejected++; continue; }
+    if (unknownEntity(idMatch[1])) { rejected++; continue; }
     const key = xmlUnescape(idMatch[1]);
     if (seen.has(key)) { rejected++; continue; }
     if (UNSUPPORTED_UNIT_RE.test(body)) { rejected++; continue; }
     const sourceMatch = SOURCE_RE.exec(body);
-    if (!sourceMatch || INNER_MARKUP_RE.test(sourceMatch[1])) { rejected++; continue; }
+    if (!sourceMatch || unknownEntity(sourceMatch[1]) || INNER_MARKUP_RE.test(sourceMatch[1])) { rejected++; continue; }
     const targetMatch = TARGET_RE.exec(body);
     if (!targetMatch) { skipped++; continue; } // untranslated unit
     const target = targetMatch[1] ?? '';
-    if (INNER_MARKUP_RE.test(target)) { rejected++; continue; }
+    if (unknownEntity(target) || INNER_MARKUP_RE.test(target)) { rejected++; continue; }
     seen.add(key);
     rows.push([key, xmlUnescape(target)]);
   }
