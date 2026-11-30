@@ -600,6 +600,23 @@ try {
   }
   check('YAML rejection leaves keys runs snapshots unchanged', yamlGuardBefore === await yamlGuardState());
 
+  const propsGuardState = async () => JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
+  const propsGuardBefore = await propsGuardState();
+  for (const [label, properties] of [
+    ['unicode-key', 'duplicate=first\n\\u0064uplicate=second\n'],
+    ['escaped-separator', 'a\\=b=first\na\\u003db=second\n'],
+    ['escaped-space', 'a\\ b=first\na\\u0020b=second\n'],
+    ['CR-lines', 'duplicate=first\rduplicate=second\r'],
+  ]) {
+    for (const suffix of ['', '?dryRun=true']) {
+      const path = `${probeBase}/import/he${suffix}`;
+      check(`properties duplicate400 ${label} ${suffix}`, (await call(path, { token: a.accessToken, method: 'POST', body: { properties } })).status === 400);
+      check(`properties duplicate auth401 ${label} ${suffix}`, (await call(path, { method: 'POST', body: { properties } })).status === 401);
+      check(`properties duplicate nonmember404 ${label} ${suffix}`, (await call(path, { token: exportOutsider.accessToken, method: 'POST', body: { properties } })).status === 404);
+    }
+  }
+  check('properties duplicate rejection leaves keys runs snapshots unchanged', propsGuardBefore === await propsGuardState());
+
   const duplicateCsvBefore = JSON.stringify({ keys: (await call(`${probeBase}/keys`, { token: a.accessToken })).json, runs: (await call(`${probeBase}/imports`, { token: a.accessToken })).json, snapshots: (await call(`${probeBase}/snapshots`, { token: a.accessToken })).json });
   for (const [index, csv] of [
     'key,value\nduplicate.csv,first\nduplicate.csv,second',

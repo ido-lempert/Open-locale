@@ -4827,3 +4827,10 @@ Standalone CR, LF and CRLF delimit entries before continuation parsing.
 Escaped CR remains literal decoded value data.
 Formats513/SDK885/permissions50/tokens48/API37/363 pass.
 [Review0999](reviews/0999-properties-line-endings.md). No UI change.
+
+
+### Properties decoded duplicate checkpoint
+SDK write/preview matrix covers decoded duplicate names across Unicode escapes,
+escaped separators/spaces and CR lines, with authorization/no-write checks.
+SDK910/formats513/permissions50/tokens48 pass.
+[Review1000](reviews/1000-properties-duplicate-checkpoint.md). No UI change.
