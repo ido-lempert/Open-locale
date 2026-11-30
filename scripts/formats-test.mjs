@@ -1011,6 +1011,12 @@ try {
   const propsFormAfter = (await call(`${propsFormBase}/export/en?flat=true`, { token: at })).json;
   check('properties form-feed separators normalize without losing escaped data', propsForm.status === 201 && Object.keys(propsFormAfter).length === 4 && propsFormAfter.one === 'value' && propsFormAfter.two === 'other' && propsFormAfter.three === 'third' && propsFormAfter.four === '\ffourth');
 
+  const propsCRProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties CR', slug: 'props-cr', locales: ['en'] } })).json;
+  const propsCRBase = `/projects/${propsCRProject.id}`;
+  const propsCR = await call(`${propsCRBase}/import/en`, { token: at, method: 'POST', body: { properties: 'one=first\rtwo=second\rthree=escaped\\rvalue\r' } });
+  const propsCRAfter = (await call(`${propsCRBase}/export/en?flat=true`, { token: at })).json;
+  check('properties standalone CR separates entries while escaped CR stays data', propsCR.status === 201 && Object.keys(propsCRAfter).length === 3 && propsCRAfter.one === 'first' && propsCRAfter.two === 'second' && propsCRAfter.three === 'escaped\rvalue');
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

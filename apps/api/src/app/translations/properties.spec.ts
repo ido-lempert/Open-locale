@@ -1,6 +1,10 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('supports CR LF and CRLF physical lines without changing escaped CR values', () => {
+    for (const newline of ['\r', '\n', '\r\n']) expect(parseProperties(['one=first', 'two=second', 'three=escaped\\rvalue', ''].join(newline))).toEqual({ rows: [['one', 'first'], ['two', 'second'], ['three', 'escaped\rvalue']], rejected: 0 });
+  });
+
   it('uses form-feed as separator whitespace while retaining escaped form-feed data', () => {
     expect(parseProperties('one\fvalue\ntwo\f=\fother\nthree=\fthird\nfour=\\ffourth\n')).toEqual({ rows: [['one', 'value'], ['two', 'other'], ['three', 'third'], ['four', '\ffourth']], rejected: 0 });
   });
