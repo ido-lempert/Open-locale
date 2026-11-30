@@ -1,6 +1,14 @@
 import { parseResx, toResx } from './resx';
 
 describe('RESX (.NET) interchange', () => {
+  it('ignores XML comments instead of importing disabled resources', () => {
+    expect(parseResx('<root><!-- <data name="disabled"><value>phantom</value></data> --><data name="real"><value>ok</value></data></root>')).toEqual({ rows: [['real', 'ok']], rejected: 0 });
+  });
+
+  it('rejects malformed XML comments', () => {
+    for (const comment of ['<!-- unfinished', '<!-- bad -- body -->', '<!-- bad --->', '-->']) expect(parseResx(`<root><data name="real"><value>ok</value></data>${comment}</root>`).rejected).toBeGreaterThan(0);
+  });
+
   it('exports resheaders and xml:space-preserved data entries with escaping', () => {
     const out = toResx([['app.title', 'A & B <C>'], ['quote', 'say "hi"']]);
     expect(out).toContain('<resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>');

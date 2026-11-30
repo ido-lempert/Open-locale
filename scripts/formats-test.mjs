@@ -1017,6 +1017,17 @@ try {
   const propsCRAfter = (await call(`${propsCRBase}/export/en?flat=true`, { token: at })).json;
   check('properties standalone CR separates entries while escaped CR stays data', propsCR.status === 201 && Object.keys(propsCRAfter).length === 3 && propsCRAfter.one === 'first' && propsCRAfter.two === 'second' && propsCRAfter.three === 'escaped\rvalue');
 
+  const resxCommentProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'RESX comments', slug: 'resx-comments', locales: ['en'] } })).json;
+  const resxCommentBase = `/projects/${resxCommentProject.id}`;
+  const resxComment = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: '<root><!-- <data name="disabled"><value>phantom</value></data> --><data name="real"><value>ok</value></data></root>' } });
+  const resxCommentAfter = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('RESX comments cannot create phantom entries', resxComment.status === 201 && Object.keys(resxCommentAfter).length === 1 && resxCommentAfter.real === 'ok');
+  for (const [label, comment] of [['unfinished', '<!-- unfinished'], ['interior', '<!-- bad -- body -->'], ['trailing', '<!-- bad --->'], ['closer', '-->']]) {
+    const badResxComment = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: `<root><data name="valid"><value>safe</value></data>${comment}</root>` } });
+    const badResxAfter = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
+    check(`RESX malformed ${label} comment rejects without writes`, badResxComment.status === 400 && JSON.stringify(badResxAfter) === JSON.stringify(resxCommentAfter));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

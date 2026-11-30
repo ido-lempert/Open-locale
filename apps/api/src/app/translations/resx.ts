@@ -48,6 +48,13 @@ const INNER_MARKUP_RE = /<[a-zA-Z/]/;
 export function parseResx(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
   let rejected = 0;
+  // Disabled resources inside XML comments are not translations.
+  text = text.replace(/<!--([\s\S]*?)-->/g, (_comment, body: string) => {
+    if (body.includes('--') || body.endsWith('-')) rejected++;
+    return '';
+  });
+  if (text.includes('<!--') || text.includes('-->')) rejected++;
+  if (rejected > 0) return { rows, rejected };
   const unknownEntity = (raw: string) => /&(?!amp;|lt;|gt;|quot;|apos;)/.test(raw);
   const rootMatch = /<root(\s[^>]*)?>/.exec(text);
   if (!rootMatch) {

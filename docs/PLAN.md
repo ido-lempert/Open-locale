@@ -4834,3 +4834,10 @@ SDK write/preview matrix covers decoded duplicate names across Unicode escapes,
 escaped separators/spaces and CR lines, with authorization/no-write checks.
 SDK910/formats513/permissions50/tokens48 pass.
 [Review1000](reviews/1000-properties-duplicate-checkpoint.md). No UI change.
+
+
+### RESX comment isolation
+Ignore XML comment content before resource scanning; malformed or unfinished
+comments reject before import writes. Disabled resources cannot become keys.
+Formats518/SDK910/permissions50/tokens48/API37/365 pass.
+[Review1001](reviews/1001-resx-comments.md). No UI change.
