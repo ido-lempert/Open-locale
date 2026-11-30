@@ -1,6 +1,15 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('uses trailing backslash parity for continuation', () => {
+    for (const count of [1, 3, 5]) {
+      expect(parseProperties('key=value' + '\\'.repeat(count) + '\n  joined\n')).toEqual({ rows: [['key', 'value' + '\\'.repeat((count - 1) / 2) + 'joined']], rejected: 0 });
+    }
+    for (const count of [2, 4]) {
+      expect(parseProperties('key=value' + '\\'.repeat(count) + '\nother=next\n')).toEqual({ rows: [['key', 'value' + '\\'.repeat(count / 2)], ['other', 'next']], rejected: 0 });
+    }
+  });
+
   it('ignores entry indentation while preserving escaped leading key spaces', () => {
     expect(parseProperties('  one=value\n\ttwo: other\n  \\ leading=literal\n')).toEqual({ rows: [['one', 'value'], ['two', 'other'], [' leading', 'literal']], rejected: 0 });
   });

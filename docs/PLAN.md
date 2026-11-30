@@ -4792,3 +4792,10 @@ Ignore leading space/tab/form-feed syntax before parsing entry keys. Escaped
 leading key spaces remain literal data.
 Formats508/SDK885/permissions50/tokens48/API37/358 pass.
 [Review0994](reviews/0994-properties-entry-indent.md). No UI change.
+
+
+### Properties continuation parity
+Count the full trailing backslash run for continuation. Odd3+ runs continue
+correctly; even runs remain literal backslashes and separate entries.
+Formats509/SDK885/permissions50/tokens48/API37/359 pass.
+[Review0995](reviews/0995-properties-continuation-parity.md). No UI change.

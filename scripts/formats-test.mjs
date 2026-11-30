@@ -987,6 +987,12 @@ try {
   const propsIndentedAfter = (await call(`${propsIndentedBase}/export/en?flat=true`, { token: at })).json;
   check('properties entry indentation is syntax not key text', propsIndented.status === 201 && Object.keys(propsIndentedAfter).length === 3 && propsIndentedAfter.one === 'value' && propsIndentedAfter.two === 'other' && propsIndentedAfter[' leading'] === 'literal');
 
+  const propsParityProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties parity', slug: 'props-parity', locales: ['en'] } })).json;
+  const propsParityBase = `/projects/${propsParityProject.id}`;
+  const propsParity = await call(`${propsParityBase}/import/en`, { token: at, method: 'POST', body: { properties: 'odd=value' + '\\'.repeat(3) + '\n  joined\neven=value' + '\\'.repeat(4) + '\nnext=separate\n' } });
+  const propsParityAfter = (await call(`${propsParityBase}/export/en?flat=true`, { token: at })).json;
+  check('properties continuation uses odd backslash parity', propsParity.status === 201 && Object.keys(propsParityAfter).length === 3 && propsParityAfter.odd === 'value\\joined' && propsParityAfter.even === 'value' + '\\'.repeat(2) && propsParityAfter.next === 'separate');
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

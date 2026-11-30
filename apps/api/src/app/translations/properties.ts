@@ -67,7 +67,8 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
   const logical: string[] = [];
   for (const raw of text.split('\n')) {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    if (logical.length > 0 && /\\$/.test(logical[logical.length - 1]) && !/\\\\$/.test(logical[logical.length - 1])) {
+    const trailingSlashes = logical.length > 0 ? logical[logical.length - 1].match(/\\+$/)?.[0].length ?? 0 : 0;
+    if (trailingSlashes % 2 === 1) {
       logical[logical.length - 1] = logical[logical.length - 1].slice(0, -1) + line.replace(/^\s+/, '');
     } else {
       logical.push(line);
