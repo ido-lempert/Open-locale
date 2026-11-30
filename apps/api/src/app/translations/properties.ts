@@ -8,7 +8,7 @@
 // such consumers must decode as UTF-8 explicitly.
 // Lines without a separator are rejected, never silently skipped.
 
-const NEEDS_KEY_ESCAPE_RE = /([\\=:])/g;
+const NEEDS_KEY_ESCAPE_RE = /([\\=:#!])/g;
 
 function escapeKey(k: string): string {
   return k

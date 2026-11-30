@@ -963,6 +963,15 @@ try {
   const propsPaddingAfter = (await call(`${propsPaddingBase}/export/en?flat=true`, { token: at })).json;
   check('properties leading value spaces reimport exact unchanged map', propsPaddingRound.status === 201 && propsPaddingRound.json?.unchangedSkipped === 5 && propsPaddingRound.json?.translationsUpserted === 0 && Object.keys(propsPaddingAfter).length === 5 && Object.entries(propsPaddingEntries).every(([name,value]) => propsPaddingAfter[name] === value));
 
+  const propsMarkerProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties markers', slug: 'props-markers', locales: ['en'] } })).json;
+  const propsMarkerBase = `/projects/${propsMarkerProject.id}`;
+  const propsMarkerEntries = { '#hash': 'hash', '!bang': 'bang', 'mid#hash!bang': 'inside' };
+  await call(`${propsMarkerBase}/import/en`, { token: at, method: 'POST', body: { entries: propsMarkerEntries } });
+  const propsMarkerOut = await (await fetch(`${API}${propsMarkerBase}/export/en/properties`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const propsMarkerRound = await call(`${propsMarkerBase}/import/en`, { token: at, method: 'POST', body: { properties: propsMarkerOut } });
+  const propsMarkerAfter = (await call(`${propsMarkerBase}/export/en?flat=true`, { token: at })).json;
+  check('properties comment-marker names reimport exact unchanged map', propsMarkerRound.status === 201 && propsMarkerRound.json?.unchangedSkipped === 3 && propsMarkerRound.json?.translationsUpserted === 0 && Object.keys(propsMarkerAfter).length === 3 && Object.entries(propsMarkerEntries).every(([name,value]) => propsMarkerAfter[name] === value));
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

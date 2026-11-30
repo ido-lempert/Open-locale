@@ -4285,3 +4285,10 @@ Escape leading ASCII value spaces so separator whitespace handling does not
 remove intended padding on reimport. Trailing spaces/empty values stay intact.
 Formats505/SDK885/permissions50/tokens48/API37/355 pass.
 [Review0991](docs/reviews/0991-properties-value-padding.md). No UI change.
+
+
+### Properties comment-marker keys
+Escape hash/exclamation key characters so literal names are not mistaken for
+comment lines on reimport. Internal marker names retain exact values too.
+Formats506/SDK885/permissions50/tokens48/API37/356 pass.
+[Review0992](docs/reviews/0992-properties-comment-keys.md). No UI change.

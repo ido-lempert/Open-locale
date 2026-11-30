@@ -1,6 +1,11 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('preserves comment-marker names as escaped literal keys', () => {
+    const rows: [string, string][] = [['#hash', 'hash'], ['!bang', 'bang'], ['mid#hash!bang', 'inside']];
+    expect(parseProperties(toProperties(rows))).toEqual({ rows, rejected: 0 });
+  });
+
   it('preserves leading value spaces without changing trailing padding', () => {
     const rows: [string, string][] = [['one', ' padded'], ['many', '   padded  '], ['spaces', '   '], ['tab', '\t padded'], ['empty', '']];
     expect(parseProperties(toProperties(rows))).toEqual({ rows, rejected: 0 });
