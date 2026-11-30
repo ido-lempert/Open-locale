@@ -1,0 +1,45 @@
+# Coverage ledger
+
+One row per capability promised in [PLAN.md](PLAN.md) (Phases 0-3, 30 rows).
+Counted conservatively. FULL means the capability works end to end as the plan
+words it and has automated tests. PARTIAL means a real slice works but the plan
+wording is not met. MISSING means the capability is not delivered. This is a
+self-assessment from this repository, not a comparison against a paid Lokalise
+account; the plan's own coverage-gap note still applies.
+
+Totals: **22 FULL / 7 PARTIAL / 1 MISSING**.
+
+| # | Phase | Capability | Status | What is missing for FULL |
+| --- | --- | --- | --- | --- |
+| 1 | 0 | Repo scaffold (Nx, Angular, NestJS, shared types) | FULL | |
+| 2 | 0 | Database schema and Prisma migrations | FULL | |
+| 3 | 0 | Auth: email/password JWT and personal API tokens | FULL | |
+| 4 | 0 | Projects, languages, keys, plural-aware metadata | FULL | |
+| 5 | 0 | Translation editor v1 | FULL | |
+| 6 | 0 | JSON import/export (nested and flat) | FULL | |
+| 7 | 0 | docker-compose: db, api, web | PARTIAL | Dockerfiles and compose file exist with a static check only. No recorded `docker compose up` run here. |
+| 8 | 1 | Statuses and version history | FULL | |
+| 9 | 1 | Tags, search, filters | FULL | |
+| 10 | 1 | Comments with mentions | FULL | |
+| 11 | 1 | Screenshots linked to keys | FULL | |
+| 12 | 1 | Tasks | FULL | |
+| 13 | 1 | Translation memory (exact and fuzzy, TMX) | FULL | |
+| 14 | 1 | Glossary with forbidden variants | FULL | |
+| 15 | 1 | QA checks | FULL | |
+| 16 | 1 | Activity log | FULL | |
+| 17 | 1 | More formats: PO, XLIFF, Android, iOS, stringsdict, CSV, ARB, RESX | PARTIAL | All listed formats import and export, but XLIFF and RESX use a strict lexical subset (no inline markup, no numeric entities, no full XML validation). Far fewer than Lokalise's 30+ formats. |
+| 18 | 2 | Review workflow: custom statuses and review queues | FULL | |
+| 19 | 2 | Public REST API v1, OpenAPI, scoped tokens | FULL | |
+| 20 | 2 | Webhooks with signed payloads | FULL | |
+| 21 | 2 | CLI upload and download | FULL | |
+| 22 | 2 | Branching, merge, snapshots | FULL | |
+| 23 | 2 | Granular permissions, groups, admin roles | FULL | |
+| 24 | 2 | GitHub integration: two-way sync | MISSING | Only a read-only target preview, local-apply and internal effect plumbing exist. No remote write, no accepted sync, no enabled worker. |
+| 25 | 3 | OTA delivery with versioned CDN and mobile SDK | PARTIAL | Bundle endpoint with ETag and a JavaScript SDK exist. No CDN, no native mobile SDK. |
+| 26 | 3 | In-context editor on your own website | PARTIAL | An embed endpoint exists. No verified live-edit flow on a customer site. |
+| 27 | 3 | AI and MT hooks with scoring | PARTIAL | Pluggable MT providers exist. No AI pre-translation scoring. |
+| 28 | 3 | Reporting dashboards | FULL | |
+| 29 | 3 | SSO/SAML and 2FA | PARTIAL | SAML, OIDC and TOTP are implemented and unit tested. Not verified against a real identity provider. |
+| 30 | 3 | Automations (on key change: pre-translate, task, notify) | PARTIAL | Rules and an internal runner exist. The worker is default OFF and not enabled. |
+
+Update this table whenever a row changes status, and name the row in the review file.

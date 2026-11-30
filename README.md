@@ -4388,3 +4388,7 @@ A later data entry with a name already seen is rejected even when the first
 entry was rejected. Previously only accepted entries registered their name.
 API37/370, formats, SDK910, permissions, tokens, docs138 pass.
 [Review1006](docs/reviews/1006-resx-duplicate-names.md). No UI change.
+
+### Coverage ledger
+Visible per-capability table with the PARTIAL and MISSING rows named:
+[docs/COVERAGE.md](docs/COVERAGE.md). 22 FULL / 7 PARTIAL / 1 MISSING. No UI change.
