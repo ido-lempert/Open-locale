@@ -1,6 +1,12 @@
 import { parseXliff, toXliff } from './xliff';
 
 describe('XLIFF 1.2 interchange', () => {
+  it('rejects active DTD/entity declarations but ignores declarations in comments', () => {
+    const doc = '<xliff><trans-unit id="real"><source>ok</source><target>ok</target></trans-unit></xliff>';
+    for (const declaration of ['<!DOCTYPE xliff>', '<!ENTITY custom "value">', '<!doctype xliff>']) expect(parseXliff(declaration + doc)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    expect(parseXliff('<!-- <!DOCTYPE xliff> -->' + doc)).toEqual({ rows: [['real', 'ok']], rejected: 0, skipped: 0 });
+  });
+
   it('ignores commented units and rejects malformed comments', () => {
     const real = '<trans-unit id="real"><source>ok</source><target>ok</target></trans-unit>';
     expect(parseXliff(`<xliff><!-- <trans-unit id="disabled"><source>phantom</source><target>phantom</target></trans-unit> -->${real}</xliff>`)).toEqual({ rows: [['real', 'ok']], rejected: 0, skipped: 0 });

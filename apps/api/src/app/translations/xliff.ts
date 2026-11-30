@@ -49,6 +49,8 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
   });
   if (text.includes('<!--') || text.includes('-->')) rejected++;
   if (rejected > 0) return { rows, rejected, skipped };
+  // No DTD/entity processing: reject declarations instead of guessing semantics.
+  if (/<!DOCTYPE|<!ENTITY/i.test(text)) return { rows, rejected: 1, skipped };
   if (!/<xliff[\s>]/.test(text)) {
     // No XLIFF root element: this is not an XLIFF document at all. Reject
     // instead of silently importing zero keys (wrong-format file pick).

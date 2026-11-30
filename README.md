@@ -4362,3 +4362,10 @@ Ignore XML comments before unit scanning so disabled units cannot import.
 Malformed/unfinished comments reject before writes; source-only skipping retained.
 Formats523/SDK910/permissions50/tokens48/API37/366 pass.
 [Review1002](docs/reviews/1002-xliff-comments.md). No UI change.
+
+
+### XLIFF declaration rejection
+Reject active DTD/entity declarations rather than guessing unimplemented XML
+semantics. Valid commented declaration text stays ignored.
+Formats526/SDK910/permissions50/tokens48/API37/367 pass.
+[Review1003](docs/reviews/1003-xliff-declarations.md). No UI change.

@@ -1039,6 +1039,13 @@ try {
     check(`XLIFF malformed ${label} comment rejects without writes`, badXliffComment.status === 400 && JSON.stringify(badXliffAfter) === JSON.stringify(xliffCommentAfter));
   }
 
+  const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {
+    const xliffDtd = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: declaration + '<xliff><trans-unit id="valid"><source>safe</source><target>safe</target></trans-unit></xliff>' } });
+    const xliffDtdAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+    check(`XLIFF active ${label} declaration rejects without writes`, xliffDtd.status === 400 && JSON.stringify(xliffDtdAfter) === JSON.stringify(xliffDtdBefore));
+  }
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
