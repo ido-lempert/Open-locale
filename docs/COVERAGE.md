@@ -36,10 +36,12 @@ Totals: **22 FULL / 7 PARTIAL / 1 MISSING**.
 | 23 | 2 | Granular permissions, groups, admin roles | FULL | |
 | 24 | 2 | GitHub integration: two-way sync | MISSING | Only a read-only target preview, local-apply and internal effect plumbing exist. No remote write, no accepted sync, no enabled worker. |
 | 25 | 3 | OTA delivery with versioned CDN and mobile SDK | PARTIAL | Bundle endpoint with ETag and a JavaScript SDK exist. No CDN, no native mobile SDK. |
-| 26 | 3 | In-context editor on your own website | PARTIAL | An embed endpoint exists. No verified live-edit flow on a customer site. |
-| 27 | 3 | AI and MT hooks with scoring | PARTIAL | Pluggable MT providers exist. No AI pre-translation scoring. |
+| 26 | 3 | In-context editor on your own website | PARTIAL | An embeddable frame and host script work on allowlisted origins (CSP frame-ancestors, live origin revalidation, optimistic-concurrency saves, conflict handling), verified in real Chrome by `test:incontext-edit`. Missing: overlay editing of the host page's own rendered text (key discovery on the customer page); the host embeds a separate editor frame instead. |
+| 27 | 3 | AI and MT hooks with scoring | PARTIAL | Pluggable MT driver registry, pre-translate with a per-translation score and provider stored, and score stats in activity. Only the built-in deterministic `pseudo` driver ships, and its score checks placeholder/tag preservation only, not linguistic quality. No real MT or AI engine, which needs credentials, network reach and explicit user authority. |
 | 28 | 3 | Reporting dashboards | FULL | |
 | 29 | 3 | SSO/SAML and 2FA | PARTIAL | SAML, OIDC and TOTP are implemented and unit tested. Not verified against a real identity provider. |
 | 30 | 3 | Automations (on key change: pre-translate, task, notify) | PARTIAL | Rules and an internal runner exist. The worker is default OFF and not enabled. |
+
+Row 26 and 27 text corrected on 30 Nov 2026 after reading the code and running the in-context browser test; counts unchanged.
 
 Update this table whenever a row changes status, and name the row in the review file.
