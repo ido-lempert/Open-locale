@@ -24,9 +24,9 @@ const nginx = readFileSync(join(root, 'apps/web/nginx.conf'), 'utf8');
 const dockerignore = readFileSync(join(root, '.dockerignore'), 'utf8');
 
 // --- compose wiring ---
-check('compose passes DATABASE_URL to api', /DATABASE_URL: postgresql:\/\/\$\{POSTGRES_USER\}/.test(compose));
-check('compose passes JWT_SECRET to api', /JWT_SECRET: \$\{JWT_SECRET\}/.test(compose));
-check('compose passes TOTP_ENCRYPTION_KEY to api (production boot fails closed without it)', /TOTP_ENCRYPTION_KEY: \$\{TOTP_ENCRYPTION_KEY\}/.test(compose));
+check('compose passes DATABASE_URL to api', /DATABASE_URL: postgresql:\/\/\$\{POSTGRES_USER[:}]/.test(compose));
+check('compose passes JWT_SECRET to api', /JWT_SECRET: \$\{JWT_SECRET[:}]/.test(compose));
+check('compose passes TOTP_ENCRYPTION_KEY to api (production boot fails closed without it)', /TOTP_ENCRYPTION_KEY: \$\{TOTP_ENCRYPTION_KEY[:}]/.test(compose));
 check('compose passes CORS_ORIGIN to api', /CORS_ORIGIN:/.test(compose));
 check('compose api healthcheck hits the real health route', compose.includes('/api/health'));
 check('compose db has a pg_isready healthcheck', compose.includes('pg_isready'));
@@ -36,7 +36,7 @@ check('compose references the api Dockerfile', compose.includes('apps/api/Docker
 check('compose references the web Dockerfile', compose.includes('apps/web/Dockerfile'));
 
 // Every ${VAR} the compose file substitutes must be documented in .env.example.
-const vars = [...new Set([...compose.matchAll(/\$\{([A-Z_]+)(:-[^}]*)?\}/g)].map((m) => m[1]))];
+const vars = [...new Set([...compose.matchAll(/\$\{([A-Z_]+)(:[-?][^}]*)?\}/g)].map((m) => m[1]))];
 const missing = vars.filter((v) => !new RegExp(`^${v}=`, 'm').test(envExample));
 check('every compose variable is documented in .env.example', missing.length === 0, `missing: ${missing.join(',')}`);
 
@@ -67,6 +67,17 @@ check('nginx SPA fallback serves index.html', nginx.includes('try_files $uri $ur
 for (const entry of ['node_modules', 'dist', '.git']) {
   check(`.dockerignore excludes ${entry}`, new RegExp(`^${entry.replace('.', '\\.')}$`, 'm').test(dockerignore));
 }
+
+// --- hardening (slice 7) ---
+for (const v of ['POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB', 'JWT_SECRET', 'TOTP_ENCRYPTION_KEY']) {
+  check(`compose requires ${v} (no silent empty/default)`, compose.includes('${' + v + ':?'));
+}
+check('compose has no inline default for secrets', !/\$\{(POSTGRES_PASSWORD|JWT_SECRET|TOTP_ENCRYPTION_KEY):-/.test(compose));
+check('compose db port bound to loopback only', compose.includes('"127.0.0.1:5432:5432"') && !/- "5432:5432"/.test(compose));
+check('compose sets NODE_ENV=production for api', /NODE_ENV: production/.test(compose));
+check('compose web has a healthcheck', /web:[\s\S]*?healthcheck:/.test(compose));
+check('compose every service restarts unless-stopped', (compose.match(/restart: unless-stopped/g) ?? []).length === 3);
+check('docs/DEPLOYMENT.md exists and covers secrets and healthchecks', existsSync(join(root, 'docs/DEPLOYMENT.md')) && /openssl rand/.test(readFileSync(join(root, 'docs/DEPLOYMENT.md'), 'utf8')));
 
 console.log(failures ? `docker-static: ${failures} FAILURES` : 'docker-static pass complete');
 process.exit(failures ? 1 : 0);

@@ -1,0 +1,54 @@
+# Deployment with Docker Compose
+
+Status: the compose file is statically verified (`npm run test:docker`). It has
+not been executed end to end in the environment that produced this document, so
+run the smoke test below on your own host before relying on it.
+
+## 1. Create `.env`
+
+Copy `.env.example` to `.env` and replace every `change-me` value. Compose
+refuses to start if any of these are unset or empty:
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `JWT_SECRET`,
+`TOTP_ENCRYPTION_KEY`.
+
+    openssl rand -hex 24   # POSTGRES_PASSWORD
+    openssl rand -hex 48   # JWT_SECRET
+    openssl rand -hex 32   # TOTP_ENCRYPTION_KEY
+
+Compose cannot tell a placeholder from a real value, so do not leave the
+`change-me` text from `.env.example` in place. Never commit `.env`. The API runs
+with `NODE_ENV=production` and refuses to boot without a strong
+`TOTP_ENCRYPTION_KEY` (16+ characters, not the built-in development value).
+Changing `TOTP_ENCRYPTION_KEY` later makes stored two-factor secrets unreadable.
+
+## 2. Start
+
+    docker compose up --build -d
+    docker compose ps          # db, api, web should become "healthy"
+
+Startup order is enforced by healthchecks: `db` (pg_isready) then `api`
+(`GET /api/health`) then `web` (nginx on port 80). All services restart
+`unless-stopped`.
+
+## 3. Network exposure
+
+| Service | Host binding | Note |
+| --- | --- | --- |
+| web | `0.0.0.0:4200` | Put a TLS reverse proxy in front for public use. |
+| api | `0.0.0.0:3000` | nginx in `web` already proxies `/api`; firewall 3000 if you do not need direct access. |
+| db | `127.0.0.1:5432` | Loopback only. Remove the mapping entirely if you do not need host access. |
+
+Set `CORS_ORIGIN` to your public web origin (comma-separated for several).
+
+## 4. Smoke test
+
+    curl -fsS http://localhost:3000/api/health
+    curl -fsSI http://localhost:4200/
+
+## 5. Data and backups
+
+Data lives in the `db-data` volume. Back up with:
+
+    docker compose exec db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > backup.sql
+
+`docker compose down` keeps the volume; `docker compose down -v` deletes it.
