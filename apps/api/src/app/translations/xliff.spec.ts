@@ -1,8 +1,15 @@
 import { parseXliff, toXliff } from './xliff';
 
 describe('XLIFF 1.2 interchange', () => {
+  it('decodes numeric character references in a single pass', () => {
+    const doc = (id: string, t: string) => `<xliff><trans-unit id="${id}"><source>s</source><target>${t}</target></trans-unit></xliff>`;
+    expect(parseXliff(doc('k&#x41;', 'a&#65;&#x20AC;&#10;b&#x1F600;'))).toEqual({ rows: [['kA', 'aA\u20ac\nb\u{1F600}']], rejected: 0, skipped: 0 });
+    // &amp;#65; is the literal text "&#65;": no double decoding.
+    expect(parseXliff(doc('k', '&amp;#65;')).rows).toEqual([['k', '&#65;']]);
+  });
+
   it('rejects unsupported entities in unit ids source and target', () => {
-    for (const raw of ['&custom;', '&#65;', '&bare']) {
+    for (const raw of ['&custom;', '&#0;', '&#xD800;', '&#x110000;', '&#65', '&bare']) {
       for (const [id, source, target] of [[raw, 's', 't'], ['a', raw, 't'], ['a', 's', raw]]) expect(parseXliff(`<xliff><trans-unit id="${id}"><source>${source}</source><target>${target}</target></trans-unit></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
     }
     const rows: [string, string][] = [['a&b', 'literal &custom; <ok>']];

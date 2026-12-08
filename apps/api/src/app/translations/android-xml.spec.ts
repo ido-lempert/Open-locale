@@ -13,4 +13,10 @@ describe('Android XML comments', () => {
   it('rejects unfinished comments and invalid double hyphens', () => {
     for (const text of ['<resources><!-- unfinished', '<resources><!-- bad -- text --></resources>']) expect(parseAndroidXml(text).rejected).toBeGreaterThan(0);
   });
+
+  it('decodes numeric character references without double decoding', () => {
+    const r = parseAndroidXml('<resources><string name="k&#x41;">a&#65;&#x20AC;&amp;#65;</string></resources>');
+    expect(r.rows).toEqual([['kA', 'aA\u20ac&#65;']]);
+    expect(r.rejected).toBe(0);
+  });
 });

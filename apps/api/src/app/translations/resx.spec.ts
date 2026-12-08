@@ -69,8 +69,11 @@ describe('RESX (.NET) interchange', () => {
     const vb = parseResx(badValue);
     expect(vb.rows).toEqual([['ok', 'fine']]);
     expect(vb.rejected).toBe(1);
-    // Numeric character references are also unresolvable by this reader: reject, never leave literal.
-    expect(parseResx('<root><data name="k"><value>&#65;</value></data></root>').rejected).toBe(1);
+    // Valid numeric references decode; forbidden/malformed ones are rejected, never left literal.
+    expect(parseResx('<root><data name="k"><value>&#65;&#x20AC;&amp;#65;</value></data></root>')).toEqual({ rows: [['k', 'A\u20ac&#65;']], rejected: 0 });
+    for (const bad of ['&#0;', '&#xD800;', '&#x110000;', '&#65', '&#;']) {
+      expect(parseResx(`<root><data name="k"><value>${bad}</value></data></root>`).rejected).toBe(1);
+    }
     expect(parseResx('<root><data name="a&bar;b"><value>v</value></data></root>').rejected).toBe(1);
     // The five predefined entities remain supported in both places.
     const ok = parseResx('<root><data name="a&amp;b"><value>x &lt;tag&gt; &quot;q&quot; &apos;a&apos;</value></data></root>');

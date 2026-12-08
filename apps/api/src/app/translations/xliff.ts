@@ -5,12 +5,13 @@
 // Units without a <target> are untranslated and skipped (not rejected):
 // importing a source-only file must not wipe stored values.
 
+import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
+
 const xmlEscape = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const xmlAttrEscape = (v: string) =>
   xmlEscape(v).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-const xmlUnescape = (v: string) =>
-  v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const xmlUnescape = decodeXmlEntities;
 
 export function toXliff(rows: [string, string][], sourceLanguage: string, targetLanguage: string): string {
   const units = rows
@@ -60,7 +61,7 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     // Nested group structure anywhere in the file is unsupported.
     return { rows, rejected: 1, skipped: 0 };
   }
-  const unknownEntity = (raw: string) => /&(?!amp;|lt;|gt;|quot;|apos;)/.test(raw);
+  const unknownEntity = hasUnresolvableEntity;
   const seen = new Set<string>();
   let m: RegExpExecArray | null;
   while ((m = UNIT_RE.exec(text)) !== null) {

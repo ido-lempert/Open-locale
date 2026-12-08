@@ -6,6 +6,8 @@
 // Escaping follows Android conventions: XML entities plus backslash-escaped quotes,
 // newlines written as the two-character sequence \n.
 
+import { decodeXmlEntities } from './xml-entities';
+
 const xmlEscape = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -35,8 +37,7 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
   return `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n${body}\n</resources>\n`;
 }
 
-const xmlUnescape = (v: string) =>
-  v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const xmlUnescape = decodeXmlEntities;
 
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.

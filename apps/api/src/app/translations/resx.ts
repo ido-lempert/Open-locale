@@ -8,18 +8,20 @@
 // no DTD or entity processing at all, so anything that would require it is
 // rejected fail-closed rather than resolved or left literal: any DOCTYPE or
 // ENTITY declaration rejects the whole document, and any entity reference
-// beyond the five predefined XML ones (including numeric character
-// references) rejects the entry. No external resolution is possible.
+// beyond the five predefined XML ones and valid numeric character references
+// (e.g. &#65; &#x41;) rejects the entry, including numeric references to
+// characters XML forbids (NUL, lone surrogates, out of range). No external resolution is possible.
 // Whitespace inside <value> is preserved verbatim on import regardless of
 // xml:space, and export always emits xml:space="preserve" so the round trip
 // keeps it.
+
+import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
 
 const xmlEscape = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const xmlAttrEscape = (v: string) =>
   xmlEscape(v).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-const xmlUnescape = (v: string) =>
-  v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const xmlUnescape = decodeXmlEntities;
 
 export function toResx(rows: [string, string][]): string {
   const data = rows
@@ -55,7 +57,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   });
   if (text.includes('<!--') || text.includes('-->')) rejected++;
   if (rejected > 0) return { rows, rejected };
-  const unknownEntity = (raw: string) => /&(?!amp;|lt;|gt;|quot;|apos;)/.test(raw);
+  const unknownEntity = hasUnresolvableEntity;
   const rootMatch = /<root(\s[^>]*)?>/.exec(text);
   if (!rootMatch) {
     // No RESX root element: not a RESX document at all. Reject instead of
