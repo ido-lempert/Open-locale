@@ -71,7 +71,42 @@ const pseudoDriver: MtDriver = {
   },
 };
 
-const DRIVERS: Record<string, MtDriver> = { [pseudoDriver.type]: pseudoDriver };
+// Offline glossary / translation-memory driver. Config shape:
+//   { glossary: { "<target locale>": { "<source text>": "<translation>" } } }
+// Lookup is exact after trim and case-fold. A miss returns the source text
+// unchanged (never invented) and score() reports null for it, so callers can
+// tell a real hit from a pass-through. No network, no keys.
+function glossaryFor(config: Record<string, unknown>, targetLocale: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const all = config?.glossary;
+  if (!all || typeof all !== 'object' || Array.isArray(all)) return out;
+  if (!Object.prototype.hasOwnProperty.call(all, targetLocale)) return out;
+  const entries = (all as Record<string, unknown>)[targetLocale];
+  if (!entries || typeof entries !== 'object' || Array.isArray(entries)) return out;
+  for (const [k, v] of Object.entries(entries as Record<string, unknown>)) {
+    if (typeof v === 'string') out.set(k.trim().toLowerCase(), v);
+  }
+  return out;
+}
+
+const glossaryDriver: MtDriver = {
+  type: 'glossary',
+  async translate(texts, _sourceLocale, targetLocale, config) {
+    const g = glossaryFor(config, targetLocale);
+    return texts.map((t) => g.get(t.trim().toLowerCase()) ?? t);
+  },
+  score(source, translated) {
+    // A pass-through (no glossary hit) is not scored. Only the structural
+    // token check applies to hits, same as the pseudo driver.
+    if (source === translated) return preservedTokens(source).length === 0 ? null : 100;
+    return pseudoScore(source, translated);
+  },
+};
+
+const DRIVERS: Record<string, MtDriver> = {
+  [pseudoDriver.type]: pseudoDriver,
+  [glossaryDriver.type]: glossaryDriver,
+};
 
 export function driverFor(type: string): MtDriver | null {
   return DRIVERS[type] ?? null;

@@ -20,3 +20,35 @@ describe('pseudo driver scoring', () => {
     expect(driver.score!('plain text', 'anything')).toBe(100);
   });
 });
+
+describe('glossary driver (offline)', () => {
+  const driver = driverFor('glossary')!;
+  const config = { glossary: { he: { Save: 'שמור', 'Hello {name}': 'שלום {name}', 'Hi {name}': 'שלום' } } };
+
+  it('is registered next to pseudo', () => {
+    expect(driver).not.toBeNull();
+    expect(driverFor('pseudo')).not.toBeNull();
+  });
+
+  it('translates exact hits, trimmed and case-folded, per target locale', async () => {
+    expect(await driver.translate([' save ', 'Hello {name}'], 'en', 'he', config)).toEqual(['שמור', 'שלום {name}']);
+    expect(await driver.translate(['Save'], 'en', 'fr', config)).toEqual(['Save']);
+  });
+
+  it('passes misses through untouched and does not score them', async () => {
+    const [out] = await driver.translate(['Unknown text'], 'en', 'he', config);
+    expect(out).toBe('Unknown text');
+    expect(driver.score!('Unknown text', out)).toBeNull();
+  });
+
+  it('scores a hit that drops a placeholder lower', async () => {
+    const [out] = await driver.translate(['Hi {name}'], 'en', 'he', config);
+    expect(driver.score!('Hi {name}', out)).toBe(80);
+  });
+
+  it('ignores malformed or prototype-polluting config', async () => {
+    expect(await driver.translate(['x'], 'en', 'he', { glossary: [] })).toEqual(['x']);
+    expect(await driver.translate(['constructor'], 'en', 'he', { glossary: { he: 5 } })).toEqual(['constructor']);
+    expect(await driver.translate(['toString'], 'en', 'toString', {})).toEqual(['toString']);
+  });
+});
