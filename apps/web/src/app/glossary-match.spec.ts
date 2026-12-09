@@ -45,3 +45,44 @@ describe('hintsForTarget', () => {
     expect(hintsForTarget(' unrelated text ', 'he', terms)).toEqual([]);
   });
 });
+
+describe('glossary matching edge cases', () => {
+  it('rejects empty term or text', () => {
+    expect(termInText('', 'text')).toBe(false);
+    expect(termInText('term', '')).toBe(false);
+  });
+  it('treats digits and underscores as word characters', () => {
+    expect(termInText('item', 'item2 here')).toBe(false);
+    expect(termInText('item', 'my_item here')).toBe(false);
+    expect(termInText('item', 'an item, here')).toBe(true);
+  });
+  it('matches at the start, end and next to punctuation', () => {
+    expect(termInText('Cart', 'Cart')).toBe(true);
+    expect(termInText('Cart', '(Cart)')).toBe(true);
+    expect(termInText('Cart', 'Empty cart.')).toBe(true);
+  });
+  it('matches accented and CJK terms', () => {
+    expect(termInText('café', 'Un café noir')).toBe(true);
+    expect(termInText('cafe', 'Un café noir')).toBe(false);
+    expect(termInText('購物車', '你的 購物車 是空的')).toBe(true);
+  });
+  it('returns nothing for empty source text and an empty glossary', () => {
+    expect(hintsForTarget('', 'he', [{ term: 'a', notes: '', doNotTranslate: false, translations: {} }])).toEqual([]);
+    expect(hintsForTarget('some text', 'he', [])).toEqual([]);
+  });
+  it('doNotTranslate wins over a stored translation', () => {
+    const t = [{ term: 'Brand', notes: 'n', doNotTranslate: true, translations: { he: 'מותג' } }];
+    expect(hintsForTarget('Brand new', 'he', t)[0].value).toBe('keep as-is');
+  });
+  it('keeps an intentionally empty translation instead of the missing marker', () => {
+    const t = [{ term: 'Brand', notes: '', doNotTranslate: false, translations: { he: '' } }];
+    expect(hintsForTarget('Brand', 'he', t)[0].value).toBe('');
+  });
+  it('lists hints in glossary order', () => {
+    const t = [
+      { term: 'b', notes: '', doNotTranslate: false, translations: {} },
+      { term: 'a', notes: '', doNotTranslate: false, translations: {} },
+    ];
+    expect(hintsForTarget('a b', 'he', t).map((h) => h.term)).toEqual(['b', 'a']);
+  });
+});

@@ -29,3 +29,28 @@ describe('detectImportFormat', () => {
     expect(detectImportFormat('C:\\locales\\app.PO')).toBe('po');
   });
 });
+
+describe('detectImportFormat edge cases', () => {
+  it('uses only the last extension of multi-dot names', () => {
+    expect(detectImportFormat('app.en.json')).toBe('json');
+    expect(detectImportFormat('backup.json.txt')).toBeNull();
+  });
+  it('maps stringsdict separately from strings', () => {
+    expect(detectImportFormat('Localizable.stringsdict')).toBe('stringsdict');
+    expect(detectImportFormat('Localizable.STRINGS')).toBe('ios');
+  });
+  it('does not sniff content-like names or similar extensions', () => {
+    expect(detectImportFormat('xliff')).toBeNull();
+    expect(detectImportFormat('en.jsonc')).toBeNull();
+    expect(detectImportFormat('en.xliff2')).toBeNull();
+  });
+  it('treats dotfiles and trailing-dot names as unknown', () => {
+    expect(detectImportFormat('.json')).toBeNull();
+    expect(detectImportFormat('dir.json/')).toBeNull();
+    expect(detectImportFormat('')).toBeNull();
+  });
+  it('ignores dots in directory names', () => {
+    expect(detectImportFormat('/a.b/c.d/Makefile')).toBeNull();
+    expect(detectImportFormat('v1.2\\strings.xml')).toBe('android');
+  });
+});

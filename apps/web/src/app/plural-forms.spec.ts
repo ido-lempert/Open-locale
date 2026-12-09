@@ -27,3 +27,27 @@ describe('mergeFormsForSave', () => {
       .toEqual({ one: '', other: '#' });
   });
 });
+
+describe('plural helpers edge cases', () => {
+  it('knows the extra categories Arabic and Hebrew use', () => {
+    expect(pluralCategories('ar')).toEqual(expect.arrayContaining(['zero', 'one', 'two', 'few', 'many', 'other']));
+    expect(pluralCategories('he')).toEqual(expect.arrayContaining(['one', 'two', 'other']));
+  });
+  it('single-form locales only need "other"', () => {
+    expect(pluralCategories('ja')).toEqual(['other']);
+  });
+  it('does not mutate its inputs', () => {
+    const saved = { one: '1', many: 'm' };
+    const edited = { one: 'x' };
+    mergeFormsForSave(saved, edited, ['one', 'other']);
+    expect(saved).toEqual({ one: '1', many: 'm' });
+    expect(edited).toEqual({ one: 'x' });
+  });
+  it('ignores edited categories the browser does not know', () => {
+    expect(mergeFormsForSave({ other: '#' }, { other: '#', many: 'typed' }, ['other']))
+      .toEqual({ other: '#' });
+  });
+  it('falls back to just other when the browser knows only that category', () => {
+    expect(mergeFormsForSave({}, { other: 'x' }, pluralCategories('not a locale!!'))).toEqual({ other: 'x' });
+  });
+});
