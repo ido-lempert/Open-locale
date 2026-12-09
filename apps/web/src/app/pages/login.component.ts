@@ -63,12 +63,21 @@ import { ApiService } from '../api.service';
           Sign in with SAML
         </button>
       }
-      <div class="tabs">
-        <button [class.active]="mode() === 'login'" (click)="mode.set('login')">
+      <div class="tabs" role="group" aria-label="Account mode">
+        <button
+          type="button"
+          name="loginTab"
+          [class.active]="mode() === 'login'"
+          [attr.aria-pressed]="mode() === 'login'"
+          (click)="mode.set('login')"
+        >
           Log in
         </button>
         <button
+          type="button"
+          name="signupTab"
           [class.active]="mode() === 'signup'"
+          [attr.aria-pressed]="mode() === 'signup'"
           (click)="mode.set('signup')"
         >
           Sign up
