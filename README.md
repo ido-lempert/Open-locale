@@ -164,6 +164,8 @@ docker compose up --build
 - Web: http://localhost:4200
 - API: http://localhost:3000/api
 
+Compose now refuses to start without the required secrets in `.env`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
 The Docker configuration is prepared but not yet executed end to end; database-backed
 checks in CI run against a real PostgreSQL started by the test harness.
 

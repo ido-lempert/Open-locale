@@ -27,7 +27,7 @@ Totals: **22 FULL / 7 PARTIAL / 1 MISSING**.
 | 14 | 1 | Glossary with forbidden variants | FULL | |
 | 15 | 1 | QA checks | FULL | |
 | 16 | 1 | Activity log | FULL | |
-| 17 | 1 | More formats: PO, XLIFF, Android, iOS, stringsdict, CSV, ARB, RESX | PARTIAL | All listed formats import and export, but XLIFF and RESX use a strict lexical subset (no inline markup, no numeric entities, no full XML validation). Far fewer than Lokalise's 30+ formats. |
+| 17 | 1 | More formats: PO, XLIFF, Android, iOS, stringsdict, CSV, ARB, RESX | PARTIAL | All listed formats import and export, but XLIFF and RESX use a strict lexical subset (no inline markup, no full XML validation; valid numeric character references are decoded). Far fewer than Lokalise's 30+ formats. |
 | 18 | 2 | Review workflow: custom statuses and review queues | FULL | |
 | 19 | 2 | Public REST API v1, OpenAPI, scoped tokens | FULL | |
 | 20 | 2 | Webhooks with signed payloads | FULL | |
