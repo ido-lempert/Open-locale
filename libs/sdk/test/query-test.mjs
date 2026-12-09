@@ -1,0 +1,117 @@
+// SDK query-parameter contract: exact query strings, encoding, and option
+// handling on the fetch-facing URL. Synthetic responses only, no network.
+import assert from 'node:assert/strict';
+import { createClient } from '../src/index.mjs';
+
+let count = 0;
+const pass = name => { console.log(`PASS ${name}`); count++; };
+
+// Capturing fetch: records the URL and init, answers with the smallest
+// response each entry point accepts (OTA calls fail on the missing digest,
+// which still leaves the request fully observable).
+let seen;
+const client = createClient({
+  url: 'https://example.invalid',
+  token: 'test-only',
+  fetchImpl: async (url, options) => {
+    seen = { url: new URL(url), options };
+    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  },
+});
+
+const query = () => [...seen.url.searchParams.entries()];
+const ota = run => run().catch(() => {}); // digest failure is expected here
+
+// 1. No options means no query string at all - no dangling '?' or empty keys.
+for (const [name, run] of [
+  ['projects.list', () => client.projects.list()],
+  ['keys.list', () => client.keys.list('p')],
+  ['keys.create', () => client.keys.create('p', 'n')],
+  ['translations.get', () => client.translations.get('p', 'en')], // flat=true is added below
+  ['translations.put', () => client.translations.put('p', 'k', 'en', 'v')],
+  ['ota.latest', () => ota(() => client.ota.latest('p', 'en'))],
+  ['ota.version', () => ota(() => client.ota.version('p', 1, 'en'))],
+  ['io.importEntries', () => client.io.importEntries('p', 'en', {})],
+  ['io.exportText', () => client.io.exportText('p', 'en', 'po')],
+]) {
+  await run();
+  if (name === 'translations.get') {
+    assert.deepEqual(query(), [['flat', 'true']]);
+    pass(`query ${name} adds only flat=true without branch`);
+  } else if (name === 'ota.latest') {
+    assert.deepEqual(query(), [['locale', 'en']]);
+    pass(`query ${name} adds only locale without branch`);
+  } else {
+    assert.equal(seen.url.search, '');
+    pass(`query ${name} emits no query string without options`);
+  }
+}
+
+// 2. Special characters survive a round trip: the server reads back exactly
+// what the caller passed, and no fragment ever leaks into the URL.
+const nasty = 'a&b=c%d#e+f g\x00שלום';
+for (const [name, run, param] of [
+  ['keys.list branch', () => client.keys.list('p', { branch: nasty }), 'branch'],
+  ['keys.list search', () => client.keys.list('p', { search: nasty }), 'search'],
+  ['translations.put branch', () => client.translations.put('p', 'k', 'en', 'v', { branch: nasty }), 'branch'],
+  ['ota.latest locale', () => ota(() => client.ota.latest('p', nasty)), 'locale'],
+  ['ota.latest publicationId', () => ota(() => client.ota.latest('p', 'en', { publicationId: nasty })), 'publicationId'],
+]) {
+  await run();
+  assert.equal(seen.url.searchParams.get(param), nasty);
+  assert.equal(seen.url.hash, '');
+  pass(`query ${name} round-trips special characters`);
+}
+
+// 3. Exact parameter order is part of the contract: branch first, then extras
+// in the order the SDK lists them.
+await client.translations.get('p', 'en', { branch: 'b' });
+assert.deepEqual(query(), [['branch', 'b'], ['flat', 'true']]);
+pass('query translations.get order is branch,flat');
+await ota(() => client.ota.latest('p', 'en', { branch: 'b', publicationId: 'pub' }));
+assert.deepEqual(query(), [['branch', 'b'], ['locale', 'en'], ['publicationId', 'pub']]);
+pass('query ota.latest order is branch,locale,publicationId');
+await ota(() => client.ota.version('p', 2, 'en', { branch: 'b', publicationId: 'pub' }));
+assert.deepEqual(query(), [['branch', 'b'], ['publicationId', 'pub']]);
+assert.equal(seen.url.pathname, '/api/projects/p/ota/2/en');
+pass('query ota.version keeps version and locale in the path, branch+pin in query');
+
+// 4. dryRun is sent only as the literal string 'true'; false and undefined
+// leave it out entirely so a preview flag can never become a real import.
+await client.io.importEntries('p', 'en', {}, { dryRun: true });
+assert.deepEqual(query(), [['dryRun', 'true']]);
+pass('query dryRun true is sent as the string true');
+for (const [label, value] of [['false', false], ['undefined', undefined]]) {
+  await client.io.importEntries('p', 'en', {}, { dryRun: value });
+  assert.equal(seen.url.searchParams.has('dryRun'), false);
+  pass(`query dryRun ${label} is omitted`);
+}
+
+// 5. An explicit empty publication pin is sent (the server rejects empty
+// pins), while null and undefined are skipped.
+await ota(() => client.ota.latest('p', 'en', { publicationId: '' }));
+assert.deepEqual(query(), [['locale', 'en'], ['publicationId', '']]);
+pass('query empty publicationId is sent verbatim');
+for (const [label, value] of [['null', null], ['undefined', undefined]]) {
+  await ota(() => client.ota.latest('p', 'en', { publicationId: value }));
+  assert.equal(seen.url.searchParams.has('publicationId'), false);
+  pass(`query ${label} publicationId is omitted`);
+}
+
+// 6. The conditional-revalidation etag is a request header, never a query
+// parameter.
+await ota(() => client.ota.latest('p', 'en', { etag: '"v1"', branch: 'b' }));
+assert.equal(seen.options.headers['If-None-Match'], '"v1"');
+assert.equal(seen.url.searchParams.has('etag'), false);
+pass('query etag travels as If-None-Match, not as a parameter');
+await ota(() => client.ota.latest('p', 'en'));
+assert.equal(seen.options.headers['If-None-Match'], undefined);
+pass('query no etag means no If-None-Match header');
+
+// 7. Query options never smuggle a second '?' or fragment into the path.
+await client.keys.list('p', { branch: 'x?y=z' });
+assert.equal(seen.url.searchParams.get('branch'), 'x?y=z');
+assert.equal([...seen.url.searchParams.keys()].length, 1);
+pass('query value containing ? stays a single value');
+
+console.log(`SDK query contract ${count} checks passed`);

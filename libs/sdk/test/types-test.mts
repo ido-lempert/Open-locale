@@ -1,0 +1,81 @@
+// Compile-only type contract for the SDK: OTA result narrowing, query option
+// shapes and the request surface. Run:
+//   tsc --noEmit --strict --skipLibCheck --lib es2022,dom \
+//     --module nodenext --moduleResolution nodenext libs/sdk/test/types-test.mts
+import {
+  createClient,
+  OpenLocaleError,
+  type BranchOpts,
+  type ClientOptions,
+  type ImportOptions,
+  type ImportSummary,
+  type KeysListOptions,
+  type OtaBundle,
+  type OtaOptions,
+  type OtaPull,
+  type RequestOptions,
+} from '../src/index.js';
+
+const client = createClient({ url: 'https://example.invalid', token: 'test-only' } satisfies ClientOptions);
+
+async function otaNarrowing(): Promise<void> {
+  const result: OtaPull = await client.ota.latest('project', 'en');
+  if (result.notModified) {
+    const etag: string | null = result.etag;
+    const sha: string | null = result.sha256;
+    void etag; void sha;
+    // @ts-expect-error a 304 carries no bundle to read.
+    result.bundle.version;
+  } else {
+    const bundle: OtaBundle = result.bundle;
+    const value: string | undefined = bundle.translations['key'];
+    const version: number = bundle.version;
+    const branch: string = bundle.branch;
+    // A fresh pull always verifies and returns a digest.
+    const sha: string = result.sha256;
+    void value; void version; void branch; void sha;
+  }
+}
+
+// @ts-expect-error a fresh result without a bundle is not a valid OtaPull.
+const noBundle: OtaPull = { notModified: false, etag: null, sha256: 'x' };
+// @ts-expect-error a 304 result cannot carry a bundle.
+const cachedBundle: OtaPull = { notModified: true, etag: null, sha256: null, bundle: { version: 1, branch: 'main', translations: {} } };
+void noBundle; void cachedBundle;
+
+function queryOptions(): void {
+  const branch: BranchOpts = { branch: 'feature/x' };
+  const keys: KeysListOptions = { ...branch, search: 'greeting' };
+  const ota: OtaOptions = { ...branch, etag: '"v1"', publicationId: 'pub-1' };
+  const imp: ImportOptions = { ...branch, dryRun: true };
+  void keys; void ota; void imp;
+  // @ts-expect-error the publication pin is a string, not a number.
+  client.ota.latest('project', 'en', { publicationId: 4 });
+  // @ts-expect-error dryRun is a boolean; the SDK owns its 'true' encoding.
+  client.io.importEntries('project', 'en', {}, { dryRun: 'true' });
+  // @ts-expect-error unknown query options are rejected.
+  client.keys.list('project', { branch: 'main', locale: 'en' });
+}
+
+function requestSurface(): void {
+  const raw: RequestOptions = { method: 'POST', body: { entries: {} }, raw: true };
+  void raw;
+  // @ts-expect-error raw is a boolean flag.
+  const bad: RequestOptions = { raw: 'yes' };
+  void bad;
+  const summary: Promise<ImportSummary> = client.io.importEntries('project', 'en', { key: 'value' });
+  void summary;
+  const text: Promise<string> = client.io.exportText('project', 'en', 'po');
+  void text;
+}
+
+function errorShape(error: OpenLocaleError): void {
+  const status: number = error.status;
+  const path: string = error.path;
+  void status; void path;
+  // @ts-expect-error status is numeric, not the HTTP reason phrase.
+  const phrase: string = error.status;
+  void phrase;
+}
+
+void otaNarrowing; void queryOptions; void requestSurface; void errorShape;

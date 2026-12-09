@@ -1,0 +1,173 @@
+// SDK OTA contract: integrity verification, conditional revalidation, scope
+// matching and error precedence, against synthetic responses only.
+// A corrupted or tampered bundle must NEVER resolve as data.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createClient, OpenLocaleError } from '../src/index.mjs';
+
+let count = 0;
+const pass = name => { console.log(`PASS ${name}`); count++; };
+
+const bundle = { version: 1, branch: 'main', translations: { greeting: 'Hello' } };
+const digestOf = body => createHash('sha256').update(body).digest('hex');
+
+// Client whose fetch answers every pull with the given status/body/headers,
+// recording the request headers for inspection.
+function fakePull({ status = 200, body = '', headers = {} } = {}) {
+  const calls = [];
+  const client = createClient({
+    url: 'https://example.invalid',
+    token: 'test-only',
+    fetchImpl: async (url, options) => {
+      calls.push({ url: new URL(url), headers: options.headers });
+      return new Response(status === 304 ? null : body, { status, headers });
+    },
+  });
+  return { client, calls };
+}
+const signed = data => {
+  const body = JSON.stringify(data);
+  return { body, headers: { 'x-openlocale-bundle-sha256': digestOf(body) } };
+};
+
+// 1. A signed fresh bundle resolves with its digest, ETag and parsed bundle.
+{
+  const { body, headers } = signed(bundle);
+  const { client } = fakePull({ body, headers: { ...headers, etag: '"v1"' } });
+  const result = await client.ota.latest('p', 'en');
+  assert.equal(result.notModified, false);
+  assert.equal(result.etag, '"v1"');
+  assert.equal(result.sha256, headers['x-openlocale-bundle-sha256']);
+  assert.deepEqual(result.bundle, bundle);
+  pass('OTA fresh signed bundle resolves with etag, digest and bundle');
+}
+
+// 2. An absent response ETag resolves to null, never to undefined or the
+// request expression.
+{
+  const { body, headers } = signed(bundle);
+  const { client } = fakePull({ body, headers });
+  const result = await client.ota.latest('p', 'en');
+  assert.equal(result.etag, null);
+  pass('OTA fresh bundle without ETag resolves etag null');
+}
+
+// 3. Conditional revalidation: If-None-Match is sent, and a 304 resolves to
+// { notModified: true } with the SELECTED response ETag, the digest header
+// passed through for the caller to compare, and no bundle at all. The SDK
+// verifies nothing on a 304 - it never sees the caller's cached bytes.
+{
+  const { client, calls } = fakePull({
+    status: 304,
+    headers: { etag: '"v2"', 'x-openlocale-bundle-sha256': 'not-even-hex' },
+  });
+  const result = await client.ota.latest('p', 'en', { etag: '"v1"' });
+  assert.equal(calls[0].headers['If-None-Match'], '"v1"');
+  assert.equal(result.notModified, true);
+  assert.equal(result.etag, '"v2"');
+  assert.equal(result.sha256, 'not-even-hex'); // passthrough, caller compares
+  assert.equal('bundle' in result, false);
+  pass('OTA 304 sends If-None-Match and returns etag+digest without a bundle');
+}
+{
+  const { client } = fakePull({ status: 304 });
+  const result = await client.ota.latest('p', 'en');
+  assert.equal(result.etag, null);
+  assert.equal(result.sha256, null);
+  pass('OTA 304 without headers resolves etag and digest null');
+}
+
+// 4. A body whose bytes do not match the digest header rejects, even though
+// the JSON itself is well formed. No partial bundle escapes.
+{
+  const body = JSON.stringify(bundle);
+  const { client } = fakePull({ body, headers: { 'x-openlocale-bundle-sha256': digestOf(body + ' ') } });
+  const error = await client.ota.latest('p', 'en').catch(e => e);
+  assert(error instanceof OpenLocaleError);
+  assert.equal(error.message, 'OTA bundle integrity check failed: digest mismatch');
+  pass('OTA tampered body rejects on digest mismatch');
+}
+
+// 5. Missing or malformed digest headers reject before the bundle is read;
+// only lowercase hex is a digest.
+for (const [label, header] of [
+  ['absent', undefined],
+  ['not hex', 'invalid'],
+  ['uppercase', digestOf('x').toUpperCase()],
+  ['truncated', digestOf('x').slice(0, 63)],
+]) {
+  const { client } = fakePull({ body: JSON.stringify(bundle), headers: header === undefined ? {} : { 'x-openlocale-bundle-sha256': header } });
+  const error = await client.ota.latest('p', 'en').catch(e => e);
+  assert(error instanceof OpenLocaleError);
+  assert.equal(error.message, 'OTA bundle missing its integrity digest');
+  pass(`OTA digest ${label} rejects as missing`);
+}
+
+// 6. HTTP errors take precedence over integrity: a signed error body still
+// surfaces as an OpenLocaleError with status, path and joined message.
+{
+  const { client } = fakePull({ status: 403, body: JSON.stringify({ message: ['First', 'Second'] }) });
+  const error = await client.ota.latest('p', 'en', { branch: 'feature' }).catch(e => e);
+  assert(error instanceof OpenLocaleError);
+  assert.equal(error.status, 403);
+  assert.equal(error.message, 'First; Second');
+  assert.equal(error.path, '/projects/p/ota/latest?branch=feature&locale=en');
+  pass('OTA error status precedes integrity and joins array messages');
+}
+
+// 7. Scope matching: the returned bundle must be the branch, locale and
+// version that were requested.
+for (const [label, data, run] of [
+  ['branch mismatch', { ...bundle, branch: 'other' }, c => c.ota.latest('p', 'en')],
+  ['explicit branch mismatch', bundle, c => c.ota.latest('p', 'en', { branch: 'feature' })],
+  ['locale mismatch', { ...bundle, locale: 'he' }, c => c.ota.latest('p', 'en')],
+  ['version mismatch', { ...bundle, version: 2 }, c => c.ota.version('p', 1, 'en')],
+]) {
+  const { body, headers } = signed(data);
+  const { client } = fakePull({ body, headers });
+  const error = await run(client).catch(e => e);
+  assert(error instanceof OpenLocaleError);
+  assert.equal(error.message, 'OTA bundle does not match requested scope');
+  pass(`OTA scope ${label} rejects`);
+}
+{
+  // A bundle without a locale field is acceptable for either pull.
+  const { body, headers } = signed(bundle);
+  const { client } = fakePull({ body, headers });
+  assert.equal((await client.ota.version('p', 1, 'en')).bundle.version, 1);
+  pass('OTA bundle without a locale field matches any requested locale');
+}
+
+// 8. Version bounds: stored versions are int32; larger or fractional values
+// are invalid required fields.
+for (const [label, version, ok] of [
+  ['int32 maximum', 2147483647, true],
+  ['above int32', 2147483648, false],
+  ['fractional', 1.5, false],
+  ['zero', 0, false],
+]) {
+  const { body, headers } = signed({ ...bundle, version });
+  const { client } = fakePull({ body, headers });
+  const result = await client.ota.latest('p', 'en').catch(e => e);
+  if (ok) assert.equal(result.bundle.version, version);
+  else {
+    assert(result instanceof OpenLocaleError);
+    assert.equal(result.message, 'OTA bundle has invalid required fields');
+  }
+  pass(`OTA version bound ${label} ${ok ? 'accepted' : 'rejected'}`);
+}
+
+// 9. Both pulls carry the token and no body; OTA never sends a JSON
+// content-type payload.
+{
+  const { body, headers } = signed({ version: 3, branch: 'dev', translations: bundle.translations });
+  const { client, calls } = fakePull({ body, headers });
+  await client.ota.version('p', 3, 'he', { branch: 'dev', publicationId: 'pub-1' });
+  assert.equal(calls[0].url.pathname, '/api/projects/p/ota/3/he');
+  assert.deepEqual([...calls[0].url.searchParams.entries()], [['branch', 'dev'], ['publicationId', 'pub-1']]);
+  assert.equal(calls[0].headers['X-Api-Key'], 'test-only');
+  assert.equal(calls[0].headers['Content-Type'], undefined);
+  pass('OTA version pull sends token, path and query without a JSON body');
+}
+
+console.log(`SDK OTA contract ${count} checks passed`);
