@@ -19,6 +19,11 @@ const pub = (summary: string, tag: string, body = false) => {
   return d;
 };
 
+const BUNDLE_FORMATS = ['json', 'csv', 'android', 'ios', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
+const bundleFormat = { name: 'format', in: 'path', required: true, description: 'Bundle format; unknown values reject 400.', schema: { type: 'string', enum: BUNDLE_FORMATS } };
+const branchParam = { name: 'branch', in: 'query', required: false, description: 'Single branch name; empty or absent uses main.', schema: { type: 'string' } };
+const XML_ENTITIES = ' Numeric character references (&#65; / &#x41;) are decoded when they name a legal XML 1.0 character; forbidden or unresolvable ones are rejected, and a reference is decoded once only (&amp;#65; stays literal text).';
+
 export const OPENAPI = {
   openapi: '3.0.3',
   info: {
@@ -186,17 +191,17 @@ export const OPENAPI = {
     '/api/projects/{projectId}/export/{locale}/stringsdict': { get: p('Export plural keys with stored forms as an iOS .stringsdict (one-level NSStringPluralRuleType entries; plural keys without forms are omitted)', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/ios': { get: p('Export a locale as iOS .strings', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/po': { get: p('Export a locale as PO (gettext); plural keys with stored forms emit msgid_plural entries when the locale has a verified Plural-Forms table entry, otherwise a plain entry from value (lossy)', 'import/export') },
-    '/api/projects/{projectId}/export/{locale}/xliff': { get: p('Export a locale as XLIFF 1.2', 'import/export') },
+    '/api/projects/{projectId}/export/{locale}/xliff': { get: p('Export a locale as XLIFF 1.2 (XML-escaped text; the lexical subset the importer reads back)', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/resx': { get: p('Export a locale as RESX (.NET XML resources)', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/pot': { get: p('Export a locale as a POT (gettext template) with empty msgstr values', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/properties': { get: p('Export a locale as Java .properties', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/arb': { get: p('Export a locale as Flutter ARB (plural keys with stored forms emit one ICU plural message, variable name normalized to count)', 'import/export') },
     '/api/projects/{projectId}/export/{locale}/yaml': { get: p('Export a locale as YAML (Rails-style subset; complete flat map for dot-prefix collisions, nonempty names with empty dot segments or names beyond 100 nested map levels)', 'import/export') },
-    '/api/projects/{projectId}/export-bundle/{format}': { get: p('Export all locales as one store-only zip (one entry per locale; same read boundary as single-locale exports)', 'import/export') },
-    '/api/projects/{projectId}/import-bundle/{format}': { post: p('Import a bundle zip (application/zip body; STORE-ONLY subset - compressed/deflated archives are rejected, not decompressed): one entry per locale, per-locale partial results with skips and failures reported; entry text must be valid UTF-8 (invalid bytes report locale400, never replacement-decoded); JSON entries require valid object roots (invalid syntax/root reports locale400)', 'import/export', true) },
+    '/api/projects/{projectId}/export-bundle/{format}': { get: { ...p('Export all locales as one store-only zip (one entry per locale; same read boundary as single-locale exports). Formats: ' + BUNDLE_FORMATS.join(', '), 'import/export'), parameters: [bundleFormat, branchParam, { name: 'mode', in: 'query', required: false, description: 'csv only: raw opts into the lossless CSV; default is spreadsheet-safe. Single string only.', schema: { type: 'string' } }] } },
+    '/api/projects/{projectId}/import-bundle/{format}': { post: { ...p('Import a bundle zip (application/zip body; STORE-ONLY subset - compressed/deflated archives are rejected, not decompressed): one entry per locale, per-locale partial results with skips and failures reported; entry text must be valid UTF-8 (invalid bytes report locale400, never replacement-decoded); JSON entries require valid object roots (invalid syntax/root reports locale400). Formats: ' + BUNDLE_FORMATS.join(', '), 'import/export', true), parameters: [bundleFormat, branchParam] } },
     '/api/projects/{projectId}/import/{locale}': {
       post: {
-        ...p('Import translations with per-key partial results (JSON, CSV, Android XML, iOS strings/.stringsdict, PO/POT, XLIFF, .properties, ARB, YAML or RESX). dryRun=true previews without writes, snapshots or import runs', 'import/export', true),
+        ...p('Import translations with per-key partial results (JSON, CSV, Android XML, iOS strings/.stringsdict, PO/POT, XLIFF, .properties, ARB, YAML or RESX). For XLIFF, RESX and Android XML:' + XML_ENTITIES + ' dryRun=true previews without writes, snapshots or import runs', 'import/export', true),
         parameters: [
           { name: 'dryRun', in: 'query', required: false,
             description: 'Single scalar only; repeated values reject400. true previews; false, empty or absent imports. Other values reject400 after write permission checks.',
