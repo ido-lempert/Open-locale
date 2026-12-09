@@ -7,5 +7,9 @@
   "types": "src/index.d.ts",
   "exports": { ".": { "types": "./src/index.d.ts", "import": "./src/index.mjs", "default": "./src/index.mjs" } },
   "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node test/query-test.mjs && node test/redirect-test.mjs && node test/ota-test.mjs",
+    "test:types": "tsc --noEmit --strict --skipLibCheck --lib es2022,dom --module nodenext --moduleResolution nodenext test/types-test.mts"
+  },
   "private": true
 }
