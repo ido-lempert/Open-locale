@@ -4,5 +4,6 @@
   "description": "Open-locale CLI: upload and download translation files from the terminal",
   "type": "module",
   "bin": { "open-locale": "./src/main.mjs" },
+  "scripts": { "test": "node --test" },
   "engines": { "node": ">=20" }
 }

@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const cli = fileURLToPath(new URL('../src/main.mjs', import.meta.url));
+const envCanary = 'synthetic-loopback-env-canary';
+const fileCanary = 'synthetic-loopback-file-canary';
+const json = (value, status = 200) => ({ status, body: JSON.stringify(value) });
+
+async function fixture(t, reply = () => json({ message: 'unexpected request' }, 500)) {
+  const cwd = await mkdtemp(join(tmpdir(), 'open-locale-cli-test-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    // Record only the key's provenance so assertion failures cannot print the header value.
+    const key = req.headers['x-api-key'];
+    const request = {
+      method: req.method,
+      path: req.url,
+      key: key === envCanary ? 'env' : key === fileCanary ? 'file' : key === undefined ? 'absent' : 'unexpected',
+      authorizationPresent: 'authorization' in req.headers,
+      contentType: req.headers['content-type'],
+      body: Buffer.concat(chunks).toString('utf8'),
+    };
+    requests.push(request);
+    const { status, body } = reply(request);
+    res.writeHead(status);
+    res.end(body);
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(() => new Promise((resolve, reject) => {
+    server.close((err) => err ? reject(err) : resolve());
+    server.closeAllConnections();
+  }));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const write = (name, contents) => writeFile(join(cwd, name), contents);
+  const read = (name) => readFile(join(cwd, name), 'utf8');
+
+  async function run(args, overrides = {}) {
+    // Never inherit a real OPENLOCALE_TOKEN, URL, proxy, or NODE_OPTIONS.
+    const env = { OPENLOCALE_URL: url, OPENLOCALE_TOKEN: envCanary, OPENLOCALE_PROJECT: 'env-project', ...overrides };
+    const result = await new Promise((resolve, reject) => {
+      execFile(process.execPath, [cli, ...args], { cwd, env, timeout: 5_000 }, (err, stdout, stderr) => {
+        if (err && (!Number.isInteger(err.code) || err.killed || err.signal)) return reject(err);
+        resolve({ code: err?.code ?? 0, stdout, stderr });
+      });
+    });
+    for (const [stream, text] of Object.entries({ stdout: result.stdout, stderr: result.stderr })) {
+      for (const canary of [envCanary, fileCanary]) {
+        assert.ok(!text.includes(canary), `${stream} must not contain a credential`);
+      }
+    }
+    return result;
+  }
+
+  return { requests, url, write, read, run };
+}
+
+function assertFailure(result, message) {
+  assert.equal(result.code, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, message);
+}
+
+test('help is offline and exits 0; missing and unknown commands exit 1', async (t) => {
+  const { run, requests } = await fixture(t);
+  const env = { OPENLOCALE_TOKEN: undefined, OPENLOCALE_PROJECT: undefined };
+  const help = await run(['--help'], env);
+  assert.equal(help.code, 0);
+  assert.match(help.stdout, /^open-locale <command>/);
+  assert.equal(help.stderr, '');
+
+  const missing = await run([], env);
+  assert.equal(missing.code, 1);
+  assert.equal(missing.stdout, help.stdout);
+  assert.equal(missing.stderr, '');
+  assertFailure(await run(['unrecognized-command'], env), /^error: unknown command:/);
+  assert.deepEqual(requests, []);
+});
+
+test('keys encodes search and branch; env config overrides the file', async (t) => {
+  const { run, requests, url, write } = await fixture(t, () => json([{ name: 'home.title', description: 'Title' }]));
+  await write('open-locale.json', JSON.stringify({ url: `${url}/config-file`, token: fileCanary, project: 'file-project' }));
+  const result = await run(['keys', '--search', 'a & b?', '--branch', 'release/אב #1']);
+  assert.deepEqual(result, { code: 0, stdout: 'home.title\tTitle\n', stderr: '1 key(s)\n' });
+  assert.deepEqual(requests, [{
+    method: 'GET', path: '/api/projects/env-project/keys?search=a+%26+b%3F&branch=release%2F%D7%90%D7%91+%231',
+    key: 'env', authorizationPresent: false, contentType: 'application/json', body: '',
+  }]);
+});
+
+test('file config is used without env overrides; docs emits no credential or HTTP request', async (t) => {
+  const { run, requests, url, write } = await fixture(t, () => json([]));
+  await write('open-locale.json', JSON.stringify({ url: `${url}/`, token: fileCanary, project: 'file-project' }));
+  const env = { OPENLOCALE_URL: undefined, OPENLOCALE_TOKEN: undefined, OPENLOCALE_PROJECT: undefined };
+  assert.deepEqual(await run(['docs'], env), { code: 0, stdout: `${url}/api/openapi.json\n`, stderr: '' });
+  assert.deepEqual(requests, []);
+
+  assert.deepEqual(await run(['keys'], env), { code: 0, stdout: '', stderr: '0 key(s)\n' });
+  assert.deepEqual(requests, [{
+    method: 'GET', path: '/api/projects/file-project/keys', key: 'file', authorizationPresent: false,
+    contentType: 'application/json', body: '',
+  }]);
+});
+
+test('rejects missing credentials and invalid flag combinations before HTTP', async (t) => {
+  const { run, requests, write } = await fixture(t);
+  await write('locale.json', '{}');
+  await write('bundle.zip', 'unused fixture');
+  const cases = [
+    [['keys'], /^error: no API token:/, { OPENLOCALE_TOKEN: undefined }],
+    [['keys'], /^error: no project id:/, { OPENLOCALE_PROJECT: undefined }],
+    [['push', 'missing.json', '--locale', 'he'], /^error: push needs an existing file:/],
+    [['push', 'locale.json'], /^error: push needs --locale/],
+    [['push', 'bundle.zip', '--dry-run'], /^error: dry-run is not supported for bundle push:/],
+    [['pull', '--all', '--locale', 'he'], /^error: pull --all exports every locale/],
+    [['pull', '--all'], /^error: pull --all needs -o/],
+    [['pull', '--locale', 'he', '--format', 'fake'], /^error: unknown format/],
+    [['imports', '--branch', 'preview'], /^error: import runs are not branch-scoped/],
+    [['imports', '--limit', '1.5'], /^error: --limit must be a positive integer/],
+  ];
+  for (const [args, error, env] of cases) assertFailure(await run(args, env), error);
+  await write('open-locale.json', '{');
+  assertFailure(await run(['keys']), /^error: open-locale.json is not valid JSON/);
+  assert.deepEqual(requests, []);
+});
+
+test('pull chooses the format and branch and writes the raw payload with -o', async (t) => {
+  const payload = 'key,he\ngreeting,שלום\n';
+  const { run, read, requests } = await fixture(t, () => ({ status: 200, body: payload }));
+  const result = await run(['pull', '--locale', 'he', '--format', 'csv', '--branch', 'a/b', '-o', 'he.csv']);
+  assert.deepEqual(result, { code: 0, stdout: 'wrote he.csv (he, csv)\n', stderr: '' });
+  assert.equal(await read('he.csv'), payload);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].path, '/api/projects/env-project/export/he/csv?branch=a%2Fb');
+});
+
+test('push --dry-run sends preview and branch flags with JSON; failed preview exits 1', async (t) => {
+  const { run, requests, write } = await fixture(t, () => json({
+    status: 'FAILED', translationsUpserted: 0, keysCreated: 0, unchangedSkipped: 0,
+    failed: 1, failures: ['invalid entry\nadditional detail'],
+  }));
+  await write('locale.json', '{"greeting":"שלום"}');
+  const result = await run(['push', 'locale.json', '--locale', 'he', '--dry-run', '--branch', 'work/a b']);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /^dry run FAILED: .*preview only/);
+  assert.equal(result.stderr, 'would fail: invalid entry\\x0aadditional detail\n');
+  assert.deepEqual(requests, [{
+    method: 'POST', path: '/api/projects/env-project/import/he?branch=work%2Fa+b&dryRun=true',
+    key: 'env', authorizationPresent: false, contentType: 'application/json', body: '{"entries":{"greeting":"שלום"}}',
+  }]);
+});
+
+test('401 and 403 exit 1 without printing credentials or upstream response bodies', async (t) => {
+  for (const [status, error] of [
+    [401, 'error: authentication failed (401): check the API token\n'],
+    [403, 'error: not permitted (403): the token lacks the needed scope or role\n'],
+  ]) {
+    // Negative probe: a stub diagnostic containing a synthetic secret must not reach either stream.
+    const { run, requests } = await fixture(t, () => json({ message: `upstream diagnostic: ${envCanary}` }, status));
+    for (const args of [['keys'], ['pull', '--locale', 'he']]) {
+      assert.deepEqual(await run(args), { code: 1, stdout: '', stderr: error });
+    }
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every((request) => request.key === 'env' && !request.authorizationPresent));
+  }
+});
+
+test('other API and raw-export errors exit 1; failed export creates no file', async (t) => {
+  const { run, requests, read } = await fixture(t, () => ({ status: 502, body: 'not JSON' }));
+  assert.deepEqual(await run(['keys']), {
+    code: 1, stdout: '', stderr: 'error: API GET /projects/env-project/keys -> 502: unknown error\n',
+  });
+  assert.deepEqual(await run(['pull', '--locale', 'he', '-o', 'no-export.json']), {
+    code: 1, stdout: '', stderr: 'error: export -> 502\n',
+  });
+  await assert.rejects(read('no-export.json'), { code: 'ENOENT' });
+  assert.equal(requests.length, 2);
+});
