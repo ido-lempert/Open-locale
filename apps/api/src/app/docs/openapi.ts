@@ -308,6 +308,38 @@ export const OPENAPI = {
       put: {...p('Replace target coordinates with expectedRevision (session admin)', 'sync',true),security:[{bearerAuth:[]}],description:'Same fields as creation plus positive expectedRevision. Stale revision409, unknown target404. Revision increments atomically. Configuration only, no remote work.'},
       delete: {...p('Remove target configuration with expectedRevision (session admin)', 'sync',true),security:[{bearerAuth:[]}],description:'JSON body expectedRevision required. Stale revision409, wrong project/unknown target404. Does not remove repository files or translations.'},
     },
+    '/api/projects/{projectId}/sync/apply-plan': {
+      post: {
+        ...p('Simulate a reviewed two-way sync plan (session admin only)', 'sync', true),
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'projectId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        description: 'Use the same input and fingerprint as POST /sync/preview. The remote SHA must be the Git blob SHA of the exact supplied remoteJson bytes; this verifies byte consistency, not GitHub provenance. Resolve every manual decision (conflict or proposed deletion) with local or remote, and provide no other choices; send {} if there are no manual decisions. No-store. Simulation only: remote and baseline are caller snapshots, the stored local branch/locale snapshot is re-read, and no persistent writes, baseline advance, repository acceptance or background jobs occur. Returns proposedJson and wouldPushKeys/wouldPullValues/wouldRemoveLocalValues, not proof that those operations can be executed.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object',
+            required: ['branch', 'locale', 'baselineJson', 'remoteJson', 'remoteSha', 'expectedFingerprint', 'resolutions'],
+            properties: {
+              branch: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,39}$' },
+              locale: { type: 'string', minLength: 1, maxLength: 64 },
+              baselineJson: { type: 'string', maxLength: 32768 },
+              remoteJson: { type: 'string', maxLength: 32768 },
+              remoteSha: { type: 'string', pattern: '^[a-f0-9]{40}$' },
+              expectedFingerprint: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+              resolutions: { type: 'object', additionalProperties: { type: 'string', enum: ['local', 'remote'] } },
+            },
+          } } },
+        },
+        responses: {
+          '200': { description: 'No-store simulation (mode=simulation-only; status=planned or no-changes; canApply=false)', content: { 'application/json': json } },
+          '400': { description: 'Malformed or out-of-bounds data, inconsistent file SHA, or incorrect manual resolutions' },
+          '401': { description: 'Missing or invalid credentials' },
+          '403': { description: 'A signed-in project admin is required' },
+          '404': { description: 'Project or branch unavailable' },
+          '409': { description: 'Reviewed preview changed; request a fresh preview' },
+        },
+      },
+    },
     '/api/projects/{projectId}/sync/preview': {
       post: {
         ...p('Preview caller-supplied flat JSON against stored branch/locale data (session admin only; no writes or remote verification)', 'sync', true),
