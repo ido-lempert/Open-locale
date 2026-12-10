@@ -6,7 +6,8 @@ import { ActivityService } from '../activity/activity.service';
 import { MtService } from '../mt/mt.service';
 import { TasksService } from '../tasks/tasks.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import { CreateAutomationRuleDto, UpdateAutomationRuleDto, AUTOMATION_LOCALE_CAP } from './dto';
+import { CreateAutomationRuleDto, UpdateAutomationRuleDto } from './dto';
+import { renderTemplate, validateRuleConfig } from './rule-engine';
 
 // Automations fire ONLY from explicit in-process hooks (key creation and
 // base-locale value writes on the main branch). Actions have internal
@@ -31,35 +32,17 @@ export class AutomationsService {
   }
 
   private async validateConfig(userId: string, projectId: string, trigger: string, action: string, config: Record<string, unknown>) {
-    if (trigger === 'key.created' && action === 'pretranslate') {
-      throw new BadRequestException("key.created cannot drive pretranslate: a new key has no source text yet");
-    }
+    const project = action === 'pretranslate' ? await this.projects.getFor(userId, projectId) : undefined;
+    const configError = validateRuleConfig(trigger, action, config, project && {
+      baseLocale: project.baseLocale,
+      locales: project.locales.map(({ code }) => code),
+    });
+    if (configError) throw new BadRequestException(configError);
+
+    // Provider ownership needs live project data; the engine only validates config.
     if (action === 'pretranslate') {
-      const providerId = config.providerId;
-      const locales = config.locales;
-      if (typeof providerId !== 'string') throw new BadRequestException('config.providerId is required');
-      if (!Array.isArray(locales) || !locales.length || locales.length > AUTOMATION_LOCALE_CAP || !locales.every((l) => typeof l === 'string')) {
-        throw new BadRequestException(`config.locales must be 1..${AUTOMATION_LOCALE_CAP} locale codes`);
-      }
-      const provider = await this.prisma.mtProvider.findFirst({ where: { id: providerId, projectId } });
+      const provider = await this.prisma.mtProvider.findFirst({ where: { id: config.providerId as string, projectId } });
       if (!provider) throw new BadRequestException('config.providerId is not a provider in this project');
-      const project = await this.projects.getFor(userId, projectId);
-      const codes = project.locales.map((l) => l.code);
-      const bad = locales.filter((l) => !codes.includes(l) || l === project.baseLocale);
-      if (bad.length) throw new BadRequestException(`config.locales must be non-base project locales: ${bad.join(', ')}`);
-    } else if (action === 'notify') {
-      const message = config.message;
-      if (typeof message !== 'string' || !message.trim() || message.length > 200) {
-        throw new BadRequestException('config.message is required (max 200 chars, may contain {key})');
-      }
-    } else if (action === 'task.create') {
-      const title = config.title;
-      if (typeof title !== 'string' || !title.trim() || title.length > 200) {
-        throw new BadRequestException('config.title is required (max 200 chars, may contain {key})');
-      }
-      if (config.assigneeId !== undefined && typeof config.assigneeId !== 'string') {
-        throw new BadRequestException('config.assigneeId must be a user id');
-      }
     }
   }
 
@@ -99,6 +82,9 @@ export class AutomationsService {
   // here, not by callers: main branch only; translation.value only for
   // base-locale writes. Never throws.
   async fire(projectId: string, trigger: string, ctx: { keyId: string; keyName: string; branchName: string; localeCode?: string; actorId?: string }, options?: { ruleIds?: string[]; beforeRule?: () => Promise<void>; ruleHandled?: (rule: { id: string; revision: number }) => Promise<boolean>; afterRule?: (rule: { id: string; revision: number }) => Promise<void> }) {
+    // Existing live hooks do not use the dry-run planner: every matched rule
+    // must retain its guard, checkpoint and audit behavior, even if its task
+    // resolves to the same title as another rule's task.
     const summary = { matched: 0, succeeded: 0, failed: 0, skipped: false };
     try {
       if (ctx.branchName !== 'main') return { ...summary, skipped: true };
@@ -155,12 +141,12 @@ export class AutomationsService {
         // webhooks subscribed to automation.notify. The rule config names no
         // URL, so rule authors (admins) cannot aim the egress anywhere new;
         // delivery, signing, retry and journaling are the webhook pipeline's.
-        const message = String(config.message ?? '').split('{key}').join(ctx.keyName);
+        const message = renderTemplate(String(config.message ?? ''), ctx.keyName);
         const delivery = await this.webhooks.deliver(projectId, 'automation.notify', { keyId: ctx.keyId, key: ctx.keyName, message }, beforeEffect);
         if (delivery.failed) throw new Error('Automation notification delivery incomplete');
         detail = { rule: rule.name, action: rule.action, key: ctx.keyName, message };
       } else {
-        const title = String(config.title ?? '').split('{key}').join(ctx.keyName);
+        const title = renderTemplate(String(config.title ?? ''), ctx.keyName);
         // Task-explosion bound, scoped honestly: one OPEN task per resolved
         // title. Atomic check-then-create: a per-(project,title) advisory
         // lock inside one transaction serializes concurrent fires, so two

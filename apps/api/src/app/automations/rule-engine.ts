@@ -35,7 +35,7 @@ export function renderTemplate(template: string, keyName: string): string {
 
 export function validateRuleConfig(
   trigger: string, action: string, config: Record<string, unknown>,
-  project: { baseLocale: string; locales: string[] },
+  project: { baseLocale: string; locales: string[] } | undefined,
 ): string | null {
   if (!(AUTOMATION_TRIGGERS as readonly string[]).includes(trigger)) return 'unknown trigger';
   if (!(AUTOMATION_ACTIONS as readonly string[]).includes(action)) return 'unknown action';
@@ -45,6 +45,7 @@ export function validateRuleConfig(
     const l = config.locales;
     if (!Array.isArray(l) || !l.length || l.length > AUTOMATION_LOCALE_CAP || !l.every((x) => typeof x === 'string')) return `config.locales must be 1..${AUTOMATION_LOCALE_CAP} locale codes`;
     if (new Set(l).size !== l.length) return 'config.locales must not repeat';
+    if (!project) return 'project locales are required to validate pretranslate';
     const bad = (l as string[]).filter((x) => !project.locales.includes(x) || x === project.baseLocale);
     if (bad.length) return `config.locales must be non-base project locales: ${bad.join(', ')}`;
   } else {
