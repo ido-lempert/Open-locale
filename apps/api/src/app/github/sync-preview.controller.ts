@@ -5,6 +5,7 @@ import {
   Controller,
   ForbiddenException,
   Header,
+  HttpCode,
   Get,
   Injectable,
   Module,
@@ -42,6 +43,8 @@ import { deletionRecoveryTransaction } from './deletion-recovery-transaction';
 import { inspectDeletionRecovery } from './deletion-recovery-plan';
 import { parseSyncJson, previewSync } from './sync-preview';
 import { resolvePlan, ResolutionChoice } from './resolve-preview';
+import { reviewOfflineApply } from './offline-apply-plan';
+import type { Resolution } from './sync-engine';
 
 class LocalSyncPreviewDto {
   @IsString()
@@ -72,6 +75,14 @@ class ResolveSyncPreviewDto extends LocalSyncPreviewDto {
   expectedFingerprint!: string;
   @IsObject()
   choices!: Record<string, ResolutionChoice>;
+}
+
+class OfflineSyncApplyPlanDto extends LocalSyncPreviewDto {
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/)
+  expectedFingerprint!: string;
+  @IsObject()
+  resolutions!: Record<string, Resolution>;
 }
 
 // Explicit local recovery only. No caller value, actor or scope coordinates.
@@ -121,6 +132,29 @@ export class LocalSyncPreviewService {
         'Expected one valid explicit choice per differing key within flat JSON bounds',
       );
     }
+  }
+
+  async planOfflineApply(
+    user: AuthPrincipal,
+    projectId: string,
+    { branch, locale, baselineJson, remoteJson, remoteSha, expectedFingerprint, resolutions }: OfflineSyncApplyPlanDto,
+  ) {
+    // Use the same authenticated snapshot and scope fingerprint as /preview.
+    // Unlike repository-target preview, this never uses the GitHub connector.
+    const preview = await this.preview(user, projectId, {
+      branch, locale, baselineJson, remoteJson, remoteSha,
+    });
+    await this.projects.requireAdmin(user.userId, projectId);
+    if (preview.fingerprint !== expectedFingerprint)
+      throw new ConflictException('Preview changed; review a fresh preview');
+    const plan = await reviewOfflineApply(preview, remoteJson, resolutions);
+    return {
+      ...plan,
+      projectId,
+      branch: preview.branch,
+      locale: preview.locale,
+      previewFingerprint: preview.fingerprint,
+    };
   }
 
   // Target-scoped read-only review,not an execution grant. Any future
@@ -472,6 +506,16 @@ export class LocalSyncPreviewService {
 @UseGuards(JwtAuthGuard)
 export class LocalSyncPreviewController {
   constructor(private readonly previews: LocalSyncPreviewService) {}
+  @Post('apply-plan')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  planOfflineApply(
+    @CurrentUser() user: AuthPrincipal,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Body() input: OfflineSyncApplyPlanDto,
+  ) {
+    return this.previews.planOfflineApply(user, projectId, input);
+  }
   @Post('resolve-preview')
   @Header('Cache-Control', 'no-store')
   resolve(
