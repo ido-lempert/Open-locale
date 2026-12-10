@@ -21,6 +21,26 @@ const branchQuery = () => { const b = opt('branch'); return b ? `?branch=${encod
 // them as visible escapes instead of letting them forge lines or drive the
 // terminal. Never applied to export payloads, only to status/audit lines.
 const vis = (v) => String(v).replace(/[\u0000-\u001f\u007f-\u009f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+// Diagnostics must never leak credentials: a server error message or import
+// diagnostic can echo the configured token back, or carry credential-shaped
+// strings (Bearer/JWT values, key=value secrets, long hex or base64 tokens).
+// scrub masks the exact configured token plus common credential shapes. It is
+// applied to every server-supplied string on status/audit/diagnostic lines and
+// never to export payloads, which stay byte-unchanged. The '[' exclusion in
+// each value class keeps the patterns from re-matching their own output.
+const sensitive = [];
+const scrub = (v) => {
+  let s = vis(v);
+  for (const secret of sensitive) if (secret.length >= 8) s = s.split(secret).join('[redacted]');
+  return s
+    .replace(/(bearer\s+)[^\s"'\[]+/gi, '$1[redacted]')
+    .replace(/((?:api[-_]?key|token|secret|password|passwd|pwd)\s*[:=]\s*["']?)[^\s"',}\]\[]+/gi, '$1[redacted]')
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted]')
+    .replace(/\b(?:sk|pk|ghp|gho|ghu|ghs|ghr|glpat|xox[baprs]|olk|npm|pypi)-[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[redacted]')
+    .replace(/\b[0-9a-f]{32,}\b/gi, '[redacted]')
+    .replace(/\b[A-Za-z0-9_-]{48,}\b/g, '[redacted]');
+};
 const queryString = (extra = {}) => {
   const params = new URLSearchParams();
   const b = opt('branch');
@@ -50,6 +70,7 @@ function config() {
   const project = process.env.OPENLOCALE_PROJECT ?? file.project;
   if (!token) fail('no API token: set OPENLOCALE_TOKEN or "token" in open-locale.json (create one under project settings)');
   if (!project) fail('no project id: set OPENLOCALE_PROJECT or "project" in open-locale.json');
+  sensitive.push(token); // scrub() masks this exact value wherever a server echoes it
   return { url: url.replace(/\/$/, ''), token, project };
 }
 
@@ -64,7 +85,7 @@ async function api(path, { method = 'GET', body, raw = false, zip = false } = {}
   if (res.status === 403) fail('not permitted (403): the token lacks the needed scope or role');
   if (raw) return res;
   const json = await res.json().catch(() => null);
-  if (!res.ok) fail(`API ${method} ${path} -> ${res.status}: ${json?.message ?? 'unknown error'}`);
+  if (!res.ok) fail(`API ${method} ${path} -> ${res.status}: ${scrub(json?.message ?? 'unknown error')}`);
   return json;
 }
 
@@ -86,8 +107,8 @@ async function push() {
     console.error('note: bundle import accepts store-only zips from `pull --all` (compressed zips are rejected); each locale imports independently - skipped entries and failed locales are reported, not rolled back.');
     const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readFileSync(file), zip: true });
     for (const r of result.imported) console.log(`${r.locale}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed`);
-    for (const x of result.skipped) console.error(`skipped entry ${vis(x.name)} (not imported; exit stays 0 for skips alone): ${vis(x.reason)}`);
-    for (const x of result.failedLocales) console.error(`${vis(x.locale)} failed (${x.status}): ${vis(x.error)}`);
+    for (const x of result.skipped) console.error(`skipped entry ${scrub(x.name)} (not imported; exit stays 0 for skips alone): ${scrub(x.reason)}`);
+    for (const x of result.failedLocales) console.error(`${scrub(x.locale)} failed (${x.status}): ${scrub(x.error)}`);
     if (result.failedLocales.length > 0 || result.imported.some((r) => r.failed > 0)) process.exit(1);
     return;
   }
@@ -102,14 +123,14 @@ async function push() {
   if (dryRun) {
     console.log(`dry run ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
       `${result.unchangedSkipped} unchanged, ${result.failed} failed (preview only - nothing written; counts are a point-in-time snapshot)`);
-    for (const f of result.failures ?? []) console.error(`would fail: ${vis(f)}`);
+    for (const f of result.failures ?? []) console.error(`would fail: ${scrub(f)}`);
     if (result.status === 'FAILED') process.exit(1);
     return;
   }
   console.log(`import ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
     `${result.unchangedSkipped} unchanged, ${result.failed} failed (run ${result.importId})`);
   if (result.status === 'FAILED') process.exit(1);
-  if (result.error) console.error(`warning: ${result.error}`);
+  if (result.error) console.error(`warning: ${scrub(result.error)}`);
 }
 
 async function pull() {
@@ -162,7 +183,7 @@ async function imports() {
     // actorId is set for JWT and token imports alike; null means the actor
     // user row no longer exists (SetNull on delete), never "token origin".
     console.log(`${vis(r.createdAt)}  ${vis(r.localeCode)}  ${vis(r.status)}  ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ` +
-      `${r.unchangedSkipped} unchanged, ${r.failed} failed  ${vis(r.actor?.email ?? 'unknown actor')}  ${r.id}${r.error ? `  - ${vis(r.error)}` : ''}`);
+      `${r.unchangedSkipped} unchanged, ${r.failed} failed  ${vis(r.actor?.email ?? 'unknown actor')}  ${r.id}${r.error ? `  - ${scrub(r.error)}` : ''}`);
   }
   console.error(`${Math.min(limit, runs.length)} of ${runs.length} import run(s) (newest first)`);
 }
