@@ -1,10 +1,9 @@
 // Machine-translation provider drivers.
 //
 // The registry is the extension point: a driver translates a batch of source
-// strings into a target locale. Only the built-in deterministic 'pseudo'
-// driver ships today. External engines (Google, DeepL, ...) plug in here but
-// are intentionally NOT implemented: they need credentials, network reach
-// and explicit user authority, none of which exist yet.
+// strings into a target locale. Only offline drivers are registered: pseudo
+// and glossary. The unregistered DeepL adapter contract has no runtime client
+// or credentials and cannot be selected by a project.
 
 export interface MtDriver {
   type: string;
