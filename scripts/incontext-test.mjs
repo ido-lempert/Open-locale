@@ -269,6 +269,24 @@ try {
   const marked = await page.evaluate(() => ({ n: window.__handle.markKeys(true), style: getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle }));
   const unmarked = await page.evaluate(() => { window.__handle.markKeys(false); return getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle; });
   check('markKeys outlines data-ol-key elements and removes outlines', before !== 'dashed' && marked.n >= 1 && marked.style === 'dashed' && unmarked !== 'dashed', JSON.stringify({ before, marked, unmarked }));
+  const dynamicMarks = await page.evaluate(() => {
+    window.__handle.markKeys(true);
+    const late = document.createElement('span');
+    late.textContent = 'Late-rendered title';
+    document.body.append(late);
+    const untagged = getComputedStyle(late).outlineStyle;
+    late.setAttribute('data-ol-key', 'hero.title');
+    const tagged = getComputedStyle(late).outlineStyle;
+    late.removeAttribute('data-ol-key');
+    const removed = getComputedStyle(late).outlineStyle;
+    const text = late.textContent;
+    late.remove();
+    window.__handle.markKeys(false);
+    return { untagged, tagged, removed, text };
+  });
+  check('markKeys follows dynamic tags without changing host text',
+    dynamicMarks.untagged !== 'dashed' && dynamicMarks.tagged === 'dashed' &&
+    dynamicMarks.removed !== 'dashed' && dynamicMarks.text === 'Late-rendered title', JSON.stringify(dynamicMarks));
   const beforeForged = await page.evaluate(() => window.__embedEvents.length);
   await page.evaluate(() => {
     window.dispatchEvent(new MessageEvent('message', {
