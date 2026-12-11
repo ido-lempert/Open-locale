@@ -19,4 +19,8 @@ describe('Android XML comments', () => {
     expect(r.rows).toEqual([['kA', 'aA\u20ac&#65;']]);
     expect(r.rejected).toBe(0);
   });
+  it('keeps unresolvable numeric references literal', () => {
+    const r = parseAndroidXml('<resources><string name="count">&#0; &#x110000;</string></resources>');
+    expect(r).toEqual({ rows: [['count', '&#0; &#x110000;']], plurals: [], rejected: 0 });
+  });
 });

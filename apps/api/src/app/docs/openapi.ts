@@ -22,7 +22,7 @@ const pub = (summary: string, tag: string, body = false) => {
 const BUNDLE_FORMATS = ['json', 'csv', 'android', 'ios', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
 const bundleFormat = { name: 'format', in: 'path', required: true, description: 'Bundle format; unknown values reject 400.', schema: { type: 'string', enum: BUNDLE_FORMATS } };
 const branchParam = { name: 'branch', in: 'query', required: false, description: 'Single branch name; empty or absent uses main.', schema: { type: 'string' } };
-const XML_ENTITIES = ' Numeric character references (&#65; / &#x41;) are decoded when they name a legal XML 1.0 character; forbidden or unresolvable ones are rejected, and a reference is decoded once only (&amp;#65; stays literal text).';
+const XML_ENTITIES = ' Numeric character references (&#65; / &#x41;) are decoded when they name a legal XML 1.0 character within the supported lexical subset, and are decoded in a single pass. XLIFF and RESX reject entries with unresolvable references; Android XML keeps unresolvable references as literal text.';
 
 export const OPENAPI = {
   openapi: '3.0.3',
