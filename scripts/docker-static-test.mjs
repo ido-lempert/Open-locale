@@ -68,6 +68,14 @@ for (const entry of ['node_modules', 'dist', '.git']) {
   check(`.dockerignore excludes ${entry}`, new RegExp(`^${entry.replace('.', '\\.')}$`, 'm').test(dockerignore));
 }
 
+const ignoreRules = dockerignore.split(/\r?\n/).map(line => line.trim());
+for (const rule of ['**/.env', '**/.env.*', '**/*.sql']) {
+  check(`.dockerignore excludes ${rule}`, ignoreRules.includes(rule));
+}
+for (const [allow, deny] of [['!**/.env.example', '**/.env.*'], ['!prisma/migrations/**/*.sql', '**/*.sql']]) {
+  check(`.dockerignore restores ${allow.slice(1)} after ${deny}`, ignoreRules.includes(deny) && ignoreRules.indexOf(allow) > ignoreRules.indexOf(deny));
+}
+
 // --- hardening (slice 7) ---
 for (const v of ['POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB', 'JWT_SECRET', 'TOTP_ENCRYPTION_KEY']) {
   check(`compose requires ${v} (no silent empty/default)`, compose.includes('${' + v + ':?'));

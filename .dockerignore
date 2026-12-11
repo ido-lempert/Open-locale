@@ -5,3 +5,10 @@ dist
 /tmp
 *.log
 coverage
+
+# Local settings and generated SQL backups must stay outside the build context.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.sql
+!prisma/migrations/**/*.sql
