@@ -45,7 +45,17 @@ Set `CORS_ORIGIN` to your public web origin (comma-separated for several).
     curl -fsS http://localhost:3000/api/health
     curl -fsSI http://localhost:4200/
 
-## 5. Data and backups
+## 5. OTA bundles behind a proxy
+
+OTA bundle reads require authorization and send `Cache-Control: private, no-cache`.
+If you add a reverse proxy or CDN, bypass shared caching for routes under
+`/api/projects/<projectId>/ota/`. Forward the caller's `Authorization` or
+`X-Api-Key` header and `If-None-Match` to the API. Preserve the API's
+`Cache-Control`, `ETag`, and `X-OpenLocale-Bundle-SHA256` response headers.
+Requests must reach the API for authorization, even when it returns
+`304 Not Modified`. These routes are not a public CDN distribution point.
+
+## 6. Data and backups
 
 Data lives in the `db-data` volume. Back up with:
 
