@@ -70,6 +70,8 @@ export class OtaController {
     res.setHeader('ETag', etag);
     res.setHeader('X-OpenLocale-Bundle-SHA256', sha256);
     res.setHeader('Cache-Control', 'private, no-cache');
+    // Cross-origin SDK clients need these headers on both 200 and 304.
+    res.setHeader('Access-Control-Expose-Headers', 'ETag, X-OpenLocale-Bundle-SHA256');
     if (matchesIfNoneMatch(req.headers['if-none-match'], etag)) {
       // The digest header rides the 304 too: a client holding the body can
       // re-verify integrity without re-downloading it.
