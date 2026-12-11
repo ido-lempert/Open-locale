@@ -125,14 +125,33 @@ export const OPENAPI = {
     },
     '/api/projects/{projectId}/mt/providers': {
       get: p('List machine-translation providers for the project', 'mt'),
-      post: p('Create an MT provider (admin; built-in type: pseudo)', 'mt', true),
+      post: {
+        ...p('Create an offline MT provider (admin)', 'mt', true),
+        description: 'Use pseudo for generated localization test data or glossary for configured whole-string lookups. Neither driver calls an external service.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object',
+            required: ['name', 'type'],
+            properties: {
+              name: { type: 'string', maxLength: 120 },
+              type: { type: 'string', enum: ['pseudo', 'glossary'] },
+              config: { type: 'object', description: 'For glossary, put a map of target locale to source/translation pairs in config.glossary.' },
+              enabled: { type: 'boolean', default: true },
+            },
+          } } },
+        },
+      },
     },
     '/api/projects/{projectId}/mt/providers/{providerId}': {
       patch: p('Update an MT provider (admin): rename, enable/disable, config', 'mt', true),
       delete: p('Delete an MT provider (admin)', 'mt', true),
     },
     '/api/projects/{projectId}/mt/pretranslate': {
-      post: p('Fill EMPTY target cells with pseudo-localization TEST DATA (not real translation; branch-scoped, fill-empty-only, max 200 keys, rows start UNVERIFIED)', 'mt', true),
+      post: {
+        ...p('Fill empty target cells with the selected offline provider (branch-scoped, max 200 keys, writes are UNVERIFIED)', 'mt', true),
+        description: 'Pseudo produces localization test data. Glossary uses the configured whole-string match for the target locale; if no match exists, it writes the source text unchanged. Plural keys and non-empty target cells are skipped.',
+      },
     },
     '/api/projects/{projectId}/ota': {
       get: p('List OTA publications (version, branch, locales, counts)', 'ota'),

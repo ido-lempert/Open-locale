@@ -63,5 +63,11 @@ for (const [path, ops] of Object.entries(OPENAPI.paths)) {
 }
 check('every non-public operation declares security', unsecured.length === 0, unsecured.join(' | '));
 
+const { supportedTypes } = await import(join(appDir, 'mt', 'mt.providers.ts'));
+const documentedMtTypes = OPENAPI.paths['/api/projects/{projectId}/mt/providers'].post
+  .requestBody.content['application/json'].schema.properties.type.enum;
+check('MT provider create enum matches the runtime registry',
+  JSON.stringify([...documentedMtTypes].sort()) === JSON.stringify(supportedTypes().sort()));
+
 console.log(failures ? `docs-consistency: ${failures} FAILURES` : 'docs-consistency pass complete');
 process.exit(failures ? 1 : 0);
