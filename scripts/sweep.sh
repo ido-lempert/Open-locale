@@ -5,7 +5,7 @@
 # nonzero when any leg fails (fail-closed): SWEEP-DONE fail=N and the process
 # exit code always agree.
 set -o pipefail
-cd ~/Open-locale
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." || exit 1
 FAIL=0
 export NX_DAEMON=false NX_ISOLATE_PLUGINS=false
 # Preflight: two suites sharing a PG port poison each other whenever one dies

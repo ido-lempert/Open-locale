@@ -255,15 +255,15 @@ Every database-backed suite starts its own real PostgreSQL automatically; no Doc
 required. Each suite exits non-zero if any check fails.
 
 ```bash
-bash scripts/sweep.sh                       # everything: 31 suites that each start a
-                                            # real PostgreSQL, the OpenAPI docs check,
-                                            # unit tests and production builds (36 legs)
+bash scripts/sweep.sh                       # selected integration and browser suites,
+                                            # docs checks, unit tests and production builds
 npx nx test api && npx nx test web          # unit tests only
 node scripts/e2e-visual.mjs                 # full UI pass in headless Chrome
 npm run test:cli                            # one suite - see package.json for the full list
 ```
 
-The sweep fails if any leg exits non-zero, prints a FAIL line or runs zero checks.
+The sweep fails on a non-zero exit. It also requires each `test:*` suite it
+runs to print at least one `PASS` line and no `FAIL` lines.
 
 ## Development process
 
