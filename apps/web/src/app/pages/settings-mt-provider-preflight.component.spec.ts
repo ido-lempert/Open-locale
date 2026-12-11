@@ -7,4 +7,17 @@ describe('Fill empty exact loaded enabled provider preflight',()=>{
  it('explicit enabled choice sends exact request',async()=>{const {c,api}=make({pretranslate:jest.fn().mockResolvedValue(row)});c.mtProviderId.set('gone');await c.runPretranslate();c.mtProviderId.set('provider');await c.runPretranslate();expect(api.pretranslate).toHaveBeenCalledTimes(1);expect(api.pretranslate).toHaveBeenCalledWith('p','provider','he','main');expect(c.mtResult()).toContain('1 filled');});
  for(const state of ['busy','destroyed'])it(state+' still refuses enabled provider',async()=>{const {c,api}=make({pretranslate:jest.fn()});if(state==='busy')c.busy.set(true);else c.ngOnDestroy();await c.runPretranslate();expect(api.pretranslate).not.toHaveBeenCalled();});
  for(const choice of ['target','branch'])it('unavailable '+choice+' independently blocks enabled provider',async()=>{const {c,api}=make({pretranslate:jest.fn()});if(choice==='target')c.mtLocale.set('gone');else c.mtBranch.set('gone');await c.runPretranslate();expect(c.validMtProvider()).toBe(true);expect(api.pretranslate).not.toHaveBeenCalled();});
+ it('describes glossary fills using the submitted provider even if the selection changes', async () => {
+   let complete!: (result: typeof row) => void;
+   const pretranslate = jest.fn(() => new Promise<typeof row>(resolve => { complete = resolve; }));
+   const {c} = make({pretranslate});
+   c.mtProviders.set([{id:'provider',type:'glossary',enabled:true},{id:'other',type:'pseudo',enabled:true}] as any);
+   const run = c.runPretranslate();
+   c.mtProviderId.set('other');
+   complete(row);
+   await run;
+   expect(pretranslate).toHaveBeenCalledWith('p','provider','he','main');
+   expect(c.mtResult()).toContain('source text was copied unchanged');
+   expect(c.mtResult()).not.toContain('TEST DATA');
+ });
 });

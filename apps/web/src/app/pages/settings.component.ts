@@ -325,12 +325,12 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
           }
         </section>
         <section class="panel">
-          <h2>Machine translation (pseudo test data)</h2>
+          <h2>Offline pre-translation</h2>
           <button type="button" name="refreshSettingsMtProviders" [disabled]="!canRefreshMtProviderList()" aria-describedby="settingsMtProviderListRefreshScope" (click)="refreshMtProviderList()">Refresh provider list</button>
           <p class="muted" id="settingsMtProviderListRefreshScope">Reads saved provider metadata only. Provider drafts, Fill empty choices and results, and automation provider choice stay. Kept choices may refer to a provider no longer listed; review them before any explicit run or save. This does not add, remove, enable or test providers, run Fill empty, repair saved rules or enable real translation.</p>
           @if(mtProviderListRefreshing()){<p role="status" name="settingsMtProviderListRefreshing">Refreshing provider metadata. The previous list stays until this read succeeds.</p>}
           @if(mtProviderListRefreshNotice()){<p role="status" name="settingsMtProviderListRefreshNotice">{{mtProviderListRefreshNotice()}}</p>}
-          <p class="muted"><strong>This slice ships pseudo-localization TEST DATA only - not real language translation.</strong> The pseudo provider wraps source text in brackets with accented characters so you can spot hard-coded strings and layout breakage. External MT/AI engines are NOT available in this slice; no provider configuration enables them yet. Runs fill EMPTY target cells only - existing human or reviewed values are never touched - and every filled row starts UNVERIFIED and is attributed to you in the activity log.</p>
+          <p class="muted"><strong>No external translation service is connected.</strong> Pseudo generates test data for layout and localization checks. Glossary providers set up through the API use configured matches and copy the source text when there is no match. Runs fill only empty target cells and mark the results UNVERIFIED.</p>
           <ul class="locale-list">
             @for (p of mtProviders(); track p.id) {
               <li>
@@ -383,7 +383,7 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
           @if (mtProviders().length) {
             @if (isTeamAdmin()) {
           <button type="button" name="refreshSettingsMtBranches" [disabled]="!canRefreshMtBranches()" aria-describedby="settingsMtBranchRefreshScope" (click)="refreshMtBranches()">Refresh pre-translation branches</button>
-          <p class="muted" id="settingsMtBranchRefreshScope">Reads branch choices only. Your selected provider, locale and branch, earlier pseudo result and other drafts stay. This does not run pre-translation, create, merge or delete branches, reload provider or OTA choices, or validate current branch availability or permission. A missing selected branch is kept, not replaced.</p>
+          <p class="muted" id="settingsMtBranchRefreshScope">Reads branch choices only. Your selected provider, locale and branch, earlier pre-translation result and other drafts stay. This does not run pre-translation, create, merge or delete branches, reload provider or OTA choices, or validate current branch availability or permission. A missing selected branch is kept, not replaced.</p>
           @if(mtBranchesRefreshing()){<p role="status" name="settingsMtBranchesRefreshing">Refreshing pre-translation branches. The previous choices stay until this read succeeds.</p>}
           @if(mtBranchesRefreshNotice()){<p role="status" name="settingsMtBranchesRefreshNotice">{{mtBranchesRefreshNotice()}}</p>}
           @if(mtBranchMissing()){<p role="status" name="settingsMtBranchMissing">Selected branch <code>{{mtBranch()}}</code> is not in the loaded choices. It is still selected. Fill empty is blocked until you explicitly choose a loaded branch. Your earlier result and other drafts stay. Refresh pre-translation branches to read choices again if needed. This is not a current availability or permission check.</p>}
@@ -404,11 +404,11 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
                 @if(mtBranchMissing()){<option [value]="mtBranch()">{{mtBranch()}} (not in loaded choices)</option>}
                 @for (b of branches(); track b.id) { <option [value]="b.name">{{ b.name }}</option> }
               </select></label>
-              <button name="runSettingsPretranslate" type="submit" [disabled]="busy() || mtBranchMissing() || !validMtTarget() || !validMtProvider()" title="Fill empty cells with pseudo test data">Fill empty</button>
+              <button name="runSettingsPretranslate" type="submit" [disabled]="busy() || mtBranchMissing() || !validMtTarget() || !validMtProvider()" title="Fill empty cells with the selected provider">Fill empty</button>
             </form>
             <p class="muted" id="settingsMtProviderRules">Fill empty requires an exact enabled provider in the loaded list. Empty, missing and disabled choices are blocked without replacing your choice or clearing the earlier result. Choose an enabled provider or Refresh provider list. This does not enable providers or check current readiness, availability or permission.</p>
             <p class="muted" id="settingsMtLocaleRules">Fill empty requires an exact loaded non-base target locale. Empty, base and missing targets are blocked without replacing your choice or clearing the earlier result. Choose a loaded target or Refresh locale list. This does not add locales or check current availability, grants or permission.</p>
-            <p class="muted" id="settingsMtBranchRules">Fill empty requires an exact branch in the loaded pre-translation choices. No fallback is selected. This does not check current branch availability, provider readiness, locale grants or permission; the server still checks each request. This offline provider writes unverified pseudo test data, not real translations.</p>
+            <p class="muted" id="settingsMtBranchRules">Fill empty requires an exact branch in the loaded pre-translation choices. No fallback is selected. This does not check current branch availability, provider readiness, locale grants or permission; the server still checks each request.</p>
           }
             @if (mtResult()) { <p class="muted" role="status" name="settingsMtResult">{{ mtResult() }}</p> }
           }
@@ -420,7 +420,7 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
           @if(ruleListRefreshing()){<p role="status" name="settingsRuleListRefreshing">Refreshing rule metadata. The previous list stays until this read succeeds.</p>}
           @if(ruleListRefreshNotice()){<p role="status" name="settingsRuleListRefreshNotice">{{ruleListRefreshNotice()}}</p>}
           <p><a [routerLink]="['/projects',projectId,'activity']" name="automationActivityLink">Review recorded runs in Activity</a>&nbsp;<span class="muted">Choose "ran automation" in the action filter. This is not a complete run history or delivery receipt.</span></p>
-          <p class="muted">Rules fire only on the whitelisted triggers - a new key, or a base-locale write on the main branch - and only do the whitelisted actions: fill empty cells with pseudo TEST DATA, create a task, or notify this project's registered webhooks (signed delivery to the URLs admins set up in the Webhooks panel - a rule itself cannot send anywhere else). Only project admins can create rules, and creating a rule delegates YOUR authority to it: any member's edit can trigger it, but the rule acts as you, with your CURRENT permissions re-checked on every run - not as the editor who triggered it. If you are demoted, lose a locale grant, or leave the project, the run narrows or fails visibly in the activity log and the triggering edit is unaffected. Runs are best-effort and in-process: no durable queue and no retry, and a write committed while the server restarts does not replay.</p>
+          <p class="muted">Rules fire only on the whitelisted triggers - a new key, or a base-locale write on the main branch - and only do the whitelisted actions: fill empty cells with the selected offline provider, create a task, or notify this project's registered webhooks (signed delivery to the URLs admins set up in the Webhooks panel - a rule itself cannot send anywhere else). Only project admins can create rules, and creating a rule delegates YOUR authority to it: any member's edit can trigger it, but the rule acts as you, with your CURRENT permissions re-checked on every run - not as the editor who triggered it. If you are demoted, lose a locale grant, or leave the project, the run narrows or fails visibly in the activity log and the triggering edit is unaffected. Runs are best-effort and in-process: no durable queue and no retry, and a write committed while the server restarts does not replay.</p>
           <ul class="locale-list">
             @for (r of autoRules(); track r.id) {
               <li>
@@ -1124,9 +1124,9 @@ export class SettingsComponent implements OnInit, OnDestroy {
       const branches=await this.api.listBranches(projectId);
       if(!current())return;
       this.branches.set(branches);
-      this.mtBranchesRefreshNotice.set('Pre-translation branch choices were refreshed. Your selected provider, locale and branch, earlier pseudo result and other drafts were kept. This is not a current availability or permission check.');
+      this.mtBranchesRefreshNotice.set('Pre-translation branch choices were refreshed. Your selected provider, locale and branch, earlier pre-translation result and other drafts were kept. This is not a current availability or permission check.');
     } catch {
-      if(current())this.mtBranchesRefreshNotice.set('Pre-translation branch choices could not be refreshed. The previous choices, selected provider, locale and branch, earlier pseudo result and other drafts were kept. Try Refresh pre-translation branches again.');
+      if(current())this.mtBranchesRefreshNotice.set('Pre-translation branch choices could not be refreshed. The previous choices, selected provider, locale and branch, earlier pre-translation result and other drafts were kept. Try Refresh pre-translation branches again.');
     } finally {if(current())this.mtBranchesRefreshing.set(false);}
   }
   otaPublishBranches = signal<BranchInfo[]>([]);
@@ -1497,7 +1497,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     try {
       await this.api.updateMtProvider(this.projectId,loaded.id,{enabled});
       this.mtProviders.set(this.mtProviders().map(row=>row.id===loaded.id?{...row,enabled}:row));
-      this.mtToggleNotice.set(`The submitted pseudo test-data provider was ${enabled?'enabled':'disabled'}. This did not run Fill empty or undo existing translations. Provider selection, saved rules and your unsaved forms are kept. Work already in progress may finish.`);
+      this.mtToggleNotice.set(`The submitted provider was ${enabled?'enabled':'disabled'}. This did not run Fill empty or undo existing translations. Provider selection, saved rules and your unsaved forms are kept. Work already in progress may finish.`);
       this.mtProviders.set(await this.api.listMtProviders(this.projectId));
     }catch(e){this.error.set(e instanceof Error?e.message:String(e));}
     finally{this.busy.set(false);}
@@ -1532,17 +1532,25 @@ export class SettingsComponent implements OnInit, OnDestroy {
     if(this.busy() || this.tokenCopyDeparted || this.mtBranchMissing() || !this.validMtTarget() || !this.validMtProvider())return;
     this.busy.set(true); this.error.set(''); this.mtResult.set('');
     try {
-      const r = await this.api.pretranslate(this.projectId, this.mtProviderId(), this.mtLocale(), this.mtBranch());
+      const provider = this.mtProviders().find(p => p.id === this.mtProviderId());
+      const locale = this.mtLocale();
+      const branch = this.mtBranch();
+      const r = await this.api.pretranslate(this.projectId, this.mtProviderId(), locale, branch);
       const score = r.scoreAvg === null || r.scoreAvg === undefined ? '' : ` Provider score: avg ${r.scoreAvg}, min ${r.scoreMin}, max ${r.scoreMax} (structural preservation only, not linguistic quality).`;
-      const pluralSkip = r.skippedPlural ? ` ${r.skippedPlural} plural keys skipped (scalar-only test provider; forms need real translation).` : '';
-      this.mtResult.set(`Pseudo test data (${this.mtLocale()} on ${this.mtBranch()}): ${r.translated} filled, ${r.skippedExisting} already translated (untouched), ${r.skippedNoSource} without source text.${pluralSkip}${score} Filled rows are UNVERIFIED pseudo-localization TEST DATA, not real translations.`);
+      const pluralSkip = r.skippedPlural ? ` ${r.skippedPlural} plural keys skipped.` : '';
+      const resultNote = provider?.type === 'pseudo'
+        ? 'Filled rows are UNVERIFIED pseudo-localization TEST DATA, not real translations.'
+        : provider?.type === 'glossary'
+          ? 'Filled rows are UNVERIFIED. Where no glossary match was configured, the source text was copied unchanged.'
+          : 'Filled rows are UNVERIFIED.';
+      this.mtResult.set(`Fill empty (${locale} on ${branch}): ${r.translated} filled, ${r.skippedExisting} already translated (untouched), ${r.skippedNoSource} without source text.${pluralSkip}${score} ${resultNote}`);
     } catch (e) { this.error.set(e instanceof Error ? e.message : String(e)); } finally { this.busy.set(false); }
   }
 
   ruleSummary(r: AutomationRuleInfo): string {
     if (r.action === 'pretranslate') {
       const locales = Array.isArray(r.config['locales']) ? (r.config['locales'] as string[]).join(', ') : '';
-      return `fill ${locales} with test data`;
+      return `fill empty cells in ${locales}`;
     }
     if (r.action === 'notify') return `notify webhooks: ${String(r.config['message'] ?? '')}`;
     return `task: ${String(r.config['title'] ?? '')}`;
