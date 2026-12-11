@@ -1,4 +1,4 @@
-// MT hooks slice: provider CRUD + pseudo driver + fill-empty-only
+// MT hooks slice: provider CRUD + offline drivers + fill-empty-only
 // pre-translate with version/history/activity accounting, permissions, and
 // the batch cap. Real PG + HTTP.
 // Run: node scripts/mt-test.mjs (requires: nx build api)
@@ -242,6 +242,31 @@ try {
   check('plural key is skipped, not half-filled', pluralRun.json.translated === 0 && pluralRun.json.skippedPlural === 1, JSON.stringify(pluralRun.json));
   const tPlural = (await call(`/projects/${pid}/keys?branch=main`, { jwt })).json.find((k) => k.id === kpl.id).translations.find((t) => t.localeCode === 'he');
   check('skipped plural row has no value, forms or provenance', !tPlural || (tPlural.value === '' && !tPlural.pluralForms && (tPlural.mtScore === null || tPlural.mtScore === undefined)), JSON.stringify(tPlural));
+  // Offline glossary fills use configured values and keep unmatched source text.
+  const configured = await call(`/projects/${pid}/mt/providers`, { jwt, method: 'POST', body: {
+    name: 'Offline glossary fixture', type: 'glossary', config: { glossary: { he: { Save: 'שמור' } } },
+  } });
+  check('admin creates a glossary provider', configured.status === 201 && configured.json?.type === 'glossary');
+  const glossaryKeys = [];
+  for (const [name, value] of [['glossary.match', ' SAVE '], ['glossary.miss', 'Keep this source']]) {
+    const { json: key } = await call(`/projects/${pid}/keys`, { jwt, method: 'POST', body: { name } });
+    glossaryKeys.push(key.id);
+    await call(`/projects/${pid}/keys/${key.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value } });
+  }
+  const runGlossary = () => call(`/projects/${pid}/mt/pretranslate`, { jwt, method: 'POST', body: {
+    providerId: configured.json.id, locale: 'he', keyIds: [...glossaryKeys, k4.id],
+  } });
+  const glossaryRun = await runGlossary();
+  check('glossary fills two empty rows and skips the human value', glossaryRun.json?.translated === 2 && glossaryRun.json?.skippedExisting === 1);
+  const hit = await fetchHe(glossaryKeys[0]);
+  const miss = await fetchHe(glossaryKeys[1]);
+  check('glossary match persists configured wording', hit?.value === 'שמור');
+  check('glossary miss persists unchanged source text', miss?.value === 'Keep this source');
+  check('both glossary writes are unverified and carry provider provenance', [hit, miss].every(t => t?.status === 'UNVERIFIED' && t?.mtProvider === 'Offline glossary fixture'));
+  const preserved = await fetchHe(k4.id);
+  check('glossary run leaves the existing human row unchanged', preserved.value === t4.value && preserved.version === t4.version);
+  const repeated = await runGlossary();
+  check('re-running the glossary does not change filled rows', repeated.json?.translated === 0 && repeated.json?.skippedExisting === 3);
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch
