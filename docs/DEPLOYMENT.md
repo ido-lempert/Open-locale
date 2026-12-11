@@ -49,6 +49,13 @@ Set `CORS_ORIGIN` to your public web origin (comma-separated for several).
 
 Data lives in the `db-data` volume. Back up with:
 
-    docker compose exec db pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > backup.sql
+    (umask 077; set -C; docker compose exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup.sql)
+
+The database user and name come from the container environment, so you do not
+need to export them in your shell. Choose a new output filename for each backup;
+the command refuses to overwrite an existing file. If the command fails, do
+not use the output: it may be empty or incomplete. A database dump can contain
+sensitive project and account data. Keep it private and verify backups by
+restoring to a separate test database.
 
 `docker compose down` keeps the volume; `docker compose down -v` deletes it.
