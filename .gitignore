@@ -46,5 +46,9 @@ Thumbs.db
 
 .angular
 
-# local secrets
+# Local environment files and database dumps may contain secrets.
 .env
+.env.*
+!.env.example
+*.sql
+!prisma/migrations/**/*.sql
