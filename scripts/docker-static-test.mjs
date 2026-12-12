@@ -29,7 +29,8 @@ check('compose passes JWT_SECRET to api', /JWT_SECRET: \$\{JWT_SECRET[:}]/.test(
 check('compose passes TOTP_ENCRYPTION_KEY to api (production boot fails closed without it)', /TOTP_ENCRYPTION_KEY: \$\{TOTP_ENCRYPTION_KEY[:}]/.test(compose));
 check('compose passes CORS_ORIGIN to api', /CORS_ORIGIN:/.test(compose));
 check('compose api healthcheck hits the real health route', compose.includes('/api/health'));
-check('compose db has a pg_isready healthcheck', compose.includes('pg_isready'));
+check('compose db healthcheck uses TCP and quotes container-scoped values',
+  compose.includes(`pg_isready -h 127.0.0.1 -U "$\${POSTGRES_USER}" -d "$\${POSTGRES_DB}"`));
 check('compose api waits for a healthy db', /depends_on:\s*\n\s*db:\s*\n\s*condition: service_healthy/.test(compose));
 check('compose web waits for a healthy api', /web:[\s\S]*?api:\s*\n\s*condition: service_healthy/.test(compose));
 check('compose references the api Dockerfile', compose.includes('apps/api/Dockerfile'));
