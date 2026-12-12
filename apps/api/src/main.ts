@@ -9,8 +9,11 @@ const isLoopbackHost = (host: string) =>
   ['127.0.0.1', '::1', 'localhost'].includes(host);
 
 async function bootstrap() {
-  if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
-    throw new Error('JWT_SECRET must be set in production');
+  const jwtSecret = process.env.JWT_SECRET;
+  const jwtSecretMissing = !jwtSecret?.trim();
+  const jwtSecretIsDefault = jwtSecret === DEV_FALLBACK_JWT_SECRET;
+  if (process.env.NODE_ENV === 'production' && (jwtSecretMissing || jwtSecretIsDefault)) {
+    throw new Error('JWT_SECRET must be set to a non-default value in production');
   }
   const host = process.env.HOST;
   const totpKey = process.env.TOTP_ENCRYPTION_KEY;
@@ -31,9 +34,7 @@ async function bootstrap() {
   if (
     host &&
     !isLoopbackHost(host) &&
-    (!process.env.JWT_SECRET ||
-      process.env.JWT_SECRET === DEV_FALLBACK_JWT_SECRET ||
-      totpKeyWeak)
+    (jwtSecretMissing || jwtSecretIsDefault || totpKeyWeak)
   ) {
     throw new Error(
       `Refusing to bind ${host}: a non-loopback listener needs explicit non-default JWT_SECRET and TOTP_ENCRYPTION_KEY (built-in development values are not acceptable).`,
