@@ -44,6 +44,11 @@ Set `CORS_ORIGIN` to your public web origin (comma-separated for several).
 
     curl -fsS http://localhost:3000/api/health
     curl -fsSI http://localhost:4200/
+    curl -fsS http://localhost:4200/api/health
+
+Both health requests should return `{"status":"ok","db":"up"}`. The last
+request checks the path through nginx to the API and database. A successful
+request for `/` only proves nginx can serve the web page.
 
 ## 5. OTA bundles behind a proxy
 
