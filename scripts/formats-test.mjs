@@ -685,8 +685,8 @@ try {
   check('RESX DOCTYPE/ENTITY declaration rejected (400) and leaves keys unchanged', resxDtd.status === 400 && JSON.stringify(resxAfterTyped) === JSON.stringify(resxAfterDtd) && resxAfterDtd['resx.xxe'] === undefined, String(resxDtd.status));
   const resxEnt = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.ent"><value>a &custom; b</value></data></root>' } });
   check('RESX unknown entity reference rejected (400)', resxEnt.status === 400, String(resxEnt.status));
-  const resxNum = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.num"><value>&#65;</value></data></root>' } });
-  check('RESX numeric character reference rejected (400)', resxNum.status === 400, String(resxNum.status));
+  const resxNum = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.num"><value>&#0;</value></data></root>' } });
+  check('RESX forbidden numeric character reference rejected (400)', resxNum.status === 400, String(resxNum.status));
   const resxNs = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root xmlns="urn:x"><data name="resx.ns"><value>v</value></data></root>' } });
   check('RESX namespaced root rejected (400)', resxNs.status === 400, String(resxNs.status));
   // --- POT (gettext template) ---
@@ -1046,8 +1046,15 @@ try {
     check(`XLIFF active ${label} declaration rejects without writes`, xliffDtd.status === 400 && JSON.stringify(xliffDtdAfter) === JSON.stringify(xliffDtdBefore));
   }
 
+  const numericImport = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: {
+    xliff: '<xliff><trans-unit id="numeric"><source>Example</source><target>&#65; &#x2713; &amp;#65;</target></trans-unit></xliff>',
+  } });
+  const numericExport = await (await fetch(`${API}${xliffCommentBase}/export/en/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF numeric references decode once and export literal reference safely',
+    numericImport.status === 201 && numericExport.includes('<target>A ✓ &amp;#65;</target>'));
+
   const xliffEntityBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
-  for (const [label, raw] of [['custom', '&custom;'], ['numeric', '&#65;'], ['bare', '&bare']]) {
+  for (const [label, raw] of [['custom', '&custom;'], ['forbidden numeric', '&#0;'], ['bare', '&bare']]) {
     for (const [field, id, source, target] of [['id', raw, 's', 't'], ['source', 'valid', raw, 't'], ['target', 'valid', 's', raw]]) {
       const xliffEntity = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: `<xliff><trans-unit id="${id}"><source>${source}</source><target>${target}</target></trans-unit></xliff>` } });
       const xliffEntityAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
