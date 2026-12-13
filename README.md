@@ -260,6 +260,7 @@ bash scripts/sweep.sh                       # selected integration and browser s
 npx nx test api && npx nx test web          # unit tests only
 node scripts/e2e-visual.mjs                 # full UI pass in headless Chrome
 npm run test:cli                            # one suite - see package.json for the full list
+npx nx build api && node scripts/production-startup-test.mjs  # production secret guards
 ```
 
 The sweep fails on a non-zero exit. It also requires each `test:*` suite it
