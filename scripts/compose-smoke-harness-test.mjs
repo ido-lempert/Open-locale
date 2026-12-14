@@ -4,13 +4,17 @@ import { createServer } from 'node:http';
 import { checkCompose } from './lib/compose-smoke.mjs';
 
 const ok = '{"status":"ok","db":"up"}';
-const shell = '<!doctype html><ol-root></ol-root>';
+const shell = '<!doctype html><ol-root></ol-root><script src="main-AB12CD.js" type="module"></script>';
+let missingBundle = false;
 let proxy = 'healthy';
 let embedFallback = false;
 let missingDeepLink = false;
 const api = createServer((req, res) => req.url === '/api/health' ? res.end(ok) : res.writeHead(404).end());
 const web = createServer((req, res) => {
   if (req.url === '/') return res.end(shell);
+  if (req.url === '/main-AB12CD.js') return missingBundle
+    ? res.writeHead(200, { 'Content-Type': 'text/html' }).end(shell)
+    : res.writeHead(200, { 'Content-Type': 'application/javascript' }).end('export {};');
   if (req.url === '/login') return missingDeepLink ? res.writeHead(404).end() : res.end(shell);
   if (req.url === '/embed/host.js') {
     if (embedFallback) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(shell);
@@ -72,6 +76,14 @@ try {
   assert.equal(deepLink.errors.length, 1);
   assert.match(deepLink.errors[0], /^FAIL web login deep link.*expected HTTP 200, got 404/);
   console.log('PASS smoke detects a missing web login deep link even if the home page works');
+  missingDeepLink = false;
+  missingBundle = true;
+  const bundle = await run();
+  assert.equal(bundle.code, 1);
+  assert.equal(bundle.logs.length, 4);
+  assert.equal(bundle.errors.length, 1);
+  assert.match(bundle.errors[0], /^FAIL web app shell.*expected the Angular entry bundle as JavaScript/);
+  console.log('PASS smoke detects an HTML fallback in place of the Angular entry bundle');
 } finally {
   api.close();
   web.close();
