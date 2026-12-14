@@ -127,16 +127,16 @@ async function push() {
   const body = ext === 'json' ? { entries: JSON.parse(text) } : { [ext]: text };
   const dryRun = args.includes('--dry-run');
   const result = await api(`/projects/${project}/import/${locale}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body });
+  const hasFailures = result.failed > 0 || result.status === 'FAILED' || result.status === 'PARTIAL';
+  if (hasFailures) process.exitCode = 1;
   if (dryRun) {
     console.log(`dry run ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
       `${result.unchangedSkipped} unchanged, ${result.failed} failed (preview only - nothing written; counts are a point-in-time snapshot)`);
     for (const f of result.failures ?? []) console.error(`would fail: ${scrub(f)}`);
-    if (result.status === 'FAILED') process.exit(1);
     return;
   }
   console.log(`import ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
     `${result.unchangedSkipped} unchanged, ${result.failed} failed (run ${result.importId})`);
-  if (result.status === 'FAILED') process.exit(1);
   if (result.error) console.error(`warning: ${scrub(result.error)}`);
 }
 

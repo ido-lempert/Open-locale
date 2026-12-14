@@ -247,3 +247,20 @@ test('bundle --fail-on-skipped still exits 0 if nothing was skipped or failed', 
   assert.equal(result.code, 0);
   assert.doesNotMatch(result.stderr, /--fail-on-skipped/);
 });
+
+test('single-file partial preview and import return exit 1 and still show the receipt and error', async (t) => {
+  const { run, write } = await fixture(t, ({ path }) => json({
+    status: 'PARTIAL', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 1,
+    ...(path.includes('dryRun=true') ? { failures: ['Non-string values rejected for: invalid'] }
+      : { importId: 'run-partial', error: 'Non-string values rejected for: invalid' }),
+  }, 201));
+  await write('locale.json', '{"valid":"text","invalid":12}');
+  const preview = await run(['push', 'locale.json', '--locale', 'en', '--dry-run']);
+  assert.equal(preview.code, 1);
+  assert.match(preview.stdout, /^dry run PARTIAL: 1 upserted, .*1 failed \(preview only/);
+  assert.equal(preview.stderr, 'would fail: Non-string values rejected for: invalid\n');
+  const actual = await run(['push', 'locale.json', '--locale', 'en']);
+  assert.equal(actual.code, 1);
+  assert.match(actual.stdout, /^import PARTIAL: 1 upserted, .*1 failed \(run run-partial\)/);
+  assert.equal(actual.stderr, 'warning: Non-string values rejected for: invalid\n');
+});

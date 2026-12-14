@@ -190,6 +190,20 @@ try {
   const pushDrZip = cli(['push', 'bundle.zip', '--dry-run'], workDir);
   check('cli push --dry-run on a bundle zip is rejected before upload', pushDrZip.status === 1 && pushDrZip.out.includes('no preview mode'), pushDrZip.out.trim().slice(0, 160));
 
+  // A non-string JSON entry fails while a separate valid entry can still be imported.
+  writeFileSync(join(workDir, 'partial.json'), JSON.stringify({ 'partial.valid': 'saved', 'partial.invalid': 12 }));
+  const partialPreview = cli(['push', 'partial.json', '--locale', 'he', '--dry-run'], workDir);
+  const beforePartial = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
+  check('cli single-file partial preview exits 1 and writes nothing', partialPreview.status === 1 &&
+    partialPreview.out.includes('dry run PARTIAL') && partialPreview.out.includes('would fail:') &&
+    partialPreview.out.includes('partial.invalid') && beforePartial.status === 200 && beforePartial.json?.['partial.valid'] === undefined);
+  const partialImport = cli(['push', 'partial.json', '--locale', 'he'], workDir);
+  const afterPartial = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
+  check('cli single-file partial import exits 1 but valid keys still apply', partialImport.status === 1 &&
+    partialImport.out.includes('import PARTIAL') && partialImport.out.includes('warning:') &&
+    partialImport.out.includes('partial.invalid') && afterPartial.status === 200 &&
+    afterPartial.json?.['partial.valid'] === 'saved' && afterPartial.json?.['partial.invalid'] === undefined);
+
   const plist = '<plist version="1.0"><dict><key>cli.plural</key><dict>' +
     '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>' +
     '<key>one</key><string>one item</string><key>other</key><string>many items</string>' +

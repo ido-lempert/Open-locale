@@ -250,7 +250,9 @@ For CI, add `--fail-on-skipped` to also exit 1 if any bundle entry is skipped,
 for example because the entry uses the wrong extension or its locale is missing
 from the target. This changes the exit code only; successful imports still apply.
 `--dry-run` prints the same counters as a point-in-time preview without
-writing; it is not available for bundle zips.
+writing; it is not available for bundle zips. A single-file preview or import
+with any failed key exits 1, including a `PARTIAL` result. In an actual import,
+valid keys still apply. Preview never writes.
 
 ## Tests
 

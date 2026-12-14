@@ -134,13 +134,13 @@ test('push warnings and bundle failure lines are redacted', async (t) => {
     }
     return json({
       status: 'PARTIAL', translationsUpserted: 1, keysCreated: 0, unchangedSkipped: 0,
-      failed: 0, importId: 'run-2', error: `upstream echoed api_key=${envCanary}`,
+      failed: 1, importId: 'run-2', error: `upstream echoed api_key=${envCanary}`,
     });
   });
   await write('locale.json', '{"greeting":"שלום"}');
   await write('bundle.zip', 'unused fixture');
   const push = await run(['push', 'locale.json', '--locale', 'he']);
-  assert.equal(push.code, 0);
+  assert.equal(push.code, 1);
   assert.match(push.stderr, /^warning: upstream echoed api_key=\[redacted\]\n$/);
 
   const bundle = await run(['push', 'bundle.zip']);
