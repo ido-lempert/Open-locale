@@ -39,19 +39,16 @@ export function parseStringsdict(text: string): { plurals: [string, Record<strin
   });
   if (text.includes('<!--') || text.includes('-->')) rejected++;
 
-  if (!/<plist[\s>]/.test(text)) {
-    // No <plist> root: not a stringsdict document. Reject instead of
-    // silently importing zero keys (wrong-format file pick).
-    return { plurals, rejected: 1 };
-  }
-  // DOCTYPE/entity declarations are unsupported (no XML parser is used, but
-  // the rule stays consistent with the other XML formats).
-  rejected += (text.match(/<!DOCTYPE/gi) ?? []).length + (text.match(/<!ENTITY/gi) ?? []).length;
-  const spans: [number, number][] = [];
-  const re = /<key>([^<]*)<\/key>\s*<dict>([\s\S]*?)<\/dict>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    spans.push([m.index, m.index + m[0].length]);
+  // Match the supported document envelope, not just the presence of a plist tag.
+  // DOCTYPE/entity declarations remain unsupported; no general XML parser runs.
+  if (rejected || /<!(?:DOCTYPE|ENTITY)/i.test(text)) return { plurals, rejected: Math.max(1, rejected) };
+  const root = /^\s*(?:<\?xml\s+[^<>?]*\?>\s*)?<plist(?:\s+version\s*=\s*(?:"1\.0"|'1\.0'))?\s*>\s*(?:<dict\s*\/>|<dict\s*>([\s\S]*)<\/dict\s*>)\s*<\/plist\s*>\s*$/.exec(text);
+  if (!root) return { plurals, rejected: 1 };
+  const entries = (root[1] ?? '').trim();
+  const re = /\s*<key>([^<]*)<\/key>\s*<dict>([\s\S]*?)<\/dict>/y;
+  while (re.lastIndex < entries.length) {
+    const m = re.exec(entries);
+    if (!m) { rejected++; break; }
     if (hasUnresolvableEntity(m[1])) { rejected++; continue; }
     const inner = m[2].trim();
     // Consume the entire dictionary in consecutive key/string pairs. Finding
@@ -74,10 +71,5 @@ export function parseStringsdict(text: string): { plurals: [string, Record<strin
     if (bad || !validSpec || Object.keys(forms).length === 0) { rejected++; continue; }
     plurals.push([decodeXmlEntities(m[1]), forms]);
   }
-  // Fail-closed on entries the pattern could not parse at all: any <key>
-  // left outside a matched entry span is an unparseable entry.
-  let residual = text;
-  for (const [a, b] of spans) residual = residual.slice(0, a) + ' '.repeat(b - a) + residual.slice(b);
-  rejected += (residual.match(/<key>/g) ?? []).length;
   return { plurals, rejected };
 }

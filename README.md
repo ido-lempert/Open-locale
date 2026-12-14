@@ -4175,7 +4175,9 @@ Stringsdict import decodes XML predefined entities and valid numeric character
 references in entry names and plural text. Unresolved references are rejected
 instead of being stored as literal text. Escape a literal ampersand as `&amp;`.
 Each plural dictionary must contain string values only. A non-string form
-rejects the import instead of being silently omitted.
+rejects the import instead of being silently omitted. The file must contain
+one complete `<plist>` with a top-level dictionary. Truncated files and stray
+content are rejected rather than partially imported.
 
 
 ### YAML empty-segment export fallback

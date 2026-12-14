@@ -756,6 +756,12 @@ try {
   check('stringsdict export omits plural keys without forms in that locale', !sdOutEn.includes('sd.cats') && !sdOutEn.includes('sd.few'), sdOutEn.slice(0, 200));
   const sdNoPlist = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: '<dict><key>sd.x</key><dict></dict></dict>' } });
   check('stringsdict without a plist root rejected (400)', sdNoPlist.status === 400, String(sdNoPlist.status));
+  const sdTruncated = sdDoc.replace('<key>sd.cats</key>', '<key>sd.truncated</key>').replace('</plist>', '');
+  const sdTruncatedImport = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: sdTruncated } });
+  const sdAfterTruncated = await call(`${P}/keys`, { token: at });
+  check('stringsdict truncated plist rejects without writing keys', sdTruncatedImport.status === 400 &&
+    JSON.stringify(sdTruncatedImport.json).includes('malformed <plist> dictionary') && sdAfterTruncated.status === 200 &&
+    !sdAfterTruncated.json.some(k => k.name === 'sd.truncated'));
   const sdDoctype = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: '<!DOCTYPE plist [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>\n<plist version="1.0"><dict></dict></plist>' } });
   check('stringsdict DOCTYPE/entity declaration rejected (400)', sdDoctype.status === 400, String(sdDoctype.status));
   const sdNonPlural = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: '<plist version="1.0"><dict><key>sd.w</key><dict><key>NSStringFormatSpecTypeKey</key><string>NSStringFormatSpecTypeOther</string><key>other</key><string>x</string></dict></dict></plist>' } });

@@ -47,3 +47,17 @@ describe('stringsdict plural dictionary values', () => {
     expect(parseStringsdict(input)).toEqual({ plurals: [['count', { other: '', one: 'single' }]], rejected: 0 });
   });
 });
+
+describe('stringsdict document structure', () => {
+  it('requires a complete plist-wrapped dictionary and rejects stray content', () => {
+    for (const input of ['<plist><dict></dict>', '<plist></plist>', '<plist><array/></plist>',
+      '<plist><dict></dict></plist> trailing text', '<plist><dict><integer>1</integer></dict></plist>']) {
+      expect(parseStringsdict(input)).toEqual({ plurals: [], rejected: 1 });
+    }
+  });
+  it('accepts an empty plist dictionary with or without an XML declaration', () => {
+    for (const input of ['<plist><dict/></plist>', `\uFEFF<?xml version='1.0' encoding='UTF-8'?>\n<plist version='1.0'><dict></dict></plist>`]) {
+      expect(parseStringsdict(input)).toEqual({ plurals: [], rejected: 0 });
+    }
+  });
+});
