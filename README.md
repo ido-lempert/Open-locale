@@ -264,12 +264,14 @@ bash scripts/sweep.sh                       # selected integration and browser s
                                             # docs checks, unit tests and production builds
 npx nx test api && npx nx test web          # unit tests only
 node scripts/e2e-visual.mjs                 # full UI pass in headless Chrome
-npm run test:cli                            # one suite - see package.json for the full list
+npm run test:cli                            # live API/PostgreSQL CLI integration
+npm run test:cli-contract                   # CLI subprocess tests with local HTTP fixtures
 npx nx build api && node scripts/production-startup-test.mjs  # production secret guards
 ```
 
-The sweep fails on a non-zero exit. It also requires each `test:*` suite it
-runs to print at least one `PASS` line and no `FAIL` lines.
+The sweep fails on a non-zero exit. Its integration and browser loop also
+requires each leg to print at least one `PASS` line and no `FAIL` lines.
+The CLI subprocess suite runs separately with Node test output.
 
 ## Development process
 

@@ -25,6 +25,7 @@
     "test:apitokens": "node scripts/api-tokens-test.mjs",
     "test:docs": "node scripts/docs-consistency-test.mjs",
     "test:cli": "node scripts/cli-test.mjs",
+    "test:cli-contract": "npm --prefix apps/cli test",
     "test:sdk": "node scripts/sdk-test.mjs",
     "test:sdk-path": "node scripts/sdk-path-test.mjs",
     "test:sdk-package-types": "node scripts/sdk-package-types-test.mjs",
