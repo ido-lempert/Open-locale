@@ -25,7 +25,10 @@ async function call(path, { jwt, method = 'GET', body } = {}) {
 const cli = (args, cwd) => {
   // stdout and stderr are always merged: skip/failure detail goes to stderr
   // even on a zero exit, and assertions read the full picture.
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8' });
+  // The fixture's local config must win over any real CLI settings in the shell.
+  const env = { ...process.env };
+  for (const key of ['OPENLOCALE_URL', 'OPENLOCALE_PROJECT', 'OPENLOCALE_TOKEN']) delete env[key];
+  const r = spawnSync(process.execPath, [CLI, ...args], { cwd, env, encoding: 'utf8' });
   return { status: r.status ?? 1, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 };
 
@@ -183,6 +186,41 @@ try {
   const plistPull = cli(['pull', '--locale', 'he', '--format', 'stringsdict'], workDir);
   check('cli stringsdict push and pull round trip through the API', plistPush.status === 0 && plistPull.status === 0 &&
     ['cli.plural', 'one item', 'many items'].every(value => plistPull.out.includes(`<string>${value}</string>`) || plistPull.out.includes(`<key>${value}</key>`)));
+
+  // A fresh target prevents skipped ZIP entries from passing on existing data.
+  // Distinct forms for the same key catch swapped or flattened locale entries.
+  writeFileSync(join(workDir, 'en.stringsdict'), plist.replace('one item', 'one source').replace('many items', 'many sources'));
+  const enPlistPush = cli(['push', 'en.stringsdict', '--locale', 'en'], workDir);
+  if (enPlistPush.status !== 0) throw new Error(`could not seed en stringsdict: ${enPlistPush.out.trim()}`);
+  const pluralZip = 'plural-bundle.zip';
+  const pluralPull = cli(['pull', '--all', '--format', 'stringsdict', '-o', pluralZip], workDir);
+  const target = await call('/projects', { jwt, method: 'POST', body: {
+    name: 'CLI Plural Bundle Target', slug: `cli-plural-target-${Date.now()}`, baseLocale: 'en', locales: ['en', 'he'],
+  } });
+  if (target.status !== 201 || !target.json?.id) throw new Error(`could not create bundle target: ${target.status}`);
+  const configPath = join(workDir, 'open-locale.json');
+  const sourceConfig = readFileSync(configPath, 'utf8');
+  let pluralPush;
+  try {
+    writeFileSync(configPath, JSON.stringify({ ...JSON.parse(sourceConfig), project: target.json.id }));
+    pluralPush = cli(['push', pluralZip, '--format', 'stringsdict'], workDir);
+  } finally {
+    writeFileSync(configPath, sourceConfig);
+  }
+  check('cli stringsdict ZIP exports and reports imports for both locales',
+    pluralPull.status === 0 && pluralPush.status === 0 && !pluralPush.out.includes('skipped entry') &&
+    ['en', 'he'].every(locale => pluralPush.out.includes(`${locale}: 1 upserted`)),
+    `${pluralPull.out.trim()} | ${pluralPush.out.trim()}`);
+  const targetKeys = await call(`/projects/${target.json.id}/keys`, { jwt });
+  const targetPluralKey = targetKeys.status === 200 && targetKeys.json?.find(k => k.name === 'cli.plural');
+  const forms = (locale) => targetPluralKey?.translations?.find(t => t.localeCode === locale)?.pluralForms;
+  const hasExactForms = (locale, one, other) => {
+    const stored = forms(locale);
+    return stored?.one === one && stored?.other === other && Object.keys(stored).length === 2;
+  };
+  check('cli stringsdict ZIP preserves exact plural forms in the new project', targetPluralKey?.isPlural === true &&
+    hasExactForms('en', 'one source', 'many sources') && hasExactForms('he', 'one item', 'many items'),
+    JSON.stringify({ en: forms('en'), he: forms('he') }));
 
   // Import-run audit through the CLI: earlier pushes left runs behind.
   const imp = cli(['imports'], workDir);
