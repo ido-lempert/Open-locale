@@ -10,7 +10,7 @@
 import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
 
 const xmlEscape = (v: string) =>
-  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#13;');
 
 // Canonical CLDR category order for deterministic output.
 const CLDR_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
@@ -32,6 +32,8 @@ export function toStringsdict(plurals: [string, Record<string, string>][]): stri
 export function parseStringsdict(text: string): { plurals: [string, Record<string, string>][]; rejected: number } {
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
+  // XML normalizes physical line endings before resolving character references.
+  text = text.replace(/\r\n?/g, '\n');
   // Disabled plist entries inside XML comments are not translations.
   text = text.replace(/<!--([\s\S]*?)-->/g, (_comment, body: string) => {
     if (body.includes('--') || body.endsWith('-')) rejected++;

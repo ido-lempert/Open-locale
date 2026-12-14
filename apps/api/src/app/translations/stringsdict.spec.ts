@@ -61,3 +61,18 @@ describe('stringsdict document structure', () => {
     }
   });
 });
+
+describe('stringsdict line endings', () => {
+  it('treats physical CRLF and CR as LF but preserves explicit carriage return references', () => {
+    const input = '<plist><dict><key>lines</key><dict>' +
+      '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>' +
+      '<key>other</key><string>one\r\ntwo\rthree&#13;four</string></dict></dict></plist>';
+    expect(parseStringsdict(input)).toEqual({ plurals: [['lines', { other: 'one\ntwo\nthree\rfour' }]], rejected: 0 });
+  });
+  it('exports stored carriage returns as references so a plist reader preserves them', () => {
+    const plurals: [string, Record<string, string>][] = [['lines', { other: 'one\r\ntwo\rthree' }]];
+    const output = toStringsdict(plurals);
+    expect(output).toContain('<string>one&#13;\ntwo&#13;three</string>');
+    expect(parseStringsdict(output)).toEqual({ plurals, rejected: 0 });
+  });
+});

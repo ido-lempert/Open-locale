@@ -4177,7 +4177,9 @@ instead of being stored as literal text. Escape a literal ampersand as `&amp;`.
 Each plural dictionary must contain string values only. A non-string form
 rejects the import instead of being silently omitted. The file must contain
 one complete `<plist>` with a top-level dictionary. Truncated files and stray
-content are rejected rather than partially imported.
+content are rejected rather than partially imported. XML line breaks in
+plural text are normalized to LF; explicit `&#13;` carriage returns are
+preserved on import and export.
 
 
 ### YAML empty-segment export fallback

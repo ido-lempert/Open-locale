@@ -754,6 +754,16 @@ try {
   check('stringsdict export -> import roundtrips (own output re-imports)', sdRound.status === 201 && sdRound.json.keysCreated === 0 && sdRound.json.failed === 0, JSON.stringify(sdRound.json));
   const sdOutEn = await (await fetch(`${API}${P}/export/en/stringsdict`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('stringsdict export omits plural keys without forms in that locale', !sdOutEn.includes('sd.cats') && !sdOutEn.includes('sd.few'), sdOutEn.slice(0, 200));
+  const sdNewlines = sdDoc.replace('<key>sd.cats</key>', '<key>sd.newlines</key>')
+    .replace('<string>many cats</string>', '<string>first\r\nsecond\rthird&#13;last</string>');
+  const sdNewlinesImport = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: sdNewlines } });
+  const sdNewlinesJson = await call(`${P}/export/he?flat=true`, { token: at });
+  const sdNewlinesOut = await (await fetch(`${API}${P}/export/he/stringsdict`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const sdNewlinesRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: sdNewlinesOut } });
+  check('stringsdict normalizes physical line breaks and roundtrips explicit carriage returns',
+    sdNewlinesImport.status === 201 && sdNewlinesJson.json?.['sd.newlines'] === 'first\nsecond\nthird\rlast' &&
+    sdNewlinesOut.includes('<string>first\nsecond\nthird&#13;last</string>') && sdNewlinesRound.status === 201 &&
+    sdNewlinesRound.json?.translationsUpserted === 0 && sdNewlinesRound.json?.failed === 0);
   const sdNoPlist = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: '<dict><key>sd.x</key><dict></dict></dict>' } });
   check('stringsdict without a plist root rejected (400)', sdNoPlist.status === 400, String(sdNoPlist.status));
   const sdTruncated = sdDoc.replace('<key>sd.cats</key>', '<key>sd.truncated</key>').replace('</plist>', '');
