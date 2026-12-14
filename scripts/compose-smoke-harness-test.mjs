@@ -1,0 +1,54 @@
+// Real HTTP on ephemeral loopback ports; never requires a Compose stack.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { checkCompose } from './lib/compose-smoke.mjs';
+
+const ok = '{"status":"ok","db":"up"}';
+const shell = '<!doctype html><ol-root></ol-root>';
+let proxy = 'healthy';
+const api = createServer((req, res) => req.url === '/api/health' ? res.end(ok) : res.writeHead(404).end());
+const web = createServer((req, res) => {
+  if (req.url === '/') return res.end(shell);
+  if (req.url !== '/api/health') return res.writeHead(404).end();
+  if (proxy === 'fallback') return res.end(shell);
+  if (proxy === 'redirect') return res.writeHead(302, { Location: '/' }).end();
+  if (proxy === 'database down') return res.end('{"status":"ok","db":"down"}');
+  return res.end(ok);
+});
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return `http://127.0.0.1:${server.address().port}`;
+}
+try {
+  const apiUrl = await listen(api);
+  const webUrl = await listen(web);
+  async function run() {
+    const logs = [], errors = [];
+    const code = await checkCompose({ api: apiUrl, web: webUrl,
+      stdout: line => logs.push(line), stderr: line => errors.push(line) });
+    return { code, logs, errors };
+  }
+  const healthy = await run();
+  assert.equal(healthy.code, 0);
+  assert.equal(healthy.logs.length, 3);
+  assert.deepEqual(healthy.errors, []);
+  console.log('PASS smoke accepts the web shell and both healthy paths');
+  for (const [mode, reason] of [
+    ['fallback', 'expected health JSON'], ['redirect', 'expected HTTP 200, got 302'], ['database down', 'expected health JSON'],
+  ]) {
+    proxy = mode;
+    const { code, logs, errors } = await run();
+    assert.equal(code, 1);
+    assert.equal(logs.length, 2);
+    assert.equal(errors.length, 1);
+    assert.ok(errors[0].startsWith('FAIL web proxy to API and database'), errors[0]);
+    assert.ok(errors[0].includes(reason), errors[0]);
+    console.log(`PASS smoke rejects proxy ${mode} without masking healthy paths`);
+  }
+} finally {
+  api.close();
+  web.close();
+}

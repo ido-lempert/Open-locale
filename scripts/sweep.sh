@@ -23,7 +23,7 @@ else
   echo "SUITE-FAIL cli-contract (rc=$rc)"
   FAIL=1
 fi
-for s in integration authz statuses comments activity imports screenshots tasks tm glossary qa formats webhooks tags apitokens docs cli sdk snapshots permissions review migration branches merge-concurrency ota reports incontext incontext-edit mt automations 2fa oidc saml oidc-browser oidc-link-browser saml-link-browser saml-browser groups plural sync-preview sync-browser visual-stage-config docker; do
+for s in integration authz statuses comments activity imports screenshots tasks tm glossary qa formats webhooks tags apitokens docs cli sdk snapshots permissions review migration branches merge-concurrency ota reports incontext incontext-edit mt automations 2fa oidc saml oidc-browser oidc-link-browser saml-link-browser saml-browser groups plural sync-preview sync-browser visual-stage-config docker compose-smoke-harness; do
   npm run --silent "test:$s" > "/tmp/sweep-legs/$s.log" 2>&1; rc=$?
   fails=$(grep -cE "^FAIL" "/tmp/sweep-legs/$s.log")
   passes=$(grep -cE "^PASS" "/tmp/sweep-legs/$s.log")
