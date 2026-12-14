@@ -53,7 +53,8 @@ Once `docker compose ps` shows all three services as healthy, run:
     npm run test:compose-smoke
 
 The check uses the default local ports and does not start, stop, or change any
-services. It requires the Open-locale web shell and verifies that the direct
+services. It requires the Open-locale web shell at `/` and `/login`, then
+verifies that the direct
 API and the path through nginx both report `{"status":"ok","db":"up"}`.
 It also checks that `/embed/host.js` returns the in-context editor script, not
 the Angular fallback page. Any failed check exits nonzero and names the path.

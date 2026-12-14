@@ -3,6 +3,7 @@ export async function checkCompose({ api, web, stdout = console.log, stderr = co
   const checks = [
     { name: 'direct API and database', url: `${api}/api/health`, kind: 'health' },
     { name: 'web app shell', url: `${web}/`, kind: 'web' },
+    { name: 'web login deep link', url: `${web}/login`, kind: 'web' },
     { name: 'web proxy to API and database', url: `${web}/api/health`, kind: 'health' },
     { name: 'web proxy to in-context editor host script', url: `${web}/embed/host.js`, kind: 'embed' },
   ];
