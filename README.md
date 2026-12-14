@@ -4171,6 +4171,10 @@ Ignore commented plist entries before scanning; invalid/unfinished comments
 reject. Escaped literal comment text preserved. SDK830/formats460/permissions50/
 tokens48/API37/339 pass. [Review0973](docs/reviews/0973-stringsdict-comment-isolation.md). No UI change.
 
+Stringsdict import decodes XML predefined entities and valid numeric character
+references in entry names and plural text. Unresolved references are rejected
+instead of being stored as literal text. Escape a literal ampersand as `&amp;`.
+
 
 ### YAML empty-segment export fallback
 Nonempty names with empty dot segments export as one complete flat map, avoiding

@@ -206,7 +206,7 @@ try {
 
   const plist = '<plist version="1.0"><dict><key>cli.plural</key><dict>' +
     '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>' +
-    '<key>one</key><string>one item</string><key>other</key><string>many items</string>' +
+    '<key>one</key><string>one&#32;item</string><key>other</key><string>many&#x20;items</string>' +
     '</dict></dict></plist>';
   writeFileSync(join(workDir, 'he.stringsdict'), plist);
   const plistPreview = cli(['push', 'he.stringsdict', '--locale', 'he', '--dry-run'], workDir);
@@ -217,9 +217,16 @@ try {
   check('cli stringsdict push and pull round trip through the API', plistPush.status === 0 && plistPull.status === 0 &&
     ['cli.plural', 'one item', 'many items'].every(value => plistPull.out.includes(`<string>${value}</string>`) || plistPull.out.includes(`<key>${value}</key>`)));
 
+  writeFileSync(join(workDir, 'invalid.stringsdict'), plist.replace('cli.plural', 'cli.invalid').replace('&#32;', '&unknown;'));
+  const invalidPlist = cli(['push', 'invalid.stringsdict', '--locale', 'he'], workDir);
+  const afterInvalidPlist = await call(`/projects/${proj.json.id}/keys`, { jwt });
+  check('cli stringsdict rejects an unresolved entity without writing a key', invalidPlist.status === 1 &&
+    invalidPlist.out.includes('unresolved character references') && afterInvalidPlist.status === 200 &&
+    !afterInvalidPlist.json.some(k => k.name === 'cli.invalid'));
+
   // A fresh target prevents skipped ZIP entries from passing on existing data.
   // Distinct forms for the same key catch swapped or flattened locale entries.
-  writeFileSync(join(workDir, 'en.stringsdict'), plist.replace('one item', 'one source').replace('many items', 'many sources'));
+  writeFileSync(join(workDir, 'en.stringsdict'), plist.replace('one&#32;item', 'one source').replace('many&#x20;items', 'many sources'));
   const enPlistPush = cli(['push', 'en.stringsdict', '--locale', 'en'], workDir);
   if (enPlistPush.status !== 0) throw new Error(`could not seed en stringsdict: ${enPlistPush.out.trim()}`);
   const pluralZip = 'plural-bundle.zip';

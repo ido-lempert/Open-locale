@@ -7,11 +7,10 @@
 // own output re-imports). NSStringFormatValueTypeKey is accepted and
 // ignored; emitted as "d" by convention.
 
+import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
+
 const xmlEscape = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-const xmlUnescape = (v: string) =>
-  v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
 // Canonical CLDR category order for deterministic output.
 const CLDR_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
@@ -52,6 +51,7 @@ export function parseStringsdict(text: string): { plurals: [string, Record<strin
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     spans.push([m.index, m.index + m[0].length]);
+    if (hasUnresolvableEntity(m[1])) { rejected++; continue; }
     const inner = m[2];
     const spec = /<key>NSStringFormatSpecTypeKey<\/key>\s*<string>([^<]*)<\/string>/.exec(inner);
     if (!spec || spec[1] !== 'NSStringPluralRuleType') { rejected++; continue; }
@@ -70,12 +70,12 @@ export function parseStringsdict(text: string): { plurals: [string, Record<strin
       let cm: RegExpExecArray | null;
       while ((cm = catRe.exec(inner)) !== null) {
         items++;
-        if (forms[cm[1]] !== undefined || /<[a-zA-Z/]/.test(cm[2])) { bad = true; break; }
-        forms[cm[1]] = xmlUnescape(cm[2]);
+        if (forms[cm[1]] !== undefined || /<[a-zA-Z/]/.test(cm[2]) || hasUnresolvableEntity(cm[2])) { bad = true; break; }
+        forms[cm[1]] = decodeXmlEntities(cm[2]);
       }
     }
     if (bad || items === 0) { rejected++; continue; }
-    plurals.push([xmlUnescape(m[1]), forms]);
+    plurals.push([decodeXmlEntities(m[1]), forms]);
   }
   // Fail-closed on entries the pattern could not parse at all: any <key>
   // left outside a matched entry span is an unparseable entry.

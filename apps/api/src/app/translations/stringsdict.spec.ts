@@ -14,3 +14,19 @@ describe('stringsdict comments', () => {
     for (const text of ['<plist><!-- unfinished', '<plist><!-- bad -- inner --></plist>']) expect(parseStringsdict(text).rejected).toBeGreaterThan(0);
   });
 });
+
+describe('stringsdict character references', () => {
+  const document = (name: string, form: string) =>
+    `<plist><dict><key>${name}</key><dict><key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>other</key><string>${form}</string></dict></dict></plist>`;
+  it('decodes decimal, hex and supplementary references in key names and forms only once', () => {
+    expect(parseStringsdict(document('caf&#233;.&#x1F680;', 'A&#32;B &#x1F680; &amp;#65;'))).toEqual({
+      plurals: [['café.🚀', { other: 'A B 🚀 &#65;' }]], rejected: 0,
+    });
+  });
+  it('rejects unresolved or invalid references in key names and forms', () => {
+    for (const invalid of ['&unknown;', '&#0;', '&#xD800;', 'bare & sign']) {
+      expect(parseStringsdict(document(invalid, 'valid'))).toEqual({ plurals: [], rejected: 1 });
+      expect(parseStringsdict(document('valid', invalid))).toEqual({ plurals: [], rejected: 1 });
+    }
+  });
+});
