@@ -42,13 +42,15 @@ Set `CORS_ORIGIN` to your public web origin (comma-separated for several).
 
 ## 4. Smoke test
 
-    curl -fsS http://localhost:3000/api/health
-    curl -fsSI http://localhost:4200/
-    curl -fsS http://localhost:4200/api/health
+Once `docker compose ps` shows all three services as healthy, run:
 
-Both health requests should return `{"status":"ok","db":"up"}`. The last
-request checks the path through nginx to the API and database. A successful
-request for `/` only proves nginx can serve the web page.
+    npm run test:compose-smoke
+
+The check uses the default local ports and does not start, stop, or change any
+services. It requires the Open-locale web shell and verifies that the direct
+API and the path through nginx both report `{"status":"ok","db":"up"}`.
+Any failed check exits nonzero and names the path. This tests startup and
+routing, not sign-in or browser rendering.
 
 ## 5. OTA bundles behind a proxy
 
