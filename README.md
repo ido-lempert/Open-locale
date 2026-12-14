@@ -227,7 +227,7 @@ Config comes from `./open-locale.json` or environment variables
 ```bash
 open-locale push <file> --locale he             # import one locale (format from the file extension)
 open-locale push <file> --locale he --dry-run   # preview counts, writes nothing
-open-locale push <file.zip>                     # import a bundle (one entry per locale)
+open-locale push <file.zip> [--format f] [--fail-on-skipped] # import a bundle (one entry per locale)
 open-locale pull --locale he [--format f] [-o file]   # export one locale
 open-locale pull --all [--format f] -o bundle.zip     # export every locale as one zip
 open-locale keys [--search term]                # list keys
@@ -246,6 +246,9 @@ rejected before any write. A bundle import runs per locale independently:
 entries with no matching locale are skipped, failed locales are reported, and
 nothing is rolled back across locales. Exit codes: 0 on success (skipped bundle
 entries keep exit 0 and are listed on stderr), 1 on any failed key or locale.
+For CI, add `--fail-on-skipped` to also exit 1 if any bundle entry is skipped,
+for example because the entry uses the wrong extension or its locale is missing
+from the target. This changes the exit code only; successful imports still apply.
 `--dry-run` prints the same counters as a point-in-time preview without
 writing; it is not available for bundle zips.
 

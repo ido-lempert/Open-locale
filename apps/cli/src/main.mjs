@@ -98,6 +98,7 @@ async function push() {
   if (!file || !existsSync(file)) fail('push needs an existing file: open-locale push <file> --locale he');
   const { project } = config();
   const bq = branchQuery();
+  const failOnSkipped = args.includes('--fail-on-skipped');
   // A .zip file is a bundle import: one entry per locale, no --locale.
   if (file.toLowerCase().endsWith('.zip')) {
     if (locale) fail('bundle push imports every locale in the archive; drop --locale');
@@ -107,11 +108,17 @@ async function push() {
     console.error('note: bundle import accepts store-only zips from `pull --all` (compressed zips are rejected); each locale imports independently - skipped entries and failed locales are reported, not rolled back.');
     const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readFileSync(file), zip: true });
     for (const r of result.imported) console.log(`${r.locale}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed`);
-    for (const x of result.skipped) console.error(`skipped entry ${scrub(x.name)} (not imported; exit stays 0 for skips alone): ${scrub(x.reason)}`);
+    const skipNote = failOnSkipped ? 'not imported' : 'not imported; exit stays 0 for skips alone';
+    for (const x of result.skipped) console.error(`skipped entry ${scrub(x.name)} (${skipNote}): ${scrub(x.reason)}`);
     for (const x of result.failedLocales) console.error(`${scrub(x.locale)} failed (${x.status}): ${scrub(x.error)}`);
+    if (failOnSkipped && result.skipped.length > 0) {
+      const count = result.skipped.length;
+      fail(`--fail-on-skipped: ${count} bundle ${count === 1 ? 'entry' : 'entries'} skipped; successful imports were not rolled back`);
+    }
     if (result.failedLocales.length > 0 || result.imported.some((r) => r.failed > 0)) process.exit(1);
     return;
   }
+  if (failOnSkipped) fail('--fail-on-skipped is only available for bundle push');
   if (!locale) fail('push needs --locale <code>');
   const text = readFileSync(file, 'utf8');
   const lower = file.toLowerCase();
@@ -191,9 +198,10 @@ async function imports() {
 const usage = `open-locale <command>
   push <file> --locale <code>            import a translations file (json/xml/strings/stringsdict/csv/po/pot/xlf/properties/arb/yaml/resx)
   push <file> --locale <c> --dry-run     preview counts without writing (not available for bundle zip)
-  push <file.zip> [--format f]           import a bundle zip: STORE-ONLY, as written by pull --all
-                                         (compressed zips are rejected before any write; each locale
-                                         imports independently, no rollback across locales)
+  push <file.zip> [--format f] [--fail-on-skipped]
+                                         import a store-only zip from pull --all (compressed zips are rejected;
+                                         no rollback across locales)
+                                         --fail-on-skipped exits 1 if any bundle entry is skipped
   pull --locale <code> [--format f] [-o file]   export translations (json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx)
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
   keys [--search term]                   list keys
@@ -202,7 +210,8 @@ const usage = `open-locale <command>
 options: push/pull/keys accept [--branch name] to scope the read or write to a
   branch (default: main); imports are not branch-scoped
 exit codes: 0 = success (bundle entries with no matching locale are skipped and listed
-  on stderr; skips alone keep exit 0); 1 = any failed key or locale, details on stderr`;
+  on stderr; skips alone keep exit 0 unless --fail-on-skipped is set);
+  1 = any failed key or locale (or skipped bundle entry with --fail-on-skipped), details on stderr`;
 if (!cmd || cmd === 'help' || cmd === '--help') { console.log(usage); process.exit(cmd ? 0 : 1); }
 if (cmd === 'docs') { const { url } = config(); console.log(`${url}/api/openapi.json`); process.exit(0); }
 if (cmd === 'push') await push();

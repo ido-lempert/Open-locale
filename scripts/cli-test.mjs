@@ -100,6 +100,8 @@ try {
   check('cli pull rejects an unknown format', badFmt.status === 1 && badFmt.out.includes('unknown format'), badFmt.out.trim());
 
   // bundle round-trip through the CLI
+  const seedBundle = await call(`/projects/${proj.json.id}/import/en`, { jwt, method: 'POST', body: { entries: { 'app.title': 'Bundle source' } } });
+  if (seedBundle.status !== 201) throw new Error(`could not seed bundle source: ${seedBundle.status}`);
   const pullAll = cli(['pull', '--all', '--format', 'json', '-o', 'bundle.zip'], workDir);
   const bundleBuf = existsSync(join(workDir, 'bundle.zip')) ? readFileSync(join(workDir, 'bundle.zip')) : Buffer.alloc(0);
   const entryCount = bundleBuf.length > 22 && bundleBuf.readUInt32LE(bundleBuf.length - 22) === 0x06054b50 ? bundleBuf.readUInt16LE(bundleBuf.length - 12) : 0;
@@ -122,6 +124,20 @@ try {
   writeFileSync(join(workDir, 'mix.zip'), mixZip);
   const pushMix = cli(['push', 'mix.zip'], workDir);
   check('cli push bundle reports an unmatched entry as skipped, exit 0', pushMix.status === 0 && pushMix.out.includes('skipped entry fr.json') && pushMix.out.includes('exit stays 0') && pushMix.out.includes('en:'), pushMix.out.trim().slice(0, 200));
+
+  // Use the same archive against a fresh project so exit 1 cannot hide a rollback.
+  const strictTarget = await call('/projects', { jwt, method: 'POST', body: {
+    name: 'CLI Strict Bundle Target', slug: `cli-strict-target-${Date.now()}`, baseLocale: 'en', locales: ['en', 'he'],
+  } });
+  if (strictTarget.status !== 201 || !strictTarget.json?.id) throw new Error(`could not create strict bundle target: ${strictTarget.status}`);
+  const strictDir = mkdtempSync(join(workDir, 'strict-'));
+  writeFileSync(join(strictDir, 'open-locale.json'), JSON.stringify({ url: `http://127.0.0.1:${API_PORT}`, token: tok.json.token, project: strictTarget.json.id }));
+  const pushMixStrict = cli(['push', join(workDir, 'mix.zip'), '--fail-on-skipped'], strictDir);
+  check('cli bundle --fail-on-skipped returns 1 after reporting a skip and an accepted locale',
+    pushMixStrict.status === 1 && pushMixStrict.out.includes('skipped entry fr.json') &&
+    pushMixStrict.out.includes('en:') && pushMixStrict.out.includes('successful imports were not rolled back'));
+  const strictExport = await call(`/projects/${strictTarget.json.id}/export/en?flat=true`, { jwt });
+  check('cli strict bundle exit 1 does not roll back the matching locale', strictExport.status === 200 && strictExport.json?.['app.title'] === 'Bundle source');
 
   // Partial key failure through the CLI: a task-locked key fails inside an
   // HTTP-200 locale import, and the CLI must still exit 1. Lock skips apply to

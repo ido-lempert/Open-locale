@@ -214,3 +214,36 @@ test('routes .stringsdict files and bundle formats without changing payloads', a
   assert.equal(requests[3].contentType, 'application/zip');
   assert.equal(requests[3].body, 'zip fixture');
 });
+
+test('bundle --fail-on-skipped opts into exit 1 without losing the import receipt', async (t) => {
+  const { run, write, requests } = await fixture(t, () => json({
+    imported: [{ locale: 'en', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }],
+    skipped: [{ name: 'fr.json', reason: 'no project locale matches the entry name' }],
+    failedLocales: [],
+  }, 201));
+  await write('bundle.zip', 'zip fixture');
+  await write('en.json', '{}');
+  assertFailure(await run(['push', 'en.json', '--locale', 'en', '--fail-on-skipped']), /^error: --fail-on-skipped is only available for bundle push/);
+  assert.deepEqual(requests, []);
+  const normal = await run(['push', 'bundle.zip']);
+  assert.equal(normal.code, 0);
+  assert.match(normal.stderr, /skipped entry fr\.json \(not imported; exit stays 0 for skips alone\)/);
+  const strict = await run(['push', 'bundle.zip', '--fail-on-skipped']);
+  assert.equal(strict.code, 1);
+  assert.equal(strict.stdout, normal.stdout);
+  assert.match(strict.stderr, /skipped entry fr\.json \(not imported\)/);
+  assert.match(strict.stderr, /--fail-on-skipped: 1 bundle entry skipped; successful imports were not rolled back/);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[0], requests[1]);
+});
+
+test('bundle --fail-on-skipped still exits 0 if nothing was skipped or failed', async (t) => {
+  const { run, write } = await fixture(t, () => json({
+    imported: [{ locale: 'en', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }],
+    skipped: [], failedLocales: [],
+  }, 201));
+  await write('bundle.zip', 'zip fixture');
+  const result = await run(['push', 'bundle.zip', '--fail-on-skipped']);
+  assert.equal(result.code, 0);
+  assert.doesNotMatch(result.stderr, /--fail-on-skipped/);
+});
