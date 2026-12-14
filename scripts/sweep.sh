@@ -24,7 +24,20 @@ for s in integration authz statuses comments activity imports screenshots tasks 
 done
 python3 scripts/run-reaped.py node node_modules/nx/dist/bin/nx.js test api --skip-nx-cache > /tmp/sweep-legs/unit-api.log 2>&1; rc=$?; [ "$rc" = "0" ] && echo "ok unit-api" || { echo "SUITE-FAIL unit-api (rc=$rc)"; FAIL=1; }
 python3 scripts/run-reaped.py node node_modules/nx/dist/bin/nx.js test web --skip-nx-cache > /tmp/sweep-legs/unit-web.log 2>&1; rc=$?; [ "$rc" = "0" ] && echo "ok unit-web" || { echo "SUITE-FAIL unit-web (rc=$rc)"; FAIL=1; }
-python3 scripts/run-reaped.py node node_modules/nx/dist/bin/nx.js build api --skip-nx-cache > /tmp/sweep-legs/build-api.log 2>&1; rc=$?; [ "$rc" = "0" ] && echo "ok build-api" || { echo "SUITE-FAIL build-api (rc=$rc)"; FAIL=1; }
+if python3 scripts/run-reaped.py node node_modules/nx/dist/bin/nx.js build api --skip-nx-cache > /tmp/sweep-legs/build-api.log 2>&1; then
+  echo "ok build-api"
+  if node scripts/production-startup-test.mjs > /tmp/sweep-legs/production-startup.log 2>&1; then
+    echo "ok production-startup"
+  else
+    rc=$?
+    echo "SUITE-FAIL production-startup (rc=$rc)"
+    FAIL=1
+  fi
+else
+  rc=$?
+  echo "SUITE-FAIL build-api (rc=$rc); production-startup skipped"
+  FAIL=1
+fi
 python3 scripts/run-reaped.py node node_modules/nx/dist/bin/nx.js build web --skip-nx-cache > /tmp/sweep-legs/build-web.log 2>&1; rc=$?; [ "$rc" = "0" ] && echo "ok build-web" || { echo "SUITE-FAIL build-web (rc=$rc)"; FAIL=1; }
 echo "SWEEP-DONE fail=$FAIL"
 exit "$FAIL"
