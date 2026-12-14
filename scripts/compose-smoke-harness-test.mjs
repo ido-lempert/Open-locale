@@ -6,9 +6,15 @@ import { checkCompose } from './lib/compose-smoke.mjs';
 const ok = '{"status":"ok","db":"up"}';
 const shell = '<!doctype html><ol-root></ol-root>';
 let proxy = 'healthy';
+let embedFallback = false;
 const api = createServer((req, res) => req.url === '/api/health' ? res.end(ok) : res.writeHead(404).end());
 const web = createServer((req, res) => {
   if (req.url === '/') return res.end(shell);
+  if (req.url === '/embed/host.js') {
+    if (embedFallback) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(shell);
+    return res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' })
+      .end('window.OpenLocaleEmbed = { init };');
+  }
   if (req.url !== '/api/health') return res.writeHead(404).end();
   if (proxy === 'fallback') return res.end(shell);
   if (proxy === 'redirect') return res.writeHead(302, { Location: '/' }).end();
@@ -33,7 +39,7 @@ try {
   }
   const healthy = await run();
   assert.equal(healthy.code, 0);
-  assert.equal(healthy.logs.length, 3);
+  assert.equal(healthy.logs.length, 4);
   assert.deepEqual(healthy.errors, []);
   console.log('PASS smoke accepts the web shell and both healthy paths');
   for (const [mode, reason] of [
@@ -42,12 +48,20 @@ try {
     proxy = mode;
     const { code, logs, errors } = await run();
     assert.equal(code, 1);
-    assert.equal(logs.length, 2);
+    assert.equal(logs.length, 3);
     assert.equal(errors.length, 1);
     assert.ok(errors[0].startsWith('FAIL web proxy to API and database'), errors[0]);
     assert.ok(errors[0].includes(reason), errors[0]);
     console.log(`PASS smoke rejects proxy ${mode} without masking healthy paths`);
   }
+  proxy = 'healthy';
+  embedFallback = true;
+  const embed = await run();
+  assert.equal(embed.code, 1);
+  assert.equal(embed.logs.length, 3);
+  assert.equal(embed.errors.length, 1);
+  assert.match(embed.errors[0], /^FAIL web proxy to in-context editor host script/);
+  console.log('PASS smoke rejects an HTML fallback on the embed host script route');
 } finally {
   api.close();
   web.close();
