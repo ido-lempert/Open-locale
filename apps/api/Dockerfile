@@ -1,5 +1,7 @@
 # Build stage
 FROM node:22-alpine AS build
+# Prisma detects the OpenSSL variant when it generates the native client.
+RUN apk add --no-cache openssl
 WORKDIR /app
 COPY package.json package-lock.json nx.json tsconfig.base.json ./
 COPY apps/api ./apps/api

@@ -30,7 +30,8 @@ Startup order is enforced by healthchecks: `db` (pg_isready) then `api`
 (`GET /api/health`) then `web` (nginx on port 80). All services restart
 `unless-stopped`. The API applies migrations before listening. After
 migrations, Node replaces the startup shell so Docker stop signals reach the
-API shutdown hooks directly.
+API shutdown hooks directly. The build and runtime images both install
+OpenSSL so Prisma can detect and load the matching Alpine engine.
 
 ## 3. Network exposure
 

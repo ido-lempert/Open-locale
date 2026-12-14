@@ -54,7 +54,13 @@ for (const [file, content] of [['apps/api/Dockerfile', apiDockerfile], ['apps/we
 }
 
 // --- Dockerfile/runtime coherence ---
-check('api runtime stage installs openssl (prisma engines on alpine)', /apk add --no-cache openssl/.test(apiDockerfile));
+const [apiBuildStage, apiRuntimeStage] = apiDockerfile.split(/^FROM /m).slice(1);
+const installOpenSsl = /^RUN apk add --no-cache openssl$/m;
+const buildOpenSsl = apiBuildStage?.search(installOpenSsl) ?? -1;
+const generatePrisma = apiBuildStage?.indexOf('prisma generate') ?? -1;
+check('api build installs openssl before npm and Prisma generation', buildOpenSsl >= 0 &&
+  generatePrisma > buildOpenSsl && apiBuildStage.indexOf('npm ci') > buildOpenSsl);
+check('api runtime stage installs openssl (prisma engines on alpine)', installOpenSsl.test(apiRuntimeStage ?? ''));
 check('api runtime runs prisma migrate deploy before serving', apiDockerfile.includes('prisma migrate deploy'));
 check('api startup replaces the migration shell with Node for shutdown signals',
   apiDockerfile.includes('CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/main.js"]'));
