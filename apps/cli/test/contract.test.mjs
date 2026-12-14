@@ -187,3 +187,30 @@ test('other API and raw-export errors exit 1; failed export creates no file', as
   await assert.rejects(read('no-export.json'), { code: 'ENOENT' });
   assert.equal(requests.length, 2);
 });
+
+
+test('routes .stringsdict files and bundle formats without changing payloads', async (t) => {
+  const plist = '<plist version="1.0"><dict><key>count</key></dict></plist>\n';
+  const { run, read, write, requests } = await fixture(t, ({ method, path }) => {
+    if (method === 'GET') return { status: 200, body: path.includes('/export-bundle/') ? 'zip fixture' : plist };
+    return path.includes('/import-bundle/')
+      ? json({ imported: [], skipped: [], failedLocales: [] }, 201)
+      : json({ status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
+  });
+  await write('he.STRINGSdict', plist);
+  const preview = await run(['push', 'he.STRINGSdict', '--locale', 'he', '--dry-run', '--branch', 'release']);
+  assert.equal(preview.code, 0);
+  assert.match(preview.stdout, /preview only/);
+  assert.deepEqual(JSON.parse(requests[0].body), { stringsdict: plist });
+  assert.equal(requests[0].path, '/api/projects/env-project/import/he?branch=release&dryRun=true');
+  const pull = await run(['pull', '--locale', 'he', '--format', 'stringsdict']);
+  assert.deepEqual(pull, { code: 0, stdout: plist, stderr: '' });
+  assert.equal(requests[1].path, '/api/projects/env-project/export/he/stringsdict');
+  assert.equal((await run(['pull', '--all', '--format', 'stringsdict', '-o', 'bundle.zip'])).code, 0);
+  assert.equal(await read('bundle.zip'), 'zip fixture');
+  assert.equal(requests[2].path, '/api/projects/env-project/export-bundle/stringsdict');
+  assert.equal((await run(['push', 'bundle.zip', '--format', 'stringsdict'])).code, 0);
+  assert.equal(requests[3].path, '/api/projects/env-project/import-bundle/stringsdict');
+  assert.equal(requests[3].contentType, 'application/zip');
+  assert.equal(requests[3].body, 'zip fixture');
+});

@@ -171,6 +171,19 @@ try {
   const pushDrZip = cli(['push', 'bundle.zip', '--dry-run'], workDir);
   check('cli push --dry-run on a bundle zip is rejected before upload', pushDrZip.status === 1 && pushDrZip.out.includes('no preview mode'), pushDrZip.out.trim().slice(0, 160));
 
+  const plist = '<plist version="1.0"><dict><key>cli.plural</key><dict>' +
+    '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>' +
+    '<key>one</key><string>one item</string><key>other</key><string>many items</string>' +
+    '</dict></dict></plist>';
+  writeFileSync(join(workDir, 'he.stringsdict'), plist);
+  const plistPreview = cli(['push', 'he.stringsdict', '--locale', 'he', '--dry-run'], workDir);
+  const beforePlist = (await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt })).json;
+  check('cli stringsdict preview writes nothing', plistPreview.status === 0 && plistPreview.out.includes('preview only') && beforePlist['cli.plural'] === undefined);
+  const plistPush = cli(['push', 'he.stringsdict', '--locale', 'he'], workDir);
+  const plistPull = cli(['pull', '--locale', 'he', '--format', 'stringsdict'], workDir);
+  check('cli stringsdict push and pull round trip through the API', plistPush.status === 0 && plistPull.status === 0 &&
+    ['cli.plural', 'one item', 'many items'].every(value => plistPull.out.includes(`<string>${value}</string>`) || plistPull.out.includes(`<key>${value}</key>`)));
+
   // Import-run audit through the CLI: earlier pushes left runs behind.
   const imp = cli(['imports'], workDir);
   const runLines = imp.out.split('\n').filter((l) => l.includes(' upserted, '));
