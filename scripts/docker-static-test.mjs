@@ -69,7 +69,10 @@ check('api runtime copies the built nx output', apiDockerfile.includes('/app/dis
 check('web runtime copies the Angular browser bundle', webDockerfile.includes('/app/dist/apps/web/browser'));
 
 // --- nginx ---
-check('nginx proxies /api to the api service', nginx.includes('proxy_pass http://api:3000'));
+for (const prefix of ['api', 'embed']) {
+  const location = new RegExp(`location /${prefix}/ \\{([^}]*)\\}`).exec(nginx)?.[1] ?? '';
+  check(`nginx proxies /${prefix}/ to the API without rewriting the path`, /^\s*proxy_pass http:\/\/api:3000;/m.test(location));
+}
 check('nginx SPA fallback serves index.html', nginx.includes('try_files $uri $uri/ /index.html'));
 
 // --- build context hygiene ---

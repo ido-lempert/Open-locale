@@ -42,6 +42,9 @@ OpenSSL so Prisma can detect and load the matching Alpine engine.
 | db | `127.0.0.1:5432` | Loopback only. Remove the mapping entirely if you do not need host access. |
 
 Set `CORS_ORIGIN` to your public web origin (comma-separated for several).
+The web origin proxies both `/api/` and `/embed/` to the API. Use the web
+origin for the in-context editor frame and host script; the API still applies
+the project’s iframe origin allowlist.
 
 ## 4. Smoke test
 
