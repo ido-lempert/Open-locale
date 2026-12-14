@@ -28,7 +28,9 @@ Changing `TOTP_ENCRYPTION_KEY` later makes stored two-factor secrets unreadable.
 
 Startup order is enforced by healthchecks: `db` (pg_isready) then `api`
 (`GET /api/health`) then `web` (nginx on port 80). All services restart
-`unless-stopped`.
+`unless-stopped`. The API applies migrations before listening. After
+migrations, Node replaces the startup shell so Docker stop signals reach the
+API shutdown hooks directly.
 
 ## 3. Network exposure
 

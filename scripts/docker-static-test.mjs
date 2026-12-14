@@ -56,6 +56,8 @@ for (const [file, content] of [['apps/api/Dockerfile', apiDockerfile], ['apps/we
 // --- Dockerfile/runtime coherence ---
 check('api runtime stage installs openssl (prisma engines on alpine)', /apk add --no-cache openssl/.test(apiDockerfile));
 check('api runtime runs prisma migrate deploy before serving', apiDockerfile.includes('prisma migrate deploy'));
+check('api startup replaces the migration shell with Node for shutdown signals',
+  apiDockerfile.includes('CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/main.js"]'));
 check('api build stage generates the prisma client', apiDockerfile.includes('prisma generate'));
 check('api runtime copies the built nx output', apiDockerfile.includes('/app/dist/apps/api'));
 check('web runtime copies the Angular browser bundle', webDockerfile.includes('/app/dist/apps/web/browser'));

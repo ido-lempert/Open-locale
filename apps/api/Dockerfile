@@ -16,4 +16,5 @@ COPY --from=build /app/dist/apps/api ./dist
 COPY prisma ./prisma
 COPY apps/api/package.json ./package.json
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+# Replace the migration shell so the running API receives stop signals.
+CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/main.js"]
