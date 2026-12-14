@@ -15,10 +15,10 @@ refuses to start if any of these are unset or empty:
     openssl rand -hex 48   # JWT_SECRET
     openssl rand -hex 32   # TOTP_ENCRYPTION_KEY
 
-Compose cannot tell a placeholder from a real value, so do not leave the
-`change-me` text from `.env.example` in place. Never commit `.env`. The API runs
-with `NODE_ENV=production` and refuses to boot without a strong
-`TOTP_ENCRYPTION_KEY` (16+ characters, not the built-in development value).
+Compose checks that values are present, not that they are strong. The production
+API refuses the JWT and TOTP placeholders from `.env.example`; you still need to
+replace the database password yourself. Never commit `.env`. Use unique random
+values for both API secrets. `TOTP_ENCRYPTION_KEY` must be at least 16 characters.
 Changing `TOTP_ENCRYPTION_KEY` later makes stored two-factor secrets unreadable.
 
 ## 2. Start

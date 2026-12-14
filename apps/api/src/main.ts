@@ -5,6 +5,10 @@ import { AppModule } from './app/app.module';
 import { DEV_FALLBACK_JWT_SECRET } from './app/auth/dev-secret';
 import { DEV_FALLBACK_TOTP_KEY } from './app/auth/totp-crypto';
 
+// Keep these in sync with .env.example; tested against that file by the startup suite.
+const EXAMPLE_JWT_SECRET = 'change-me-long-random-string';
+const EXAMPLE_TOTP_KEY = 'change-me-32-char-minimum-value';
+
 const isLoopbackHost = (host: string) =>
   ['127.0.0.1', '::1', 'localhost'].includes(host);
 
@@ -12,7 +16,8 @@ async function bootstrap() {
   const jwtSecret = process.env.JWT_SECRET;
   const jwtSecretMissing = !jwtSecret?.trim();
   const jwtSecretIsDefault = jwtSecret === DEV_FALLBACK_JWT_SECRET;
-  if (process.env.NODE_ENV === 'production' && (jwtSecretMissing || jwtSecretIsDefault)) {
+  const production = process.env.NODE_ENV === 'production';
+  if (production && (jwtSecretMissing || jwtSecretIsDefault || jwtSecret?.trim() === EXAMPLE_JWT_SECRET)) {
     throw new Error('JWT_SECRET must be set to a non-default value in production');
   }
   const host = process.env.HOST;
@@ -23,7 +28,10 @@ async function bootstrap() {
   if (totpKey === DEV_FALLBACK_TOTP_KEY) {
     throw new Error('TOTP_ENCRYPTION_KEY must not be the built-in development value');
   }
-  if (process.env.NODE_ENV === 'production' && totpKeyWeak) {
+  if (production && totpKey?.trim() === EXAMPLE_TOTP_KEY) {
+    throw new Error('TOTP_ENCRYPTION_KEY must not be the example placeholder in production');
+  }
+  if (production && totpKeyWeak) {
     throw new Error(
       'A strong explicit TOTP_ENCRYPTION_KEY (>=16 chars, not the built-in development value) is required in production - failing closed at startup.',
     );
