@@ -30,3 +30,20 @@ describe('stringsdict character references', () => {
     }
   });
 });
+
+describe('stringsdict plural dictionary values', () => {
+  const document = (content: string) => '<plist><dict><key>count</key><dict>' +
+    '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>' +
+    content + '</dict></dict></plist>';
+  it('rejects a document with a non-string plural form rather than silently dropping the form', () => {
+    expect(parseStringsdict(document('<key>one</key><integer>1</integer><key>other</key><string>items</string>')))
+      .toEqual({ plurals: [], rejected: 1 });
+  });
+  it('keeps empty string forms and accepts the spec and forms in any order', () => {
+    const input = '<plist><dict><key>count</key><dict><key>other</key><string></string>' +
+      '<key>NSStringFormatValueTypeKey</key><string>ld</string>' +
+      '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>' +
+      '<key>one</key><string>single</string></dict></dict></plist>';
+    expect(parseStringsdict(input)).toEqual({ plurals: [['count', { other: '', one: 'single' }]], rejected: 0 });
+  });
+});

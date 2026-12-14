@@ -4174,6 +4174,8 @@ tokens48/API37/339 pass. [Review0973](docs/reviews/0973-stringsdict-comment-isol
 Stringsdict import decodes XML predefined entities and valid numeric character
 references in entry names and plural text. Unresolved references are rejected
 instead of being stored as literal text. Escape a literal ampersand as `&amp;`.
+Each plural dictionary must contain string values only. A non-string form
+rejects the import instead of being silently omitted.
 
 
 ### YAML empty-segment export fallback

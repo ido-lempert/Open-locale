@@ -764,6 +764,14 @@ try {
   check('stringsdict width-variant (unknown dict key) rejected (400)', sdWidth.status === 400, String(sdWidth.status));
   const sdDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: '<plist version="1.0"><dict><key>sd.d</key><dict><key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>other</key><string>x</string><key>other</key><string>y</string></dict></dict></plist>' } });
   check('stringsdict duplicate category rejected (400)', sdDup.status === 400, String(sdDup.status));
+  const sdNonString = sdDoc.replace('<key>sd.cats</key>', '<key>sd.nonstring</key>')
+    .replace('<string>one cat</string>', '<integer>1</integer>')
+    .replace('<key>sd.few</key>', '<key>sd.valid-sibling</key>');
+  const sdNonStringImport = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: sdNonString } });
+  const sdAfterNonString = await call(`${P}/keys`, { token: at });
+  check('stringsdict non-string plural value rejects before writing any key', sdNonStringImport.status === 400 &&
+    JSON.stringify(sdNonStringImport.json).includes('non-string values') && sdAfterNonString.status === 200 &&
+    !sdAfterNonString.json.some(k => ['sd.nonstring', 'sd.valid-sibling'].includes(k.name)));
   const sdBranchOut = await (await fetch(`${API}${P}/export/he/stringsdict?branch=resx-branch`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('stringsdict export scopes to the named branch', !sdBranchOut.includes('sd.cats'), sdBranchOut.slice(0, 200));
 

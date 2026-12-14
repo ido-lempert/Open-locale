@@ -14,7 +14,8 @@ const xmlEscape = (v: string) =>
 
 // Canonical CLDR category order for deterministic output.
 const CLDR_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
-const KNOWN_KEYS = ['NSStringFormatSpecTypeKey', 'NSStringFormatValueTypeKey', ...CLDR_ORDER];
+const SPEC_KEY = 'NSStringFormatSpecTypeKey';
+const VALUE_TYPE_KEY = 'NSStringFormatValueTypeKey';
 
 export function toStringsdict(plurals: [string, Record<string, string>][]): string {
   const entries = plurals.map(([name, forms]) => {
@@ -52,29 +53,25 @@ export function parseStringsdict(text: string): { plurals: [string, Record<strin
   while ((m = re.exec(text)) !== null) {
     spans.push([m.index, m.index + m[0].length]);
     if (hasUnresolvableEntity(m[1])) { rejected++; continue; }
-    const inner = m[2];
-    const spec = /<key>NSStringFormatSpecTypeKey<\/key>\s*<string>([^<]*)<\/string>/.exec(inner);
-    if (!spec || spec[1] !== 'NSStringPluralRuleType') { rejected++; continue; }
-    // Unknown keys inside an entry (width variants, nested specs) are
-    // rejected, never silently dropped.
-    let bad = false;
-    const keyRe = /<key>([^<]*)<\/key>/g;
-    let km: RegExpExecArray | null;
-    while ((km = keyRe.exec(inner)) !== null) {
-      if (!KNOWN_KEYS.includes(km[1])) { bad = true; break; }
-    }
+    const inner = m[2].trim();
+    // Consume the entire dictionary in consecutive key/string pairs. Finding
+    // only the pairs we understand would silently drop non-string forms.
+    const pair = /\s*<key>([^<]*)<\/key>\s*<string>([^<]*)<\/string>/y;
+    const seen = new Set<string>();
     const forms: Record<string, string> = {};
-    let items = 0;
-    if (!bad) {
-      const catRe = /<key>(zero|one|two|few|many|other)<\/key>\s*<string>([\s\S]*?)<\/string>/g;
-      let cm: RegExpExecArray | null;
-      while ((cm = catRe.exec(inner)) !== null) {
-        items++;
-        if (forms[cm[1]] !== undefined || /<[a-zA-Z/]/.test(cm[2]) || hasUnresolvableEntity(cm[2])) { bad = true; break; }
-        forms[cm[1]] = decodeXmlEntities(cm[2]);
-      }
+    let validSpec = false;
+    let bad = false;
+    while (pair.lastIndex < inner.length) {
+      const field = pair.exec(inner);
+      if (!field) { bad = true; break; }
+      const [, key, raw] = field;
+      if (seen.has(key) || hasUnresolvableEntity(raw)) { bad = true; break; }
+      seen.add(key);
+      if (key === SPEC_KEY) validSpec = raw === 'NSStringPluralRuleType';
+      else if (CLDR_ORDER.includes(key)) forms[key] = decodeXmlEntities(raw);
+      else if (key !== VALUE_TYPE_KEY) { bad = true; break; }
     }
-    if (bad || items === 0) { rejected++; continue; }
+    if (bad || !validSpec || Object.keys(forms).length === 0) { rejected++; continue; }
     plurals.push([decodeXmlEntities(m[1]), forms]);
   }
   // Fail-closed on entries the pattern could not parse at all: any <key>
