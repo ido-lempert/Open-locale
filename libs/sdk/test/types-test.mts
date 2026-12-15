@@ -4,6 +4,8 @@
 //     --module nodenext --moduleResolution nodenext libs/sdk/test/types-test.mts
 import {
   createClient,
+  createMessageFormatter,
+  formatMessage,
   OpenLocaleError,
   type BranchOpts,
   type ClientOptions,
@@ -78,4 +80,18 @@ function errorShape(error: OpenLocaleError): void {
   void phrase;
 }
 
-void otaNarrowing; void queryOptions; void requestSurface; void errorShape;
+function messageFormatting(): void {
+  const formatter = createMessageFormatter({ greeting: 'Hello {name}' });
+  const rendered: string = formatter.format('greeting', { name: 'Ronen', count: 2 });
+  const names: string[] = formatter.parameterNames('greeting');
+  const direct: string = formatMessage({ greeting: 'Hello {name}' }, 'greeting', { name: 'Ronen' });
+  void rendered; void names; void direct;
+  // @ts-expect-error parameter values stay string/number/boolean, never objects.
+  formatter.format('greeting', { name: {} });
+  // @ts-expect-error a message map cannot contain non-string values.
+  createMessageFormatter({ greeting: 1 });
+  // @ts-expect-error the formatter requires its message map.
+  formatMessage();
+}
+
+void otaNarrowing; void queryOptions; void requestSurface; void errorShape; void messageFormatting;

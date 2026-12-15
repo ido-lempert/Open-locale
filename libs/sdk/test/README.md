@@ -14,8 +14,12 @@ external network: `query-test.mjs` and `ota-test.mjs` use a fake `fetchImpl`,
   exact received bytes, tampered or unsigned bundles never resolve as data,
   304 returns the selected ETag plus the digest header with no bundle, scope
   (branch/locale/version) mismatches reject.
+- `render-test.mjs` - local message rendering: ICU/simple `{name}` and printf
+  `%s`/`%d`/`%i`/`%f` interpolation resolve only explicit same-typed values;
+  missing, extra or mistyped parameters reject and full ICU select/plural
+  syntax rejects rather than evaluating. Synthetic maps only, no network.
 - `types-test.mts` - compile-only type contract (OTA result narrowing, query
-  option shapes, request surface).
+  option shapes, request surface, message-formatter signatures).
 
 Run from the package directory:
 

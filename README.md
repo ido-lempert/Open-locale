@@ -209,6 +209,12 @@ const ol = createClient({ url: 'http://localhost:3000', token: process.env.OPENL
 const en = await ol.translations.get(projectId, 'en');
 ```
 
+The SDK also ships a deliberate local renderer for flat maps such as `en`
+above: `createMessageFormatter` resolves ICU/simple `{name}` placeholders and
+printf `%s`/`%d`/`%i`/`%f` tokens (with optional `%1$s` position), requires
+every parameter explicitly, and rejects full ICU select/plural syntax instead
+of evaluating it. See [review1008](docs/reviews/1008-sdk-message-render.md).
+
 ## CLI
 
 The `open-locale` CLI uploads and downloads translation files from the terminal.

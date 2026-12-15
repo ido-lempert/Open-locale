@@ -59,4 +59,19 @@ export interface OpenLocaleClient {
     exportText: (projectId: string, locale: string, format: string, opts?: BranchOpts) => Promise<string>;
   };
 }
+export interface MessageFormatter {
+  /** Render one message with explicit values. Throws OpenLocaleError on an unknown key, missing/unused/mistyped parameter or unsupported message syntax. */
+  format: (key: string, params?: Record<string, string | number | boolean>) => string;
+  /** Sorted recognized ICU/simple parameter names for a message; printf tokens are positional and not listed. */
+  parameterNames: (key: string) => string[];
+}
+/**
+ * Deliberate local renderer for flat key->string maps such as the result of
+ * translations.get() or a verified OTA bundle's translations field. This is
+ * NOT ICU MessageFormat: only ICU/simple `{name}` placeholders and printf
+ * `%s`/`%d`/`%i`/`%f` tokens (with optional `%1$s` position) are resolved.
+ * Full ICU select/plural syntax is rejected, never evaluated.
+ */
+export declare function createMessageFormatter(translations: Record<string, string>): MessageFormatter;
+export declare function formatMessage(translations: Record<string, string>, key: string, params?: Record<string, string | number | boolean>): string;
 export declare function createClient(opts: ClientOptions): OpenLocaleClient;
