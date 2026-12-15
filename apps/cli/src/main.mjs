@@ -116,8 +116,10 @@ function config() {
   return { url: parsed.href.replace(/\/$/, ''), token, project: pathSegment(project, 'project id') };
 }
 
-async function api(path, { method = 'GET', body, raw = false, zip = false } = {}) {
+async function api(path, { method = 'GET', body, raw = false, zip = false, dryRun = false } = {}) {
   const { url, token } = config();
+  const writes = method !== 'GET' && !dryRun;
+  const advice = writes ? 'check whether the import applied before retrying' : 'check the server URL and connection';
   let res;
   try {
     res = await fetch(`${url}/api${path}`, {
@@ -127,11 +129,10 @@ async function api(path, { method = 'GET', body, raw = false, zip = false } = {}
       body: zip ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    const advice = method === 'GET' ? 'check the server URL and connection' : 'check whether the import applied before retrying';
     fail(`API request failed before a response; ${advice}`);
   }
   if ([301, 302, 303, 307, 308].includes(res.status)) {
-    const check = method === 'GET' ? ' and try again' : '; check whether the import applied before retrying';
+    const check = writes ? `; ${advice}` : ' and try again';
     fail(`API returned a redirect; set the configured URL to the final Open-locale server URL${check}`);
   }
   if (res.status === 401) fail('authentication failed (401): check the API token');
@@ -139,6 +140,7 @@ async function api(path, { method = 'GET', body, raw = false, zip = false } = {}
   if (raw) return res;
   const json = await res.json().catch(() => null);
   if (!res.ok) fail(`API ${method} ${path} -> ${res.status}: ${scrub(json?.message ?? 'unknown error')}`);
+  if (json === null || typeof json !== 'object') fail(`API returned an unreadable JSON response; ${advice}`);
   return json;
 }
 
@@ -208,7 +210,7 @@ async function push() {
     body = { [ext]: text };
   }
   const dryRun = pushFlags.includes('--dry-run');
-  const result = await api(`/projects/${project}/import/${pathSegment(locale, 'locale')}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body });
+  const result = await api(`/projects/${project}/import/${pathSegment(locale, 'locale')}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body, dryRun });
   const hasFailures = result.failed > 0 || result.status === 'FAILED' || result.status === 'PARTIAL';
   if (hasFailures) process.exitCode = 1;
   if (dryRun) {

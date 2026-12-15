@@ -424,3 +424,14 @@ test('a lost API connection gives a concise error and never replays an import', 
   assertFailure(await run(['keys']), /^error: API request failed before a response; check the server URL and connection\n$/);
   assert.deepEqual(requests.map(({method}) => method), ['POST', 'GET']);
 });
+
+test('unreadable JSON receipts do not imply imports failed or get replayed', async (t) => {
+  const { run, write, requests } = await fixture(t, ({ method }) => ({
+    status: method === 'POST' ? 201 : 200, body: '<html>unexpected response</html>',
+  }));
+  await write('en.json', '{}');
+  assertFailure(await run(['push', 'en.json', '--locale', 'en']), /API returned an unreadable JSON response; check whether the import applied before retrying/);
+  assertFailure(await run(['push', 'en.json', '--locale', 'en', '--dry-run']), /API returned an unreadable JSON response; check the server URL and connection/);
+  assertFailure(await run(['keys']), /API returned an unreadable JSON response; check the server URL and connection/);
+  assert.deepEqual(requests.map(({ method }) => method), ['POST', 'POST', 'GET']);
+});
