@@ -1378,10 +1378,16 @@ export class EditorComponent implements OnInit, OnDestroy {
       const skips = res.skipped.map(x => `skipped ${x.name} (${x.reason})`);
       const fails = res.failedLocales.map(x => `${x.locale} failed (${x.error})`);
       const summary = [...parts, ...skips, ...fails].join('; ');
-      this.notice.set(`Bundle import (${this.labelFor(scope.format)}, ${res.branch}): ${summary || 'no entries'}. Each locale imported independently - skipped/failed entries above were not rolled back.`);
+      const hasWarnings = skips.length > 0 || fails.length > 0 || res.imported.some(r => r.failed > 0);
+      const heading = hasWarnings ? 'Bundle import has skipped or failed entries' : 'Bundle import';
+      const receipt = `${heading} (${this.labelFor(scope.format)}, ${res.branch}): ${summary || 'no entries'}. Each locale imports independently. Successful changes are not rolled back.`;
+      this.importWarningNotice.set(hasWarnings ? receipt : '');
+      this.notice.set(receipt);
       if (!this.canBulkReview() || this.bulkReviewPending()) {
         this.prepareSaveReload();
-        this.notice.update(message => `${message} Local values were kept. Copy retained values and reload current server values before more changes.`);
+        const retainedReceipt = `${receipt} Local values were kept. Copy retained values and reload current server values before more changes.`;
+        if (hasWarnings) this.importWarningNotice.set(retainedReceipt);
+        this.notice.set(retainedReceipt);
       } else await this.reload();
     } catch { if (this.importScopeCurrent(scope)) {
       this.prepareSaveReload();

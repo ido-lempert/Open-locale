@@ -36,6 +36,26 @@ try {
 
 
   await call(`${P}/import/en`,{entries:{alpha:'Bundle source'}},token);const zip=await fetch(`${API}${P}/export-bundle/json`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.arrayBuffer());await call(`${P}/import/en`,{entries:{alpha:'Original'}},token);await page.goto(`${WEB}${P}`,{waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');
+  const zipForReceipt = await call('/projects', { name: 'Bundle source project', slug: 'source-fixture', locales: ['en', 'fr'] }, token);
+  await call(`/projects/${zipForReceipt.id}/import/en`, { entries: { 'bundle.saved': 'Accepted translation' } }, token);
+  const mixed = [...new Uint8Array(await (await fetch(`${API}/projects/${zipForReceipt.id}/export-bundle/json`,
+    { headers: { Authorization: `Bearer ${token}` } })).arrayBuffer())];
+  await page.evaluate(bytes => {
+    const input = document.querySelector('[name=bundleFile]'), data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(bytes)], 'mixed.zip', { type: 'application/zip' }));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, mixed);
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice'));
+  check('bundle receipt distinguishes successful writes from skipped entries', await page.$eval('.notice', e =>
+    e.classList.contains('import-warning') && e.textContent.includes('en: 1 created, 1 updated') &&
+    e.textContent.includes('skipped fr.json') && e.textContent.includes('Successful changes are not rolled back')));
+  const updated = await call(`${P}/export/en?flat=true`, null, token);
+  check('valid locale writes remain applied alongside a skipped locale', updated['bundle.saved'] === 'Accepted translation');
+  await page.$eval('.notice', e => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: '/downloads/editor-bundle-skipped.png' });
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForSelector('[aria-label="alpha in en"]');
   let held,imports=0,reads=0,puts=0,failImport=false;await page.setRequestInterception(true);page.on('request',req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import-bundle/`)){imports++;if(failImport)return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'PRIVATE_BUNDLE_ERROR'})});held=req;return;}if(req.method()==='PUT'&&path.endsWith('/translations'))puts++;if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();});
   const pick=async()=>page.evaluate(bytes=>{const input=document.querySelector('[name=bundleFile]'),data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],'bundle.zip',{type:'application/zip'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},[...new Uint8Array(zip)]);
   await page.$eval('[aria-label="alpha in en"]',e=>{e.value='Existing local draft';e.dispatchEvent(new Event('input',{bubbles:true}));});await pick();await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('Bundle import unavailable'));check('dirty local draft blocks bundle before request',imports===0&&puts===0);await page.screenshot({path:'/downloads/editor-bundle-draft-blocked.png',fullPage:false});
