@@ -80,12 +80,23 @@ try {
     assert.equal(asset.headers.get('cache-control'), 'public, max-age=31536000, immutable', `cache policy for ${name}`);
     await asset.arrayBuffer();
   }
+  const main = assetsWithHash.find(name => name.startsWith('main-'));
+  assert.ok(main, 'the built shell must link the main entry script');
+  const compressed = await fetch(`${web}/${main}`, { headers: { 'Accept-Encoding': 'gzip' } });
+  assert.equal(compressed.headers.get('content-encoding'), 'gzip', 'main script should use gzip when accepted');
+  assert.match(compressed.headers.get('vary') ?? '', /(?:^|,\s*)Accept-Encoding(?:,|$)/i);
+  assert.deepEqual(Buffer.from(await compressed.arrayBuffer()), readFileSync(join(webRoot,main)));
+  const plain = await fetch(`${web}/${main}`, { headers: { 'Accept-Encoding': 'identity' } });
+  assert.equal(plain.headers.get('content-encoding'), null);
+  assert.deepEqual(Buffer.from(await plain.arrayBuffer()), readFileSync(join(webRoot,main)));
+  console.log('PASS nginx negotiates Angular asset compression without changing the script');
   const missing = await fetch(`${web}/main-ZZZZ9999.js`);
   assert.equal(missing.status, 404);
   assert.ok(!missing.headers.get('cache-control')?.includes('immutable'), 'missing asset must not get the immutable policy');
   await missing.arrayBuffer();
   const embed = await fetch(`${web}/embed/host.js`);
   assert.equal(embed.headers.get('cache-control'), 'no-cache', 'embed script keeps the API cache policy');
+  assert.equal(embed.headers.get('content-encoding'), null, 'the build asset compression rule must not affect embed routes');
   await embed.arrayBuffer();
   console.log('PASS nginx caches only successful fingerprinted build assets as immutable');
   const zipSource = execFileSync('node_modules/.bin/esbuild',['apps/api/src/app/translations/zip.ts','--bundle','--platform=node','--format=esm']);
