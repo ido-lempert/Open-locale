@@ -25,7 +25,7 @@ password=$(openssl rand -hex 24)
 printf '%s\n' "$password" > "$work/password"
 share=()
 if [[ -n ${PG_SHARE_DIR:-} ]]; then share=(-L "$PG_SHARE_DIR"); fi
-"$server/initdb" -D "$work/cluster" "${share[@]}" --username=fixture --pwfile="$work/password" --auth=scram-sha-256 --no-locale > "$work/init.log" 2>&1 || { tail -20 "$work/init.log"; exit 1; }
+"$server/initdb" -D "$work/cluster" "${share[@]}" --username=fixture --pwfile="$work/password" --auth=scram-sha-256 --encoding=UTF8 --no-locale > "$work/init.log" 2>&1 || { tail -20 "$work/init.log"; exit 1; }
 rm -- "$work/password"
 "$server/pg_ctl" -D "$work/cluster" -l "$work/postgres.log" -o "-p $port -k $work -h 127.0.0.1" -w -t 10 start || { tail -20 "$work/postgres.log"; exit 1; }
 config="$work/pgservice.conf"
@@ -39,15 +39,45 @@ mkdir "$work/project"
 cp -R -- prisma "$work/project/prisma"
 (cd "$work/project"; env -i PATH="$PATH" HOME="$work" DATABASE_URL="postgresql://fixture:$password@127.0.0.1:$port/backup_source" \
   "$root/node_modules/.bin/prisma" migrate deploy) > "$work/migrations.log" 2>&1 || { tail -20 "$work/migrations.log"; exit 1; }
-pg psql -X --dbname=service=source --set=ON_ERROR_STOP=1 --command="CREATE TABLE backup_fixture (message text NOT NULL); INSERT INTO backup_fixture VALUES ('restored wording');"
+pg psql -X --dbname=service=source --set=ON_ERROR_STOP=1 <<'SQL'
+WITH fixture_team AS (
+  INSERT INTO teams (id, name, "updatedAt") VALUES (gen_random_uuid(), 'Backup rehearsal', now()) RETURNING id
+), fixture_project AS (
+  INSERT INTO projects (id, "teamId", name, slug, "updatedAt")
+  SELECT gen_random_uuid(), id, 'Backup rehearsal', 'backup-rehearsal', now() FROM fixture_team RETURNING id
+), fixture_locale AS (
+  INSERT INTO project_locales ("projectId", code)
+  SELECT id, 'he' FROM fixture_project RETURNING "projectId", code
+), fixture_branch AS (
+  INSERT INTO branches (id, "projectId", name)
+  SELECT gen_random_uuid(), id, 'main' FROM fixture_project RETURNING id, "projectId"
+), fixture_key AS (
+  INSERT INTO keys (id, "projectId", "branchId", name, "isPlural", "updatedAt")
+  SELECT gen_random_uuid(), "projectId", id, 'mail.count', true, now() FROM fixture_branch RETURNING id, "projectId"
+)
+INSERT INTO translations ("keyId", "projectId", "localeCode", value, status, version, "pluralForms", "updatedAt")
+SELECT fixture_key.id, fixture_key."projectId", fixture_locale.code, 'הודעות', 'REVIEWED', 3,
+       '{"one":"הודעה אחת","other":"הודעות"}', now()
+FROM fixture_key JOIN fixture_locale USING ("projectId");
+SQL
 ( set -C; pg pg_dump --dbname=service=source > "$work/backup.sql" )
 restore() { pg psql --no-psqlrc --dbname="service=$1" --single-transaction --set=ON_ERROR_STOP=1 --file="$2"; }
 restore restored "$work/backup.sql" > "$work/restore.log" 2>&1 || { tail -20 "$work/restore.log"; exit 1; }
-value=$(pg psql -X --dbname=service=restored -Atc 'SELECT message FROM backup_fixture')
+matching=$(pg psql -X --dbname=service=restored -At <<'SQL'
+SELECT count(*) FROM translations t
+JOIN keys k ON t."keyId" = k.id
+JOIN projects p ON p.id = t."projectId"
+JOIN branches b ON b.id = k."branchId"
+WHERE p.slug = 'backup-rehearsal' AND b.name = 'main' AND k.name = 'mail.count' AND k."isPlural"
+  AND t."localeCode" = 'he' AND t.value = 'הודעות' AND t.status = 'REVIEWED' AND t.version = 3
+  AND t."pluralForms"::jsonb = '{"one":"הודעה אחת","other":"הודעות"}'::jsonb;
+SQL
+)
 migrations=$(pg psql -X --dbname=service=restored -Atc 'SELECT count(*) FROM _prisma_migrations')
 source_migrations=$(pg psql -X --dbname=service=source -Atc 'SELECT count(*) FROM _prisma_migrations')
-[[ $value == 'restored wording' && $migrations -gt 0 && $migrations == "$source_migrations" ]]
-echo 'PASS plain backup restores the fixture value and migration history'
+[[ $matching -eq 1 ]] || { echo 'FAIL restored translation or metadata did not match the fixture' >&2; exit 1; }
+[[ $migrations -gt 0 && $migrations == "$source_migrations" ]]
+echo 'PASS plain backup restores the reviewed plural translation and migration history'
 cp -- "$work/backup.sql" "$work/broken.sql"
 printf '\nSELECT * FROM backup_missing_table;\n' >> "$work/broken.sql"
 rc=0; restore rejected "$work/broken.sql" > "$work/rejected.log" 2>&1 || rc=$?

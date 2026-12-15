@@ -128,9 +128,9 @@ before relying on the backup.
 
 For a dry rehearsal with fixture data, use `npm run test:backup-restore` on
 a dev machine with matching PostgreSQL server and client tools. It launches
-a disposable local server and checks the successful restore and rollback
-paths; it does not read your backups or run Compose. If the server binaries
-are not in the directory from `pg_config --bindir`, set `PG_SERVER_BIN` to
-their directory.
+a disposable local server. It checks that a reviewed plural translation
+and the migration history restore, and that invalid SQL rolls back. It does
+not read your backups or run Compose. If the server binaries are not in the
+directory from `pg_config --bindir`, set `PG_SERVER_BIN` to their directory.
 
 `docker compose down` keeps the volume; `docker compose down -v` deletes it.
