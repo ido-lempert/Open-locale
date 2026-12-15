@@ -229,9 +229,10 @@ async function pull() {
   const suffix = format === 'json' ? '' : `/${format}`;
   const res = await api(`/projects/${project}/export/${locale}${suffix}${branchQuery()}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
-  const text = await res.text();
-  if (out) { writeExport(out, text, noClobber); console.log(`wrote ${out} (${locale}, ${format})`); }
-  else process.stdout.write(text);
+  // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
+  const bytes = Buffer.from(await res.arrayBuffer());
+  if (out) { writeExport(out, bytes, noClobber); console.log(`wrote ${out} (${locale}, ${format})`); }
+  else process.stdout.write(bytes);
 }
 
 async function keys() {

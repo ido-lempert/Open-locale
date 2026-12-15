@@ -136,13 +136,14 @@ test('rejects missing credentials and invalid flag combinations before HTTP', as
 });
 
 test('pull chooses the format and branch and writes the raw payload with -o', async (t) => {
-  const payload = 'key,he\ngreeting,שלום\n';
+  const payload = '\uFEFFkey,he\r\ngreeting,שלום\r\n';
   const { run, read, requests } = await fixture(t, () => ({ status: 200, body: payload }));
   const result = await run(['pull', '--locale', 'he', '--format', 'csv', '--branch', 'a/b', '-o', 'he.csv']);
   assert.deepEqual(result, { code: 0, stdout: 'wrote he.csv (he, csv)\n', stderr: '' });
   assert.equal(await read('he.csv'), payload);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].path, '/api/projects/env-project/export/he/csv?branch=a%2Fb');
+  assert.deepEqual(await run(['pull', '--locale', 'he', '--format', 'csv']), { code: 0, stdout: payload, stderr: '' });
 });
 
 test('push --dry-run sends preview and branch flags with JSON; failed preview exits 1', async (t) => {
