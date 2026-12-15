@@ -389,3 +389,19 @@ test('API redirects stop the command rather than silently using another path', a
     ['GET', '/api/projects/env-project/keys'], ['POST', '/api/projects/env-project/import/en'],
   ]);
 });
+
+test('invalid config fields fail locally without exposing their values', async (t) => {
+  const { run, write, requests } = await fixture(t);
+  const noEnv = { OPENLOCALE_URL: undefined, OPENLOCALE_TOKEN: undefined, OPENLOCALE_PROJECT: undefined };
+  await write('open-locale.json', 'null');
+  assertFailure(await run(['keys'], noEnv), /open-locale.json must contain an object/);
+  await write('open-locale.json', '{"url":12,"token":"fixture","project":"fixture"}');
+  assertFailure(await run(['keys'], noEnv), /API URL must be an absolute HTTP or HTTPS URL/);
+  const privateUrl = 'http://synthetic-private:password@127.0.0.1:3000';
+  const result = await run(['keys'], { OPENLOCALE_URL: privateUrl });
+  assertFailure(result, /API URL must be an absolute HTTP or HTTPS URL/);
+  assert.ok(!result.stderr.includes('synthetic-private'));
+  await write('open-locale.json', '{"token":12,"project":"fixture"}');
+  assertFailure(await run(['keys'], noEnv), /API token must be a nonempty string/);
+  assert.deepEqual(requests, []);
+});

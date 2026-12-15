@@ -92,14 +92,22 @@ function config() {
   if (existsSync('open-locale.json')) {
     try { file = JSON.parse(readFileSync('open-locale.json', 'utf8')); }
     catch { fail('open-locale.json is not valid JSON'); }
+    if (!file || typeof file !== 'object' || Array.isArray(file)) fail('open-locale.json must contain an object');
   }
   const url = process.env.OPENLOCALE_URL ?? file.url ?? 'http://localhost:3000';
   const token = process.env.OPENLOCALE_TOKEN ?? file.token;
   const project = process.env.OPENLOCALE_PROJECT ?? file.project;
   if (!token) fail('no API token: set OPENLOCALE_TOKEN or "token" in open-locale.json (create one under project settings)');
   if (!project) fail('no project id: set OPENLOCALE_PROJECT or "project" in open-locale.json');
+  if (typeof token !== 'string' || !token.trim()) fail('API token must be a nonempty string');
+  if (typeof project !== 'string' || !project.trim()) fail('project id must be a nonempty string');
+  const invalidUrl = () => fail('API URL must be an absolute HTTP or HTTPS URL without credentials, a query, or a fragment');
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || /[?#]/.test(url)) invalidUrl();
+  let parsed;
+  try { parsed = new URL(url); } catch { invalidUrl(); }
+  if (parsed.username || parsed.password || !['http:', 'https:'].includes(parsed.protocol)) invalidUrl();
   sensitive.push(token); // scrub() masks this exact value wherever a server echoes it
-  return { url: url.replace(/\/$/, ''), token, project };
+  return { url: parsed.href.replace(/\/$/, ''), token, project };
 }
 
 async function api(path, { method = 'GET', body, raw = false, zip = false } = {}) {
