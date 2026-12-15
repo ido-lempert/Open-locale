@@ -27,6 +27,16 @@ const messages = {
   pass('ICU/simple and printf interpolation resolve explicit values');
 }
 
+// A substitution is data, even when it looks like another placeholder.
+{
+  const formatter = createMessageFormatter({ message: '%s: {name} (%2$d)', mixed: '%s {name}', repeat: '{name} {name}' });
+  assert.equal(formatter.format('message', { 1: '{later}', 2: 7, name: '%3$s' }), '{later}: %3$s (7)');
+  pass('substituted text is not reparsed');
+  assert.equal(formatter.format('mixed', { name: 'tail', first: 'head' }), 'head tail');
+  assert.deepEqual(formatter.parameterNames('repeat'), ['name']);
+  pass('named parameters remain reserved and discovery is unique');
+}
+
 // 2. Missing, unused or mistyped parameters reject; no placeholder is guessed.
 {
   const formatter = createMessageFormatter(messages);
@@ -66,15 +76,17 @@ for (const [label, value] of [
   pass(`message map ${label} rejects`);
 }
 
-// 5. Literal braces and unknown ICU syntax stay text rather than becoming
-// markup. QA treats every {token} as a placeholder, so this renderer rejects
-// an unrecognized one instead of silently dropping or evaluating it.
-{
-  const formatter = createMessageFormatter({ icu: '{count, plural, one{# file} other{# files}}' });
-  let error; try { formatter.format('icu', { count: 2 }); } catch (e) { error = e; }
-  assert(error instanceof OpenLocaleError);
-  assert.equal(error.message, 'formatMessage: missing value for {# file} in icu');
-  pass('full ICU plural syntax rejects instead of evaluating');
+// Selector syntax must reject even if every inner brace has a supplied value.
+for (const [kind, text, params] of [
+  ['plural', '{count, plural, one{single} other{many}}', { single: '1', many: '2' }],
+  ['select', 'Hi {gender, select, female{one} other{two}}', { one: 'A', two: 'B' }],
+  ['selectordinal', '{ count , selectordinal , one{first} other{later}}', { first: '1st', later: '4th' }],
+]) {
+  const formatter = createMessageFormatter({ message: text });
+  const unsupported = { name: 'OpenLocaleError', message: 'Unsupported ICU selector syntax in message' };
+  assert.throws(() => formatter.format('message', params), unsupported);
+  assert.throws(() => formatter.parameterNames('message'), unsupported);
+  pass(`unsupported ICU ${kind} rejects in both entry points`);
 }
 
 // 6. Convenience helper matches a bound formatter and does not mutate the map.

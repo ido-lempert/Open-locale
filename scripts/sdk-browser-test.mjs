@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 const source = readFileSync('libs/sdk/src/index.mjs');
 const renderSource = readFileSync('libs/sdk/src/render.mjs');
-const bundledSource = source.toString('utf8').replace("export { createMessageFormatter, formatMessage } from './render.mjs';", renderSource.toString('utf8').replace("import { OpenLocaleError } from './index.mjs';", ''));
 let browser;
 const transportReads = [];
 const redirectReads = [];
@@ -33,7 +32,8 @@ const server = createServer(async (req, res) => {
     if (req.headers['if-none-match'] === '"transport-v1"') { res.statusCode = 304; res.end(); }
     else res.end(req.url.includes('/tampered/') ? transportBody + ' ' : transportBody);
   }
-  else if (req.url === '/sdk.mjs') { res.setHeader('Content-Type', 'text/javascript'); res.end(bundledSource); }
+  else if (req.url === '/index.mjs') { res.setHeader('Content-Type', 'text/javascript'); res.end(source); }
+  else if (req.url === '/render.mjs') { res.setHeader('Content-Type', 'text/javascript'); res.end(renderSource); }
   else if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>Local SDK contract</title>'); }
   else { res.statusCode = 404; res.end(); }
 });
@@ -45,14 +45,14 @@ try {
   await page.setRequestInterception(true);
   const unexpected = [];
   page.on('request', req => {
-    const allowed = ['/', '/sdk.mjs', '/favicon.ico', '/api/projects/transport/ota/latest?locale=en', '/api/projects/tampered/ota/latest?locale=en', '/redirect-target',
+    const allowed = ['/', '/index.mjs', '/render.mjs', '/favicon.ico', '/api/projects/transport/ota/latest?locale=en', '/api/projects/tampered/ota/latest?locale=en', '/redirect-target',
       ...[301, 302, 303, 307, 308].flatMap(status => [`/api/projects/redirect-${status}`, `/api/projects/redirect-${status}/ota/latest?locale=en`])];
     if (allowed.some(path => req.url() === origin + path)) req.continue();
     else { unexpected.push(req.url()); req.abort(); }
   });
   await page.goto(origin, { waitUntil: 'networkidle0' });
   const results = await page.evaluate(async () => {
-    const { createClient, OpenLocaleError, createMessageFormatter } = await import('/sdk.mjs');
+    const { createClient, OpenLocaleError, createMessageFormatter } = await import('/index.mjs');
     if (!globalThis.isSecureContext || !crypto.subtle) throw new Error('Native WebCrypto unavailable');
     const encoder = new TextEncoder(), bundle = { version: 1, branch: 'main', translations: { key: 'שלום 😀 �' } };
     const canonical = encoder.encode(JSON.stringify(bundle));
@@ -72,10 +72,12 @@ try {
     const formatter = createMessageFormatter(messages);
     if (formatter.format('greeting', { name: 'Ronen' }) !== 'Hello Ronen') throw new Error('Failed ICU/simple render');
     results.push('ICU/simple render');
+    if (formatter.format('greeting', { name: '%s {notAToken}' }) !== 'Hello %s {notAToken}') throw new Error('Failed literal insertion');
+    results.push('literal insertion');
     if (formatter.format('printf', { 1: 'file', 2: 42 }) !== 'Saved file in 42 ms') throw new Error('Failed printf render');
     results.push('printf render');
     const invalidRender = (() => { try { return formatter.format('plural', { count: 2 }); } catch (e) { return e; } })();
-    if (!(invalidRender instanceof OpenLocaleError) || invalidRender.message !== 'formatMessage: missing value for {# file} in plural') throw new Error('Failed unsupported ICU rejection');
+    if (!(invalidRender instanceof OpenLocaleError) || invalidRender.message !== 'Unsupported ICU selector syntax in plural') throw new Error('Failed unsupported ICU rejection');
     results.push('unsupported ICU plural rejected');
     for (const [label, bytes, digestBytes, expected] of tests) {
       const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', digestBytes ?? bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -112,7 +114,7 @@ try {
     }
     return results;
   });
-  assert.equal(results.length, 29);
+  assert.equal(results.length, 30);
   assert.equal(redirectTargetReads, 0, 'Redirect destination must receive no request');
   assert.deepEqual(redirectReads, [301, 302, 303, 307, 308].flatMap(status => [
     { path: `/api/projects/redirect-${status}`, token: 'test-only', method: 'GET', body: '' },
@@ -126,7 +128,7 @@ try {
   ]);
   assert.deepEqual(unexpected, []);
   for (const label of results) console.log(`PASS native browser SDK ${label}`);
-  console.log('SDK browser contract 29 checks passed');
+  console.log('SDK browser contract 30 checks passed');
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

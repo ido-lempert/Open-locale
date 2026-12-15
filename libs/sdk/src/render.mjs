@@ -5,9 +5,16 @@
 // unresolved, unknown, extra or mistyped value rejects instead of guessing.
 import { OpenLocaleError } from './index.mjs';
 
-// Match the QA service's recognized families exactly (qa.service.ts).
+// Recognize the simple brace and printf families from QA.
 const ICU_TOKEN = /\{([^{}]+)\}/g;
-const PRINTF_TOKEN = /%([0-9]*)\$?([sdif])/g;
+const TEMPLATE_TOKEN = /\{([^{}]+)\}|%([0-9]*)\$?([sdif])/g;
+const ICU_SELECTOR = /\{\s*[^\s{},]+\s*,\s*(?:plural|select|selectordinal)\s*,/;
+
+function assertSupported(message, key) {
+  if (ICU_SELECTOR.test(message)) {
+    throw new OpenLocaleError(0, `Unsupported ICU selector syntax in ${key}`, '');
+  }
+}
 
 // Sequential printf placeholders are positional: the first bare %s/%d/%i/%f
 // consumes the first parameter that has not already supplied another token,
@@ -33,10 +40,15 @@ export function createMessageFormatter(translations) {
       throw new OpenLocaleError(0, 'formatMessage: params must be a plain object', '');
     }
     const message = translations[key];
+    assertSupported(message, key);
     const used = new Set();
-    const text = message
-      .replace(ICU_TOKEN, (_whole, rawName) => {
-        const name = rawName;
+    // Named tokens reserve their parameters regardless of where they appear.
+    // Replace only tokens from the original message, never from inserted text.
+    const reserved = new Set(placeholderNames(message));
+    const entries = Object.keys(params);
+    const text = message.replace(TEMPLATE_TOKEN, (whole, named, position, conversion) => {
+      if (named !== undefined) {
+        const name = named;
         if (!hasOwnParam(params, name)) {
           throw new OpenLocaleError(0, `formatMessage: missing value for {${name}} in ${key}`, '');
         }
@@ -46,28 +58,26 @@ export function createMessageFormatter(translations) {
         }
         used.add(name);
         return String(value);
-      })
-      .replace(PRINTF_TOKEN, (whole, position, conversion) => {
-        const entries = Object.keys(params);
-        const name = position ? position : entries.find((candidate) => !used.has(candidate)) ?? null;
-        if (name === null || !hasOwnParam(params, name)) {
-          throw new OpenLocaleError(0, `formatMessage: no value for ${whole} in ${key}`, '');
+      }
+      const name = position || (entries.find((candidate) => !reserved.has(candidate) && !used.has(candidate)) ?? null);
+      if (name === null || !hasOwnParam(params, name)) {
+        throw new OpenLocaleError(0, `formatMessage: no value for ${whole} in ${key}`, '');
+      }
+      const value = params[name];
+      used.add(name);
+      if (conversion === 's') {
+        if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+          throw new OpenLocaleError(0, `formatMessage: value for %${name}$s in ${key} must be printable`, '');
         }
-        const value = params[name];
-        used.add(name);
-        if (conversion === 's') {
-          if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
-            throw new OpenLocaleError(0, `formatMessage: value for %${name}$s in ${key} must be printable`, '');
-          }
-          return String(value);
-        }
-        const number = typeof value === 'number' ? value : Number(value);
-        if (!Number.isFinite(number)) {
-          throw new OpenLocaleError(0, `formatMessage: value for ${whole} in ${key} must be numeric`, '');
-        }
-        return conversion === 'f' ? String(number) : String(Math.trunc(number));
-      });
-    for (const name of Object.keys(params)) {
+        return String(value);
+      }
+      const number = typeof value === 'number' ? value : Number(value);
+      if (!Number.isFinite(number)) {
+        throw new OpenLocaleError(0, `formatMessage: value for ${whole} in ${key} must be numeric`, '');
+      }
+      return conversion === 'f' ? String(number) : String(Math.trunc(number));
+    });
+    for (const name of entries) {
       if (!used.has(name)) {
         throw new OpenLocaleError(0, `formatMessage: unused parameter ${name} for ${key}`, '');
       }
@@ -77,7 +87,9 @@ export function createMessageFormatter(translations) {
   return { format, parameterNames: (key) => {
     if (typeof key !== 'string' || key === '') throw new OpenLocaleError(0, 'parameterNames: key must be a non-empty string', '');
     if (!Object.hasOwn(translations, key)) throw new OpenLocaleError(0, `parameterNames: unknown key ${key}`, '');
-    return placeholderNames(translations[key]).sort();
+    const message = translations[key];
+    assertSupported(message, key);
+    return [...new Set(placeholderNames(message))].sort();
   } };
 }
 
