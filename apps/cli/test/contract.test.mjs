@@ -30,7 +30,8 @@ async function fixture(t, reply = () => json({ message: 'unexpected request' }, 
       body: Buffer.concat(chunks).toString('utf8'),
     };
     requests.push(request);
-    const { status, body, headers } = await reply(request);
+    const { status, body, headers, disconnect } = await reply(request);
+    if (disconnect) { req.socket.destroy(); return; }
     res.writeHead(status, headers);
     res.end(body);
   });
@@ -414,4 +415,12 @@ test('CLI keeps project and locale values inside their URL path segments', async
   assertFailure(await run(['pull', '--locale', '..']), /locale must not be a dot path segment/);
   assertFailure(await run(['keys'], { OPENLOCALE_PROJECT: '.' }), /project id must not be a dot path segment/);
   assert.equal(requests.length, 1);
+});
+
+test('a lost API connection gives a concise error and never replays an import', async (t) => {
+  const { run, write, requests } = await fixture(t, () => ({ disconnect: true }));
+  await write('en.json', '{}');
+  assertFailure(await run(['push', 'en.json', '--locale', 'en']), /^error: API request failed before a response; check whether the import applied before retrying\n$/);
+  assertFailure(await run(['keys']), /^error: API request failed before a response; check the server URL and connection\n$/);
+  assert.deepEqual(requests.map(({method}) => method), ['POST', 'GET']);
 });

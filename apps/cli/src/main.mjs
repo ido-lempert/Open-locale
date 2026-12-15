@@ -118,12 +118,18 @@ function config() {
 
 async function api(path, { method = 'GET', body, raw = false, zip = false } = {}) {
   const { url, token } = config();
-  const res = await fetch(`${url}/api${path}`, {
-    method,
-    redirect: 'manual',
-    headers: { 'Content-Type': zip ? 'application/zip' : 'application/json', 'X-Api-Key': token },
-    body: zip ? body : body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`${url}/api${path}`, {
+      method,
+      redirect: 'manual',
+      headers: { 'Content-Type': zip ? 'application/zip' : 'application/json', 'X-Api-Key': token },
+      body: zip ? body : body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    const advice = method === 'GET' ? 'check the server URL and connection' : 'check whether the import applied before retrying';
+    fail(`API request failed before a response; ${advice}`);
+  }
   if ([301, 302, 303, 307, 308].includes(res.status)) {
     const check = method === 'GET' ? ' and try again' : '; check whether the import applied before retrying';
     fail(`API returned a redirect; set the configured URL to the final Open-locale server URL${check}`);
