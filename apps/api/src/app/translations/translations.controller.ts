@@ -38,72 +38,84 @@ export class TranslationsController {
   }
 
   @Get('export/:locale/csv')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   exportCsv(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('mode') mode?: unknown, @Query('branch') branch?: unknown) {
     return this.translations.exportCsv(user.userId, projectId, locale, mode, branch);
   }
 
   @Get('export/:locale/android')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/xml; charset=utf-8')
   exportAndroid(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportAndroid(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/stringsdict')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/xml; charset=utf-8')
   exportStringsdict(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportStringsdict(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/ios')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/plain; charset=utf-8')
   exportIos(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportIos(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/po')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/plain; charset=utf-8')
   exportPo(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportPo(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/pot')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/plain; charset=utf-8')
   exportPot(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportPot(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/xliff')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/x-xliff+xml; charset=utf-8')
   exportXliff(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportXliff(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/resx')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/xml; charset=utf-8')
   exportResx(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportResx(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/properties')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/x-java-properties; charset=utf-8')
   exportProperties(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportProperties(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/arb')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/arb+json; charset=utf-8')
   exportArb(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportArb(user.userId, projectId, locale, branch);
   }
 
   @Get('export/:locale/yaml')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/yaml; charset=utf-8')
   exportYaml(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
     return this.translations.exportYaml(user.userId, projectId, locale, branch);
   }
 
   @Get('export-bundle/:format')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/zip')
   async exportBundle(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('format') format: string, @Query('branch') branch: unknown, @Query('mode') mode: unknown, @Res({ passthrough: true }) res: Response) {
     const { zip, filename } = await this.translations.exportBundle(user.userId, projectId, format, branch, mode);
@@ -112,6 +124,7 @@ export class TranslationsController {
   }
 
   @Get('tm/:locale/tmx')
+  @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/x-tmx+xml; charset=utf-8')
   exportTmx(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string) {
     return this.translations.exportTmx(user.userId, projectId, locale);

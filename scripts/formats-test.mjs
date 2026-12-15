@@ -43,6 +43,17 @@ try {
   const proj = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT', slug: 'fmt', locales: ['en', 'he'] } })).json;
   const P = `/projects/${proj.id}`;
 
+  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
+  const exportHeaders = { Authorization: `Bearer ${at}` };
+  const exportPaths = ['/export/en', ...formatExports.map(f => `/export/en/${f}`), '/export-bundle/json', '/tm/he/tmx'];
+  const badCachePaths = [];
+  for (const path of exportPaths) {
+    const response = await fetch(`${API}${P}${path}`, { headers: exportHeaders });
+    if (response.status !== 200 || response.headers.get('cache-control') !== 'no-store') badCachePaths.push(path);
+    await response.arrayBuffer();
+  }
+  check('authenticated translation and memory exports explicitly forbid caching', badCachePaths.length === 0, badCachePaths.join(', '));
+
   for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml']) {
     const path = `${API}${P}/export/en/${format}`;
     const headers = { Authorization: `Bearer ${at}` };
