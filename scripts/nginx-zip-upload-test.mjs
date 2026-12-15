@@ -1,12 +1,15 @@
-// Optional local integration check. Requires a built API and nginx on PATH,
+// Optional local integration check. Requires built API/web apps and nginx on PATH,
 // or set NGINX_BIN to a compatible nginx executable. No Docker required.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import EmbeddedPostgres from 'embedded-postgres';
+import { checkCompose } from './lib/compose-smoke.mjs';
+const webRoot = resolve('dist/apps/web/browser');
+assert.ok(readFileSync(join(webRoot, 'index.html')).includes('<ol-root'), 'Build the web app first: npx nx build web');
 const d = mkdtempSync(join(tmpdir(), 'ol-nginx-runtime-'));
 const nginx = process.env.NGINX_BIN || 'nginx';
 const PG_PORT = 55891, apiPort = 3075, webPort = 4275;
@@ -30,13 +33,15 @@ try {
   await ready(direct+'/health');
   const {accessToken} = await call(direct, '/auth/signup', {email:'nginx-fixture@example.test',password:'fixture-pass1234',displayName:'Fixture'});
   const {id} = await call(direct, '/projects', {name:'Nginx fixture',slug:'nginx-fixture',baseLocale:'en',locales:['en','he']}, accessToken);
-  const src = readFileSync('apps/web/nginx.conf','utf8').replace('listen 80;',`listen 127.0.0.1:${webPort};`).replaceAll('http://api:3000',`http://127.0.0.1:${apiPort}`);
+  const src = readFileSync('apps/web/nginx.conf','utf8').replace('listen 80;',`listen 127.0.0.1:${webPort};`).replaceAll('http://api:3000',`http://127.0.0.1:${apiPort}`).replace('root /usr/share/nginx/html;', `root ${JSON.stringify(webRoot)};`);
   const conf = join(d,'nginx.conf');
   mkdirSync(join(d,'body'));
-  writeFileSync(conf, `pid ${d}/nginx.pid; error_log stderr; events {} http { access_log off; client_body_temp_path ${d}/body; proxy_temp_path ${d}/proxy; fastcgi_temp_path ${d}/fastcgi; uwsgi_temp_path ${d}/uwsgi; scgi_temp_path ${d}/scgi; ${src} }`);
+  writeFileSync(conf, `pid ${d}/nginx.pid; error_log stderr; events {} http { types { text/html html; application/javascript js; } access_log off; client_body_temp_path ${d}/body; proxy_temp_path ${d}/proxy; fastcgi_temp_path ${d}/fastcgi; uwsgi_temp_path ${d}/uwsgi; scgi_temp_path ${d}/scgi; ${src} }`);
   execFileSync(nginx,['-t','-p',d,'-c',conf],{stdio:'inherit'});
   proxy = spawn(nginx,['-p',d,'-c',conf,'-g','daemon off;'],{stdio:['ignore','ignore','inherit']});
   await ready(through+'/health');
+  assert.equal(await checkCompose({ api: `http://127.0.0.1:${apiPort}`, web: `http://127.0.0.1:${webPort}` }), 0,
+    'nginx must serve the built app, deep links and editor assets as well as proxying API health');
   const zipSource = execFileSync('node_modules/.bin/esbuild',['apps/api/src/app/translations/zip.ts','--bundle','--platform=node','--format=esm']);
   const {buildZip} = await import('data:text/javascript;base64,'+zipSource.toString('base64'));
   const bundle = buildZip([{name:'en.json',data:Buffer.from('{"verified":"through nginx"}'+ ' '.repeat(1150000))}]);

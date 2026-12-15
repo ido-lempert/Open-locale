@@ -63,9 +63,9 @@ It also checks that `/embed/host.js` returns the in-context editor script, not
 the Angular fallback page. Any failed check exits nonzero and names the path.
 This tests startup and routing, not sign-in or browser rendering.
 
-To verify ZIP routing separately on a dev machine with nginx and a built API,
-run `npm run test:nginx-zip-upload`. It starts an isolated loopback proxy,
-API and PostgreSQL fixture, not the Compose stack. Set `NGINX_BIN` if nginx is
+To verify the smoke routes and ZIP upload separately on a dev machine with
+nginx and built web/API apps, run `npm run test:nginx-zip-upload`. It starts
+an isolated loopback proxy, API and PostgreSQL fixture, not the Compose stack. Set `NGINX_BIN` if nginx is
 not on your PATH.
 
 ## 5. OTA bundles behind a proxy
