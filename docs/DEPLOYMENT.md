@@ -82,7 +82,12 @@ starts in production mode with disposable secrets and does not inherit worker
 or provider configuration. The fixture also restarts the API process and checks
 that nginx recovers and the saved translation is still accessible. It does not
 start Compose or test a Docker volume. Set `NGINX_BIN` or
-`PUPPETEER_EXECUTABLE_PATH` if needed.
+`PUPPETEER_EXECUTABLE_PATH` if needed. The test normally uses embedded
+PostgreSQL. To rehearse with the same major version as Compose, set
+`PG_SERVER_BIN` to a PostgreSQL 16 server/client binary directory. The test
+still creates a disposable local cluster and never uses an existing database. If
+you are using unpacked binaries and `initdb` needs the matching share
+directory, set `PG_SHARE_DIR`.
 
 ## 5. OTA bundles behind a proxy
 

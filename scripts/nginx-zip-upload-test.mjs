@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import puppeteer from 'puppeteer-core';
@@ -12,10 +12,45 @@ import EmbeddedPostgres from 'embedded-postgres';
 import { checkCompose } from './lib/compose-smoke.mjs';
 const webRoot = resolve('dist/apps/web/browser');
 assert.ok(readFileSync(join(webRoot, 'index.html')).includes('<ol-root'), 'Build the web app first: npx nx build web');
+const serverBin = process.env.PG_SERVER_BIN;
+if (serverBin) for (const command of ['initdb', 'pg_ctl', 'postgres', 'createdb']) {
+  assert.ok(existsSync(join(serverBin, command)), `PG_SERVER_BIN must contain ${command}`);
+}
+process.exitCode = 1;
 const d = mkdtempSync(join(tmpdir(), 'ol-nginx-runtime-'));
 const nginx = process.env.NGINX_BIN || 'nginx';
 const PG_PORT = 55891, apiPort = 3075, webPort = 4275;
-const pg = new EmbeddedPostgres({ databaseDir: join(d, 'pg'), user: 'postgres', password: 'postgres', port: PG_PORT, persistent: false });
+const databaseDir = join(d, 'pg');
+const password = randomBytes(24).toString('hex');
+const pg = serverBin ? localPostgres(serverBin) : new EmbeddedPostgres({
+  databaseDir, user: 'postgres', password, port: PG_PORT, persistent: false,
+});
+function localPostgres(server) {
+  const exec = (bin, args, env = undefined) => execFileSync(join(server, bin), args, { env, encoding: 'utf8', timeout: 20_000 });
+  return {
+    initialise() {
+      const passwordFile = join(d, 'db-password');
+      writeFileSync(passwordFile, `${password}\n`, { mode: 0o600 });
+      try {
+        const share = process.env.PG_SHARE_DIR ? ['-L', process.env.PG_SHARE_DIR] : [];
+        exec('initdb', ['-D', databaseDir, ...share, '--username=postgres', `--pwfile=${passwordFile}`,
+          '--auth=scram-sha-256', '--encoding=UTF8', '--no-locale']);
+      } finally { rmSync(passwordFile, { force: true }); }
+    },
+    start() {
+      exec('pg_ctl', ['-D', databaseDir, '-l', join(d, 'postgres.log'),
+        '-o', `-p ${PG_PORT} -k ${d} -h 127.0.0.1`, '-w', '-t', '10', 'start']);
+      console.log(`Using local ${exec('postgres', ['--version']).trim()}`);
+    },
+    createDatabase(name) {
+      exec('createdb', ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', name],
+        { PATH: process.env.PATH, PGPASSWORD: password });
+    },
+    stop() {
+      if (existsSync(join(databaseDir, 'postmaster.pid'))) exec('pg_ctl', ['-D', databaseDir, '-m', 'fast', '-w', '-t', '10', 'stop']);
+    },
+  };
+}
 let api, proxy, browser;
 const direct = `http://127.0.0.1:${apiPort}/api`;
 const web = `http://127.0.0.1:${webPort}`;
@@ -48,7 +83,7 @@ try {
   const env = {
     PATH: process.env.PATH,
     LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
-    DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/ol_nginx`,
+    DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${PG_PORT}/ol_nginx`,
     JWT_SECRET: randomBytes(48).toString('hex'),
     TOTP_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     PORT: String(apiPort), NODE_ENV: 'production', HOST: '127.0.0.1',
@@ -162,5 +197,8 @@ try {
 } finally {
   await browser?.close();
   for (const c of [proxy, api]) await stopChild(c);
-  await pg.stop().catch(()=>{}); rmSync(d,{recursive:true,force:true});
+  // Stop the isolated database before deleting its files.
+  await pg.stop();
+  rmSync(d,{recursive:true,force:true});
 }
+process.exitCode = 0;
