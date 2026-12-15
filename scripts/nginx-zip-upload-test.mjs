@@ -1,0 +1,57 @@
+// Optional local integration check. Requires a built API and nginx on PATH,
+// or set NGINX_BIN to a compatible nginx executable. No Docker required.
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import EmbeddedPostgres from 'embedded-postgres';
+const d = mkdtempSync(join(tmpdir(), 'ol-nginx-runtime-'));
+const nginx = process.env.NGINX_BIN || 'nginx';
+const PG_PORT = 55891, apiPort = 3075, webPort = 4275;
+const pg = new EmbeddedPostgres({ databaseDir: join(d, 'pg'), user: 'postgres', password: 'postgres', port: PG_PORT, persistent: false });
+let api, proxy;
+const direct = `http://127.0.0.1:${apiPort}/api`;
+const through = `http://127.0.0.1:${webPort}/api`;
+async function ready(url) {
+  for (let i=0;i<80;i++) { if (await fetch(url).then(r=>r.ok).catch(()=>false)) return; await new Promise(r=>setTimeout(r,100)); }
+  throw new Error(`not ready: ${url}`);
+}
+async function call(base,path,body,token) {
+  const response = await fetch(base+path, { method: body ? 'POST' : 'GET', headers: {'Content-Type': 'application/json', ...(token ? {Authorization:`Bearer ${token}`} : {})}, body: body ? JSON.stringify(body) : undefined });
+  assert.ok(response.ok, `${path}: HTTP ${response.status}`); return response.json();
+}
+try {
+  await pg.initialise(); await pg.start(); await pg.createDatabase('ol_nginx');
+  const env = {...process.env, DATABASE_URL:`postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/ol_nginx`, JWT_SECRET:'local-nginx-fixture', PORT:String(apiPort), NODE_ENV:'test', HOST:'127.0.0.1'};
+  execFileSync('node_modules/.bin/prisma',['migrate','deploy'],{env,stdio:'pipe'});
+  api = spawn(process.execPath,['dist/apps/api/main.js'],{env,stdio:'ignore'});
+  await ready(direct+'/health');
+  const {accessToken} = await call(direct, '/auth/signup', {email:'nginx-fixture@example.test',password:'fixture-pass1234',displayName:'Fixture'});
+  const {id} = await call(direct, '/projects', {name:'Nginx fixture',slug:'nginx-fixture',baseLocale:'en',locales:['en','he']}, accessToken);
+  const src = readFileSync('apps/web/nginx.conf','utf8').replace('listen 80;',`listen 127.0.0.1:${webPort};`).replaceAll('http://api:3000',`http://127.0.0.1:${apiPort}`);
+  const conf = join(d,'nginx.conf');
+  mkdirSync(join(d,'body'));
+  writeFileSync(conf, `pid ${d}/nginx.pid; error_log stderr; events {} http { access_log off; client_body_temp_path ${d}/body; proxy_temp_path ${d}/proxy; fastcgi_temp_path ${d}/fastcgi; uwsgi_temp_path ${d}/uwsgi; scgi_temp_path ${d}/scgi; ${src} }`);
+  execFileSync(nginx,['-t','-p',d,'-c',conf],{stdio:'inherit'});
+  proxy = spawn(nginx,['-p',d,'-c',conf,'-g','daemon off;'],{stdio:['ignore','ignore','inherit']});
+  await ready(through+'/health');
+  const zipSource = execFileSync('node_modules/.bin/esbuild',['apps/api/src/app/translations/zip.ts','--bundle','--platform=node','--format=esm']);
+  const {buildZip} = await import('data:text/javascript;base64,'+zipSource.toString('base64'));
+  const bundle = buildZip([{name:'en.json',data:Buffer.from('{"verified":"through nginx"}'+ ' '.repeat(1150000))}]);
+  assert.ok(bundle.length > 1024*1024);
+  const path=`/projects/${id}/import-bundle/json`;
+  const auth={Authorization:`Bearer ${accessToken}`};
+  const response=await fetch(through+path,{method:'POST',headers:{...auth,'Content-Type':'application/zip'},body:bundle});
+  assert.equal(response.status,201);
+  assert.equal((await response.json()).imported[0].translationsUpserted,1);
+  assert.equal((await call(direct,`/projects/${id}/export/en?flat=true`,null,accessToken)).verified,'through nginx');
+  console.log('PASS real nginx accepts a >1 MiB ZIP on the import route and the database contains the translation');
+  const other=await fetch(through+`/projects/${id}/import/en`,{method:'POST',headers:{...auth,'Content-Type':'application/json'},body:'{}'+' '.repeat(1150000)});
+  assert.equal(other.status,413);
+  console.log('PASS nginx retains the lower limit on regular imports');
+} finally {
+  for (const c of [proxy,api]) if (c && c.exitCode===null && c.signalCode===null) { const wait=once(c,'exit'); c.kill('SIGTERM'); await wait; }
+  await pg.stop().catch(()=>{}); rmSync(d,{recursive:true,force:true});
+}
