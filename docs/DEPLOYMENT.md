@@ -104,7 +104,26 @@ The database user and name come from the container environment, so you do not
 need to export them in your shell. Choose a new output filename for each backup;
 the command refuses to overwrite an existing file. If the command fails, do
 not use the output: it may be empty or incomplete. A database dump can contain
-sensitive project and account data. Keep it private and verify backups by
-restoring to a separate test database.
+sensitive project and account data. Keep it private.
+
+Verify a plain SQL backup on a separate, empty test database, never on the
+running application database. Use a PostgreSQL client and test server of the
+same major version as the source. Configure a local [libpq connection service](https://www.postgresql.org/docs/16/libpq-pgservice.html) named
+`openlocale-restore` for that empty test database. Keep credentials in your
+approved local credential store rather than in the command or project files.
+Verify the server, database, and user before running the restore:
+
+    psql --no-psqlrc --dbname=service=openlocale-restore --command='\conninfo'
+
+Then restore the backup you made above. Do not run SQL dumps from untrusted
+sources.
+
+    psql --no-psqlrc --dbname=service=openlocale-restore \
+      --single-transaction --set=ON_ERROR_STOP=1 --file=backup.sql
+
+For this plain dump, those options stop on a SQL error and roll back the
+restore instead of leaving a partially loaded database. After a successful
+restore, check a known project and its translations in the test database
+before relying on the backup.
 
 `docker compose down` keeps the volume; `docker compose down -v` deletes it.
