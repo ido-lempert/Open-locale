@@ -84,11 +84,24 @@ try {
       await page.$$eval('.error', nodes => nodes.some(e => e.textContent.includes('Translation JSON must have an object at the top level. Nothing was sent.'))) &&
       await page.$eval('[aria-label="alpha in en"]', e => !e.disabled));
   }
-  page.off('request', countInvalid);
   await page.$$eval('.error', nodes => nodes.find(e => e.textContent.includes('Translation JSON'))?.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-json-root-error.png'});
+  await page.evaluate(() => {
+    const input = document.querySelector('[name=previewFile]'), data = new DataTransfer();
+    data.items.add(new File(['{"broken":"', new Uint8Array([0xc3, 0x28]), '"}'], 'broken.json', { type: 'application/json' }));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') &&
+    (document.querySelector('.error') || document.querySelector('.notice')));
+  check('invalid UTF-8 preview sends nothing and leaves the grid editable', invalidPosts === 0 &&
+    await page.$$eval('.error', nodes => nodes.some(e => e.textContent.includes('not valid UTF-8'))) &&
+    await page.$eval('[aria-label="alpha in en"]', e => !e.disabled));
+  await page.$$eval('.error', nodes => nodes.find(e => e.textContent.includes('not valid UTF-8'))?.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-invalid-utf8.png'});
+  page.off('request', countInvalid);
   let held,imports=0,reads=0;await page.setRequestInterception(true);page.on('request',req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import/`)){imports++;held=req;return;}if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();});
-  const pick=async(delayed)=>page.evaluate(delayed=>{const input=document.querySelector('[name=importFile]');const data=new DataTransfer();const file=new File(['{"scoped":"value"}'],'scope.json',{type:'application/json'});if(delayed)file.text=()=>new Promise(resolve=>{window.releaseImportRead=()=>resolve('{"scoped":"value"}');});data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},delayed);
+  const pick=async(delayed)=>page.evaluate(delayed=>{const input=document.querySelector('[name=importFile]');const data=new DataTransfer();const file=new File(['{"scoped":"value"}'],'scope.json',{type:'application/json'});if(delayed)file.arrayBuffer=()=>new Promise(resolve=>{window.releaseImportRead=()=>resolve(new TextEncoder().encode('{"scoped":"value"}').buffer);});data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},delayed);
   await pick(true);await page.select('[name=ioLocale]','he');await page.evaluate(()=>window.releaseImportRead());await new Promise(r=>setTimeout(r,200));check('scope change while file bytes pending prevents any request',imports===0&&!(await page.$('.import-conflict')));
   await page.select('[name=ioFormat]','csv');await pick(false);await page.waitForSelector('.import-conflict');await page.select('[name=ioLocale]','en');check('scope change clears conflict before it can retarget a write',!(await page.$('.import-conflict'))&&imports===0);
   await page.select('[name=ioFormat]','json');await pick(false);for(let n=0;n<100&&!held;n++)await new Promise(r=>setTimeout(r,20));if(!held)throw new Error('import POST not held');await page.waitForSelector('[name=importPending]');check('pending import shows status and disables both single-file picks',await page.$eval('[name=importFile]',e=>e.disabled)&&await page.$eval('[name=previewFile]',e=>e.disabled));await page.screenshot({path:'/downloads/editor-import-pending.png',fullPage:false});const before=reads;await page.select('[name=ioLocale]','he');await held.continue();await page.waitForFunction(()=>!document.querySelector('[name=importPending]'));const exportedEn=await call(`${P}/export/en`,null,token),exportedHe=await call(`${P}/export/he`,null,token);check('sent import retains original locale and late completion never reloads changed scope',imports===1&&reads===before&&exportedEn.scoped==='value'&&!exportedHe.scoped&&!(await page.$('.notice'))&&await page.$eval('[name=ioLocale]',e=>e.value==='he'));await page.screenshot({path:'/downloads/editor-import-scope-kept.png',fullPage:false});

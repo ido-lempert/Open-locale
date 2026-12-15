@@ -1464,10 +1464,14 @@ export class EditorComponent implements OnInit, OnDestroy {
     if (!file || this.destroyed || this.importPending()) return;
     this.cancelImportPick(); this.notice.set(''); this.error.set('');
     const scope: ImportScope = { generation: this.importGeneration, keysGeneration: this.keysGeneration, branch: this.branch(), locale: this.ioLocale(), format: this.ioFormat() };
-    let text: string;
-    try { text = await file.text(); }
+    let bytes: ArrayBuffer;
+    try { bytes = await file.arrayBuffer(); }
     catch { if (this.importScopeCurrent(scope)) this.error.set('File could not be read. Pick it again to try again.'); return; }
     if (!this.importScopeCurrent(scope)) return;
+    let text: string;
+    // Keep Blob.text()'s leading-BOM handling, but never replace malformed bytes.
+    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { this.error.set('Translation file is not valid UTF-8. Save it as UTF-8 and try again. Nothing was sent.'); return; }
     const detected = detectImportFormat(file.name);
     if (detected && detected !== scope.format) {
       if (this.ioFormatTouched()) {
