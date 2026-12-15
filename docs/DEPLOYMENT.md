@@ -67,7 +67,9 @@ It also checks that `/embed/host.js` returns the in-context editor script, not
 the Angular fallback page. Any failed check exits nonzero and names the path.
 This tests startup and routing, not sign-in or browser rendering. Missing root-level
 JavaScript, CSS and source-map files return 404 rather than the app shell.
-Browser deep links such as `/login` still get the app shell.
+Browser deep links such as `/login` still get the app shell. nginx marks the
+shell `Cache-Control: no-cache`, so browsers revalidate it before reusing an
+old build’s asset links.
 
 To verify the smoke routes and ZIP upload separately on a dev machine with
 nginx, Chrome and built web/API apps, run `npm run test:nginx-zip-upload`. It

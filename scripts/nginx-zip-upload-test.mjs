@@ -58,6 +58,13 @@ try {
   await ready(through+'/health', proxy);
   assert.equal(await checkCompose({ api: `http://127.0.0.1:${apiPort}`, web }), 0,
     'nginx must serve the built app, deep links and editor assets as well as proxying API health');
+  for (const path of ['/', '/index.html', '/login']) {
+    const response = await fetch(web + path);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-cache', `app shell at ${path} must require revalidation`);
+    await response.arrayBuffer();
+  }
+  console.log('PASS nginx requires revalidation for app shell and login deep link');
   for (const asset of ['main-missing-fixture.js', 'styles-missing-fixture.css', 'main-missing-fixture.js.map']) {
     const response = await fetch(`${web}/${asset}`);
     assert.equal(response.status, 404, `missing build asset ${asset} must not return the app shell`);
