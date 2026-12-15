@@ -159,3 +159,17 @@ test('raw export payloads stay byte-unchanged even when they look like credentia
   assert.deepEqual(file, { code: 0, stdout: 'wrote he.json (he, json)\n', stderr: '' });
   assert.equal(await read('he.json'), payload);
 });
+
+test('malformed translation JSON reports a safe local error without uploading', async (t) => {
+  const { run, write, requests } = await fixture(t);
+  const privateText = 'private-translation-draft';
+  await write('locale.json', `not-json ${privateText}`);
+  for (const flags of [[], ['--dry-run']]) {
+    const result = await run(['push', 'locale.json', '--locale', 'en', ...flags]);
+    assert.equal(result.code, 1);
+    assert.equal(result.stdout, '');
+    assert.ok(!result.stderr.includes(privateText), 'local parse error must not reveal translation text');
+    assert.equal(result.stderr, 'error: translation file is not valid JSON; fix its syntax and try again\n');
+  }
+  assert.deepEqual(requests, []);
+});

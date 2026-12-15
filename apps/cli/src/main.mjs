@@ -124,7 +124,14 @@ async function push() {
   const lower = file.toLowerCase();
   const hit = PUSH_EXTS.find(([ext]) => lower.endsWith(ext));
   const ext = hit ? hit[1] : 'json';
-  const body = ext === 'json' ? { entries: JSON.parse(text) } : { [ext]: text };
+  let body;
+  if (ext === 'json') {
+    // JSON.parse diagnostics can quote the file contents. Don't put translations in CI logs.
+    try { body = { entries: JSON.parse(text) }; }
+    catch { fail('translation file is not valid JSON; fix its syntax and try again'); }
+  } else {
+    body = { [ext]: text };
+  }
   const dryRun = args.includes('--dry-run');
   const result = await api(`/projects/${project}/import/${locale}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body });
   const hasFailures = result.failed > 0 || result.status === 'FAILED' || result.status === 'PARTIAL';
