@@ -58,6 +58,12 @@ try {
   await ready(through+'/health', proxy);
   assert.equal(await checkCompose({ api: `http://127.0.0.1:${apiPort}`, web }), 0,
     'nginx must serve the built app, deep links and editor assets as well as proxying API health');
+  for (const asset of ['main-missing-fixture.js', 'styles-missing-fixture.css', 'main-missing-fixture.js.map']) {
+    const response = await fetch(`${web}/${asset}`);
+    assert.equal(response.status, 404, `missing build asset ${asset} must not return the app shell`);
+    await response.arrayBuffer();
+  }
+  console.log('PASS nginx returns 404 for missing build assets without changing deep links');
   const zipSource = execFileSync('node_modules/.bin/esbuild',['apps/api/src/app/translations/zip.ts','--bundle','--platform=node','--format=esm']);
   const {buildZip} = await import('data:text/javascript;base64,'+zipSource.toString('base64'));
   const bundle = buildZip([{name:'en.json',data:Buffer.from('{"verified":"through nginx"}'+ ' '.repeat(1150000))}]);

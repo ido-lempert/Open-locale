@@ -65,7 +65,9 @@ services. It checks the web shell at `/` and `/login`, the Angular entry
 script, and that both the direct API and the path through nginx report `{"status":"ok","db":"up"}`.
 It also checks that `/embed/host.js` returns the in-context editor script, not
 the Angular fallback page. Any failed check exits nonzero and names the path.
-This tests startup and routing, not sign-in or browser rendering.
+This tests startup and routing, not sign-in or browser rendering. Missing root-level
+JavaScript, CSS and source-map files return 404 rather than the app shell.
+Browser deep links such as `/login` still get the app shell.
 
 To verify the smoke routes and ZIP upload separately on a dev machine with
 nginx, Chrome and built web/API apps, run `npm run test:nginx-zip-upload`. It
