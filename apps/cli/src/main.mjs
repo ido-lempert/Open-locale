@@ -67,7 +67,7 @@ const opt = (name, dflt) => {
 
 const commandFlags = {
   push: { values: ['--locale', '--branch', '--format'], switches: ['--dry-run', '--fail-on-skipped'] },
-  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all'] },
+  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber'] },
   keys: { values: ['--search', '--branch'], switches: [] },
   imports: { values: ['--limit', '--branch'], switches: [] },
   docs: { values: [], switches: [] },
@@ -197,11 +197,22 @@ async function push() {
   if (result.error) console.error(`warning: ${scrub(result.error)}`);
 }
 
+function writeExport(out, data, noClobber) {
+  try { writeFileSync(out, data, { flag: noClobber ? 'wx' : 'w' }); }
+  catch (error) {
+    if (noClobber && error.code === 'EEXIST') fail('output file already exists; choose a new path to keep the existing file');
+    fail('could not write the export; check the destination and try again');
+  }
+}
+
 async function pull() {
   const locale = opt('locale');
   const format = opt('format', 'json');
   const out = opt('o');
   const all = args.includes('--all');
+  const noClobber = args.includes('--no-clobber');
+  if (noClobber && !out) fail('--no-clobber needs -o <file>');
+  if (noClobber && existsSync(out)) fail('output file already exists; choose a new path to keep the existing file');
   if (!FORMATS.has(format)) fail(`unknown format ${format} (${[...FORMATS].join('|')})`);
   const { project } = config();
   if (all) {
@@ -210,7 +221,7 @@ async function pull() {
     const res = await api(`/projects/${project}/export-bundle/${format}${branchQuery()}`, { raw: true });
     if (!res.ok) fail(`export-bundle -> ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
-    writeFileSync(out, buf);
+    writeExport(out, buf, noClobber);
     console.log(`wrote ${out} (${buf.length} bytes, all locales, ${format}, store-only zip)`);
     return;
   }
@@ -219,7 +230,7 @@ async function pull() {
   const res = await api(`/projects/${project}/export/${locale}${suffix}${branchQuery()}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
   const text = await res.text();
-  if (out) { writeFileSync(out, text); console.log(`wrote ${out} (${locale}, ${format})`); }
+  if (out) { writeExport(out, text, noClobber); console.log(`wrote ${out} (${locale}, ${format})`); }
   else process.stdout.write(text);
 }
 
@@ -261,6 +272,7 @@ const usage = `open-locale <command>
                                          --fail-on-skipped exits 1 if any bundle entry is skipped
   pull --locale <code> [--format f] [-o file]   export translations (json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx)
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
+  pull with -o and --no-clobber         refuse to overwrite an existing file
   keys [--search term]                   list keys
   imports [--limit N]                    list recent import runs (newest first, API caps at 50)
   docs                                   print the OpenAPI docs URL

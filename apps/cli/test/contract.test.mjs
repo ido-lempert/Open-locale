@@ -30,7 +30,7 @@ async function fixture(t, reply = () => json({ message: 'unexpected request' }, 
       body: Buffer.concat(chunks).toString('utf8'),
     };
     requests.push(request);
-    const { status, body } = reply(request);
+    const { status, body } = await reply(request);
     res.writeHead(status);
     res.end(body);
   });
@@ -345,4 +345,34 @@ test('unknown or out-of-scope arguments never turn a preview into an upload', as
     ['pull', '--locale', 'en', '--dry-run'],
   ]) assertFailure(await run(args), /argument is not supported for this command|--format is only available for bundle push/);
   assert.deepEqual(requests, []);
+});
+
+test('pull --no-clobber preserves existing files for single and bundle exports', async (t) => {
+  const { run, read, write, requests } = await fixture(t, () => ({ status: 200, body: 'export fixture' }));
+  await write('existing.json', 'local work');
+  await write('existing.zip', 'local archive');
+  for (const [args, file, prior] of [
+    [['--locale', 'en'], 'existing.json', 'local work'],
+    [['--all'], 'existing.zip', 'local archive'],
+  ]) {
+    assertFailure(await run(['pull', ...args, '-o', file, '--no-clobber']), /output file already exists/);
+    assert.equal(await read(file), prior);
+  }
+  assertFailure(await run(['pull', '--locale', 'en', '--no-clobber']), /--no-clobber needs -o/);
+  assert.deepEqual(requests, []);
+  assert.equal((await run(['pull', '--locale', 'en', '-o', 'new.json', '--no-clobber'])).code, 0);
+  assert.equal(await read('new.json'), 'export fixture');
+  assert.equal((await run(['pull', '--locale', 'en', '-o', 'existing.json'])).code, 0);
+  assert.equal(await read('existing.json'), 'export fixture');
+});
+
+test('pull --no-clobber protects a destination created while the request is in flight', async (t) => {
+  let createOutput;
+  const { run, read, write } = await fixture(t, async () => {
+    await createOutput();
+    return { status: 200, body: 'remote export' };
+  });
+  createOutput = () => write('race.json', 'new local work');
+  assertFailure(await run(['pull', '--locale', 'en', '-o', 'race.json', '--no-clobber']), /output file already exists/);
+  assert.equal(await read('race.json'), 'new local work');
 });
