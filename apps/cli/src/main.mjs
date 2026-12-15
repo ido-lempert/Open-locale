@@ -239,6 +239,11 @@ async function push() {
   if (result.error) console.error(`warning: ${scrub(result.error)}`);
 }
 
+async function readExport(response) {
+  try { return Buffer.from(await response.arrayBuffer()); }
+  catch { fail('export download was incomplete; check the connection and try again'); }
+}
+
 function writeExport(out, data, noClobber) {
   try { writeFileSync(out, data, { flag: noClobber ? 'wx' : 'w' }); }
   catch (error) {
@@ -262,7 +267,7 @@ async function pull() {
     if (!out) fail('pull --all needs -o <file.zip> (binary output)');
     const res = await api(`/projects/${project}/export-bundle/${format}${branchQuery()}`, { raw: true });
     if (!res.ok) fail(`export-bundle -> ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
+    const buf = await readExport(res);
     writeExport(out, buf, noClobber);
     console.log(`wrote ${out} (${buf.length} bytes, all locales, ${format}, store-only zip)`);
     return;
@@ -272,7 +277,7 @@ async function pull() {
   const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${branchQuery()}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
   // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
-  const bytes = Buffer.from(await res.arrayBuffer());
+  const bytes = await readExport(res);
   if (out) { writeExport(out, bytes, noClobber); console.log(`wrote ${out} (${locale}, ${format})`); }
   else process.stdout.write(bytes);
 }

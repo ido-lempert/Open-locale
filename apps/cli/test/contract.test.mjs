@@ -447,3 +447,15 @@ test('incomplete import receipts cannot report success', async (t) => {
   assertFailure(await run(['push', 'en.json', '--locale', 'en', '--dry-run']), /API returned an incomplete import preview/);
   assert.equal(requests.length, 3);
 });
+
+test('an incomplete export does not replace an existing output file', async (t) => {
+  const { run, read, write } = await fixture(t, () => ({
+    status: 200, headers: { 'Content-Length': '150', Connection: 'close' }, body: 'partial',
+  }));
+  for (const [args, file] of [[['--locale', 'en'], 'existing.json'], [['--all'], 'existing.zip']]) {
+    await write(file, 'local copy');
+    assertFailure(await run(['pull', ...args, '-o', file]), /^error: export download was incomplete; check the connection and try again\n$/);
+    assert.equal(await read(file), 'local copy');
+  }
+  assertFailure(await run(['pull', '--locale', 'en']), /^error: export download was incomplete/);
+});
