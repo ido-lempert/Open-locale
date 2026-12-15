@@ -152,6 +152,10 @@ function readTranslationFile(file) {
   catch { fail('translation file could not be read; check that it is accessible and try again'); }
 }
 
+const hasCounts = row => ['translationsUpserted', 'keysCreated', 'unchangedSkipped', 'failed']
+  .every(key => Number.isSafeInteger(row?.[key]) && row[key] >= 0);
+const incompleteReceipt = () => fail('API returned an incomplete import receipt; check whether the import applied before retrying');
+
 async function push() {
   const file = args[1];
   const locale = opt('locale');
@@ -173,7 +177,12 @@ async function push() {
     if (pushFlags.includes('--dry-run')) fail('dry-run is not supported for bundle push: the bundle import API has no preview mode');
     console.error('note: bundle import accepts store-only zips from `pull --all` (compressed zips are rejected); each locale imports independently - skipped entries and failed locales are reported, not rolled back.');
     const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readTranslationFile(file), zip: true });
-    for (const r of result.imported) console.log(`${r.locale}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed`);
+    if (!Array.isArray(result.imported) || !result.imported.every(r => hasCounts(r) && typeof r.locale === 'string') ||
+        !Array.isArray(result.skipped) || !result.skipped.every(r => typeof r?.name === 'string' && typeof r.reason === 'string') ||
+        !Array.isArray(result.failedLocales) || !result.failedLocales.every(r => typeof r?.locale === 'string' && Number.isInteger(r.status))) {
+      incompleteReceipt();
+    }
+    for (const r of result.imported) console.log(`${scrub(r.locale)}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed`);
     const skipNote = failOnSkipped ? 'not imported' : 'not imported; exit stays 0 for skips alone';
     for (const x of result.skipped) console.error(`skipped entry ${scrub(x.name)} (${skipNote}): ${scrub(x.reason)}`);
     for (const x of result.failedLocales) console.error(`${scrub(x.locale)} failed (${x.status}): ${scrub(x.error)}`);
@@ -211,6 +220,12 @@ async function push() {
   }
   const dryRun = pushFlags.includes('--dry-run');
   const result = await api(`/projects/${project}/import/${pathSegment(locale, 'locale')}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body, dryRun });
+  if (!hasCounts(result) || !['COMPLETED', 'PARTIAL', 'FAILED'].includes(result.status) ||
+      (!dryRun && (typeof result.importId !== 'string' || !result.importId.trim())) ||
+      (dryRun && result.failures !== undefined && !Array.isArray(result.failures))) {
+    if (dryRun) fail('API returned an incomplete import preview; check the server URL and connection');
+    incompleteReceipt();
+  }
   const hasFailures = result.failed > 0 || result.status === 'FAILED' || result.status === 'PARTIAL';
   if (hasFailures) process.exitCode = 1;
   if (dryRun) {
@@ -220,7 +235,7 @@ async function push() {
     return;
   }
   console.log(`import ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
-    `${result.unchangedSkipped} unchanged, ${result.failed} failed (run ${result.importId})`);
+    `${result.unchangedSkipped} unchanged, ${result.failed} failed (run ${scrub(result.importId)})`);
   if (result.error) console.error(`warning: ${scrub(result.error)}`);
 }
 

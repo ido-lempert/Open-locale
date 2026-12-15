@@ -197,7 +197,7 @@ test('routes .stringsdict files and bundle formats without changing payloads', a
     if (method === 'GET') return { status: 200, body: path.includes('/export-bundle/') ? 'zip fixture' : plist };
     return path.includes('/import-bundle/')
       ? json({ imported: [], skipped: [], failedLocales: [] }, 201)
-      : json({ status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
+      : json({ status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
   });
   await write('he.STRINGSdict', plist);
   const preview = await run(['push', 'he.STRINGSdict', '--locale', 'he', '--dry-run', '--branch', 'release']);
@@ -269,7 +269,7 @@ test('single-file partial preview and import return exit 1 and still show the re
 
 test('push accepts one leading UTF-8 BOM without stripping BOMs inside translation text', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+    status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
   }, 201));
   await write('locale.json', '\uFEFF{"greeting":"first\uFEFFsecond"}');
   const result = await run(['push', 'locale.json', '--locale', 'en', '--dry-run']);
@@ -283,7 +283,7 @@ test('push accepts one leading UTF-8 BOM without stripping BOMs inside translati
 
 test('push rejects non-object JSON roots locally but passes nested objects to the API', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+    status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
   }, 201));
   for (const source of ['null', '["one"]', '"one"', '12', 'true']) {
     await write('locale.json', source);
@@ -300,7 +300,7 @@ test('push rejects non-object JSON roots locally but passes nested objects to th
 
 test('push rejects malformed UTF-8 locally without encoding replacement characters', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+    status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
   }, 201));
   await write('locale.json', Buffer.concat([Buffer.from('{"greeting":"'), Buffer.from([0xc3, 0x28]), Buffer.from('"}')]));
   await write('locale.po', Buffer.concat([Buffer.from('msgid "greeting"\nmsgstr "'), Buffer.from([0x80]), Buffer.from('"\n')]));
@@ -434,4 +434,16 @@ test('unreadable JSON receipts do not imply imports failed or get replayed', asy
   assertFailure(await run(['push', 'en.json', '--locale', 'en', '--dry-run']), /API returned an unreadable JSON response; check the server URL and connection/);
   assertFailure(await run(['keys']), /API returned an unreadable JSON response; check the server URL and connection/);
   assert.deepEqual(requests.map(({ method }) => method), ['POST', 'POST', 'GET']);
+});
+
+test('incomplete import receipts cannot report success', async (t) => {
+  const { run, write, requests } = await fixture(t, ({ path }) =>
+    json(path.includes('/import-bundle/') ? { imported: [] } : { status: 'COMPLETED' }, 201));
+  await write('en.json', '{}');
+  await write('bundle.zip', 'zip fixture');
+  for (const args of [['en.json', '--locale', 'en'], ['bundle.zip']]) {
+    assertFailure(await run(['push', ...args]), /API returned an incomplete import receipt; check whether the import applied before retrying/);
+  }
+  assertFailure(await run(['push', 'en.json', '--locale', 'en', '--dry-run']), /API returned an incomplete import preview/);
+  assert.equal(requests.length, 3);
 });
