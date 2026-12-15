@@ -12,7 +12,7 @@
 //
 // Config: OPENLOCALE_URL (default http://localhost:3000), OPENLOCALE_TOKEN,
 // OPENLOCALE_PROJECT; or { "url", "token", "project" } in open-locale.json.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 
 const fail = (msg, code = 1) => { console.error(`error: ${msg}`); process.exit(code); };
@@ -92,10 +92,20 @@ async function api(path, { method = 'GET', body, raw = false, zip = false } = {}
 const FORMATS = new Set(['json', 'csv', 'android', 'ios', 'stringsdict', 'po', 'pot', 'xliff', 'properties', 'arb', 'yaml', 'resx']);
 const PUSH_EXTS = [['.xml', 'xml'], ['.strings', 'strings'], ['.stringsdict', 'stringsdict'], ['.csv', 'csv'], ['.po', 'po'], ['.pot', 'pot'], ['.xlf', 'xliff'], ['.xliff', 'xliff'], ['.properties', 'properties'], ['.arb', 'arb'], ['.yaml', 'yaml'], ['.yml', 'yaml'], ['.resx', 'resx']];
 
+function readTranslationFile(file) {
+  try { return readFileSync(file); }
+  catch { fail('translation file could not be read; check that it is accessible and try again'); }
+}
+
 async function push() {
   const file = args[1];
   const locale = opt('locale');
-  if (!file || !existsSync(file)) fail('push needs an existing file: open-locale push <file> --locale he');
+  if (!file) fail('push needs an existing file: open-locale push <file> --locale he');
+  let fileInfo;
+  try { fileInfo = statSync(file, { throwIfNoEntry: false }); }
+  catch { fail('translation file could not be read; check that it is accessible and try again'); }
+  if (!fileInfo) fail('push needs an existing file: open-locale push <file> --locale he');
+  if (!fileInfo.isFile()) fail('push needs a regular file, not a directory or device');
   const { project } = config();
   const bq = branchQuery();
   const failOnSkipped = args.includes('--fail-on-skipped');
@@ -106,7 +116,7 @@ async function push() {
     if (!FORMATS.has(format)) fail(`unknown format ${format} (${[...FORMATS].join('|')})`);
     if (args.includes('--dry-run')) fail('dry-run is not supported for bundle push: the bundle import API has no preview mode');
     console.error('note: bundle import accepts store-only zips from `pull --all` (compressed zips are rejected); each locale imports independently - skipped entries and failed locales are reported, not rolled back.');
-    const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readFileSync(file), zip: true });
+    const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readTranslationFile(file), zip: true });
     for (const r of result.imported) console.log(`${r.locale}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed`);
     const skipNote = failOnSkipped ? 'not imported' : 'not imported; exit stays 0 for skips alone';
     for (const x of result.skipped) console.error(`skipped entry ${scrub(x.name)} (${skipNote}): ${scrub(x.reason)}`);
@@ -120,7 +130,7 @@ async function push() {
   }
   if (failOnSkipped) fail('--fail-on-skipped is only available for bundle push');
   if (!locale) fail('push needs --locale <code>');
-  const bytes = readFileSync(file);
+  const bytes = readTranslationFile(file);
   let text;
   // Do not silently change malformed byte sequences into replacement characters.
   // Keep any leading BOM for the selected format's existing parser policy.

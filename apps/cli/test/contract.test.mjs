@@ -311,3 +311,9 @@ test('push rejects malformed UTF-8 locally without encoding replacement characte
   assert.equal((await run(['push', 'locale.json', '--locale', 'en'])).code, 0);
   assert.deepEqual(JSON.parse(requests[0].body), { entries: { greeting: 'literal � text' } });
 });
+
+test('push reports a local file-selection error for directories before contacting the API', async (t) => {
+  const { run, requests } = await fixture(t);
+  assertFailure(await run(['push', '.', '--locale', 'en']), /^error: push needs a regular file, not a directory or device/);
+  assert.deepEqual(requests, []);
+});
