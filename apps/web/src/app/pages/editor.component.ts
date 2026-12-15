@@ -23,7 +23,8 @@ interface CellState {
 
 @Component({
   selector: 'ol-editor',
-  styles: [`.plural-field:has([name=pluralLengthGuidance]) { flex-wrap:wrap; }
+  styles: [`.notice.import-warning { color: #854d0e; }
+    .plural-field:has([name=pluralLengthGuidance]) { flex-wrap:wrap; }
   .plural-field [name=pluralLengthGuidance] { flex-basis:100%; }
   .length-guidance { white-space:normal; overflow-wrap:anywhere; margin:.3rem 0; }
   .key-create { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(10rem,2fr) minmax(8rem,1fr) auto; gap:.5rem; align-items:start; }
@@ -170,7 +171,7 @@ interface CellState {
             @for (l of p.locales; track l.code) { <option [value]="l.code">{{ l.code }}</option> }
           </select>
         </section>
-        @if (notice()) { <p class="notice">{{ notice() }}</p> }
+        @if (notice()) { <p class="notice" role="status" [class.import-warning]="notice() === importWarningNotice()">{{ notice() }}</p> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
         @if (keysLoading()) { <p class="muted" role="status" name="keysLoading">Loading keys. The previous grid may remain below, read-only until the current read succeeds.</p> }
         @else if (keysError()) { <p class="error" role="alert" name="keysError">Keys unavailable. The previous grid may remain below, read-only. Retry replaces it with the current server result; keep any unsaved work first.</p><button type="button" name="retryKeys" (click)="reload()">Retry keys</button>
@@ -529,6 +530,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   readonly baseStatuses = ['UNVERIFIED', 'TRANSLATED', 'REVIEWED'];
   get statuses(): string[] { return [...this.baseStatuses, ...(this.project()?.customStatuses ?? [])]; }
   notice = signal(''); error = signal('');
+  readonly importWarningNotice = signal('');
   projectId = '';
   projectLoading = signal(true);
   projectError = signal(false);
@@ -1498,13 +1500,21 @@ export class EditorComponent implements OnInit, OnDestroy {
       const res = await this.api.importPayload(this.projectId, scope.locale, payload, scope.branch, dryRun);
       if (!this.importScopeCurrent(scope)) return;
       this.error.set('');
+      const scopeLabel = `${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}`;
+      const applied = `${res.keysCreated} ${res.keysCreated === 1 ? 'key' : 'keys'} created, ${res.translationsUpserted} ${res.translationsUpserted === 1 ? 'translation' : 'translations'} updated, ${res.unchangedSkipped} unchanged`;
+      const receipt = res.failed
+        ? `${res.translationsUpserted + res.unchangedSkipped > 0 ? 'Import completed with' : 'Import failed:'} ${res.failed} failed ${res.failed === 1 ? 'key' : 'keys'}. ${applied} (${scopeLabel}).${res.error ? ` ${res.error}` : ''}`
+        : `Imported ${res.keysCreated} keys, ${res.translationsUpserted} translations (${scopeLabel}).`;
+      this.importWarningNotice.set(!dryRun && res.failed ? receipt : '');
       this.notice.set(dryRun
         ? `Preview only - nothing imported: would create ${res.keysCreated} keys, update ${res.translationsUpserted} translations, ${res.unchangedSkipped} unchanged${res.failed ? `, ${res.failed} would fail: ${(res.failures ?? []).join('; ')}` : ''} (${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}).`
-        : `Imported ${res.keysCreated} keys, ${res.translationsUpserted} translations (${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}).`);
+        : receipt);
       if (!dryRun) {
         if (!this.canBulkReview() || this.bulkReviewPending()) {
           this.prepareSaveReload();
-          this.notice.set(`Import confirmed on branch "${scope.branch}" in ${scope.locale}. Local values were kept. Copy retained values and reload current server values before more changes.`);
+          const retainedReceipt = `${res.failed ? receipt : `Import confirmed on branch "${scope.branch}" in ${scope.locale}.`} Local values were kept. Copy retained values and reload current server values before more changes.`;
+          if (res.failed) this.importWarningNotice.set(retainedReceipt);
+          this.notice.set(retainedReceipt);
         } else await this.reload();
       }
     } catch { if (this.importScopeCurrent(scope)) { if (!dryRun && submitted) this.prepareSaveReload(); this.notice.set(''); this.error.set(!submitted ? 'File could not be parsed in the selected format. Nothing was sent.' : dryRun ? 'Import preview unavailable. Check the file and connection before trying again.' : 'Import result could not be confirmed. Check current server values before trying again.'); } }

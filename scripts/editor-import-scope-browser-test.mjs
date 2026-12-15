@@ -56,6 +56,19 @@ try {
   check('actual invalid XML preview creates no valid or invalid key or import run',JSON.stringify(await call(`${P}/keys`,null,token))===beforeInvalid&&(await call(`${P}/imports`,null,token)).length===invalidRuns);
 
   await page.select('[name=ioFormat]','json');
+  await page.evaluate(() => {
+    const input = document.querySelector('[name=importFile]'), data = new DataTransfer();
+    data.items.add(new File(['{"good.label":"Saved wording","bad.label":12}'], 'partial.json', { type: 'application/json' }));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice'));
+  check('actual partial import receipt identifies the failed key and describes the applied work', await page.$eval('.notice', e =>
+    e.classList.contains('import-warning') && e.getAttribute('role') === 'status' && e.textContent.includes('Import completed with 1 failed key') && e.textContent.includes('bad.label') && e.textContent.includes('1 translation updated')));
+  const partialKeys = await call(`${P}/keys`, null, token);
+  check('actual partial import persists only the valid key', partialKeys.some(k => k.name === 'good.label') && !partialKeys.some(k => k.name === 'bad.label'));
+  await page.$eval('.notice', e => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({path:'/downloads/editor-partial-import.png'});
   let held,imports=0,reads=0;await page.setRequestInterception(true);page.on('request',req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import/`)){imports++;held=req;return;}if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();});
   const pick=async(delayed)=>page.evaluate(delayed=>{const input=document.querySelector('[name=importFile]');const data=new DataTransfer();const file=new File(['{"scoped":"value"}'],'scope.json',{type:'application/json'});if(delayed)file.text=()=>new Promise(resolve=>{window.releaseImportRead=()=>resolve('{"scoped":"value"}');});data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},delayed);
   await pick(true);await page.select('[name=ioLocale]','he');await page.evaluate(()=>window.releaseImportRead());await new Promise(r=>setTimeout(r,200));check('scope change while file bytes pending prevents any request',imports===0&&!(await page.$('.import-conflict')));
