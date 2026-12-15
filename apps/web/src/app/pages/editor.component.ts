@@ -1366,6 +1366,11 @@ export class EditorComponent implements OnInit, OnDestroy {
     input.value = '';
     if (!file || this.destroyed || this.importPending()) return;
     this.cancelImportPick(); this.notice.set(''); this.error.set('');
+    // Match the API's raw request size limit; archive contents are validated server-side.
+    if (file.size > 40 * 1024 * 1024) {
+      this.error.set('Bundle exceeds the 40 MiB upload limit. Choose a smaller ZIP. Nothing was sent.');
+      return;
+    }
     if (!this.canBulkReview() || this.bulkReviewPending()) {
       this.error.set('Bundle import unavailable while local translation work is unsaved, pending or unconfirmed. Save drafts or copy retained values before reloading.'); return;
     }

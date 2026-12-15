@@ -36,6 +36,21 @@ try {
 
 
   await call(`${P}/import/en`,{entries:{alpha:'Bundle source'}},token);const zip=await fetch(`${API}${P}/export-bundle/json`,{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.arrayBuffer());await call(`${P}/import/en`,{entries:{alpha:'Original'}},token);await page.goto(`${WEB}${P}`,{waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');
+  let oversizedPosts = 0;
+  const countOversizedPost = req => { if (req.method() === 'POST' && new URL(req.url()).pathname.includes('/import-bundle/')) oversizedPosts++; };
+  page.on('request', countOversizedPost);
+  await page.evaluate(() => {
+    const input = document.querySelector('[name=bundleFile]'), data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(40 * 1024 * 1024 + 1)], 'too-large.zip'));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  check('oversized ZIP shows the upload limit and sends no request', oversizedPosts === 0 &&
+    await page.$eval('.error', e => e.textContent.includes('40 MiB upload limit') && e.textContent.includes('Nothing was sent')) &&
+    await page.$eval('[aria-label="alpha in en"]', e => !e.disabled));
+  page.off('request', countOversizedPost);
+  await page.$eval('.error', e => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: '/downloads/editor-bundle-oversized.png' });
   const zipForReceipt = await call('/projects', { name: 'Bundle source project', slug: 'source-fixture', locales: ['en', 'fr'] }, token);
   await call(`/projects/${zipForReceipt.id}/import/en`, { entries: { 'bundle.saved': 'Accepted translation' } }, token);
   const mixed = [...new Uint8Array(await (await fetch(`${API}/projects/${zipForReceipt.id}/export-bundle/json`,
