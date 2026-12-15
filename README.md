@@ -256,6 +256,8 @@ valid keys still apply. Preview never writes. Single-file JSON uploads and JSON 
 byte-order mark without changing translation text. The JSON
 root must be an object; the CLI rejects arrays and scalar values before upload.
 The CLI rejects unrecognized options instead of silently ignoring them.
+Set `OPENLOCALE_URL` or the config file `url` to the final server URL; the CLI
+does not follow API redirects.
 Use `pull -o <file> --no-clobber` to keep existing local files. This works for
 single-locale files and ZIP bundles. Without the flag, exports can overwrite
 the destination as before.

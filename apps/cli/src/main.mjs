@@ -106,9 +106,14 @@ async function api(path, { method = 'GET', body, raw = false, zip = false } = {}
   const { url, token } = config();
   const res = await fetch(`${url}/api${path}`, {
     method,
+    redirect: 'manual',
     headers: { 'Content-Type': zip ? 'application/zip' : 'application/json', 'X-Api-Key': token },
     body: zip ? body : body ? JSON.stringify(body) : undefined,
   });
+  if ([301, 302, 303, 307, 308].includes(res.status)) {
+    const check = method === 'GET' ? ' and try again' : '; check whether the import applied before retrying';
+    fail(`API returned a redirect; set the configured URL to the final Open-locale server URL${check}`);
+  }
   if (res.status === 401) fail('authentication failed (401): check the API token');
   if (res.status === 403) fail('not permitted (403): the token lacks the needed scope or role');
   if (raw) return res;

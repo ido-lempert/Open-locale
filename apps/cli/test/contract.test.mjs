@@ -30,8 +30,8 @@ async function fixture(t, reply = () => json({ message: 'unexpected request' }, 
       body: Buffer.concat(chunks).toString('utf8'),
     };
     requests.push(request);
-    const { status, body } = await reply(request);
-    res.writeHead(status);
+    const { status, body, headers } = await reply(request);
+    res.writeHead(status, headers);
     res.end(body);
   });
   await new Promise((resolve, reject) => {
@@ -376,4 +376,16 @@ test('pull --no-clobber protects a destination created while the request is in f
   createOutput = () => write('race.json', 'new local work');
   assertFailure(await run(['pull', '--locale', 'en', '-o', 'race.json', '--no-clobber']), /output file already exists/);
   assert.equal(await read('race.json'), 'new local work');
+});
+
+
+test('API redirects stop the command rather than silently using another path', async (t) => {
+  const { run, write, requests } = await fixture(t, ({ path }) => path === '/other'
+    ? json([]) : { status: 307, headers: { Location: '/other' }, body: '' });
+  assertFailure(await run(['keys']), /API returned a redirect.*configured URL/);
+  await write('en.json', '{}');
+  assertFailure(await run(['push', 'en.json', '--locale', 'en']), /API returned a redirect.*check whether the import applied before retrying/);
+  assert.deepEqual(requests.map(({ method, path }) => [method, path]), [
+    ['GET', '/api/projects/env-project/keys'], ['POST', '/api/projects/env-project/import/en'],
+  ]);
 });
