@@ -175,6 +175,8 @@ async function push() {
     const format = opt('format', 'json');
     if (!FORMATS.has(format)) fail(`unknown format ${format} (${[...FORMATS].join('|')})`);
     if (pushFlags.includes('--dry-run')) fail('dry-run is not supported for bundle push: the bundle import API has no preview mode');
+    // Match the API request limit before reading or uploading the archive.
+    if (fileInfo.size > 40 * 1024 * 1024) fail('bundle exceeds the 40 MiB upload limit; choose a smaller ZIP');
     console.error('note: bundle import accepts store-only zips from `pull --all` (compressed zips are rejected); each locale imports independently - skipped entries and failed locales are reported, not rolled back.');
     const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readTranslationFile(file), zip: true });
     if (!Array.isArray(result.imported) || !result.imported.every(r => hasCounts(r) && typeof r.locale === 'string') ||

@@ -242,7 +242,9 @@ the read or write to a branch instead of main; import runs are not
 branch-scoped.
 
 Bundle zips are store-only, as written by `pull --all`; compressed zips are
-rejected before any write. A bundle import runs per locale independently:
+rejected before any write. The CLI rejects files over the API’s 40 MiB request
+limit before upload. The server still validates archive contents and applies
+its separate 32 MiB archive budget. A bundle import runs per locale independently:
 entries with no matching locale are skipped, failed locales are reported, and
 nothing is rolled back across locales. Exit codes: 0 on success (skipped bundle
 entries keep exit 0 and are listed on stderr), 1 on any failed key or locale.

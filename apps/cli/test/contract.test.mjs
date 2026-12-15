@@ -468,3 +468,10 @@ test('keys and imports reject incomplete lists before printing any rows', async 
   assertFailure(await run(['keys']), /^error: API returned an incomplete key list/);
   assertFailure(await run(['imports']), /^error: API returned an incomplete import run list/);
 });
+
+test('push rejects a ZIP larger than the API request limit without uploading it', async (t) => {
+  const { run, write, requests } = await fixture(t, () => json({ imported: [], skipped: [], failedLocales: [] }, 201));
+  await write('large.zip', Buffer.alloc(40 * 1024 * 1024 + 1));
+  assertFailure(await run(['push', 'large.zip']), /^error: bundle exceeds the 40 MiB upload limit/);
+  assert.deepEqual(requests, []);
+});
