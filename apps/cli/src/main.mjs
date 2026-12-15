@@ -120,7 +120,12 @@ async function push() {
   }
   if (failOnSkipped) fail('--fail-on-skipped is only available for bundle push');
   if (!locale) fail('push needs --locale <code>');
-  const text = readFileSync(file, 'utf8');
+  const bytes = readFileSync(file);
+  let text;
+  // Do not silently change malformed byte sequences into replacement characters.
+  // Keep any leading BOM for the selected format's existing parser policy.
+  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch { fail('translation file is not valid UTF-8; save it as UTF-8 and try again'); }
   const lower = file.toLowerCase();
   const hit = PUSH_EXTS.find(([ext]) => lower.endsWith(ext));
   const ext = hit ? hit[1] : 'json';

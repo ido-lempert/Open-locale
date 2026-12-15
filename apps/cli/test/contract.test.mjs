@@ -295,3 +295,19 @@ test('push rejects non-object JSON roots locally but passes nested objects to th
   assert.equal(requests.length, 1);
   assert.deepEqual(JSON.parse(requests[0].body), { entries: { heading: { title: 'Welcome' } } });
 });
+
+test('push rejects malformed UTF-8 locally without encoding replacement characters', async (t) => {
+  const { run, write, requests } = await fixture(t, () => json({
+    status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+  }, 201));
+  await write('locale.json', Buffer.concat([Buffer.from('{"greeting":"'), Buffer.from([0xc3, 0x28]), Buffer.from('"}')]));
+  await write('locale.po', Buffer.concat([Buffer.from('msgid "greeting"\nmsgstr "'), Buffer.from([0x80]), Buffer.from('"\n')]));
+  for (const args of [['locale.json', '--dry-run'], ['locale.po']]) {
+    const [file, ...flags] = args;
+    assertFailure(await run(['push', file, '--locale', 'en', ...flags]), /^error: translation file is not valid UTF-8/);
+  }
+  assert.deepEqual(requests, []);
+  await write('locale.json', '{"greeting":"literal � text"}');
+  assert.equal((await run(['push', 'locale.json', '--locale', 'en'])).code, 0);
+  assert.deepEqual(JSON.parse(requests[0].body), { entries: { greeting: 'literal � text' } });
+});
