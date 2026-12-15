@@ -292,6 +292,10 @@ async function keys() {
   const ps = params.toString();
   const q = ps ? `?${ps}` : '';
   const list = await api(`/projects/${project}/keys${q}`);
+  if (!Array.isArray(list) || !list.every(k => typeof k?.name === 'string' &&
+      (k.description == null || typeof k.description === 'string'))) {
+    fail('API returned an incomplete key list; check the server URL and connection');
+  }
   for (const k of list) console.log(`${vis(k.name)}${k.description ? `\t${vis(k.description)}` : ''}`);
   console.error(`${list.length} key(s)`);
 }
@@ -302,11 +306,16 @@ async function imports() {
   const limit = Number(opt('limit', '50'));
   if (!Number.isInteger(limit) || limit < 1) fail('--limit must be a positive integer');
   const runs = await api(`/projects/${project}/imports`);
-  for (const r of runs.slice(0, limit)) {
+  const shown = Array.isArray(runs) ? runs.slice(0, limit) : null;
+  if (!shown || !shown.every(r => hasCounts(r) &&
+    ['id', 'createdAt', 'localeCode', 'status'].every(key => typeof r[key] === 'string' && r[key].trim()))) {
+    fail('API returned an incomplete import run list; check the server URL and connection');
+  }
+  for (const r of shown) {
     // actorId is set for JWT and token imports alike; null means the actor
     // user row no longer exists (SetNull on delete), never "token origin".
     console.log(`${vis(r.createdAt)}  ${vis(r.localeCode)}  ${vis(r.status)}  ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ` +
-      `${r.unchangedSkipped} unchanged, ${r.failed} failed  ${vis(r.actor?.email ?? 'unknown actor')}  ${r.id}${r.error ? `  - ${scrub(r.error)}` : ''}`);
+      `${r.unchangedSkipped} unchanged, ${r.failed} failed  ${vis(r.actor?.email ?? 'unknown actor')}  ${scrub(r.id)}${r.error ? `  - ${scrub(r.error)}` : ''}`);
   }
   console.error(`${Math.min(limit, runs.length)} of ${runs.length} import run(s) (newest first)`);
 }

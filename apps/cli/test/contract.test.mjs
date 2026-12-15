@@ -459,3 +459,12 @@ test('an incomplete export does not replace an existing output file', async (t) 
   }
   assertFailure(await run(['pull', '--locale', 'en']), /^error: export download was incomplete/);
 });
+
+test('keys and imports reject incomplete lists before printing any rows', async (t) => {
+  const { run } = await fixture(t, ({ path }) => json(path.endsWith('/keys')
+    ? [{ name: 'valid.first' }, {}]
+    : [{ id: 'run-1', status: 'COMPLETED', createdAt: '2026-12-15', localeCode: 'en', translationsUpserted: 1,
+      keysCreated: 1, unchangedSkipped: 0, failed: 0 }, { id: 'run-2' }]));
+  assertFailure(await run(['keys']), /^error: API returned an incomplete key list/);
+  assertFailure(await run(['imports']), /^error: API returned an incomplete import run list/);
+});
