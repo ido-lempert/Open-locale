@@ -52,11 +52,17 @@ const queryString = (extra = {}) => {
 const args = process.argv.slice(2);
 const cmd = args[0];
 const opt = (name, dflt) => {
-  for (const flag of name.length === 1 ? [`--${name}`, `-${name}`] : [`--${name}`]) {
-    const i = args.indexOf(flag);
-    if (i >= 0) return args[i + 1];
-  }
-  return dflt;
+  const flags = name.length === 1 ? [`--${name}`, `-${name}`] : [`--${name}`];
+  // The first argument to push is a file, even if its name matches a flag.
+  const start = cmd === 'push' ? 2 : 1;
+  const matches = [];
+  for (let i = start; i < args.length; i++) if (flags.includes(args[i])) matches.push(i);
+  if (matches.length === 0) return dflt;
+  const i = matches[0];
+  if (matches.length > 1) fail(`${args[i]} may only be specified once`);
+  const value = args[i + 1];
+  if (!value?.trim() || value.startsWith('--') || value === '-o') fail(`${args[i]} needs a value`);
+  return value;
 };
 
 function config() {

@@ -317,3 +317,20 @@ test('push reports a local file-selection error for directories before contactin
   assertFailure(await run(['push', '.', '--locale', 'en']), /^error: push needs a regular file, not a directory or device/);
   assert.deepEqual(requests, []);
 });
+
+test('value flags with missing or repeated values fail without reading or writing the default scope', async (t) => {
+  const { run, write, requests } = await fixture(t);
+  await write('en.json', '{}');
+  const cases = [
+    [['push', 'en.json', '--locale', 'en', '--branch'], /--branch needs a value/],
+    [['push', 'en.json', '--locale', 'en', '--branch', ''], /--branch needs a value/],
+    [['push', 'en.json', '--locale', 'en', '--branch', '--dry-run'], /--branch needs a value/],
+    [['push', 'en.json', '--locale', 'en', '--branch', 'one', '--branch', 'two'], /--branch may only be specified once/],
+    [['pull', '--locale', 'en', '-o'], /-o needs a value/],
+    [['pull', '--all', '--format'], /--format needs a value/],
+    [['keys', '--search', '--branch', 'main'], /--search needs a value/],
+    [['imports', '--limit'], /--limit needs a value/],
+  ];
+  for (const [args, error] of cases) assertFailure(await run(args), error);
+  assert.deepEqual(requests, []);
+});
