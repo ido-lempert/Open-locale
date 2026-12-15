@@ -576,7 +576,7 @@ export class TranslationsService {
     const importers: Record<string, { ext: string; run: (locale: string, text: string) => Promise<unknown> }> = {
       json: { ext: '.json', run: (l, t) => {
         let entries: unknown;
-        try { entries = JSON.parse(t); }
+        try { entries = JSON.parse(t.replace(/^\uFEFF/, '')); }
         catch { throw new BadRequestException('Bundle JSON entry must contain valid JSON'); }
         if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) {
           throw new BadRequestException('Bundle JSON entry root must be an object');

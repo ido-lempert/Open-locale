@@ -1148,6 +1148,22 @@ try {
     check(`bundle invalid JSON creates no invalid-locale state ${index}`, Object.keys((await call(`${encodingBase}/export/en?flat=true`, { token: at })).json).length === 0 && runs.every(r => r.localeCode !== 'en') && snaps.length === runs.length);
   }
 
+  const bomArchive = buildFixtureZip([
+    { name: 'en.json', data: Buffer.from('\uFEFF'+JSON.stringify({ 'bom.literal': 'left\uFEFFright' })) },
+    { name: 'he.json', data: Buffer.from('\uFEFF\uFEFF'+JSON.stringify({ 'bom.invalid': 'should not import' })) },
+  ]);
+  const bomResponse = await fetch(`${API}${encodingBase}/import-bundle/json`, { method: 'POST',
+    headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: bomArchive });
+  const bomResult = await bomResponse.json();
+  const bomEn = await call(`${encodingBase}/export/en?flat=true`, { token: at });
+  const bomHe = await call(`${encodingBase}/export/he?flat=true`, { token: at });
+  check('bundle JSON accepts one leading BOM without changing translation text', bomResponse.status === 201 &&
+    bomResult.imported?.some(l => l.locale === 'en' && l.translationsUpserted === 1) &&
+    bomEn.status === 200 && bomEn.json?.['bom.literal'] === 'left\uFEFFright');
+  check('bundle JSON rejects two leading BOMs without writing the invalid locale',
+    bomResult.failedLocales?.some(l => l.locale === 'he' && l.status === 400 && /valid JSON/.test(l.error)) &&
+    bomHe.status === 200 && bomHe.json?.['bom.invalid'] === undefined);
+
   const impBundle = await fetch(`${API}${P2}/import-bundle/json`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip });
   const impBundleJson = await impBundle.json();
   const heIn2 = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
