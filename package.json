@@ -5,6 +5,7 @@
   "scripts": {
     "test:integration": "node scripts/phase0-db-test.mjs",
     "test:docker": "node scripts/docker-static-test.mjs",
+    "test:compose-config": "node scripts/compose-config-test.mjs",
     "test:nginx-zip-upload": "python3 scripts/run-reaped.py node scripts/nginx-zip-upload-test.mjs",
     "test:compose-smoke": "node scripts/compose-smoke.mjs",
     "test:compose-smoke-harness": "node scripts/compose-smoke-harness-test.mjs",

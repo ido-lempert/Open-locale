@@ -23,6 +23,10 @@ Changing `TOTP_ENCRYPTION_KEY` later makes stored two-factor secrets unreadable.
 
 ## 2. Start
 
+On a machine with Docker Compose v2, `npm run test:compose-config` can check
+rendered configuration before startup. It does not need a daemon or read
+your `.env`. Set `COMPOSE_BIN` if running a standalone Compose v2 binary.
+
     docker compose up --build -d
     docker compose ps          # db, api, web should become "healthy"
 
