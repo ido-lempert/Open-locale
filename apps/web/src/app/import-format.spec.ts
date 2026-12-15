@@ -44,6 +44,10 @@ describe('detectImportFormat edge cases', () => {
     expect(detectImportFormat('en.jsonc')).toBeNull();
     expect(detectImportFormat('en.xliff2')).toBeNull();
   });
+  it('only recognizes extensions explicitly listed as translation formats', () => {
+    expect(detectImportFormat('export.constructor')).toBeNull();
+    expect(detectImportFormat('export.__proto__')).toBeNull();
+  });
   it('treats dotfiles and trailing-dot names as unknown', () => {
     expect(detectImportFormat('.json')).toBeNull();
     expect(detectImportFormat('dir.json/')).toBeNull();

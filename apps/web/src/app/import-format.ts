@@ -26,5 +26,6 @@ export function detectImportFormat(filename: string): IoFormat | null {
   const base = filename.split(/[\\/]/).pop() ?? '';
   const dot = base.lastIndexOf('.');
   if (dot <= 0 || dot === base.length - 1) return null;
-  return BY_EXTENSION[base.slice(dot + 1).toLowerCase()] ?? null;
+  const extension = base.slice(dot + 1).toLowerCase();
+  return Object.hasOwn(BY_EXTENSION, extension) ? BY_EXTENSION[extension] : null;
 }
