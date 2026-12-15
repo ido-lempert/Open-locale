@@ -278,3 +278,20 @@ test('push accepts one leading UTF-8 BOM without stripping BOMs inside translati
   assertFailure(await run(['push', 'locale.json', '--locale', 'en']), /^error: translation file is not valid JSON/);
   assert.equal(requests.length, 1);
 });
+
+test('push rejects non-object JSON roots locally but passes nested objects to the API', async (t) => {
+  const { run, write, requests } = await fixture(t, () => json({
+    status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+  }, 201));
+  for (const source of ['null', '["one"]', '"one"', '12', 'true']) {
+    await write('locale.json', source);
+    assertFailure(await run(['push', 'locale.json', '--locale', 'en']), /^error: translation JSON must have an object at the top level/);
+  }
+  await write('locale.json', '["one"]');
+  assertFailure(await run(['push', 'locale.json', '--locale', 'en', '--dry-run']), /^error: translation JSON must have an object at the top level/);
+  assert.deepEqual(requests, []);
+  await write('locale.json', '{"heading":{"title":"Welcome"}}');
+  assert.equal((await run(['push', 'locale.json', '--locale', 'en'])).code, 0);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(JSON.parse(requests[0].body), { entries: { heading: { title: 'Welcome' } } });
+});

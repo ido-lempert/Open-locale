@@ -253,7 +253,8 @@ from the target. This changes the exit code only; successful imports still apply
 writing; it is not available for bundle zips. A single-file preview or import
 with any failed key exits 1, including a `PARTIAL` result. In an actual import,
 valid keys still apply. Preview never writes. Single-file JSON uploads accept
-one initial UTF-8 byte-order mark without changing translation text.
+one initial UTF-8 byte-order mark without changing translation text. The JSON
+root must be an object; the CLI rejects arrays and scalar values before upload.
 
 ## Tests
 

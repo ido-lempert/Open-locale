@@ -127,8 +127,13 @@ async function push() {
   let body;
   if (ext === 'json') {
     // JSON.parse diagnostics can quote the file contents. Don't put translations in CI logs.
-    try { body = { entries: JSON.parse(text.replace(/^\uFEFF/, '')) }; }
+    let entries;
+    try { entries = JSON.parse(text.replace(/^\uFEFF/, '')); }
     catch { fail('translation file is not valid JSON; fix its syntax and try again'); }
+    if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) {
+      fail('translation JSON must have an object at the top level');
+    }
+    body = { entries };
   } else {
     body = { [ext]: text };
   }
