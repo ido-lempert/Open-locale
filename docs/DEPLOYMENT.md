@@ -45,6 +45,10 @@ Set `CORS_ORIGIN` to your public web origin (comma-separated for several).
 The web origin proxies both `/api/` and `/embed/` to the API. Use the web
 origin for the in-context editor frame and host script; the API still applies
 the project’s iframe origin allowlist.
+ZIP imports through the web port use the API's 40 MiB request limit. The API
+still validates the ZIP and applies its separate archive budget. If you put
+another proxy in front of nginx, match the request limit there for the
+`/api/projects/<projectId>/import-bundle/<format>` route too.
 
 ## 4. Smoke test
 

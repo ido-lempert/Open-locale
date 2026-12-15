@@ -73,6 +73,10 @@ for (const prefix of ['api', 'embed']) {
   const location = new RegExp(`location /${prefix}/ \\{([^}]*)\\}`).exec(nginx)?.[1] ?? '';
   check(`nginx proxies /${prefix}/ to the API without rewriting the path`, /^\s*proxy_pass http:\/\/api:3000;/m.test(location));
 }
+const bundleProxy = nginx.match(/location ~ \^\/api\/projects\/\[\^\/\]\+\/import-bundle\/\[\^\/\]\+\$ \{([^}]*)\}/)?.[1] ?? '';
+check('nginx permits 40 MiB only at the ZIP import route and preserves the upstream path',
+  /^\s*client_max_body_size 40m;/m.test(bundleProxy) && /^\s*proxy_pass http:\/\/api:3000;/m.test(bundleProxy) &&
+  (nginx.match(/\bclient_max_body_size\b/g) ?? []).length === 1);
 check('nginx SPA fallback serves index.html', nginx.includes('try_files $uri $uri/ /index.html'));
 
 // --- build context hygiene ---
