@@ -69,6 +69,24 @@ try {
   check('actual partial import persists only the valid key', partialKeys.some(k => k.name === 'good.label') && !partialKeys.some(k => k.name === 'bad.label'));
   await page.$eval('.notice', e => e.scrollIntoView({ block: 'center' }));
   await page.screenshot({path:'/downloads/editor-partial-import.png'});
+  let invalidPosts = 0;
+  const countInvalid = req => { if (req.method() === 'POST' && new URL(req.url()).pathname.includes(`/api${P}/import/`)) invalidPosts++; };
+  page.on('request', countInvalid);
+  for (const picker of ['previewFile', 'importFile']) {
+    await page.evaluate(picker => {
+      const input = document.querySelector(`[name=${picker}]`), data = new DataTransfer();
+      data.items.add(new File(['["array"]'], 'array.json', { type: 'application/json' }));
+      input.files = data.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, picker);
+    await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.error'));
+    check(`${picker} rejects a JSON array before any request and leaves the grid unlocked`, invalidPosts === 0 &&
+      await page.$$eval('.error', nodes => nodes.some(e => e.textContent.includes('Translation JSON must have an object at the top level. Nothing was sent.'))) &&
+      await page.$eval('[aria-label="alpha in en"]', e => !e.disabled));
+  }
+  page.off('request', countInvalid);
+  await page.$$eval('.error', nodes => nodes.find(e => e.textContent.includes('Translation JSON'))?.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-json-root-error.png'});
   let held,imports=0,reads=0;await page.setRequestInterception(true);page.on('request',req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import/`)){imports++;held=req;return;}if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();});
   const pick=async(delayed)=>page.evaluate(delayed=>{const input=document.querySelector('[name=importFile]');const data=new DataTransfer();const file=new File(['{"scoped":"value"}'],'scope.json',{type:'application/json'});if(delayed)file.text=()=>new Promise(resolve=>{window.releaseImportRead=()=>resolve('{"scoped":"value"}');});data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},delayed);
   await pick(true);await page.select('[name=ioLocale]','he');await page.evaluate(()=>window.releaseImportRead());await new Promise(r=>setTimeout(r,200));check('scope change while file bytes pending prevents any request',imports===0&&!(await page.$('.import-conflict')));

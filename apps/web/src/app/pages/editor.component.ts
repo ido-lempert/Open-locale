@@ -1493,7 +1493,15 @@ export class EditorComponent implements OnInit, OnDestroy {
     this.importPending.set(true); this.importWritePending.set(!dryRun);
     let submitted = false;
     try {
-      const payload = fmt === 'json' ? { entries: JSON.parse(text) }
+      let jsonEntries: unknown;
+      if (fmt === 'json') {
+        jsonEntries = JSON.parse(text);
+        if (jsonEntries === null || typeof jsonEntries !== 'object' || Array.isArray(jsonEntries)) {
+          this.error.set('Translation JSON must have an object at the top level. Nothing was sent.');
+          return;
+        }
+      }
+      const payload = fmt === 'json' ? { entries: jsonEntries }
         : fmt === 'csv' ? { csv: text }
         : fmt === 'android' ? { xml: text } : fmt === 'po' ? { po: text } : fmt === 'pot' ? { pot: text } : fmt === 'xliff' ? { xliff: text } : fmt === 'properties' ? { properties: text } : fmt === 'arb' ? { arb: text } : fmt === 'yaml' ? { yaml: text } : fmt === 'resx' ? { resx: text } : fmt === 'stringsdict' ? { stringsdict: text } : { strings: text };
       submitted = true;
