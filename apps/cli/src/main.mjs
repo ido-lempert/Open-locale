@@ -87,6 +87,12 @@ function validateArguments() {
   }
 }
 
+function pathSegment(value, label) {
+  if (value === '.' || value === '..') fail(`${label} must not be a dot path segment`);
+  try { return encodeURIComponent(value); }
+  catch { fail(`${label} contains invalid text`); }
+}
+
 function config() {
   let file = {};
   if (existsSync('open-locale.json')) {
@@ -107,7 +113,7 @@ function config() {
   try { parsed = new URL(url); } catch { invalidUrl(); }
   if (parsed.username || parsed.password || !['http:', 'https:'].includes(parsed.protocol)) invalidUrl();
   sensitive.push(token); // scrub() masks this exact value wherever a server echoes it
-  return { url: parsed.href.replace(/\/$/, ''), token, project };
+  return { url: parsed.href.replace(/\/$/, ''), token, project: pathSegment(project, 'project id') };
 }
 
 async function api(path, { method = 'GET', body, raw = false, zip = false } = {}) {
@@ -196,7 +202,7 @@ async function push() {
     body = { [ext]: text };
   }
   const dryRun = pushFlags.includes('--dry-run');
-  const result = await api(`/projects/${project}/import/${locale}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body });
+  const result = await api(`/projects/${project}/import/${pathSegment(locale, 'locale')}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body });
   const hasFailures = result.failed > 0 || result.status === 'FAILED' || result.status === 'PARTIAL';
   if (hasFailures) process.exitCode = 1;
   if (dryRun) {
@@ -240,7 +246,7 @@ async function pull() {
   }
   if (!locale) fail('pull needs --locale <code> (or --all for a bundle zip)');
   const suffix = format === 'json' ? '' : `/${format}`;
-  const res = await api(`/projects/${project}/export/${locale}${suffix}${branchQuery()}`, { raw: true });
+  const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${branchQuery()}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
   // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
   const bytes = Buffer.from(await res.arrayBuffer());

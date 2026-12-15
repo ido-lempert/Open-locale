@@ -405,3 +405,13 @@ test('invalid config fields fail locally without exposing their values', async (
   assertFailure(await run(['keys'], noEnv), /API token must be a nonempty string/);
   assert.deepEqual(requests, []);
 });
+
+test('CLI keeps project and locale values inside their URL path segments', async (t) => {
+  const { run, requests } = await fixture(t, () => ({ status: 200, body: '{}' }));
+  const result = await run(['pull', '--locale', 'he/IL?#'], { OPENLOCALE_PROJECT: 'project/one?' });
+  assert.equal(result.code, 0);
+  assert.equal(requests[0].path, '/api/projects/project%2Fone%3F/export/he%2FIL%3F%23');
+  assertFailure(await run(['pull', '--locale', '..']), /locale must not be a dot path segment/);
+  assertFailure(await run(['keys'], { OPENLOCALE_PROJECT: '.' }), /project id must not be a dot path segment/);
+  assert.equal(requests.length, 1);
+});
