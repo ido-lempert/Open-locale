@@ -20,6 +20,16 @@ let api, proxy, browser;
 const direct = `http://127.0.0.1:${apiPort}/api`;
 const web = `http://127.0.0.1:${webPort}`;
 const through = `${web}/api`;
+const launchApi = env => spawn(process.execPath, ['dist/apps/api/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
+async function stopChild(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const stopped = once(child, 'exit');
+  const timer = setTimeout(() => child.kill('SIGKILL'), 5000).unref();
+  try {
+    child.kill('SIGTERM');
+    return await stopped;
+  } finally { clearTimeout(timer); }
+}
 async function ready(url, child) {
   for (let i = 0; i < 80; i++) {
     if (child.exitCode !== null || child.signalCode !== null) throw new Error(`service exited before becoming ready: ${url}`);
@@ -44,7 +54,7 @@ try {
     PORT: String(apiPort), NODE_ENV: 'production', HOST: '127.0.0.1',
   };
   execFileSync('node_modules/.bin/prisma',['migrate','deploy'],{env,stdio:'pipe'});
-  api = spawn(process.execPath,['dist/apps/api/main.js'],{env,stdio:['ignore','ignore','inherit']});
+  api = launchApi(env);
   await ready(direct+'/health', api);
   const credentials = {email:'nginx-fixture@example.test',password:'fixture-pass1234'};
   const {accessToken} = await call(direct, '/auth/signup', {...credentials,displayName:'Fixture'});
@@ -138,8 +148,19 @@ try {
     'nginx must serve at least one built JavaScript chunk');
   if (process.env.NGINX_TEST_SCREENSHOT) await page.screenshot({ path: process.env.NGINX_TEST_SCREENSHOT });
   console.log('PASS signed-in settings deep link renders with a lazy chunk through nginx');
+  // Keep nginx and its database running while the API process is replaced.
+  const [code, signal] = await stopChild(api) ?? [];
+  assert.ok(code === 0 || signal === 'SIGTERM', 'API must stop without forced termination');
+  const down = await fetch(through+'/health', { signal: AbortSignal.timeout(5000) });
+  assert.equal(down.status, 502, 'proxy must not report healthy while the API is stopped');
+  await down.arrayBuffer();
+  api = launchApi(env);
+  await ready(through+'/health', api);
+  const persisted = await call(through, `/projects/${id}/export/en?flat=true`, null, accessToken);
+  assert.equal(persisted.verified, 'through nginx', 'the stored translation must survive the API restart');
+  console.log('PASS nginx recovers after API restart and the original session can read the persisted translation');
 } finally {
   await browser?.close();
-  for (const c of [proxy,api]) if (c && c.exitCode===null && c.signalCode===null) { const wait=once(c,'exit'); c.kill('SIGTERM'); await wait; }
+  for (const c of [proxy, api]) await stopChild(c);
   await pg.stop().catch(()=>{}); rmSync(d,{recursive:true,force:true});
 }

@@ -79,7 +79,10 @@ nginx, Chrome and built web/API apps, run `npm run test:nginx-zip-upload`. It
 starts an isolated loopback proxy, API and PostgreSQL fixture, then signs in
 with a fixture account and opens a settings deep link in Chrome. The API
 starts in production mode with disposable secrets and does not inherit worker
-or provider configuration. The fixture does not start Compose. Set `NGINX_BIN` or `PUPPETEER_EXECUTABLE_PATH` if needed.
+or provider configuration. The fixture also restarts the API process and checks
+that nginx recovers and the saved translation is still accessible. It does not
+start Compose or test a Docker volume. Set `NGINX_BIN` or
+`PUPPETEER_EXECUTABLE_PATH` if needed.
 
 ## 5. OTA bundles behind a proxy
 
