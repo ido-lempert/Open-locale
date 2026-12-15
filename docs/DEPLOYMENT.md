@@ -66,8 +66,9 @@ This tests startup and routing, not sign-in or browser rendering.
 To verify the smoke routes and ZIP upload separately on a dev machine with
 nginx, Chrome and built web/API apps, run `npm run test:nginx-zip-upload`. It
 starts an isolated loopback proxy, API and PostgreSQL fixture, then signs in
-with a fixture account and opens a settings deep link in Chrome. It does not
-start Compose. Set `NGINX_BIN` or `PUPPETEER_EXECUTABLE_PATH` if needed.
+with a fixture account and opens a settings deep link in Chrome. The API
+starts in production mode with disposable secrets and does not inherit worker
+or provider configuration. The fixture does not start Compose. Set `NGINX_BIN` or `PUPPETEER_EXECUTABLE_PATH` if needed.
 
 ## 5. OTA bundles behind a proxy
 

@@ -17,7 +17,7 @@ Totals: **22 FULL / 7 PARTIAL / 1 MISSING**.
 | 4 | 0 | Projects, languages, keys, plural-aware metadata | FULL | |
 | 5 | 0 | Translation editor v1 | FULL | |
 | 6 | 0 | JSON import/export (nested and flat) | FULL | |
-| 7 | 0 | docker-compose: db, api, web | PARTIAL | Dockerfiles and compose file exist with a static check only. No recorded `docker compose up` run here. |
+| 7 | 0 | docker-compose: db, api, web | PARTIAL | Static checks and a local nginx/API/PostgreSQL/Chrome run pass. The Docker images and full `docker compose up` stack are not verified. |
 | 8 | 1 | Statuses and version history | FULL | |
 | 9 | 1 | Tags, search, filters | FULL | |
 | 10 | 1 | Comments with mentions | FULL | |

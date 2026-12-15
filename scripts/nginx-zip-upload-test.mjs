@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -19,8 +20,12 @@ let api, proxy, browser;
 const direct = `http://127.0.0.1:${apiPort}/api`;
 const web = `http://127.0.0.1:${webPort}`;
 const through = `${web}/api`;
-async function ready(url) {
-  for (let i=0;i<80;i++) { if (await fetch(url).then(r=>r.ok).catch(()=>false)) return; await new Promise(r=>setTimeout(r,100)); }
+async function ready(url, child) {
+  for (let i = 0; i < 80; i++) {
+    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`service exited before becoming ready: ${url}`);
+    if (await fetch(url, { signal: AbortSignal.timeout(1000) }).then(r => r.ok).catch(() => false)) return;
+    await new Promise(r => setTimeout(r, 100));
+  }
   throw new Error(`not ready: ${url}`);
 }
 async function call(base,path,body,token) {
@@ -29,10 +34,18 @@ async function call(base,path,body,token) {
 }
 try {
   await pg.initialise(); await pg.start(); await pg.createDatabase('ol_nginx');
-  const env = {...process.env, DATABASE_URL:`postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/ol_nginx`, JWT_SECRET:'local-nginx-fixture', PORT:String(apiPort), NODE_ENV:'test', HOST:'127.0.0.1'};
+  // Use production startup guards without inheriting provider or worker configuration.
+  const env = {
+    PATH: process.env.PATH,
+    LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
+    DATABASE_URL: `postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/ol_nginx`,
+    JWT_SECRET: randomBytes(48).toString('hex'),
+    TOTP_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
+    PORT: String(apiPort), NODE_ENV: 'production', HOST: '127.0.0.1',
+  };
   execFileSync('node_modules/.bin/prisma',['migrate','deploy'],{env,stdio:'pipe'});
-  api = spawn(process.execPath,['dist/apps/api/main.js'],{env,stdio:'ignore'});
-  await ready(direct+'/health');
+  api = spawn(process.execPath,['dist/apps/api/main.js'],{env,stdio:['ignore','ignore','inherit']});
+  await ready(direct+'/health', api);
   const credentials = {email:'nginx-fixture@example.test',password:'fixture-pass1234'};
   const {accessToken} = await call(direct, '/auth/signup', {...credentials,displayName:'Fixture'});
   const {id} = await call(direct, '/projects', {name:'Nginx fixture',slug:'nginx-fixture',baseLocale:'en',locales:['en','he']}, accessToken);
@@ -42,7 +55,7 @@ try {
   writeFileSync(conf, `pid ${d}/nginx.pid; error_log stderr; events {} http { types { text/html html; text/css css; application/javascript js; } access_log off; client_body_temp_path ${d}/body; proxy_temp_path ${d}/proxy; fastcgi_temp_path ${d}/fastcgi; uwsgi_temp_path ${d}/uwsgi; scgi_temp_path ${d}/scgi; ${src} }`);
   execFileSync(nginx,['-t','-p',d,'-c',conf],{stdio:'inherit'});
   proxy = spawn(nginx,['-p',d,'-c',conf,'-g','daemon off;'],{stdio:['ignore','ignore','inherit']});
-  await ready(through+'/health');
+  await ready(through+'/health', proxy);
   assert.equal(await checkCompose({ api: `http://127.0.0.1:${apiPort}`, web }), 0,
     'nginx must serve the built app, deep links and editor assets as well as proxying API health');
   const zipSource = execFileSync('node_modules/.bin/esbuild',['apps/api/src/app/translations/zip.ts','--bundle','--platform=node','--format=esm']);
