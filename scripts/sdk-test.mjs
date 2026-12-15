@@ -1006,6 +1006,28 @@ try {
     check(`SDK ${label} replacement pin reads new branch only`, replacement.bundle.version === 1 && replacement.bundle.translations.replacement === 'new branch' && replacement.bundle.translations['sdk.branchonly'] === undefined);
   }
 
+  // SDK plural create and save through real HTTP, with branch isolation.
+  const plural = await ol.keys.create(proj.id, 'sdk.plural-items', { branch: 'sdk-branch', isPlural: true });
+  const pluralBranchRows = await ol.keys.list(proj.id, { branch: 'sdk-branch', search: 'sdk.plural-items' });
+  check('SDK creates a plural key in the requested branch only', plural.isPlural === true &&
+    pluralBranchRows.some(k => k.id === plural.id) && (await ol.keys.list(proj.id, { search: 'sdk.plural-items' })).length === 0);
+  const missingCreate = await ol.keys.create(proj.id, 'sdk.wrong-branch', { branch: 'missing-branch', isPlural: true }).catch(e => e);
+  check('SDK missing branch rejects key creation instead of writing main', missingCreate instanceof OpenLocaleError && missingCreate.status === 404 &&
+    (await ol.keys.list(proj.id, { search: 'sdk.wrong-branch' })).length === 0);
+  const savedPlural = await ol.translations.put(proj.id, plural.id, 'en', 'many items', {
+    pluralForms: { one: 'one item', other: 'many items' },
+  });
+  check('SDK saves both locale forms with the base value', savedPlural.pluralForms?.one === 'one item' && savedPlural.pluralForms?.other === 'many items');
+  const missingOther = await ol.translations.put(proj.id, plural.id, 'en', 'must not save', {
+    pluralForms: { one: 'must not save' },
+  }).catch(e => e);
+  check('SDK surfaces required-other validation without changing stored forms', missingOther instanceof OpenLocaleError && missingOther.status === 400 &&
+    (await ol.io.exportText(proj.id, 'en', 'arb', { branch: 'sdk-branch' })).includes('one {one item} other {many items}'));
+  const omittedForms = await ol.translations.put(proj.id, plural.id, 'en', 'updated base text');
+  const storedPlural = (await ol.keys.list(proj.id, { branch: 'sdk-branch', search: 'sdk.plural-items' }))[0]?.translations?.find(t => t.localeCode === 'en');
+  check('SDK omission retains stored plural forms after base value change', omittedForms.value === 'updated base text' &&
+    storedPlural?.value === 'updated base text' && storedPlural.pluralForms?.one === 'one item' && storedPlural.pluralForms?.other === 'many items');
+
   // Errors carry status and path, not just a message.
   const err = await ol.projects.get('00000000-0000-0000-0000-000000000000').then(() => null).catch((e) => e);
   check('errors are OpenLocaleError with status and path', err instanceof OpenLocaleError && err.status === 404 && err.path.includes('/projects/'), String(err));

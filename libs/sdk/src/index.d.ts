@@ -13,6 +13,11 @@ export declare class OpenLocaleError extends Error {
 }
 export interface BranchOpts { branch?: string; }
 export interface KeysListOptions extends BranchOpts { search?: string; }
+export interface KeyCreateOptions extends BranchOpts { description?: string; isPlural?: boolean; }
+export interface TranslationPutOptions extends BranchOpts {
+  /** Locale-specific forms for a plural key, including `other`. Omit to preserve stored forms. */
+  pluralForms?: Record<string, string>;
+}
 export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 /** Escape hatch for endpoints without a named helper. `raw` returns the Response. */
 export interface RequestOptions { method?: string; body?: unknown; raw?: boolean; }
@@ -44,11 +49,11 @@ export interface OpenLocaleClient {
   };
   keys: {
     list: (projectId: string, opts?: KeysListOptions) => Promise<any[]>;
-    create: (projectId: string, name: string, opts?: { description?: string } & BranchOpts) => Promise<any>;
+    create: (projectId: string, name: string, opts?: KeyCreateOptions) => Promise<any>;
   };
   translations: {
     get: (projectId: string, locale: string, opts?: BranchOpts) => Promise<Record<string, string>>;
-    put: (projectId: string, keyId: string, locale: string, value: string, opts?: BranchOpts) => Promise<any>;
+    put: (projectId: string, keyId: string, locale: string, value: string, opts?: TranslationPutOptions) => Promise<any>;
   };
   ota: {
     latest: (projectId: string, locale: string, opts?: OtaOptions) => Promise<OtaPull>;

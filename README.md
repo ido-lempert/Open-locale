@@ -217,6 +217,20 @@ of evaluating it. Substituted values are returned as literal text, not parsed
 as new placeholders. Use a text sink when rendering the result on a web page.
 See [review1009](docs/reviews/1009-sdk-literal-message-values.md).
 
+To write plurals, create a key with `isPlural: true` and save locale-specific
+forms against the returned key ID. Set `branch` when creating the key; the
+subsequent save targets that key ID. The server validates which categories
+are available and requires `other` when forms are supplied. Leaving out
+`pluralForms` preserves stored forms. Flat JSON and OTA reads still carry
+only the base value, not the forms.
+
+```js
+const itemKey = await ol.keys.create(projectId, 'cart.items', { branch: 'main', isPlural: true });
+await ol.translations.put(projectId, itemKey.id, 'en', 'Items', {
+  pluralForms: { one: 'Item', other: 'Items' },
+});
+```
+
 ## CLI
 
 The `open-locale` CLI uploads and downloads translation files from the terminal.

@@ -114,4 +114,19 @@ assert.equal(seen.url.searchParams.get('branch'), 'x?y=z');
 assert.equal([...seen.url.searchParams.keys()].length, 1);
 pass('query value containing ? stays a single value');
 
+// Plural metadata belongs in the existing REST bodies, not the URL.
+await client.keys.create('p', 'items', { branch: 'release', isPlural: true });
+assert.deepEqual(JSON.parse(seen.options.body), { name: 'items', branch: 'release', isPlural: true });
+assert.deepEqual(query(), [['branch', 'release']]);
+pass('plural creation sends flags and the branch in the body');
+await client.keys.create('p', 'plain', { isPlural: false });
+assert.deepEqual(JSON.parse(seen.options.body), { name: 'plain', isPlural: false });
+pass('explicit false is sent without a branch');
+await client.translations.put('p', 'k', 'en', '', { pluralForms: { one: '', other: 'items' } });
+assert.deepEqual(JSON.parse(seen.options.body), { locale: 'en', value: '', pluralForms: { one: '', other: 'items' } });
+pass('plural save sends exact base and form strings');
+await client.translations.put('p', 'k', 'en', 'legacy');
+assert.deepEqual(JSON.parse(seen.options.body), { locale: 'en', value: 'legacy' });
+pass('legacy plain save omits plural forms');
+
 console.log(`SDK query contract ${count} checks passed`);

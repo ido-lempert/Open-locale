@@ -55,6 +55,12 @@ function queryOptions(): void {
   client.ota.latest('project', 'en', { publicationId: 4 });
   // @ts-expect-error dryRun is a boolean; the SDK owns its 'true' encoding.
   client.io.importEntries('project', 'en', {}, { dryRun: 'true' });
+  client.keys.create('project', 'items', { branch: 'release', isPlural: true });
+  client.translations.put('project', 'key', 'en', 'items', { pluralForms: { one: 'item', other: 'items' } });
+  // @ts-expect-error the plural-key flag is boolean.
+  client.keys.create('project', 'items', { isPlural: 'true' });
+  // @ts-expect-error plural form values must be strings.
+  client.translations.put('project', 'key', 'en', 'items', { pluralForms: { other: 2 } });
   // @ts-expect-error unknown query options are rejected.
   client.keys.list('project', { branch: 'main', locale: 'en' });
 }

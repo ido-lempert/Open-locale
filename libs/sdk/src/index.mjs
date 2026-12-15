@@ -137,15 +137,15 @@ export function createClient({ url, token, fetchImpl } = {}) {
     keys: {
       list: (projectId, { search, branch } = {}) =>
         request(`/projects/${pathComponent(projectId)}/keys${branchQuery(branch, { search })}`),
-      create: (projectId, name, { description, branch } = {}) =>
-        request(`/projects/${pathComponent(projectId)}/keys${branchQuery(branch)}`, { method: 'POST', body: { name, description } }),
+      create: (projectId, name, { description, branch, isPlural } = {}) =>
+        request(`/projects/${pathComponent(projectId)}/keys${branchQuery(branch)}`, { method: 'POST', body: { name, description, branch, isPlural } }),
     },
     translations: {
       /** Flat map of key -> value for a locale. */
       get: (projectId, locale, { branch } = {}) =>
         request(`/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}${branchQuery(branch, { flat: 'true' })}`),
-      put: (projectId, keyId, locale, value, { branch } = {}) =>
-        request(`/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/translations${branchQuery(branch)}`, { method: 'PUT', body: { locale, value } }),
+      put: (projectId, keyId, locale, value, { branch, pluralForms } = {}) =>
+        request(`/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/translations${branchQuery(branch)}`, { method: 'PUT', body: { locale, value, pluralForms } }),
     },
     ota: {
       /** Latest published bundle for a locale: { notModified, etag, sha256, bundle }. */
