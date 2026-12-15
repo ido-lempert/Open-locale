@@ -132,5 +132,7 @@ a disposable local server. It checks that a reviewed plural translation
 and the migration history restore, and that invalid SQL rolls back. It does
 not read your backups or run Compose. If the server binaries are not in the
 directory from `pg_config --bindir`, set `PG_SERVER_BIN` to their directory.
+The rehearsal has passed on PostgreSQL 14 and 16. The PostgreSQL 16 run used
+a local server, not the Compose image.
 
 `docker compose down` keeps the volume; `docker compose down -v` deletes it.

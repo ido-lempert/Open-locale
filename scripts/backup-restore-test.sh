@@ -16,11 +16,12 @@ cleanup() {
   rm -rf -- "$work"
 }
 trap cleanup EXIT
-major() { "$1" --version | sed -E 's/.* ([0-9]+)\.[0-9]+.*/\1/'; }
+major() { LC_ALL=C "$1" --version | sed -E 's/.* ([0-9]+)\.[0-9]+.*/\1/'; }
 server_major=$(major "$server/postgres")
 for client in pg_dump psql createdb; do
   [[ $(major "$(command -v "$client")") == "$server_major" ]] || { echo "FAIL $client must match PostgreSQL $server_major" >&2; exit 1; }
 done
+printf 'PASS backup and restore client tools match PostgreSQL %s\n' "$server_major"
 password=$(openssl rand -hex 24)
 printf '%s\n' "$password" > "$work/password"
 share=()
