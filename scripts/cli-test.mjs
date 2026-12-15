@@ -59,9 +59,9 @@ try {
   writeFileSync(join(workDir, 'open-locale.json'), JSON.stringify({ url: `http://127.0.0.1:${API_PORT}`, token: tok.json.token, project: proj.json.id }));
 
   // push
-  writeFileSync(join(workDir, 'he.json'), JSON.stringify({ 'app.title': 'כותרת', 'app.sub': 'תת' }));
+  writeFileSync(join(workDir, 'he.json'), '\uFEFF' + JSON.stringify({ 'app.title': 'כותרת', 'app.sub': 'תת' }));
   const push = cli(['push', 'he.json', '--locale', 'he'], workDir);
-  check('cli push imports a JSON file', push.status === 0 && /upserted/.test(push.out) && push.out.includes('2 upserted'), push.out.trim());
+  check('cli push imports a JSON file with a UTF-8 BOM', push.status === 0 && /upserted/.test(push.out) && push.out.includes('2 upserted'), push.out.trim());
   const viaApi = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
   check('pushed values visible via API export', viaApi.json?.['app.title'] === 'כותרת');
 

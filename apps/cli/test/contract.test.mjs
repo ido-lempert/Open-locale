@@ -264,3 +264,17 @@ test('single-file partial preview and import return exit 1 and still show the re
   assert.match(actual.stdout, /^import PARTIAL: 1 upserted, .*1 failed \(run run-partial\)/);
   assert.equal(actual.stderr, 'warning: Non-string values rejected for: invalid\n');
 });
+
+test('push accepts one leading UTF-8 BOM without stripping BOMs inside translation text', async (t) => {
+  const { run, write, requests } = await fixture(t, () => json({
+    status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+  }, 201));
+  await write('locale.json', '\uFEFF{"greeting":"first\uFEFFsecond"}');
+  const result = await run(['push', 'locale.json', '--locale', 'en', '--dry-run']);
+  assert.equal(result.code, 0);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(JSON.parse(requests[0].body), { entries: { greeting: 'first\uFEFFsecond' } });
+  await write('locale.json', '\uFEFF\uFEFF{"greeting":"text"}');
+  assertFailure(await run(['push', 'locale.json', '--locale', 'en']), /^error: translation file is not valid JSON/);
+  assert.equal(requests.length, 1);
+});

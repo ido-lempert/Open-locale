@@ -252,7 +252,8 @@ from the target. This changes the exit code only; successful imports still apply
 `--dry-run` prints the same counters as a point-in-time preview without
 writing; it is not available for bundle zips. A single-file preview or import
 with any failed key exits 1, including a `PARTIAL` result. In an actual import,
-valid keys still apply. Preview never writes.
+valid keys still apply. Preview never writes. Single-file JSON uploads accept
+one initial UTF-8 byte-order mark without changing translation text.
 
 ## Tests
 
