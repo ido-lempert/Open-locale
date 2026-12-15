@@ -255,6 +255,7 @@ with any failed key exits 1, including a `PARTIAL` result. In an actual import,
 valid keys still apply. Preview never writes. Single-file JSON uploads and JSON bundle entries accept one initial UTF-8
 byte-order mark without changing translation text. The JSON
 root must be an object; the CLI rejects arrays and scalar values before upload.
+The CLI rejects unrecognized options instead of silently ignoring them.
 Single-file uploads must be valid UTF-8. The CLI rejects malformed bytes before
 preview or import rather than replacing characters.
 

@@ -65,6 +65,28 @@ const opt = (name, dflt) => {
   return value;
 };
 
+const commandFlags = {
+  push: { values: ['--locale', '--branch', '--format'], switches: ['--dry-run', '--fail-on-skipped'] },
+  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all'] },
+  keys: { values: ['--search', '--branch'], switches: [] },
+  imports: { values: ['--limit', '--branch'], switches: [] },
+  docs: { values: [], switches: [] },
+};
+function validateArguments() {
+  if (!Object.hasOwn(commandFlags, cmd)) return;
+  const { values, switches } = commandFlags[cmd];
+  for (let i = cmd === 'push' ? 2 : 1; i < args.length; i++) {
+    const flag = args[i];
+    if (switches.includes(flag)) continue;
+    if (values.includes(flag)) {
+      opt(flag.replace(/^-+/, '')); // Enforce defined, unique values before any request.
+      i++;
+      continue;
+    }
+    fail('argument is not supported for this command; see open-locale --help');
+  }
+}
+
 function config() {
   let file = {};
   if (existsSync('open-locale.json')) {
@@ -114,13 +136,14 @@ async function push() {
   if (!fileInfo.isFile()) fail('push needs a regular file, not a directory or device');
   const { project } = config();
   const bq = branchQuery();
-  const failOnSkipped = args.includes('--fail-on-skipped');
+  const pushFlags = args.slice(2);
+  const failOnSkipped = pushFlags.includes('--fail-on-skipped');
   // A .zip file is a bundle import: one entry per locale, no --locale.
   if (file.toLowerCase().endsWith('.zip')) {
     if (locale) fail('bundle push imports every locale in the archive; drop --locale');
     const format = opt('format', 'json');
     if (!FORMATS.has(format)) fail(`unknown format ${format} (${[...FORMATS].join('|')})`);
-    if (args.includes('--dry-run')) fail('dry-run is not supported for bundle push: the bundle import API has no preview mode');
+    if (pushFlags.includes('--dry-run')) fail('dry-run is not supported for bundle push: the bundle import API has no preview mode');
     console.error('note: bundle import accepts store-only zips from `pull --all` (compressed zips are rejected); each locale imports independently - skipped entries and failed locales are reported, not rolled back.');
     const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readTranslationFile(file), zip: true });
     for (const r of result.imported) console.log(`${r.locale}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed`);
@@ -135,6 +158,7 @@ async function push() {
     return;
   }
   if (failOnSkipped) fail('--fail-on-skipped is only available for bundle push');
+  if (opt('format')) fail('--format is only available for bundle push; single files use their extension');
   if (!locale) fail('push needs --locale <code>');
   const bytes = readTranslationFile(file);
   let text;
@@ -158,7 +182,7 @@ async function push() {
   } else {
     body = { [ext]: text };
   }
-  const dryRun = args.includes('--dry-run');
+  const dryRun = pushFlags.includes('--dry-run');
   const result = await api(`/projects/${project}/import/${locale}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body });
   const hasFailures = result.failed > 0 || result.status === 'FAILED' || result.status === 'PARTIAL';
   if (hasFailures) process.exitCode = 1;
@@ -246,6 +270,7 @@ exit codes: 0 = success (bundle entries with no matching locale are skipped and 
   on stderr; skips alone keep exit 0 unless --fail-on-skipped is set);
   1 = any failed key or locale (or skipped bundle entry with --fail-on-skipped), details on stderr`;
 if (!cmd || cmd === 'help' || cmd === '--help') { console.log(usage); process.exit(cmd ? 0 : 1); }
+validateArguments();
 if (cmd === 'docs') { const { url } = config(); console.log(`${url}/api/openapi.json`); process.exit(0); }
 if (cmd === 'push') await push();
 else if (cmd === 'pull') await pull();

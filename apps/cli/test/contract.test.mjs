@@ -334,3 +334,15 @@ test('value flags with missing or repeated values fail without reading or writin
   for (const [args, error] of cases) assertFailure(await run(args), error);
   assert.deepEqual(requests, []);
 });
+
+test('unknown or out-of-scope arguments never turn a preview into an upload', async (t) => {
+  const { run, write, requests } = await fixture(t);
+  await write('en.json', '{}');
+  for (const args of [
+    ['push', 'en.json', '--locale', 'en', '--dryrun'],
+    ['push', 'en.json', '--locale', 'en', 'dry-run'],
+    ['push', 'en.json', '--locale', 'en', '--format', 'yaml'],
+    ['pull', '--locale', 'en', '--dry-run'],
+  ]) assertFailure(await run(args), /argument is not supported for this command|--format is only available for bundle push/);
+  assert.deepEqual(requests, []);
+});
