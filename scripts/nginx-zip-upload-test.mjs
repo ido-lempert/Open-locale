@@ -71,6 +71,23 @@ try {
     await response.arrayBuffer();
   }
   console.log('PASS nginx returns 404 for missing build assets without changing deep links');
+  const index = readFileSync(join(webRoot, 'index.html'), 'utf8');
+  const assetsWithHash = [...index.matchAll(/(?:src|href)="((?:main|styles)-[a-zA-Z0-9_-]{8}\.(?:js|css))"/g)].map(match => match[1]);
+  assert.ok(assetsWithHash.some(name => name.endsWith('.js')) && assetsWithHash.some(name => name.endsWith('.css')));
+  for (const name of new Set(assetsWithHash)) {
+    const asset = await fetch(`${web}/${name}`);
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get('cache-control'), 'public, max-age=31536000, immutable', `cache policy for ${name}`);
+    await asset.arrayBuffer();
+  }
+  const missing = await fetch(`${web}/main-ZZZZ9999.js`);
+  assert.equal(missing.status, 404);
+  assert.ok(!missing.headers.get('cache-control')?.includes('immutable'), 'missing asset must not get the immutable policy');
+  await missing.arrayBuffer();
+  const embed = await fetch(`${web}/embed/host.js`);
+  assert.equal(embed.headers.get('cache-control'), 'no-cache', 'embed script keeps the API cache policy');
+  await embed.arrayBuffer();
+  console.log('PASS nginx caches only successful fingerprinted build assets as immutable');
   const zipSource = execFileSync('node_modules/.bin/esbuild',['apps/api/src/app/translations/zip.ts','--bundle','--platform=node','--format=esm']);
   const {buildZip} = await import('data:text/javascript;base64,'+zipSource.toString('base64'));
   const bundle = buildZip([{name:'en.json',data:Buffer.from('{"verified":"through nginx"}'+ ' '.repeat(1150000))}]);
@@ -91,7 +108,7 @@ try {
   const assets = [];
   page.on('response', res => {
     const url = new URL(res.url());
-    if (url.origin === web) assets.push({ path: url.pathname, status: res.status(), type: res.headers()['content-type'] });
+    if (url.origin === web) assets.push({ path: url.pathname, status: res.status(), type: res.headers()['content-type'], cache: res.headers()['cache-control'] });
   });
   await page.setViewport({ width: 1280, height: 900 });
   await page.goto(`${web}/login`, { waitUntil: 'networkidle0' });
@@ -106,7 +123,7 @@ try {
   assets.length = 0;
   await page.goto(`${web}/projects/${id}/settings`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('[name=automationActivityLink]');
-  assert.ok(assets.some(a => /^\/chunk-[\w-]+\.js$/.test(a.path) && a.status === 200 && a.type?.includes('javascript')),
+  assert.ok(assets.some(a => /^\/chunk-[\w-]+\.js$/.test(a.path) && a.status === 200 && a.type?.includes('javascript') && a.cache?.includes('immutable')),
     'nginx must serve at least one built JavaScript chunk');
   if (process.env.NGINX_TEST_SCREENSHOT) await page.screenshot({ path: process.env.NGINX_TEST_SCREENSHOT });
   console.log('PASS signed-in settings deep link renders with a lazy chunk through nginx');

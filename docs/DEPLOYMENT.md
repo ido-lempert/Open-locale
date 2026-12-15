@@ -69,7 +69,9 @@ This tests startup and routing, not sign-in or browser rendering. Missing root-l
 JavaScript, CSS and source-map files return 404 rather than the app shell.
 Browser deep links such as `/login` still get the app shell. nginx marks the
 shell `Cache-Control: no-cache`, so browsers revalidate it before reusing an
-old build’s asset links.
+old build’s asset links. Successfully served, fingerprinted Angular JavaScript
+and CSS can be cached for a year. Missing files and unversioned editor scripts
+do not get that policy.
 
 To verify the smoke routes and ZIP upload separately on a dev machine with
 nginx, Chrome and built web/API apps, run `npm run test:nginx-zip-upload`. It
