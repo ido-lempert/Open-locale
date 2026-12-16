@@ -68,12 +68,13 @@ export function parseIosStrings(text: string): { rows: [string, string][]; rejec
   const input = masked.text.trimEnd();
   // Line breaks can separate tokens, but not appear inside a quoted key
   // or value. A sticky cursor never skips malformed text between entries.
-  const entry = /[ \t\r\n\ufeff]*"((?:[^"\\\r\n]|\\.)*)"[ \t\r\n]*=[ \t\r\n]*"((?:[^"\\\r\n]|\\.)*)"[ \t\r\n]*;/y;
+  const entry = /[ \t\r\n\ufeff]*"((?:[^"\\\r\n]|\\.)*)"[ \t\r\n]*(?:=[ \t\r\n]*"((?:[^"\\\r\n]|\\.)*)"[ \t\r\n]*)?;/y;
   while (entry.lastIndex < input.length) {
     const match = entry.exec(input);
     if (!match) return { rows: [], rejected: 1 };
     const key = unesc(match[1]);
-    const value = unesc(match[2]);
+    // Apple shorthand uses the decoded key as text, not an empty value.
+    const value = match[2] === undefined ? key : unesc(match[2]);
     if (key === null || value === null) return { rows: [], rejected: 1 };
     rows.push([key, value]);
   }

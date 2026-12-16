@@ -401,6 +401,18 @@ try {
   const splitQuoted = await call(`${P}/import/he`, {token:at, method:'POST', body:{strings:'"ios.split" = "line one\nline two";'}});
   check('iOS literal line break inside a quoted token stays out of the supported subset', splitQuoted.status === 400 &&
     (await call(`${P}/export/he?flat=true`, {token:at})).json?.['ios.split'] === 'words stay together');
+  const iosShortcut = {strings:String.raw`"ios\U002Eshortcut"; "ios.shortempty" = "";`};
+  const shortcutPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:iosShortcut});
+  const shortcutBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const shortcutWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:iosShortcut});
+  const shortcutAfter = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('iOS shortcut previews without writing and stores the decoded key as the value', shortcutPreview.status === 201 &&
+    shortcutPreview.json?.keysCreated === 2 && !Object.hasOwn(shortcutBefore,'ios.shortcut') && shortcutWrite.status === 201 &&
+    shortcutAfter['ios.shortcut'] === 'ios.shortcut' && shortcutAfter['ios.shortempty'] === '');
+  const shortcutDuplicate = await call(`${P}/import/he`, {token:at, method:'POST', body:{strings:'"ios.shortcut"; "ios.shortcut" = "changed";'}});
+  check('iOS shorthand and explicit duplicate keys do not overwrite the original', shortcutDuplicate.status === 400 &&
+    String(shortcutDuplicate.json?.message).includes('Duplicate iOS .strings key') &&
+    (await call(`${P}/export/he?flat=true`, {token:at})).json?.['ios.shortcut'] === 'ios.shortcut');
   const badLine = await call(`${P}/import/he`, { token: at, method: 'POST', body: { strings: 'not an entry\n' } });
   check('malformed strings line rejected (400)', badLine.status === 400, String(badLine.status));
   const crossXml = await fetch(`${API}${P}/export/he/android`, { headers: { Authorization: `Bearer ${bt}` } });

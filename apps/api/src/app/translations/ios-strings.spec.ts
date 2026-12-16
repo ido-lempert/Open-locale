@@ -34,6 +34,13 @@ describe('iOS strings comments', () => {
     expect(parseIosStrings('"ok" = "value"; "not finished" = "tail"'))
       .toEqual({ rows:[], rejected:1 });
   });
+  it('uses the decoded key as the value for a quoted Apple shorthand entry', () => {
+    const doc = String.raw`"short\U002Ekey"; "explicit" = ""; /* comment */ "tail";`;
+    expect(parseIosStrings(doc)).toEqual({rows:[['short.key','short.key'],['explicit',''],['tail','tail']],rejected:0});
+  });
+  it('still rejects unquoted shorthand, a missing terminator and an equals sign without a value', () => {
+    for (const doc of ['key;', '"key"', '"key" = ;']) expect(parseIosStrings(doc)).toEqual({rows:[],rejected:1});
+  });
   it('rejects unfinished block comment even if it masks a valid-looking entry', () => {
     expect(parseIosStrings('/*\n"ghost" = "bad";').rejected).toBeGreaterThan(0);
   });
