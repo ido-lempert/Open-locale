@@ -150,7 +150,7 @@ test('pull chooses the format and branch and writes the raw payload with -o', as
 test('push --dry-run sends preview and branch flags with JSON; failed preview exits 1', async (t) => {
   const { run, requests, write } = await fixture(t, () => json({
     status: 'FAILED', translationsUpserted: 0, keysCreated: 0, unchangedSkipped: 0,
-    failed: 1, failures: ['invalid entry\nadditional detail'],
+    failed: 1, dryRun: true, failures: ['invalid entry\nadditional detail'],
   }));
   await write('locale.json', '{"greeting":"שלום"}');
   const result = await run(['push', 'locale.json', '--locale', 'he', '--dry-run', '--branch', 'work/a b']);
@@ -199,7 +199,7 @@ test('routes .stringsdict files and bundle formats without changing payloads', a
     if (method === 'GET') return { status: 200, body: path.includes('/export-bundle/') ? emptyZip : plist };
     return path.includes('/import-bundle/')
       ? json({ imported: [], skipped: [], failedLocales: [] }, 201)
-      : json({ status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
+      : json({ status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : { importId: 'run-fixture' }), translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
   });
   await write('he.STRINGSdict', plist);
   const preview = await run(['push', 'he.STRINGSdict', '--locale', 'he', '--dry-run', '--branch', 'release']);
@@ -255,7 +255,7 @@ test('bundle --fail-on-skipped still exits 0 if nothing was skipped or failed', 
 test('single-file partial preview and import return exit 1 and still show the receipt and error', async (t) => {
   const { run, write } = await fixture(t, ({ path }) => json({
     status: 'PARTIAL', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 1,
-    ...(path.includes('dryRun=true') ? { failures: ['Non-string values rejected for: invalid'] }
+    ...(path.includes('dryRun=true') ? { dryRun: true, failures: ['Non-string values rejected for: invalid'] }
       : { importId: 'run-partial', error: 'Non-string values rejected for: invalid' }),
   }, 201));
   await write('locale.json', '{"valid":"text","invalid":12}');
@@ -271,7 +271,7 @@ test('single-file partial preview and import return exit 1 and still show the re
 
 test('push accepts one leading UTF-8 BOM without stripping BOMs inside translation text', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+    status: 'COMPLETED', dryRun: true, translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
   }, 201));
   await write('locale.json', '\uFEFF{"greeting":"first\uFEFFsecond"}');
   const result = await run(['push', 'locale.json', '--locale', 'en', '--dry-run']);
@@ -440,7 +440,7 @@ test('unreadable JSON receipts do not imply imports failed or get replayed', asy
 
 test('incomplete import receipts cannot report success', async (t) => {
   const { run, write, requests } = await fixture(t, ({ path }) =>
-    json(path.includes('/import-bundle/') ? { imported: [] } : { status: 'COMPLETED' }, 201));
+    json(path.includes('/import-bundle/') ? { imported: [] } : { status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : {}) }, 201));
   await write('en.json', '{}');
   await write('bundle.zip', 'zip fixture');
   for (const args of [['en.json', '--locale', 'en'], ['bundle.zip']]) {
@@ -523,4 +523,22 @@ test('bundle pull refuses an invalid ZIP footer before replacing a local file', 
     assertFailure(await run(['pull', '--all', '-o', 'keep.zip']), /invalid ZIP bundle/);
     assert.equal(await read('keep.zip'), 'local archive');
   }
+});
+
+test('preview does not claim nothing was written without a confirmed preview receipt', async (t) => {
+  let extra;
+  const { run, requests, write } = await fixture(t, () => json({ status: 'COMPLETED', translationsUpserted: 1,
+    keysCreated: 1, unchangedSkipped: 0, failed: 0, ...extra }, 201));
+  await write('en.json', '{"title":"Fixture"}');
+  for (const marker of [{ importId: 'run-value' }, { dryRun: false }, { dryRun: 'true' }, { dryRun: true, importId: 'run-value' }]) {
+    extra = marker;
+    assertFailure(await run(['push', 'en.json', '--locale', 'en', '--dry-run']), /could not confirm an import preview.*check current saved translations/);
+  }
+  extra = { dryRun: true };
+  assert.match((await run(['push', 'en.json', '--locale', 'en', '--dry-run'])).stdout, /preview only/);
+  assert.equal(requests.length, 5);
+  assert.ok(requests.every(({ path }) => path.endsWith('?dryRun=true')));
+  extra = { dryRun: true, importId: 'contradictory-write' };
+  assertFailure(await run(['push', 'en.json', '--locale', 'en']), /incomplete import receipt/);
+  assert.equal(requests.length, 6);
 });

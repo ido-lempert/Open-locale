@@ -3,7 +3,7 @@
 // an X-Api-Key token. Config lives in ./open-locale.json or env vars so the
 // token never appears in shell history unless the user chooses env.
 //
-//   open-locale push <file> --locale he          upload translations (atomic import; --dry-run previews)
+//   open-locale push <file> --locale he          upload translations (--dry-run previews)
 //   open-locale push <file.zip>                  import a store-only bundle (one entry per locale)
 //   open-locale pull --locale he [--format f] [-o file]   json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx
 //   open-locale pull --all [--format f] -o <file.zip>     export every locale as one store-only zip
@@ -222,8 +222,13 @@ async function push() {
   }
   const dryRun = pushFlags.includes('--dry-run');
   const result = await api(`/projects/${project}/import/${pathSegment(locale, 'locale')}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body, dryRun });
+  // A normal import receipt can look like a preview except for these fields.
+  // Never tell the caller nothing was written based solely on the request flag.
+  if (dryRun && (result.dryRun !== true || Object.hasOwn(result, 'importId'))) {
+    fail('could not confirm an import preview; check current saved translations before retrying');
+  }
   if (!hasCounts(result) || !['COMPLETED', 'PARTIAL', 'FAILED'].includes(result.status) ||
-      (!dryRun && (typeof result.importId !== 'string' || !result.importId.trim())) ||
+      (!dryRun && (result.dryRun === true || typeof result.importId !== 'string' || !result.importId.trim())) ||
       (dryRun && result.failures !== undefined && !Array.isArray(result.failures))) {
     if (dryRun) fail('API returned an incomplete import preview; check the server URL and connection');
     incompleteReceipt();

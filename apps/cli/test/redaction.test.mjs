@@ -98,7 +98,7 @@ test('import diagnostics are redacted: dry-run failures and import-run errors', 
     if (req.url.includes('/import/')) {
       return json({
         status: 'FAILED', translationsUpserted: 0, keysCreated: 0, unchangedSkipped: 0,
-        failed: 2, failures: ['invalid entry: empty value', `key bad: secret=${envCanary}`],
+        failed: 2, dryRun: true, failures: ['invalid entry: empty value', `key bad: secret=${envCanary}`],
       });
     }
     return json([{
