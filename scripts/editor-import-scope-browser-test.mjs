@@ -191,6 +191,25 @@ try {
     JSON.stringify(await call(`${P}/keys`,null,token)) === beforeContradiction.keys);
   await page.$eval('.error', e => e.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-preview-unconfirmed.png'});
+  await page.click('[name=retryKeys]');
+  await page.waitForFunction(() => !document.querySelector('[name=retryKeys]') && !document.querySelector('[name=importPending]'));
+  const targetLocale = await page.$eval('[name=ioLocale]', e => e.value);
+  held = null;
+  const beforeFalseWrite = { imports, reads, keys: JSON.stringify(await call(`${P}/keys`,null,token)) };
+  await pick(false);
+  for (let n = 0; n < 100 && !held; n++) await new Promise(r => setTimeout(r,20));
+  if (!held || new URL(held.url()).searchParams.has('dryRun')) throw new Error('write POST not held');
+  // Fault injection: an upload got a dry-run receipt instead of a write receipt.
+  await held.respond({status:200,contentType:'application/json',body:JSON.stringify({
+    locale:targetLocale,keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0,dryRun:true,
+  })});
+  await page.waitForFunction(() => [...document.querySelectorAll('.error')].some(e => e.textContent.includes('Import result could not be confirmed')));
+  check('preview receipt cannot confirm a write, preserves grid and makes no follow-up request',
+    !await page.$('.notice') && !!await page.$('[name=retryKeys]') &&
+    imports === beforeFalseWrite.imports + 1 && reads === beforeFalseWrite.reads &&
+    JSON.stringify(await call(`${P}/keys`,null,token)) === beforeFalseWrite.keys);
+  await page.$$eval('.error', nodes => nodes.find(e => e.textContent.includes('Import result could not be confirmed'))?.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-write-unconfirmed.png'});
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

@@ -1547,6 +1547,9 @@ export class EditorComponent implements OnInit, OnDestroy {
         return;
       }
       if (!countersValid) throw new Error('Malformed import receipt');
+      if (!dryRun && (res.dryRun === true || typeof res.importId !== 'string' || !res.importId.trim() || res.locale !== scope.locale)) {
+        throw new Error('Unconfirmed write receipt');
+      }
       this.error.set('');
       const scopeLabel = `${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}`;
       const applied = `${res.keysCreated} ${res.keysCreated === 1 ? 'key' : 'keys'} created, ${res.translationsUpserted} ${res.translationsUpserted === 1 ? 'translation' : 'translations'} updated, ${res.unchangedSkipped} unchanged`;

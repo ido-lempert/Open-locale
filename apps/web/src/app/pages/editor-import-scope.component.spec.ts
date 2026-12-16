@@ -7,9 +7,9 @@ const event=(text:any,name='a.json')=>({target:{value:'file',files:[{name,arrayB
 const result={keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0};
 describe('single-file import captured scope',()=>{
  for(const change of ['branch','locale','format','reload','destroy'])it(`${change} during file read sends nothing`,async()=>{const held=wait(),api={importPayload:jest.fn(),listKeys:jest.fn().mockResolvedValue([])},c=make(api);const p=c.importFile(event(held.promise));if(change==='branch')await c.switchBranch('other');if(change==='locale')c.onIoLocalePick('he');if(change==='format')c.onFormatPick('csv');if(change==='reload')await c.reload();if(change==='destroy')c.ngOnDestroy();held.resolve('{}');await p;expect(api.importPayload).not.toHaveBeenCalled();expect(c.importConflict()).toBeNull();});
- it('newer file read wins and old read cannot import',async()=>{const held=wait(),api={importPayload:jest.fn().mockResolvedValue(result)},c=make(api);const old=c.previewFile(event(held.promise));await c.previewFile(event(Promise.resolve('{"new":"value"}')));held.resolve('{"old":"value"}');await old;expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload.mock.calls[0][2]).toEqual({entries:{new:'value'}});});
+ it('newer file read wins and old read cannot import',async()=>{const held=wait(),api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);const old=c.previewFile(event(held.promise));await c.previewFile(event(Promise.resolve('{"new":"value"}')));held.resolve('{"old":"value"}');await old;expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload.mock.calls[0][2]).toEqual({entries:{new:'value'}});});
  it('conflict invalidated by locale change cannot retarget write',async()=>{const api={importPayload:jest.fn()},c=make(api);c.onFormatPick('csv');await c.importFile(event(Promise.resolve('{}')));expect(c.importConflict()).not.toBeNull();c.onIoLocalePick('he');await c.resolveImportConflict(true);expect(api.importPayload).not.toHaveBeenCalled();});
- it('conflict resolution sends captured scope once while pending',async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);c.onFormatPick('csv');await c.importFile(event(Promise.resolve('{}')));const p=c.resolveImportConflict(true);await c.resolveImportConflict(true);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload).toHaveBeenCalledWith('p','en',{entries:{}},'main',false);held.resolve(result);await p;expect(c.importPending()).toBe(false);});
+ it('conflict resolution sends captured scope once while pending',async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);c.onFormatPick('csv');await c.importFile(event(Promise.resolve('{}')));const p=c.resolveImportConflict(true);await c.resolveImportConflict(true);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload).toHaveBeenCalledWith('p','en',{entries:{}},'main',false);held.resolve({...result,locale:'en',importId:'fixture-run'});await p;expect(api.listKeys).toHaveBeenCalled();expect(c.importPending()).toBe(false);});
  for(const failed of [false,true])it(`late ${failed?'error':'success'} after scope change never replaces feedback or reloads`,async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);const p=c.importFile(event(Promise.resolve('{}')));await Promise.resolve();await Promise.resolve();expect(api.importPayload).toHaveBeenCalledTimes(1);c.onIoLocalePick('he');c.notice.set('new scope');failed?held.reject(new Error('PRIVATE')):held.resolve(result);await p;expect(api.listKeys).not.toHaveBeenCalled();expect(c.notice()).toBe('new scope');expect(c.error()).toBe('');expect(c.importPending()).toBe(false);});
  it('read failure fixed/no request',async()=>{const api={importPayload:jest.fn()},c=make(api);await c.importFile(event(Promise.reject(new Error('PRIVATE'))));expect(c.error()).toBe('File could not be read. Pick it again to try again.');expect(api.importPayload).not.toHaveBeenCalled();});
  it('a failed XLIFF preview gives fixed format guidance without printing server text',async()=>{
@@ -62,6 +62,21 @@ describe('single-file import captured scope',()=>{
    expect(c.notice()).toBe('');
    expect(api.listKeys).not.toHaveBeenCalled();
    expect(c.importPending()).toBe(false);
+ });
+ it.each([
+   {...result,locale:'en',dryRun:true},
+   {...result,locale:'en',importId:'fixture-run',dryRun:true},
+   {...result,locale:'en',importId:' '},
+   {...result,locale:'he',importId:'fixture-run'},
+ ])('does not report a write from an unconfirmed receipt: %j',async receipt=>{
+   const api={importPayload:jest.fn().mockResolvedValue(receipt),listKeys:jest.fn().mockResolvedValue([])},c=make(api);
+   await c.importFile(event(Promise.resolve('{"a":"b"}')));
+   expect(c.error()).toContain('Import result could not be confirmed');
+   expect(c.notice()).toBe('');
+   expect(c.keysError()).toBe(true);
+   expect(api.listKeys).not.toHaveBeenCalled();
+   await c.importFile(event(Promise.resolve('{"a":"b"}')));
+   expect(api.importPayload).toHaveBeenCalledTimes(1);
  });
  it('unknown write fixed/no automatic replay',async()=>{const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE'))},c=make(api);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(c.error()).toContain('could not be confirmed');expect(c.error()).not.toContain('PRIVATE');});
 });
