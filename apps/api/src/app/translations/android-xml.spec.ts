@@ -5,6 +5,15 @@ describe('Android plain string syntax', () => {
     const text = `<resources><string name='blank' /><string name = "quoted&#46;name">  exact  </string \t></resources>`;
     expect(parseAndroidXml(text)).toEqual({rows:[['blank', ''], ['quoted.name', '  exact  ']], plurals:[], rejected:0});
   });
+  it('escapes Android reference markers in plain and plural values without losing literal backslashes', () => {
+    const rows: [string, string][] = [['alias', '@string/welcome'], ['theme', '?attr/title'], ['escaped', String.raw`\@literal \?literal`]];
+    const plurals: [string, Record<string, string>][] = [['count', { other:'@string/count' }]];
+    const xml = toAndroidXml(rows, plurals);
+    expect(xml).toContain(String.raw`<string name="alias">\@string/welcome</string>`);
+    expect(xml).toContain(String.raw`<string name="theme">\?attr/title</string>`);
+    expect(xml).toContain(String.raw`<item quantity="other">\@string/count</item>`);
+    expect(parseAndroidXml(xml)).toEqual({rows, plurals, rejected:0});
+  });
   it('counts a nameless or unsupported self-closing string as rejected', () => {
     for (const node of ['<string/>', '<string name="k" name="other"/>', '<string name="k" translatable="false"/>']) {
       expect(parseAndroidXml(`<resources>${node}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});

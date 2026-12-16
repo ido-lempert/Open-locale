@@ -26,7 +26,9 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
   // backslash in the stored value must survive the roundtrip.
   const escValue = (v: string) =>
     xmlEscape(v.replace(/\\/g, '\\\\'))
-      .replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+      .replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t')
+      // A stored literal like @string/title must not turn into an Android alias.
+      .replace(/[@?]/g, '\\$&');
   const body = rows
     .map(([k, v]) => `    <string name="${xmlAttrEscape(k)}">${escValue(v)}</string>`)
     .concat(plurals.map(([k, forms]) => {
@@ -54,6 +56,7 @@ const unescapeValue = (v: string) => {
       if (c === "'") { out += "'"; continue; }
       if (c === '"') { out += '"'; continue; }
       if (c === '\\') { out += '\\'; continue; }
+      if (c === '@' || c === '?') { out += c; continue; }
       out += '\\' + c; // unknown escape: keep both characters, never drop data
       continue;
     }

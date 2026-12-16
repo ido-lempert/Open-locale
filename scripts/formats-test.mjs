@@ -274,6 +274,17 @@ try {
   const invalidEmptyAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body:{xml:'<resources><string name="android.do-not-write">new</string><string/></resources>'} });
   check('Android nameless self-closing string rejects the mixed upload before any write', invalidEmptyAndroid.status === 400 &&
     (await call(`${P}/export/he?flat=true`, {token:at})).json?.['android.do-not-write'] === undefined);
+  const referenceStrings = {'android.alias-text':'@string/welcome', 'android.theme-text':'?attr/title', 'android.slash-text':String.raw`\@literal`};
+  const referenceSeed = await call(`${P}/import/he`, {token:at, method:'POST', body:{entries:referenceStrings}});
+  const referenceXml = await (await fetch(`${API}${P}/export/he/android`, {headers:{Authorization:`Bearer ${at}`}})).text();
+  check('Android exports literal resource and theme markers with documented escapes', referenceSeed.status === 201 &&
+    referenceXml.includes(String.raw`<string name="android.alias-text">\@string/welcome</string>`) &&
+    referenceXml.includes(String.raw`<string name="android.theme-text">\?attr/title</string>`) &&
+    referenceXml.includes(String.raw`<string name="android.slash-text">\\\@literal</string>`));
+  const referenceRoundtrip = await call(`${P}/import/he`, {token:at, method:'POST', body:{xml:referenceXml}});
+  const refsAfter = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('Android marker escapes reimport without changing the original literal values', referenceRoundtrip.status === 201 &&
+    referenceRoundtrip.json?.translationsUpserted === 0 && Object.entries(referenceStrings).every(([key,value]) => refsAfter[key] === value));
   const noRootXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<xliff version="1.2"><file><body><trans-unit id="android.noroot"><source>s</source><target>t</target></trans-unit></body></file></xliff>' } });
   check('Android import without a <resources> root rejected (400)', noRootXml.status === 400, String(noRootXml.status));
   const nested = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<resources><string name="x">a <b>bold</b></string></resources>' } });
