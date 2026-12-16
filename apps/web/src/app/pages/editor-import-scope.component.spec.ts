@@ -12,5 +12,15 @@ describe('single-file import captured scope',()=>{
  it('conflict resolution sends captured scope once while pending',async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);c.onFormatPick('csv');await c.importFile(event(Promise.resolve('{}')));const p=c.resolveImportConflict(true);await c.resolveImportConflict(true);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload).toHaveBeenCalledWith('p','en',{entries:{}},'main',false);held.resolve(result);await p;expect(c.importPending()).toBe(false);});
  for(const failed of [false,true])it(`late ${failed?'error':'success'} after scope change never replaces feedback or reloads`,async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);const p=c.importFile(event(Promise.resolve('{}')));await Promise.resolve();await Promise.resolve();expect(api.importPayload).toHaveBeenCalledTimes(1);c.onIoLocalePick('he');c.notice.set('new scope');failed?held.reject(new Error('PRIVATE')):held.resolve(result);await p;expect(api.listKeys).not.toHaveBeenCalled();expect(c.notice()).toBe('new scope');expect(c.error()).toBe('');expect(c.importPending()).toBe(false);});
  it('read failure fixed/no request',async()=>{const api={importPayload:jest.fn()},c=make(api);await c.importFile(event(Promise.reject(new Error('PRIVATE'))));expect(c.error()).toBe('File could not be read. Pick it again to try again.');expect(api.importPayload).not.toHaveBeenCalled();});
+ it('a failed XLIFF preview gives fixed format guidance without printing server text',async()=>{
+   const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE')),listKeys:jest.fn()}, c=make(api);
+   c.onFormatPick('xliff');
+   await c.previewFile(event(Promise.resolve('<xliff version="2.0"></xliff>'),'input.xlf'));
+   expect(c.error()).toContain('plain-text XLIFF 1.2');
+   expect(c.error()).toContain('one file section');
+   expect(c.error()).not.toContain('PRIVATE');
+   expect(c.notice()).toBe('');
+   expect(api.listKeys).not.toHaveBeenCalled();
+ });
  it('unknown write fixed/no automatic replay',async()=>{const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE'))},c=make(api);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(c.error()).toContain('could not be confirmed');expect(c.error()).not.toContain('PRIVATE');});
 });

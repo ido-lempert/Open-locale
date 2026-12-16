@@ -1540,7 +1540,17 @@ export class EditorComponent implements OnInit, OnDestroy {
           this.notice.set(retainedReceipt);
         } else await this.reload();
       }
-    } catch { if (this.importScopeCurrent(scope)) { if (!dryRun && submitted) this.prepareSaveReload(); this.notice.set(''); this.error.set(!submitted ? 'File could not be parsed in the selected format. Nothing was sent.' : dryRun ? 'Import preview unavailable. Check the file and connection before trying again.' : 'Import result could not be confirmed. Check current server values before trying again.'); } }
+    } catch {
+      if (this.importScopeCurrent(scope)) {
+        if (!dryRun && submitted) this.prepareSaveReload();
+        this.notice.set('');
+        if (!submitted) this.error.set('File could not be parsed in the selected format. Nothing was sent.');
+        else if (dryRun) {
+          const hint = fmt === 'xliff' ? ' Use a plain-text XLIFF 1.2 file with at most one file section.' : '';
+          this.error.set(`Import preview unavailable. Check the file and connection before trying again.${hint}`);
+        } else this.error.set('Import result could not be confirmed. Check current server values before trying again.');
+      }
+    }
     finally { if (!this.destroyed) { this.importPending.set(false); this.importWritePending.set(false); } }
   }
 }

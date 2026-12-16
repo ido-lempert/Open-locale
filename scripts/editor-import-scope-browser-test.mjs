@@ -55,6 +55,34 @@ try {
   check('actual invalid XML preview shows partial counters and required-other guidance',await page.$eval('.notice',e=>e.textContent.includes('would create 1 keys, update 1 translations, 0 unchanged, 1 would fail:')&&e.textContent.includes('invalid.preview')&&e.textContent.includes('requires an "other" item')));
   check('actual invalid XML preview creates no valid or invalid key or import run',JSON.stringify(await call(`${P}/keys`,null,token))===beforeInvalid&&(await call(`${P}/imports`,null,token)).length===invalidRuns);
 
+  await page.select('[name=ioFormat]', 'xliff');
+  const xliffBefore = JSON.stringify(await call(`${P}/keys`, null, token));
+  const xliffRuns = (await call(`${P}/imports`, null, token)).length;
+  const pickXliff = text => page.evaluate(text => {
+    const input = document.querySelector('[name=previewFile]'), data = new DataTransfer();
+    data.items.add(new File([text], 'sample.xlf', { type: 'text/xml' }));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, text);
+  const deniedPreview = page.waitForResponse(res => res.url().includes(`/api${P}/import/en`) && new URL(res.url()).searchParams.get('dryRun') === 'true');
+  await pickXliff('<xliff version="2.0"><file id="one"><unit id="alpha"><segment><source>Original</source><target>Replacement</target></segment></unit></file></xliff>');
+  const rejected = await deniedPreview;
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.error')?.textContent.includes('plain-text XLIFF 1.2'));
+  check('real XLIFF 2.0 preview gets fixed actionable guidance and does not change keys or import runs', rejected.status() === 400 &&
+    await page.$eval('.error', e => e.textContent.includes('at most one file section') && !e.textContent.includes('element(s) rejected')) &&
+    JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore && (await call(`${P}/imports`, null, token)).length === xliffRuns);
+  await page.$eval('.error', e => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: '/downloads/editor-xliff-preview-error-desktop.png' });
+  await page.setViewport({ width: 390, height: 844 });
+  await page.$eval('.error', e => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: '/downloads/editor-xliff-preview-error-mobile.png' });
+  await page.setViewport({ width: 1280, height: 900 });
+  await pickXliff(`<xliff version="1.2"><file><body><trans-unit id="alpha"><source>Original</source><target state="translated">Replacement</target></trans-unit></body></file></xliff>`);
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('XLIFF 1.2'));
+  check('corrected single-section 1.2 preview shows one proposed update without changing the stored text', await page.$eval('.notice', e =>
+    e.textContent.includes('would create 0 keys, update 1 translations, 0 unchanged')) && !(await page.$('.error')) &&
+    JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore);
+
   await page.select('[name=ioFormat]','json');
   await page.evaluate(() => {
     const input = document.querySelector('[name=importFile]'), data = new DataTransfer();
