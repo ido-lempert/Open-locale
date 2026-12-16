@@ -92,6 +92,14 @@ check: the suite queries the running disposable database over the same
 connection the API uses and stops before starting the API if the version
 does not match. Without that setting it still reports the connected major.
 
+The smoke check also stops the disposable PostgreSQL while the API and nginx
+are still running. Both health checks must report the outage. It then starts
+PostgreSQL, restarts the API to refresh its database connections, and checks
+that the same session can read the saved translation through nginx. This is a
+manual recovery rehearsal, not an automatic failover test. In one local
+PostgreSQL 16 run the unrestarted API did not recover within the smoke check's
+retry window; do not assume that a listening database means the API is healthy.
+
 ## 5. OTA bundles behind a proxy
 
 OTA bundle reads require authorization and send `Cache-Control: private, no-cache`.

@@ -26,7 +26,8 @@ const PG_PORT = 55891, apiPort = 3075, webPort = 4275;
 const databaseDir = join(d, 'pg');
 const password = randomBytes(24).toString('hex');
 const pg = serverBin ? localPostgres(serverBin) : new EmbeddedPostgres({
-  databaseDir, user: 'postgres', password, port: PG_PORT, persistent: false,
+  // The fixture owns cleanup below; keep the temporary cluster across its restart.
+  databaseDir, user: 'postgres', password, port: PG_PORT, persistent: true,
 });
 function localPostgres(server) {
   const exec = (bin, args, env = undefined) => execFileSync(join(server, bin), args, { env, encoding: 'utf8', timeout: 20_000 });
@@ -210,6 +211,25 @@ try {
   const persisted = await call(through, `/projects/${id}/export/en?flat=true`, null, accessToken);
   assert.equal(persisted.verified, 'through nginx', 'the stored translation must survive the API restart');
   console.log('PASS nginx recovers after API restart and the original session can read the persisted translation');
+  // Separately restart PostgreSQL while nginx and the API stay alive, using
+  // the same isolated data directory (no initdb or fixture recreation).
+  await pg.stop();
+  for (const [label, base] of [['direct', direct], ['through nginx', through]]) {
+    const unhealthy = await fetch(base+'/health', { signal: AbortSignal.timeout(7000) });
+    assert.ok([500, 503].includes(unhealthy.status), `API health must report the stopped PostgreSQL fixture (${label})`);
+    await unhealthy.arrayBuffer();
+  }
+  console.log('PASS the running API reports PostgreSQL downtime directly and through nginx');
+  await pg.start();
+  // Recycle the API's connection pool after the database is back. The live
+  // process is not assumed to recover on its own after a database outage.
+  const [recoveryCode, recoverySignal] = await stopChild(api) ?? [];
+  assert.ok(recoveryCode === 0 || recoverySignal === 'SIGTERM', 'API must stop cleanly during database recovery');
+  api = launchApi(env);
+  await ready(through+'/health', api);
+  const restored = await call(through, `/projects/${id}/export/en?flat=true`, null, accessToken);
+  assert.equal(restored.verified, 'through nginx', 'the stored translation must survive the PostgreSQL restart');
+  console.log('PASS after PostgreSQL and API restart, nginx serves the stored translation');
 } finally {
   await browser?.close();
   for (const c of [proxy, api]) await stopChild(c);
