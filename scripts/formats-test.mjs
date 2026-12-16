@@ -285,6 +285,15 @@ try {
   const refsAfter = (await call(`${P}/export/he?flat=true`, {token:at})).json;
   check('Android marker escapes reimport without changing the original literal values', referenceRoundtrip.status === 201 &&
     referenceRoundtrip.json?.translationsUpserted === 0 && Object.entries(referenceStrings).every(([key,value]) => refsAfter[key] === value));
+  const paddedAndroid = '  spaced  "value"  ';
+  const paddedAndroidImport = await call(`${P}/import/he`, {token:at, method:'POST', body:{xml:String.raw`<resources><string name="android.padding">"  spaced  \"value\"  "</string></resources>`}});
+  const paddedAndroidXml = await (await fetch(`${API}${P}/export/he/android`, {headers:{Authorization:`Bearer ${at}`}})).text();
+  const paddedAndroidRoundtrip = await call(`${P}/import/he`, {token:at, method:'POST', body:{xml:paddedAndroidXml}});
+  const paddedAndroidValues = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('Android quoted spaces and literal quotes survive export and reimport', paddedAndroidImport.status === 201 &&
+    paddedAndroidXml.includes(String.raw`<string name="android.padding">"  spaced  \"value\"  "</string>`) &&
+    paddedAndroidRoundtrip.status === 201 && paddedAndroidRoundtrip.json?.translationsUpserted === 0 &&
+    paddedAndroidValues['android.padding'] === paddedAndroid);
   const noRootXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<xliff version="1.2"><file><body><trans-unit id="android.noroot"><source>s</source><target>t</target></trans-unit></body></file></xliff>' } });
   check('Android import without a <resources> root rejected (400)', noRootXml.status === 400, String(noRootXml.status));
   const nested = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<resources><string name="x">a <b>bold</b></string></resources>' } });

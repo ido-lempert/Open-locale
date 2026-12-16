@@ -14,6 +14,14 @@ describe('Android plain string syntax', () => {
     expect(xml).toContain(String.raw`<item quantity="other">\@string/count</item>`);
     expect(parseAndroidXml(xml)).toEqual({rows, plurals, rejected:0});
   });
+  it('roundtrips saved space padding and decodes full-value Android quoting', () => {
+    const rows: [string, string][] = [['quote', '  she said "hi"  '], ['blank', '  '], ['normal', 'a b']];
+    const xml = toAndroidXml(rows);
+    expect(xml).toContain(String.raw`<string name="quote">"  she said \"hi\"  "</string>`);
+    expect(xml).toContain('<string name="normal">a b</string>');
+    expect(parseAndroidXml(xml).rows).toEqual(rows);
+    expect(parseAndroidXml('<resources><string name="k">&quot;  exact  &quot;</string></resources>').rows).toEqual([['k', '  exact  ']]);
+  });
   it('counts a nameless or unsupported self-closing string as rejected', () => {
     for (const node of ['<string/>', '<string name="k" name="other"/>', '<string name="k" translatable="false"/>']) {
       expect(parseAndroidXml(`<resources>${node}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});

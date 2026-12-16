@@ -4543,3 +4543,14 @@ quantities for the chosen locale. Groups with unsupported children reject.
 Android XML export escapes literal `@` and `?` in plain strings and plural
 values using Android resource syntax. Import decodes those escaped markers
 back to literal text. This format does not resolve aliases or theme references.
+
+Android XML exports quote plain strings and plural values with edge spaces
+or repeated spaces so AAPT2 does not collapse them. The importer reads one
+full-value quote pair as Android syntax and still decodes escaped quotes as
+literal text. Mixed quoted segments are outside this subset. To check actual
+compiler output, run the optional test with an installed
+[AAPT2](https://developer.android.com/tools/aapt2):
+
+```sh
+AAPT2_BIN=/path/to/aapt2 npx nx test api --skipNxCache --runInBand --testPathPatterns=android-compiler.spec
+```

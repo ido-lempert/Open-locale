@@ -24,11 +24,14 @@ const CLDR_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
 export function toAndroidXml(rows: [string, string][], plurals: [string, Record<string, string>][] = []): string {
   // Backslashes first: every later replacement introduces them, and a literal
   // backslash in the stored value must survive the roundtrip.
-  const escValue = (v: string) =>
-    xmlEscape(v.replace(/\\/g, '\\\\'))
+  const escValue = (v: string) => {
+    const escaped = xmlEscape(v.replace(/\\/g, '\\\\'))
       .replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t')
       // A stored literal like @string/title must not turn into an Android alias.
       .replace(/[@?]/g, '\\$&');
+    // Android collapses unquoted space runs and trims edge spaces.
+    return /^ | $| {2}/.test(v) ? `"${escaped}"` : escaped;
+  };
   const body = rows
     .map(([k, v]) => `    <string name="${xmlAttrEscape(k)}">${escValue(v)}</string>`)
     .concat(plurals.map(([k, forms]) => {
@@ -46,7 +49,10 @@ const xmlUnescape = decodeXmlEntities;
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
 const unescapeValue = (v: string) => {
-  const s = xmlUnescape(v);
+  const decoded = xmlUnescape(v);
+  // A single full-value quote pair is Android syntax, not literal text.
+  // Do not peel escaped quotes or try to parse mixed quoted segments.
+  const s = /^"((?:\\[\s\S]|[^"\\])*)"$/.exec(decoded)?.[1] ?? decoded;
   let out = '';
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '\\' && i + 1 < s.length) {
