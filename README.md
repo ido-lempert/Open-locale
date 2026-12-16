@@ -4518,3 +4518,6 @@ original whitespace rather than normalizing it.
 XLIFF imports reject explicitly declared versions or default namespaces outside
 XLIFF 1.2, including XLIFF 2.x. A compatible file without version metadata still
 works; a declared 2.x file no longer looks like a successful empty import.
+An XLIFF import accepts at most one active `<file>` section. Split multi-file
+XLIFF before importing; one upload targets one Open-locale locale, and the
+importer does not merge translations across file sections.

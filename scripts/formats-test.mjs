@@ -1139,6 +1139,15 @@ try {
     wrongImport.status === 400 && String(wrongImport.json.message).includes('XLIFF 1.2') && JSON.stringify(beforeWrong) === JSON.stringify(afterWrong) &&
     Array.isArray(runsBeforeWrong) && runsBeforeWrong.length > 0 && JSON.stringify(runsBeforeWrong) === JSON.stringify(runsAfterWrong));
 
+  const twoFiles = { xliff: `<xliff version="1.2"><file target-language="en"><body><trans-unit id="real"><source>s</source><target>other text</target></trans-unit></body></file><file target-language="fr"><body><trans-unit id="other-file"><source>s</source><target>Bonjour</target></trans-unit></body></file></xliff>` };
+  const beforeTwoFiles = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const previewTwoFiles = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: twoFiles });
+  const importTwoFiles = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: twoFiles });
+  const afterTwoFiles = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('XLIFF refuses multiple file sections before any write under the requested locale', previewTwoFiles.status === 400 && importTwoFiles.status === 400 &&
+    String(importTwoFiles.json.message).includes('at most one file section') && beforeTwoFiles.real === 'ok' &&
+    JSON.stringify(beforeTwoFiles) === JSON.stringify(afterTwoFiles));
+
   const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {
     const xliffDtd = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: declaration + '<xliff><trans-unit id="valid"><source>safe</source><target>safe</target></trans-unit></xliff>' } });

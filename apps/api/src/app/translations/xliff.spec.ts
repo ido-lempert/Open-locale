@@ -133,6 +133,13 @@ describe('XLIFF 1.2 interchange', () => {
     expect(back.rows).toEqual([['a', '']]);
   });
 
+  it('rejects multiple file sections instead of flattening them into one locale', () => {
+    const english = '<file target-language="en"><body><trans-unit id="title"><source>s</source><target>Welcome</target></trans-unit></body></file>';
+    const french = '<file target-language="fr"><body><trans-unit id="subtitle"><source>s</source><target>Bonjour</target></trans-unit></body></file>';
+    expect(parseXliff(`<xliff version="1.2">${english}${french}</xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    expect(parseXliff(`<xliff version="1.2">${english}<!-- ${french} --></xliff>`)).toEqual({ rows: [['title', 'Welcome']], rejected: 0, skipped: 0 });
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     const v2 = `<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f"><unit id="a"><segment><source>Source</source><target>Target</target></segment></unit></file></xliff>`;
     for (const text of [v2, `<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {

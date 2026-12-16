@@ -666,7 +666,7 @@ export class TranslationsService {
     if (dto.xliff != null) {
       const { rows, rejected, skipped } = parseXliff(dto.xliff);
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root and unique unit ids. Other declared versions or namespaces, group nesting, inline markup and alt-trans/seg-source are not supported`);
+        throw new BadRequestException(`${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, at most one file section and unique unit ids. Other declared versions or namespaces, group nesting, inline markup and alt-trans/seg-source are not supported`);
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: skipped };
     }

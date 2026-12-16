@@ -61,6 +61,10 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
       (namespace && xmlUnescape(namespace) !== XLIFF_12_NAMESPACE)) {
     return { rows, rejected: 1, skipped: 0 };
   }
+  // The route has only one target locale and the flat store has no file
+  // identity. Do not silently merge units across distinct file sections.
+  const files = text.matchAll(/<file(?=[ \t\r\n/>]|$)/g);
+  if (!files.next().done && !files.next().done) return { rows, rejected: 1, skipped: 0 };
   if (/<group[\s>]/.test(text)) {
     // Nested group structure anywhere in the file is unsupported.
     return { rows, rejected: 1, skipped: 0 };
