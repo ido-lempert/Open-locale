@@ -170,6 +170,27 @@ try {
   await pick(true);await page.select('[name=ioLocale]','he');await page.evaluate(()=>window.releaseImportRead());await new Promise(r=>setTimeout(r,200));check('scope change while file bytes pending prevents any request',imports===0&&!(await page.$('.import-conflict')));
   await page.select('[name=ioFormat]','csv');await pick(false);await page.waitForSelector('.import-conflict');await page.select('[name=ioLocale]','en');check('scope change clears conflict before it can retarget a write',!(await page.$('.import-conflict'))&&imports===0);
   await page.select('[name=ioFormat]','json');await pick(false);for(let n=0;n<100&&!held;n++)await new Promise(r=>setTimeout(r,20));if(!held)throw new Error('import POST not held');await page.waitForSelector('[name=importPending]');check('pending import shows status and disables both single-file picks',await page.$eval('[name=importFile]',e=>e.disabled)&&await page.$eval('[name=previewFile]',e=>e.disabled));await page.screenshot({path:'/downloads/editor-import-pending.png',fullPage:false});const before=reads;await page.select('[name=ioLocale]','he');await held.continue();await page.waitForFunction(()=>!document.querySelector('[name=importPending]'));const exportedEn=await call(`${P}/export/en`,null,token),exportedHe=await call(`${P}/export/he`,null,token);check('sent import retains original locale and late completion never reloads changed scope',imports===1&&reads===before&&exportedEn.scoped==='value'&&!exportedHe.scoped&&!(await page.$('.notice'))&&await page.$eval('[name=ioLocale]',e=>e.value==='he'));await page.screenshot({path:'/downloads/editor-import-scope-kept.png',fullPage:false});
+  // Inject a write-shaped response to a dry-run request without sending it to the API.
+  held = null;
+  const beforeContradiction = { imports, reads, keys: JSON.stringify(await call(`${P}/keys`,null,token)) };
+  await page.evaluate(() => {
+    const input = document.querySelector('[name=previewFile]'), data = new DataTransfer();
+    data.items.add(new File(['{"receipt.contradiction":"fixture"}'], 'receipt.json', {type:'application/json'}));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  });
+  for (let n = 0; n < 100 && !held; n++) await new Promise(r => setTimeout(r,20));
+  if (!held || new URL(held.url()).searchParams.get('dryRun') !== 'true') throw new Error('preview POST not held');
+  await held.respond({status:200,contentType:'application/json',body:JSON.stringify({
+    keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0,importId:'fixture-run',
+  })});
+  await page.waitForFunction(() => document.querySelector('.error')?.textContent.includes('Preview result could not be confirmed'));
+  check('write-shaped preview receipt never claims no write, preserves grid and makes no follow-up request',
+    !await page.$('.notice') && !!await page.$('[name=retryKeys]') &&
+    imports === beforeContradiction.imports + 1 && reads === beforeContradiction.reads &&
+    JSON.stringify(await call(`${P}/keys`,null,token)) === beforeContradiction.keys);
+  await page.$eval('.error', e => e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-preview-unconfirmed.png'});
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

@@ -4,7 +4,7 @@ import { EditorComponent } from './editor.component';
 const wait=()=>{let resolve!:(v:any)=>void,reject!:(e:Error)=>void;const promise=new Promise<any>((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 const make=(api:any)=>new EditorComponent(api,{snapshot:{paramMap:{get:()=> 'p'}}} as any);
 const event=(text:any,name='a.json')=>({target:{value:'file',files:[{name,arrayBuffer:()=>Promise.resolve(text).then(value => new TextEncoder().encode(value).buffer)}]}} as any);
-const result={keysCreated:1,translationsUpserted:1,unchangedSkipped:0};
+const result={keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0};
 describe('single-file import captured scope',()=>{
  for(const change of ['branch','locale','format','reload','destroy'])it(`${change} during file read sends nothing`,async()=>{const held=wait(),api={importPayload:jest.fn(),listKeys:jest.fn().mockResolvedValue([])},c=make(api);const p=c.importFile(event(held.promise));if(change==='branch')await c.switchBranch('other');if(change==='locale')c.onIoLocalePick('he');if(change==='format')c.onFormatPick('csv');if(change==='reload')await c.reload();if(change==='destroy')c.ngOnDestroy();held.resolve('{}');await p;expect(api.importPayload).not.toHaveBeenCalled();expect(c.importConflict()).toBeNull();});
  it('newer file read wins and old read cannot import',async()=>{const held=wait(),api={importPayload:jest.fn().mockResolvedValue(result)},c=make(api);const old=c.previewFile(event(held.promise));await c.previewFile(event(Promise.resolve('{"new":"value"}')));held.resolve('{"old":"value"}');await old;expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload.mock.calls[0][2]).toEqual({entries:{new:'value'}});});
@@ -31,6 +31,28 @@ describe('single-file import captured scope',()=>{
      expect(c.notice()).not.toContain('nothing imported');
      expect(api.listKeys).not.toHaveBeenCalled();
    }
+ });
+ it.each([result, {...result,dryRun:false}, {...result,dryRun:true,importId:'fixture-run'}])('does not confirm a preview for a non-preview receipt: %j', async receipt => {
+   const api={importPayload:jest.fn().mockResolvedValue(receipt),listKeys:jest.fn()},c=make(api);
+   const cell=c.cell('k','en');
+   cell.update(x=>({...x,value:'retained draft'}));
+   await c.previewFile(event(Promise.resolve('{"a":"b"}')));
+   expect(c.notice()).toBe('');
+   expect(c.error()).toContain('Preview result could not be confirmed');
+   expect(c.keysError()).toBe(true);
+   expect(cell().value).toBe('retained draft');
+   await c.importFile(event(Promise.resolve('{"a":"b"}')));
+   expect(c.error()).toContain('Import unavailable');
+   expect(api.listKeys).not.toHaveBeenCalled();
+   expect(api.importPayload).toHaveBeenCalledTimes(1);
+ });
+ it('confirms an explicit dry-run receipt without read or write',async()=>{
+   const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true}),listKeys:jest.fn()}, c=make(api);
+   await c.previewFile(event(Promise.resolve('{"a":"b"}')));
+   expect(c.notice()).toContain('nothing imported');
+   expect(c.keysError()).toBe(false);
+   expect(api.importPayload).toHaveBeenCalledWith('p','en',{entries:{a:'b'}},'main',true);
+   expect(api.listKeys).not.toHaveBeenCalled();
  });
  it('malformed write receipt is unconfirmed, keeps drafts and never replays',async()=>{
    const api={importPayload:jest.fn().mockResolvedValue({keysCreated:1}),listKeys:jest.fn().mockResolvedValue([])}, c=make(api);

@@ -1538,7 +1538,15 @@ export class EditorComponent implements OnInit, OnDestroy {
       // writes. Throwing lands in the fixed catch messages below, which keep
       // drafts and never replay.
       const counters = [res?.keysCreated, res?.translationsUpserted, res?.unchangedSkipped, res?.failed];
-      if (!counters.every(n => Number.isInteger(n) && n >= 0)) throw new Error('Malformed import receipt');
+      const countersValid = counters.every(n => Number.isSafeInteger(n) && n >= 0);
+      const hasImportId = res != null && Object.prototype.hasOwnProperty.call(res, 'importId');
+      if (dryRun && (hasImportId || res?.dryRun === false || (countersValid && res.dryRun !== true))) {
+        this.prepareSaveReload();
+        this.notice.set('');
+        this.error.set('Preview result could not be confirmed. Server values may have changed. Copy retained values and check current server values before trying again.');
+        return;
+      }
+      if (!countersValid) throw new Error('Malformed import receipt');
       this.error.set('');
       const scopeLabel = `${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}`;
       const applied = `${res.keysCreated} ${res.keysCreated === 1 ? 'key' : 'keys'} created, ${res.translationsUpserted} ${res.translationsUpserted === 1 ? 'translation' : 'translations'} updated, ${res.unchangedSkipped} unchanged`;
