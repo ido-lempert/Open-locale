@@ -58,15 +58,21 @@ for (const [file, content] of [['apps/api/Dockerfile', apiDockerfile], ['apps/we
 
 // --- Dockerfile/runtime coherence ---
 const [apiBuildStage, apiRuntimeStage] = apiDockerfile.split(/^FROM /m).slice(1);
+const apiStartup = readFileSync(join(root, 'apps/api/docker-start.sh'), 'utf8');
 const installOpenSsl = /^RUN apk add --no-cache openssl$/m;
 const buildOpenSsl = apiBuildStage?.search(installOpenSsl) ?? -1;
 const generatePrisma = apiBuildStage?.indexOf('prisma generate') ?? -1;
 check('api build installs openssl before npm and Prisma generation', buildOpenSsl >= 0 &&
   generatePrisma > buildOpenSsl && apiBuildStage.indexOf('npm ci') > buildOpenSsl);
 check('api runtime stage installs openssl (prisma engines on alpine)', installOpenSsl.test(apiRuntimeStage ?? ''));
-check('api runtime runs prisma migrate deploy before serving', apiDockerfile.includes('prisma migrate deploy'));
-check('api startup replaces the migration shell with Node for shutdown signals',
-  apiDockerfile.includes('CMD ["sh", "-c", "DATABASE_URL=$(node docker-database-url.cjs) && export DATABASE_URL && npx prisma migrate deploy && exec node dist/main.js"]'));
+check('api runtime uses the shared startup script',
+  apiRuntimeStage?.includes('COPY apps/api/docker-start.sh ./docker-start.sh') &&
+  apiRuntimeStage?.includes('CMD ["sh", "docker-start.sh"]'));
+check('api runtime runs the bundled Prisma migrate before serving',
+  apiStartup.includes('./node_modules/.bin/prisma migrate deploy') &&
+  apiStartup.indexOf('migrate deploy') < apiStartup.indexOf('exec node dist/main.js'));
+check('api startup fails closed then replaces the migration shell for shutdown signals',
+  apiStartup.includes('set -eu') && /^exec node dist\/main\.js$/m.test(apiStartup));
 check('api runtime copies the database URL helper', apiRuntimeStage?.includes('COPY apps/api/docker-database-url.cjs ./docker-database-url.cjs'));
 check('api build stage generates the prisma client', apiDockerfile.includes('prisma generate'));
 check('api runtime copies the built nx output', apiDockerfile.includes('/app/dist/apps/api'));

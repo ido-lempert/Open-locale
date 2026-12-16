@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import puppeteer from 'puppeteer-core';
@@ -59,7 +59,14 @@ let api, proxy, browser;
 const direct = `http://127.0.0.1:${apiPort}/api`;
 const web = `http://127.0.0.1:${webPort}`;
 const through = `${web}/api`;
-const launchApi = env => spawn(process.execPath, ['dist/apps/api/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
+const apiRoot = join(d, 'api-runtime');
+mkdirSync(apiRoot);
+for (const [name, source] of Object.entries({
+  node_modules: 'node_modules', prisma: 'prisma', dist: 'dist/apps/api',
+  'package.json': 'apps/api/package.json', 'docker-start.sh': 'apps/api/docker-start.sh',
+  'docker-database-url.cjs': 'apps/api/docker-database-url.cjs',
+})) symlinkSync(resolve(source), join(apiRoot, name));
+const launchApi = env => spawn('sh', ['docker-start.sh'], { cwd: apiRoot, env, stdio: ['ignore', 'ignore', 'inherit'] });
 async function stopChild(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const stopped = once(child, 'exit');
@@ -106,9 +113,9 @@ try {
     if (expectedMajor !== undefined) assert.equal(major, Number(expectedMajor), 'connected fixture PostgreSQL major does not match PG_EXPECTED_MAJOR');
     console.log(`PASS fixture PostgreSQL reports server major ${major} (server_version_num=${identity.versionNumber})`);
   } finally { await fixtureDb.$disconnect(); }
-  execFileSync('node_modules/.bin/prisma',['migrate','deploy'],{env,stdio:'pipe'});
   api = launchApi(env);
   await ready(direct+'/health', api);
+  console.log('PASS the image startup script ran real migrations before serving the disposable API');
   const credentials = {email:'nginx-fixture@example.test',password:'fixture-pass1234'};
   const {accessToken} = await call(direct, '/auth/signup', {...credentials,displayName:'Fixture'});
   const {id} = await call(direct, '/projects', {name:'Nginx fixture',slug:'nginx-fixture',baseLocale:'en',locales:['en','he']}, accessToken);

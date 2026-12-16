@@ -41,8 +41,11 @@ Startup order is enforced by healthchecks: `db` (pg_isready) then `api`
 (`GET /api/health`) then `web` (nginx on port 80). All services restart
 `unless-stopped`. The API applies migrations before listening. After
 migrations, Node replaces the startup shell so Docker stop signals reach the
-API shutdown hooks directly. The build and runtime images both install
-OpenSSL so Prisma can detect and load the matching Alpine engine.
+API shutdown hooks directly. Startup uses the bundled Prisma CLI without
+installing a package. Run `npm run test:docker-startup` to check command order
+and failure handling locally without Docker or PostgreSQL. The build and
+runtime images both install OpenSSL so Prisma can detect and load the
+matching Alpine engine.
 
 ## 3. Network exposure
 
@@ -86,7 +89,8 @@ client accepts it. This rule does not compress proxied API or editor responses.
 
 To verify the smoke routes and ZIP upload separately on a dev machine with
 nginx, Chrome and built web/API apps, run `npm run test:nginx-zip-upload`. It
-starts an isolated loopback proxy, API and PostgreSQL fixture, then signs in
+starts an isolated loopback proxy, API and PostgreSQL fixture using the image
+startup script, then signs in
 with a fixture account and opens a settings deep link in Chrome. The API
 starts in production mode with disposable secrets and does not inherit worker
 or provider configuration. The fixture also restarts the API process and checks
