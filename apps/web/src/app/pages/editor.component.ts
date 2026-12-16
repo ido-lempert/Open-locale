@@ -1522,6 +1522,13 @@ export class EditorComponent implements OnInit, OnDestroy {
       submitted = true;
       const res = await this.api.importPayload(this.projectId, scope.locale, payload, scope.branch, dryRun);
       if (!this.importScopeCurrent(scope)) return;
+      // A 200 response with a malformed receipt (for example from a proxy or
+      // an incompatible server) must never be rendered as an outcome: no
+      // "nothing imported" claim for previews and no success claim for
+      // writes. Throwing lands in the fixed catch messages below, which keep
+      // drafts and never replay.
+      const counters = [res?.keysCreated, res?.translationsUpserted, res?.unchangedSkipped, res?.failed];
+      if (!counters.every(n => Number.isInteger(n) && n >= 0)) throw new Error('Malformed import receipt');
       this.error.set('');
       const scopeLabel = `${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}`;
       const applied = `${res.keysCreated} ${res.keysCreated === 1 ? 'key' : 'keys'} created, ${res.translationsUpserted} ${res.translationsUpserted === 1 ? 'translation' : 'translations'} updated, ${res.unchangedSkipped} unchanged`;

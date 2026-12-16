@@ -22,5 +22,24 @@ describe('single-file import captured scope',()=>{
    expect(c.notice()).toBe('');
    expect(api.listKeys).not.toHaveBeenCalled();
  });
+ it('malformed preview receipt never claims nothing was imported',async()=>{
+   for(const bad of [{},{keysCreated:1},{keysCreated:0,translationsUpserted:0,unchangedSkipped:0,failed:'0'},{keysCreated:-1,translationsUpserted:0,unchangedSkipped:0,failed:0}]) {
+     const api={importPayload:jest.fn().mockResolvedValue(bad),listKeys:jest.fn()}, c=make(api);
+     await c.previewFile(event(Promise.resolve('{"a":"b"}')));
+     expect(c.error()).toContain('Import preview unavailable');
+     expect(c.notice()).toBe('');
+     expect(c.notice()).not.toContain('nothing imported');
+     expect(api.listKeys).not.toHaveBeenCalled();
+   }
+ });
+ it('malformed write receipt is unconfirmed, keeps drafts and never replays',async()=>{
+   const api={importPayload:jest.fn().mockResolvedValue({keysCreated:1}),listKeys:jest.fn().mockResolvedValue([])}, c=make(api);
+   await c.importFile(event(Promise.resolve('{"a":"b"}')));
+   expect(api.importPayload).toHaveBeenCalledTimes(1);
+   expect(c.error()).toContain('could not be confirmed');
+   expect(c.notice()).toBe('');
+   expect(api.listKeys).not.toHaveBeenCalled();
+   expect(c.importPending()).toBe(false);
+ });
  it('unknown write fixed/no automatic replay',async()=>{const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE'))},c=make(api);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(c.error()).toContain('could not be confirmed');expect(c.error()).not.toContain('PRIVATE');});
 });

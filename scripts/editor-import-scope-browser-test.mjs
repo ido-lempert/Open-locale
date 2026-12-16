@@ -128,6 +128,43 @@ try {
   await page.$$eval('.error', nodes => nodes.find(e => e.textContent.includes('not valid UTF-8'))?.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-invalid-utf8.png'});
   page.off('request', countInvalid);
+
+  // Synthetic fault injection, not a real server response: a 200 with a
+  // malformed receipt must never be rendered as an outcome.
+  const keysBeforeMalformed = JSON.stringify(await call(`${P}/keys`, null, token));
+  await page.select('[name=ioFormat]', 'json');
+  await page.setRequestInterception(true);
+  const malformed = req => {
+    const url = new URL(req.url());
+    if (req.method() === 'POST' && url.pathname.includes(`/api${P}/import/`) && url.searchParams.get('dryRun') === 'true') {
+      req.respond({ status: 200, contentType: 'application/json', body: '{}' });
+    } else req.continue();
+  };
+  page.on('request', malformed);
+  await page.evaluate(() => {
+    const input = document.querySelector('[name=previewFile]'), data = new DataTransfer();
+    data.items.add(new File(['{"receipt.guard":"value"}'], 'receipt.json', { type: 'application/json' }));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.error')?.textContent.includes('Import preview unavailable'));
+  check('malformed 200 preview receipt shows fixed unavailability, claims no outcome and leaves keys unchanged',
+    await page.$eval('.error', e => e.textContent.includes('Check the file and connection')) &&
+    !(await page.$('.notice')) && JSON.stringify(await call(`${P}/keys`, null, token)) === keysBeforeMalformed);
+  await page.$eval('.error', e => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: '/downloads/editor-malformed-receipt.png' });
+  page.off('request', malformed);
+  await page.setRequestInterception(false);
+  await page.evaluate(() => {
+    const input = document.querySelector('[name=previewFile]'), data = new DataTransfer();
+    data.items.add(new File(['{"receipt.guard":"value"}'], 'receipt.json', { type: 'application/json' }));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('nothing imported'));
+  check('genuine preview after the guard still shows real counters without changing keys', await page.$eval('.notice', e =>
+    e.textContent.includes('would create 1 keys, update 1 translations, 0 unchanged')) && !(await page.$('.error')) &&
+    JSON.stringify(await call(`${P}/keys`, null, token)) === keysBeforeMalformed);
   let held,imports=0,reads=0;await page.setRequestInterception(true);page.on('request',req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import/`)){imports++;held=req;return;}if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();});
   const pick=async(delayed)=>page.evaluate(delayed=>{const input=document.querySelector('[name=importFile]');const data=new DataTransfer();const file=new File(['{"scoped":"value"}'],'scope.json',{type:'application/json'});if(delayed)file.arrayBuffer=()=>new Promise(resolve=>{window.releaseImportRead=()=>resolve(new TextEncoder().encode('{"scoped":"value"}').buffer);});data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},delayed);
   await pick(true);await page.select('[name=ioLocale]','he');await page.evaluate(()=>window.releaseImportRead());await new Promise(r=>setTimeout(r,200));check('scope change while file bytes pending prevents any request',imports===0&&!(await page.$('.import-conflict')));
