@@ -4565,3 +4565,7 @@ An iOS `.strings` import accepts multiple entries per line and line breaks
 between entry tokens. Quote every key and value, end each entry with a
 semicolon, and use escapes for line breaks inside quoted text. A malformed
 entry rejects the file rather than importing only the valid prefix.
+
+The web editor accepts UTF-8 and BOM-marked UTF-16 (`.strings`) in its
+single-file iOS preview and import. Other web single-file formats, ZIP
+entries and CLI uploads still use UTF-8.

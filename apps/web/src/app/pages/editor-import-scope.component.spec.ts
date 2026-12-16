@@ -11,6 +11,40 @@ describe('single-file import captured scope',()=>{
  it('conflict invalidated by locale change cannot retarget write',async()=>{const api={importPayload:jest.fn()},c=make(api);c.onFormatPick('csv');await c.importFile(event(Promise.resolve('{}')));expect(c.importConflict()).not.toBeNull();c.onIoLocalePick('he');await c.resolveImportConflict(true);expect(api.importPayload).not.toHaveBeenCalled();});
  it('conflict resolution sends captured scope once while pending',async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);c.onFormatPick('csv');await c.importFile(event(Promise.resolve('{}')));const p=c.resolveImportConflict(true);await c.resolveImportConflict(true);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload).toHaveBeenCalledWith('p','en',{entries:{}},'main',false);held.resolve({...result,locale:'en',importId:'fixture-run'});await p;expect(api.listKeys).toHaveBeenCalled();expect(c.importPending()).toBe(false);});
  for(const failed of [false,true])it(`late ${failed?'error':'success'} after scope change never replaces feedback or reloads`,async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);const p=c.importFile(event(Promise.resolve('{}')));await Promise.resolve();await Promise.resolve();expect(api.importPayload).toHaveBeenCalledTimes(1);c.onIoLocalePick('he');c.notice.set('new scope');failed?held.reject(new Error('PRIVATE')):held.resolve(result);await p;expect(api.listKeys).not.toHaveBeenCalled();expect(c.notice()).toBe('new scope');expect(c.error()).toBe('');expect(c.importPending()).toBe(false);});
+ const bytePick=(bytes:Uint8Array,name:string)=>({target:{value:'file',files:[{name,arrayBuffer:()=>Promise.resolve(bytes.buffer)}]}} as any);
+ function utf16(text:string, little:boolean) {
+   const data = new Uint8Array(2 + text.length * 2), view = new DataView(data.buffer);
+   view.setUint16(0, 0xfeff, little);
+   for (let i=0;i<text.length;i++) view.setUint16(2+i*2,text.charCodeAt(i),little);
+   return data;
+ }
+ it.each([true,false])('decodes BOM-marked UTF-16 .strings without replacement characters (little=%s)',async little=>{
+   const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
+   const text='"greeting" = "שלום 😀";';
+   await c.previewFile(bytePick(utf16(text,little),'locale.strings'));
+   expect(api.importPayload).toHaveBeenCalledWith('p','en',{strings:text},'main',true);
+   expect(c.notice()).toContain('nothing imported');
+ });
+ it('keeps UTF-16 format conflict explicit and rejects it under the wrong format',async()=>{
+   const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
+   const file=()=>bytePick(utf16('"hello" = "value";',true),'locale.strings');
+   c.onFormatPick('json');
+   await c.previewFile(file());
+   expect(c.importConflict()).not.toBeNull();
+   expect(api.importPayload).not.toHaveBeenCalled();
+   await c.resolveImportConflict(false);
+   expect(c.error()).toContain('not valid UTF-8');
+   expect(api.importPayload).not.toHaveBeenCalled();
+   await c.previewFile(file());
+   await c.resolveImportConflict(true);
+   expect(api.importPayload).toHaveBeenCalledTimes(1);
+ });
+ it('malformed UTF-16 bytes send nothing',async()=>{
+   const api={importPayload:jest.fn()},c=make(api);
+   await c.previewFile(bytePick(new Uint8Array([0xff,0xfe,0x00,0xd8]),'invalid.strings'));
+   expect(c.error()).toContain('UTF-16 with a BOM');
+   expect(api.importPayload).not.toHaveBeenCalled();
+ });
  it('read failure fixed/no request',async()=>{const api={importPayload:jest.fn()},c=make(api);await c.importFile(event(Promise.reject(new Error('PRIVATE'))));expect(c.error()).toBe('File could not be read. Pick it again to try again.');expect(api.importPayload).not.toHaveBeenCalled();});
  it('a failed XLIFF preview gives fixed format guidance without printing server text',async()=>{
    const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE')),listKeys:jest.fn()}, c=make(api);

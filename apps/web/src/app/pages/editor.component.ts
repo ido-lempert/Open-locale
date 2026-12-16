@@ -488,7 +488,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   private exportGeneration = 0;
   importWritePending = signal(false);
   importPending = signal(false); private importGeneration = 0;
-  importConflict = signal<{ scope: ImportScope; filename: string; ext: string; detected: IoFormat; current: IoFormat; text: string; dryRun: boolean } | null>(null);
+  importConflict = signal<{ scope: ImportScope; filename: string; ext: string; detected: IoFormat; current: IoFormat; bytes: ArrayBuffer; dryRun: boolean } | null>(null);
   glossary = signal<GlossaryTermItem[]>([]);
   filterTag = signal(''); filterStatus = signal<'' | TranslationStatus>('');
   tagEditFor = signal<string | null>(null);
@@ -1489,27 +1489,40 @@ export class EditorComponent implements OnInit, OnDestroy {
     try { bytes = await file.arrayBuffer(); }
     catch { if (this.importScopeCurrent(scope)) this.error.set('File could not be read. Pick it again to try again.'); return; }
     if (!this.importScopeCurrent(scope)) return;
-    let text: string;
-    // Keep Blob.text()'s leading-BOM handling, but never replace malformed bytes.
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-    catch { this.error.set('Translation file is not valid UTF-8. Save it as UTF-8 and try again. Nothing was sent.'); return; }
     const detected = detectImportFormat(file.name);
-    if (detected && detected !== scope.format) {
-      if (this.ioFormatTouched()) {
-        this.importConflict.set({ scope, filename: file.name, ext: file.name.split('.').pop() ?? '', detected, current: scope.format, text, dryRun });
-        return;
-      }
-      this.invalidateExport(); this.ioFormat.set(detected); scope.format = detected;
+    if (detected && detected !== scope.format && this.ioFormatTouched()) {
+      this.importConflict.set({ scope, filename: file.name, ext: file.name.split('.').pop() ?? '', detected, current: scope.format, bytes, dryRun });
+      return;
     }
-    await this.runImport(text, dryRun, scope);
+    await this.applyImportBytes(bytes, dryRun, scope, detected ?? scope.format, false);
   }
   async resolveImportConflict(useDetected: boolean) {
     const c = this.importConflict();
     if (!c || this.importPending() || !this.importScopeCurrent(c.scope)) { this.importConflict.set(null); return; }
     this.importConflict.set(null); this.notice.set(''); this.error.set('');
-    const scope = { ...c.scope };
-    if (useDetected) { this.invalidateExport(); this.ioFormat.set(c.detected); scope.format = c.detected; this.ioFormatTouched.set(true); }
-    await this.runImport(c.text, c.dryRun, scope);
+    await this.applyImportBytes(c.bytes, c.dryRun, c.scope, useDetected ? c.detected : c.scope.format, useDetected);
+  }
+  private async applyImportBytes(bytes: ArrayBuffer, dryRun: boolean, scope: ImportScope, format: IoFormat, explicit: boolean) {
+    if (!this.importScopeCurrent(scope)) return;
+    const head = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
+    const utf16le = head[0] === 0xff && head[1] === 0xfe;
+    const utf16be = head[0] === 0xfe && head[1] === 0xff;
+    const encoding = format === 'ios' && (utf16le || utf16be) ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
+    let text: string;
+    try {
+      text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+      // NUL is not valid translation text. It also catches common BOM-less
+      // UTF-16 files that would otherwise decode as UTF-8 plus NUL bytes.
+      if (format === 'ios' && text.includes('\0')) throw new Error('NUL in iOS strings text');
+    } catch {
+      this.error.set(format === 'ios'
+        ? 'The iOS strings file is not valid UTF-8 or UTF-16 with a BOM. Save it in either encoding and try again. Nothing was sent.'
+        : 'Translation file is not valid UTF-8. Save it as UTF-8 and try again. Nothing was sent.');
+      return;
+    }
+    if (format !== scope.format) { this.invalidateExport(); this.ioFormat.set(format); }
+    if (explicit) this.ioFormatTouched.set(true);
+    await this.runImport(text, dryRun, { ...scope, format });
   }
   private async runImport(text: string, dryRun: boolean, scope: ImportScope) {
     if (this.importPending() || !this.importScopeCurrent(scope)) return;

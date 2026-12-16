@@ -83,6 +83,30 @@ try {
     e.textContent.includes('would create 0 keys, update 1 translations, 0 unchanged')) && !(await page.$('.error')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore);
 
+  await page.select('[name=ioFormat]', 'ios');
+  const iosValue = 'שלום 😀';
+  const iosFile = async (picker, little) => page.evaluate(({picker, little, iosValue})=>{
+    const text = `"utf16.saved" = "${iosValue}";`;
+    const bytes = new Uint8Array(2 + text.length * 2), view = new DataView(bytes.buffer);
+    view.setUint16(0, 0xfeff, little);
+    for (let i=0;i<text.length;i++) view.setUint16(2+i*2, text.charCodeAt(i), little);
+    const input=document.querySelector(`[name=${picker}]`), data=new DataTransfer();
+    data.items.add(new File([bytes],'Localizable.strings',{type:'text/plain'}));
+    input.files=data.files; input.dispatchEvent(new Event('change',{bubbles:true}));
+  }, {picker,little,iosValue});
+  const iosBefore = JSON.stringify(await call(`${P}/keys`,null,token));
+  await iosFile('previewFile', false);
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('iOS strings'));
+  check('UTF-16BE iOS preview shows one real proposed update and does not write',
+    await page.$eval('.notice', e=> e.textContent.includes('would create 1 keys, update 1 translations')) &&
+    JSON.stringify(await call(`${P}/keys`,null,token)) === iosBefore);
+  await page.$eval('.notice', e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-ios-utf16-preview.png'});
+  await iosFile('importFile', true);
+  await page.waitForSelector('[aria-label="utf16.saved in en"]');
+  const iosSaved = await call(`${P}/export/en?flat=true`,null,token);
+  check('UTF-16LE iOS upload stores the original Unicode without replacement characters', iosSaved['utf16.saved'] === iosValue);
+
   await page.select('[name=ioFormat]','json');
   await page.evaluate(() => {
     const input = document.querySelector('[name=importFile]'), data = new DataTransfer();
