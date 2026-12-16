@@ -144,8 +144,17 @@ export function createClient({ url, token, fetchImpl } = {}) {
       /** Flat map of key -> value for a locale. */
       get: (projectId, locale, { branch } = {}) =>
         request(`/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}${branchQuery(branch, { flat: 'true' })}`),
-      put: (projectId, keyId, locale, value, { branch, pluralForms } = {}) =>
-        request(`/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/translations${branchQuery(branch)}`, { method: 'PUT', body: { locale, value, pluralForms } }),
+      put: (projectId, keyId, locale, value, { branch, pluralForms, expectedVersion, expectedRowId } = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/translations${branchQuery(branch)}`;
+        // An invalid precondition must not silently become an unconditional write.
+        if (expectedVersion !== undefined && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0)) {
+          throw new OpenLocaleError(0, 'expectedVersion must be a non-negative safe integer', path);
+        }
+        if (expectedRowId !== undefined && (typeof expectedRowId !== 'string' || !expectedRowId.trim() || !(expectedVersion > 0))) {
+          throw new OpenLocaleError(0, 'expectedRowId requires a non-empty ID and a positive expectedVersion', path);
+        }
+        return request(path, { method: 'PUT', body: { locale, value, pluralForms, expectedVersion, expectedRowId } });
+      },
     },
     ota: {
       /** Latest published bundle for a locale: { notModified, etag, sha256, bundle }. */

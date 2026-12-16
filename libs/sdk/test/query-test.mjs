@@ -129,4 +129,18 @@ await client.translations.put('p', 'k', 'en', 'legacy');
 assert.deepEqual(JSON.parse(seen.options.body), { locale: 'en', value: 'legacy' });
 pass('legacy plain save omits plural forms');
 
+await client.translations.put('p', 'k', 'en', 'create', { expectedVersion: 0 });
+assert.deepEqual(JSON.parse(seen.options.body), { locale: 'en', value: 'create', expectedVersion: 0 });
+pass('create-only translation sends version zero');
+const rowId = '00000000-0000-4000-8000-000000000001';
+await client.translations.put('p', 'k', 'en', 'update', { expectedVersion: 2, expectedRowId: rowId });
+assert.deepEqual(JSON.parse(seen.options.body), { locale: 'en', value: 'update', expectedVersion: 2, expectedRowId: rowId });
+pass('conditional translation sends exact version and row identity');
+const requestBeforeInvalid = seen;
+for (const options of [{ expectedRowId: rowId }, { expectedVersion: 0, expectedRowId: rowId }, { expectedVersion: null }, { expectedVersion: -1 }, { expectedVersion: 1.5 }, { expectedVersion: 1, expectedRowId: null }]) {
+  await assert.rejects(async () => client.translations.put('p', 'k', 'en', 'invalid', options), { name: 'OpenLocaleError', status: 0 });
+  assert.equal(seen, requestBeforeInvalid);
+}
+pass('invalid conditional options cannot fall back to an unguarded request');
+
 console.log(`SDK query contract ${count} checks passed`);

@@ -231,6 +231,13 @@ await ol.translations.put(projectId, itemKey.id, 'en', 'Items', {
 });
 ```
 
+For create-only writes, pass `expectedVersion: 0`. To update an existing
+translation without overwriting a newer edit or a replacement row, pass the
+`expectedVersion` and `expectedRowId` from the same previously loaded
+translation (its `version` and `rowId`). A conflict returns HTTP 409; re-read
+and review before trying again. Version alone does not detect a replaced row
+at the same version. Omitting both keeps the existing unconditional behavior.
+
 ## CLI
 
 The `open-locale` CLI uploads and downloads translation files from the terminal.

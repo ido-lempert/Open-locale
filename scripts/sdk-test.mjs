@@ -1028,6 +1028,22 @@ try {
   check('SDK omission retains stored plural forms after base value change', omittedForms.value === 'updated base text' &&
     storedPlural?.value === 'updated base text' && storedPlural.pluralForms?.one === 'one item' && storedPlural.pluralForms?.other === 'many items');
 
+  const createOnly = await ol.translations.put(proj.id, plural.id, 'he', 'first', { expectedVersion: 0 });
+  check('SDK version zero creates a previously absent translation', createOnly.value === 'first' && createOnly.version === 1 && !!createOnly.rowId);
+  const createDuplicate = await ol.translations.put(proj.id, plural.id, 'he', 'wrong', { expectedVersion: 0 }).catch(e => e);
+  check('SDK version zero rejects an existing row', createDuplicate instanceof OpenLocaleError && createDuplicate.status === 409);
+  const currentGuard = { expectedVersion: createOnly.version, expectedRowId: createOnly.rowId };
+  const updatedGuarded = await ol.translations.put(proj.id, plural.id, 'he', 'second', currentGuard);
+  check('SDK matching version and row identity update once', updatedGuarded.version === 2 && updatedGuarded.rowId === createOnly.rowId && updatedGuarded.value === 'second');
+  const staleGuard = await ol.translations.put(proj.id, plural.id, 'he', 'wrong stale', currentGuard).catch(e => e);
+  check('SDK stale version surfaces HTTP 409', staleGuard instanceof OpenLocaleError && staleGuard.status === 409);
+  const wrongIdentity = await ol.translations.put(proj.id, plural.id, 'he', 'wrong identity', {
+    expectedVersion: updatedGuarded.version, expectedRowId: savedPlural.rowId,
+  }).catch(e => e);
+  const finalGuarded = (await ol.keys.list(proj.id, { branch: 'sdk-branch', search: 'sdk.plural-items' }))[0]?.translations?.find(t => t.localeCode === 'he');
+  check('SDK mismatched identity at the same version rejects and preserves the row', wrongIdentity instanceof OpenLocaleError && wrongIdentity.status === 409 &&
+    finalGuarded?.rowId === createOnly.rowId && finalGuarded.version === 2 && finalGuarded.value === 'second');
+
   // Errors carry status and path, not just a message.
   const err = await ol.projects.get('00000000-0000-0000-0000-000000000000').then(() => null).catch((e) => e);
   check('errors are OpenLocaleError with status and path', err instanceof OpenLocaleError && err.status === 404 && err.path.includes('/projects/'), String(err));

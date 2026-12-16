@@ -61,6 +61,10 @@ function queryOptions(): void {
   client.keys.create('project', 'items', { isPlural: 'true' });
   // @ts-expect-error plural form values must be strings.
   client.translations.put('project', 'key', 'en', 'items', { pluralForms: { other: 2 } });
+  client.translations.put('project', 'key', 'en', 'items', { expectedVersion: 0 });
+  client.translations.put('project', 'key', 'en', 'items', { expectedVersion: 2, expectedRowId: 'row' });
+  // @ts-expect-error row identity alone cannot guard a write.
+  client.translations.put('project', 'key', 'en', 'items', { expectedRowId: 'row' });
   // @ts-expect-error unknown query options are rejected.
   client.keys.list('project', { branch: 'main', locale: 'en' });
 }

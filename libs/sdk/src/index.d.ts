@@ -14,10 +14,15 @@ export declare class OpenLocaleError extends Error {
 export interface BranchOpts { branch?: string; }
 export interface KeysListOptions extends BranchOpts { search?: string; }
 export interface KeyCreateOptions extends BranchOpts { description?: string; isPlural?: boolean; }
-export interface TranslationPutOptions extends BranchOpts {
+export type TranslationPutOptions = BranchOpts & {
   /** Locale-specific forms for a plural key, including `other`. Omit to preserve stored forms. */
   pluralForms?: Record<string, string>;
-}
+} & (
+  /** Version zero is create-only; omit the version for the legacy unconditional write. */
+  { expectedVersion?: number; expectedRowId?: never }
+  /** Pair a previously loaded row identity with its positive version. */
+  | { expectedVersion: number; expectedRowId: string }
+);
 export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 /** Escape hatch for endpoints without a named helper. `raw` returns the Response. */
 export interface RequestOptions { method?: string; body?: unknown; raw?: boolean; }
