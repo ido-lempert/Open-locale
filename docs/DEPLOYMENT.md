@@ -61,10 +61,11 @@ Once `docker compose ps` shows all three services as healthy, run:
     npm run test:compose-smoke
 
 The check uses the default local ports and does not start, stop, or change any
-services. It checks the web shell at `/` and `/login`, the Angular entry
-script, and both readiness and liveness through the direct API and through
-nginx. Readiness must report `{"status":"ok","db":"up"}`; liveness reports
-process status only. Both must include `Cache-Control: no-store`.
+services. It checks that the web shell at `/` and `/login` requires
+revalidation, that the Angular entry script and stylesheet load with their
+expected media types, and that both readiness and liveness work through the
+direct API and through nginx. Readiness must report `{"status":"ok","db":"up"}`;
+liveness reports process status only. Both must include `Cache-Control: no-store`.
 It also checks that `/embed/host.js` returns the in-context editor script, not
 the Angular fallback page. Any failed check exits nonzero and names the path.
 This tests startup and routing, not sign-in or browser rendering. Missing root-level

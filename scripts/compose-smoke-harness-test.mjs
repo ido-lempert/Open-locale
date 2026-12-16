@@ -4,8 +4,11 @@ import { createServer } from 'node:http';
 import { checkCompose } from './lib/compose-smoke.mjs';
 
 const ok = '{"status":"ok","db":"up"}';
-const shell = '<!doctype html><ol-root></ol-root><script src="main-AB12CD.js" type="module"></script>';
+const shell = '<!doctype html><ol-root></ol-root><link rel="stylesheet" href="styles-AB12CD.css"><script src="main-AB12CD.js" type="module"></script>';
 let missingBundle = false;
+let missingStyles = false;
+let cacheLogin = false;
+const noCache = { 'Cache-Control': 'no-cache' };
 let proxy = 'healthy';
 let embedFallback = false;
 let missingDeepLink = false;
@@ -18,11 +21,14 @@ const api = createServer((req, res) => {
   return res.writeHead(404).end();
 });
 const web = createServer((req, res) => {
-  if (req.url === '/') return res.end(shell);
+  if (req.url === '/') return res.writeHead(200, noCache).end(shell);
+  if (req.url === '/styles-AB12CD.css') return missingStyles
+    ? res.writeHead(200, { 'Content-Type': 'text/html' }).end(shell)
+    : res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' }).end('body { color: black; }');
   if (req.url === '/main-AB12CD.js') return missingBundle
     ? res.writeHead(200, { 'Content-Type': 'text/html' }).end(shell)
     : res.writeHead(200, { 'Content-Type': 'application/javascript' }).end('export {};');
-  if (req.url === '/login') return missingDeepLink ? res.writeHead(404).end() : res.end(shell);
+  if (req.url === '/login') return missingDeepLink ? res.writeHead(404).end() : res.writeHead(200, cacheLogin ? { 'Cache-Control': 'public, max-age=60' } : noCache).end(shell);
   if (req.url === '/embed/host.js') {
     if (embedFallback) return res.writeHead(200, { 'Content-Type': 'text/html' }).end(shell);
     return res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' })
@@ -102,6 +108,22 @@ try {
   assert.equal(bundle.errors.length, 1);
   assert.match(bundle.errors[0], /^FAIL web app shell.*expected the Angular entry bundle as JavaScript/);
   console.log('PASS smoke detects an HTML fallback in place of the Angular entry bundle');
+  missingBundle = false;
+  missingStyles = true;
+  const styles = await run();
+  assert.equal(styles.code, 1);
+  assert.equal(styles.logs.length, 6);
+  assert.equal(styles.errors.length, 1);
+  assert.match(styles.errors[0], /^FAIL web app shell.*expected the Angular stylesheet as CSS/);
+  console.log('PASS smoke rejects an HTML fallback in place of the Angular stylesheet');
+  missingStyles = false;
+  cacheLogin = true;
+  const cached = await run();
+  assert.equal(cached.code, 1);
+  assert.equal(cached.logs.length, 6);
+  assert.equal(cached.errors.length, 1);
+  assert.match(cached.errors[0], /^FAIL web login deep link.*expected app shell to require revalidation/);
+  console.log('PASS smoke detects cached HTML at a login deep link even if the home shell revalidates');
 } finally {
   api.close();
   web.close();
