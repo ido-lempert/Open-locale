@@ -469,9 +469,24 @@ export class TranslationsService {
   }
 
   async exportXliff(userId: string, projectId: string, locale: string, branch?: unknown) {
-    const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     const project = await this.projects.getFor(userId, projectId);
-    return toXliff(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), project.baseLocale, locale);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
+    const base = project.baseLocale;
+    // Read both locales from the same branch query. Source-only keys remain
+    // out of this target export, as they were before pairing source text.
+    const translations = await this.prisma.translation.findMany({
+      where: {
+        projectId, localeCode: { in: base === locale ? [locale] : [base, locale] },
+        key: { branchId: b.id, ...(base === locale ? {} : { translations: { some: { projectId, localeCode: locale } } }) },
+      },
+      select: { keyId: true, key: { select: { name: true } }, localeCode: true, value: true },
+    });
+    const sources = new Map(translations.filter(t => t.localeCode === base).map(t => [t.keyId, t.value]));
+    const rows = translations.filter(t => t.localeCode === locale).sort((a, z) => a.key.name.localeCompare(z.key.name));
+    return toXliff(rows.map(t => [t.key.name, sources.get(t.keyId) ?? '', t.value]), base, locale);
   }
 
   async exportResx(userId: string, projectId: string, locale: string, branch?: unknown) {

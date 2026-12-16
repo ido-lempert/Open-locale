@@ -18,7 +18,7 @@ describe('XLIFF 1.2 interchange', () => {
       for (const [id, source, target] of [[raw, 's', 't'], ['a', raw, 't'], ['a', 's', raw]]) expect(parseXliff(`<xliff><trans-unit id="${id}"><source>${source}</source><target>${target}</target></trans-unit></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
     }
     const rows: [string, string][] = [['a&b', 'literal &custom; <ok>']];
-    expect(parseXliff(toXliff(rows, 'en', 'he'))).toEqual({ rows, rejected: 0, skipped: 0 });
+    expect(parseXliff(toXliff(rows.map(([key, value]) => [key, value, value]), 'en', 'he'))).toEqual({ rows, rejected: 0, skipped: 0 });
   });
 
   it('rejects active DTD/entity declarations but ignores declarations in comments', () => {
@@ -34,7 +34,7 @@ describe('XLIFF 1.2 interchange', () => {
   });
 
   it('exports units with XML-escaped source and target', () => {
-    const out = toXliff([['app.title', 'A & B <C>'], ['quote', 'say "hi"']], 'en', 'he');
+    const out = toXliff([['app.title', 'A & B <C>', 'say "hi"']], 'en', 'he');
     expect(out).toContain('<xliff version="1.2"');
     expect(out).toContain('source-language="en"');
     expect(out).toContain('target-language="he"');
@@ -44,13 +44,13 @@ describe('XLIFF 1.2 interchange', () => {
   });
 
   it('escapes quotes and ampersands in the id attribute', () => {
-    const out = toXliff([['a"b&c', 'v']], 'en', 'he');
+    const out = toXliff([['a"b&c', '', 'v']], 'en', 'he');
     expect(out).toContain('id="a&quot;b&amp;c"');
   });
 
   it('exports attribute whitespace and carriage returns as XML character references', () => {
     const rows: [string, string][] = [['key\twith\nwhitespace\r', 'a\r\nb\rc']];
-    const text = toXliff(rows, 'en', 'he');
+    const text = toXliff(rows.map(([key, value]) => [key, value, value]), 'en', 'he');
     expect(text).toContain('key&#9;with&#10;whitespace&#13;');
     expect(text).toContain('a&#13;\nb&#13;c');
     expect(parseXliff(text).rows).toEqual(rows);
@@ -63,7 +63,7 @@ describe('XLIFF 1.2 interchange', () => {
       ['unicode', 'שלום 🌍'],
       ['empty', ''],
     ];
-    const back = parseXliff(toXliff(rows, 'en', 'he'));
+    const back = parseXliff(toXliff(rows.map(([key, value]) => [key, value, value]), 'en', 'he'));
     expect(back.rejected).toBe(0);
     expect(back.skipped).toBe(0);
     expect(back.rows).toEqual(rows);

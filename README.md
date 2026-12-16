@@ -4525,3 +4525,7 @@ importer does not merge translations across file sections.
 Plain-text XLIFF and RESX imports accept ordinary XML spaces, tabs, and line
 breaks before the closing `>` on supported unit and text tags. This does not
 trim any spaces inside the translation itself.
+
+XLIFF exports use the saved base-language text from the same branch as
+`<source>` and the chosen locale as `<target>`. A missing base translation
+leaves `<source>` empty. The file still lists keys with a saved target only.

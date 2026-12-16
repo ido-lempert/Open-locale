@@ -11,13 +11,13 @@ import { readXmlTextElement } from './xml-text-element';
 
 const xmlUnescape = decodeXmlEntities;
 
-export function toXliff(rows: [string, string][], sourceLanguage: string, targetLanguage: string): string {
+export function toXliff(rows: Array<[key: string, source: string, target: string]>, sourceLanguage: string, targetLanguage: string): string {
   const units = rows
     .map(
-      ([k, v]) =>
+      ([k, source, target]) =>
         `      <trans-unit id="${escapeXmlAttribute(k)}">\n` +
-        `        <source>${escapeXmlText(v)}</source>\n` +
-        `        <target>${escapeXmlText(v)}</target>\n` +
+        `        <source>${escapeXmlText(source)}</source>\n` +
+        `        <target>${escapeXmlText(target)}</target>\n` +
         `      </trans-unit>`,
     )
     .join('\n');

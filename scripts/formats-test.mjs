@@ -438,10 +438,21 @@ try {
   ].join('\n');
   const impXl = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: xliffIn } });
   check('XLIFF import accepted (untranslated unit skipped, not wiped)', impXl.status === 201 && impXl.json.translationsUpserted === 3 && impXl.json.untranslatedSkipped === 1, JSON.stringify(impXl.json));
+  const sourceSeed = await call(`${P}/import/en`, { token: at, method: 'POST', body: { entries: {
+    'xliff.title': 'Base & <source>', 'xliff.chars': '', 'xliff.source-only': 'Base without target',
+  } } });
   const xlRes = await fetch(`${API}${P}/export/he/xliff`, { headers: { Authorization: `Bearer ${at}` } });
   const xlOut = await xlRes.text();
   check('XLIFF export content-type', (xlRes.headers.get('content-type') || '').includes('x-xliff+xml'), xlRes.headers.get('content-type') ?? '');
   check('XLIFF export has languages and correct escaping', xlOut.includes('source-language="en"') && xlOut.includes('target-language="he"') && xlOut.includes('<target>My "App" ✓</target>') && xlOut.includes('<target>A &amp; B &lt;C&gt;</target>') && xlOut.includes('<target>line1\nline2</target>'), xlOut.split('\n').find((l) => l.includes('xliff.chars')) ?? '');
+  const unitText = (xml, key) => xml.split(`<trans-unit id="${key}">`)[1]?.split('</trans-unit>')[0] ?? '';
+  check('XLIFF pairs saved base text with its target and leaves missing base text empty', sourceSeed.status === 201 &&
+    unitText(xlOut, 'xliff.title').includes('<source>Base &amp; &lt;source&gt;</source>') &&
+    unitText(xlOut, 'xliff.title').includes('<target>My "App" ✓</target>') &&
+    unitText(xlOut, 'xliff.chars').includes('<source></source>') && unitText(xlOut, 'xliff.multi').includes('<source></source>') &&
+    !xlOut.includes('id="xliff.source-only"'));
+  const forbiddenXliff = await fetch(`${API}${P}/export/he/xliff`, { headers:{Authorization:`Bearer ${bt}`} });
+  check('XLIFF paired sources stay behind project membership', forbiddenXliff.status === 404 && !(await forbiddenXliff.text()).includes('Base &amp;'));
   const xlRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: xlOut } });
   check('XLIFF export-import roundtrip stable', xlRound.status === 201 && xlRound.json.unchangedSkipped >= 3, JSON.stringify(xlRound.json));
   const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
@@ -462,11 +473,21 @@ try {
   await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'xliff-branch' } });
   const impXlBr = await call(`${P}/import/en?branch=xliff-branch`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.branchonly"><source>s</source><target>branch value</target></trans-unit></body></file></xliff>' } });
   check('XLIFF import scopes to the named branch', impXlBr.status === 201, JSON.stringify(impXlBr.json));
+  const branchBaseSeed = await call(`${P}/import/en?branch=xliff-branch`, { token: at, method: 'POST', body: { entries: { 'xliff.title': 'Branch base' } } });
+  const branchTargetSeed = await call(`${P}/import/he?branch=xliff-branch`, { token: at, method: 'POST', body: { entries: { 'xliff.title': 'Branch translation' } } });
   const mainAfterXlBr = await (await fetch(`${API}${P}/export/en?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const brAfterXlBr = await (await fetch(`${API}${P}/export/en?flat=true&branch=xliff-branch`, { headers: { Authorization: `Bearer ${at}` } })).json();
   check('XLIFF branch import invisible on main, present on the branch', mainAfterXlBr['xliff.branchonly'] === undefined && brAfterXlBr['xliff.branchonly'] === 'branch value');
   const brXlOut = await (await fetch(`${API}${P}/export/en/xliff?branch=xliff-branch`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('XLIFF export reads the named branch', brXlOut.includes('id="xliff.branchonly"'));
+
+  const branchTarget = await (await fetch(`${API}${P}/export/he/xliff?branch=xliff-branch`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF source comes from the target branch and base-locale exports mirror their own values',
+    branchBaseSeed.status === 201 && branchTargetSeed.status === 201 && mainAfterXlBr['xliff.title'] === 'Base & <source>' &&
+    unitText(branchTarget, 'xliff.title').includes('<source>Branch base</source>') &&
+    unitText(branchTarget, 'xliff.title').includes('<target>Branch translation</target>') &&
+    unitText(brXlOut, 'xliff.branchonly').includes('<source>branch value</source>') &&
+    unitText(brXlOut, 'xliff.branchonly').includes('<target>branch value</target>'));
 
   const cXlEn = await call(`${P}/import/en`, { token: ct, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.denied"><source>s</source><target>x</target></trans-unit></body></file></xliff>' } });
   check('XLIFF import outside the member locale grant denied (403)', cXlEn.status === 403, String(cXlEn.status));
