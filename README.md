@@ -4514,3 +4514,7 @@ This is still a plain-text XML subset.
 RESX and XLIFF exports encode carriage returns in text and tabs and line
 breaks in attributes as character references, so standard XML readers keep the
 original whitespace rather than normalizing it.
+
+XLIFF imports reject explicitly declared versions or default namespaces outside
+XLIFF 1.2, including XLIFF 2.x. A compatible file without version metadata still
+works; a declared 2.x file no longer looks like a successful empty import.

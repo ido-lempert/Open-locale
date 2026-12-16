@@ -1128,6 +1128,17 @@ try {
       roundtrip.json.translationsUpserted === 0 && values['xml.breaks'] === originalMixedBreaks);
   }
 
+  const wrongVersion = { xliff: `<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en" trgLang="he"><file id="f"><unit id="real"><segment><source>old</source><target>new</target></segment></unit></file></xliff>` };
+  const beforeWrong = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const runsBeforeWrong = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
+  const wrongPreview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: wrongVersion });
+  const wrongImport = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: wrongVersion });
+  const afterWrong = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const runsAfterWrong = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
+  check('XLIFF 2.0 rejects preview and import without a successful empty receipt or import run', wrongPreview.status === 400 &&
+    wrongImport.status === 400 && String(wrongImport.json.message).includes('XLIFF 1.2') && JSON.stringify(beforeWrong) === JSON.stringify(afterWrong) &&
+    Array.isArray(runsBeforeWrong) && runsBeforeWrong.length > 0 && JSON.stringify(runsBeforeWrong) === JSON.stringify(runsAfterWrong));
+
   const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {
     const xliffDtd = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: declaration + '<xliff><trans-unit id="valid"><source>safe</source><target>safe</target></trans-unit></xliff>' } });

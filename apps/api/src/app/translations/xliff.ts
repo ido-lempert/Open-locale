@@ -29,6 +29,7 @@ export function toXliff(rows: [string, string][], sourceLanguage: string, target
   );
 }
 
+const XLIFF_12_NAMESPACE = 'urn:oasis:names:tc:xliff:document:1.2';
 const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-unit>)/g;
 const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
 const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier']);
@@ -49,9 +50,15 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
   if (rejected > 0) return { rows, rejected, skipped };
   // No DTD/entity processing: reject declarations instead of guessing semantics.
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) return { rows, rejected: 1, skipped };
-  if (!/<xliff[\s>]/.test(text)) {
-    // No XLIFF root element: this is not an XLIFF document at all. Reject
-    // instead of silently importing zero keys (wrong-format file pick).
+  const rootTag = /<xliff(?=[ \t\r\n>])([^<>]*)>/.exec(text);
+  const rootAttrs = rootTag && readXmlAttributes(rootTag[1]);
+  if (!rootAttrs) return { rows, rejected: 1, skipped: 0 };
+  const version = rootAttrs.get('version');
+  const namespace = rootAttrs.get('xmlns');
+  // Keep unversioned legacy inputs, but never report success for a declared
+  // dialect whose units cannot be interpreted (e.g. XLIFF 2.x).
+  if ((version !== undefined && xmlUnescape(version) !== '1.2') ||
+      (namespace && xmlUnescape(namespace) !== XLIFF_12_NAMESPACE)) {
     return { rows, rejected: 1, skipped: 0 };
   }
   if (/<group[\s>]/.test(text)) {

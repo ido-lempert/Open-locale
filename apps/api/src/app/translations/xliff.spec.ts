@@ -133,6 +133,20 @@ describe('XLIFF 1.2 interchange', () => {
     expect(back.rows).toEqual([['a', '']]);
   });
 
+  it('rejects other declared dialects instead of reporting an empty import', () => {
+    const v2 = `<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f"><unit id="a"><segment><source>Source</source><target>Target</target></segment></unit></file></xliff>`;
+    for (const text of [v2, `<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
+      expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
+  it('continues to accept declared 1.2 documents and unversioned legacy inputs', () => {
+    const unit = '<trans-unit id="ok"><source>s</source><target>t</target></trans-unit>';
+    for (const root of ['', ` version = '1.2' xmlns="urn:oasis:names:tc:xliff:document:1.2"`]) {
+      expect(parseXliff(`<xliff${root}>${unit}</xliff>`)).toEqual({ rows: [['ok', 't']], rejected: 0, skipped: 0 });
+    }
+  });
+
   it('rejects a document with no <xliff> root instead of a silent zero-key import', () => {
     const res = parseXliff('<?xml version="1.0"?><resources><string name="a">x</string></resources>');
     expect(res.rows).toEqual([]);
