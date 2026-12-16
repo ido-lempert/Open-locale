@@ -1191,13 +1191,13 @@ try {
 
   const originalMixedBreaks = 'first\r\nsecond\rthird';
   const mixedBreaks = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { entries: { 'xml.breaks': originalMixedBreaks } } });
-  for (const format of ['resx', 'xliff']) {
+  for (const format of ['resx', 'xliff', 'android']) {
     const payload = await fetch(`${API}${xliffCommentBase}/export/en/${format}`, { headers: { Authorization: `Bearer ${at}` } });
     const text = await payload.text();
-    const roundtrip = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { [format]: text } });
+    const roundtrip = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { [format === 'android' ? 'xml' : format]: text } });
     const values = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
     check(`${format} escapes stored carriage returns and reimports without changing the original`, mixedBreaks.status === 201 &&
-      payload.status === 200 && text.includes('first&#13;\nsecond&#13;third') && !text.includes('\r') && roundtrip.status === 201 &&
+      payload.status === 200 && text.includes(format === 'android' ? '"first&#13;\\nsecond&#13;third"' : 'first&#13;\nsecond&#13;third') && !text.includes('\r') && roundtrip.status === 201 &&
       roundtrip.json.translationsUpserted === 0 && values['xml.breaks'] === originalMixedBreaks);
   }
 

@@ -17,6 +17,7 @@ compilerSuite('Android export compiled with AAPT2', () => {
       const file = join(values, 'strings.xml');
       writeFileSync(file, toAndroidXml([
         ['saved_literal', '@string/label'], ['saved_theme', '?attr/title'], ['label', '  preserve  these  '],
+        ['mixed_breaks', 'first\r\nsecond\rthird'],
       ], [['count', {one:'  one  ', other:'  many  '}]]));
       execFileSync(compiler!, ['compile', file, '-o', output], {timeout:10_000});
       const table = execFileSync(compiler!, ['dump', 'apc', join(output, 'values_strings.arsc.flat')], {encoding:'utf8', timeout:10_000});
@@ -25,6 +26,7 @@ compilerSuite('Android export compiled with AAPT2', () => {
       expect(table).toMatch(/string\/label\s+\(\) "  preserve  these  " src=/);
       expect(table).toContain('one="  one  "');
       expect(table).toContain('other="  many  "');
+      expect(table).toMatch(/string\/mixed_breaks\s+\(\) "first\r\n +second\rthird" src=/);
     } finally {
       rmSync(root, {recursive:true, force:true});
     }

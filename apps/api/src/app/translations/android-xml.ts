@@ -8,15 +8,7 @@
 // newlines written as the two-character sequence \n.
 
 import { readXmlAttributes } from './xml-attributes';
-import { decodeXmlEntities } from './xml-entities';
-
-const xmlEscape = (v: string) =>
-  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-// Attribute values additionally need quotes escaped, or a key containing '"'
-// would break out of the attribute and produce malformed XML on export.
-const xmlAttrEscape = (v: string) =>
-  xmlEscape(v).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+import { decodeXmlEntities, escapeXmlAttribute, escapeXmlText } from './xml-entities';
 
 // Canonical CLDR category order for deterministic output.
 const CLDR_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
@@ -25,20 +17,20 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
   // Backslashes first: every later replacement introduces them, and a literal
   // backslash in the stored value must survive the roundtrip.
   const escValue = (v: string) => {
-    const escaped = xmlEscape(v.replace(/\\/g, '\\\\'))
+    const escaped = escapeXmlText(v.replace(/\\/g, '\\\\'))
       .replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t')
       // A stored literal like @string/title must not turn into an Android alias.
       .replace(/[@?]/g, '\\$&');
-    // Android collapses unquoted space runs and trims edge spaces.
-    return /^ | $| {2}/.test(v) ? `"${escaped}"` : escaped;
+    // Android collapses unquoted space runs and carriage returns, and trims edge spaces.
+    return /^ | $| {2}|\r/.test(v) ? `"${escaped}"` : escaped;
   };
   const body = rows
-    .map(([k, v]) => `    <string name="${xmlAttrEscape(k)}">${escValue(v)}</string>`)
+    .map(([k, v]) => `    <string name="${escapeXmlAttribute(k)}">${escValue(v)}</string>`)
     .concat(plurals.map(([k, forms]) => {
       const items = CLDR_ORDER.filter((c) => c in forms)
         .map((c) => `        <item quantity="${c}">${escValue(forms[c])}</item>`)
         .join('\n');
-      return `    <plurals name="${xmlAttrEscape(k)}">\n${items}\n    </plurals>`;
+      return `    <plurals name="${escapeXmlAttribute(k)}">\n${items}\n    </plurals>`;
     }))
     .join('\n');
   return `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n${body}\n</resources>\n`;

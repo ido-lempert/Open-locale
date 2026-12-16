@@ -4545,7 +4545,8 @@ values using Android resource syntax. Import decodes those escaped markers
 back to literal text. This format does not resolve aliases or theme references.
 
 Android XML exports quote plain strings and plural values with edge spaces
-or repeated spaces so AAPT2 does not collapse them. The importer reads one
+or repeated spaces so AAPT2 does not collapse them. Carriage returns are
+encoded as XML references inside quoted values to preserve CR and CRLF. The importer reads one
 full-value quote pair as Android syntax and still decodes escaped quotes as
 literal text. Mixed quoted segments are outside this subset. To check actual
 compiler output, run the optional test with an installed
