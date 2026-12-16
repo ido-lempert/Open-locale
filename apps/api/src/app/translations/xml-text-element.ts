@@ -1,0 +1,23 @@
+import { readXmlAttributes } from './xml-attributes';
+import { hasUnresolvableEntity } from './xml-entities';
+
+// Undefined means truly absent; null means present but outside the lexical subset.
+// Attributes are checked as lexical XML text; their values are not interpreted.
+export function readXmlTextElement(body: string, name: 'source' | 'target' | 'value', allowed: ReadonlySet<string>, allowEmptyTag: boolean): string | null | undefined {
+  const starts = body.matchAll(new RegExp(`<${name}(?=[ \\t\\r\\n/>]|$)`, 'g'));
+  const start = starts.next().value;
+  if (!start) return undefined;
+  if (!starts.next().done) return null;
+  const opening = new RegExp(`<${name}([^<>]*)>`, 'y');
+  opening.lastIndex = start.index;
+  const match = opening.exec(body);
+  if (!match) return null;
+  const selfClosing = match[1].endsWith('/');
+  const attributes = selfClosing ? match[1].slice(0, -1) : match[1];
+  if (!readXmlAttributes(attributes, allowed)) return null;
+  if (selfClosing) return allowEmptyTag ? '' : null;
+  const close = body.indexOf(`</${name}>`, opening.lastIndex);
+  if (close < 0) return null;
+  const value = body.slice(opening.lastIndex, close);
+  return value.includes('<') || hasUnresolvableEntity(value) ? null : value;
+}

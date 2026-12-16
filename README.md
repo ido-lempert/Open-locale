@@ -4507,4 +4507,6 @@ style or whitespace around `=`. Other unit metadata does not select the key.
 Plain RESX string resources accept single- or double-quoted `name` and
 `xml:space` attributes, with XML whitespace allowed around `=`. Typed/binary
 resources and duplicate or unsupported attributes on `<data>` reject. Value
-whitespace is preserved. This is still a plain-text XML subset.
+whitespace is preserved. Each resource must have exactly one plain-text
+`<value>` element; a self-closing `<value/>` is an explicit empty string.
+This is still a plain-text XML subset.

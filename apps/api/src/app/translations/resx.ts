@@ -15,8 +15,9 @@
 // xml:space, and export always emits xml:space="preserve" so the round trip
 // keeps it.
 
-import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
+import { decodeXmlEntities } from './xml-entities';
 import { readXmlAttributes } from './xml-attributes';
+import { readXmlTextElement } from './xml-text-element';
 
 const xmlEscape = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -44,8 +45,7 @@ export function toResx(rows: [string, string][]): string {
 
 const DATA_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/data>)/g;
 const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space']);
-const VALUE_RE = /<value(?:\s[^>]*)?\/>|<value(?:\s[^>]*)?>([\s\S]*?)<\/value>/;
-const INNER_MARKUP_RE = /<[a-zA-Z/]/;
+const VALUE_ATTRIBUTES = new Set(['xml:space']);
 
 export function parseResx(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
@@ -57,7 +57,6 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   });
   if (text.includes('<!--') || text.includes('-->')) rejected++;
   if (rejected > 0) return { rows, rejected };
-  const unknownEntity = hasUnresolvableEntity;
   const rootMatch = /<root(\s[^>]*)?>/.exec(text);
   if (!rootMatch) {
     // No RESX root element: not a RESX document at all. Reject instead of
@@ -88,11 +87,8 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     const key = xmlUnescape(name);
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
-    const valueMatch = VALUE_RE.exec(body);
-    if (!valueMatch) { rejected++; continue; }
-    const value = valueMatch[1] ?? '';
-    if (unknownEntity(value)) { rejected++; continue; } // unresolvable entity reference
-    if (INNER_MARKUP_RE.test(value)) { rejected++; continue; }
+    const value = readXmlTextElement(body, 'value', VALUE_ATTRIBUTES, true);
+    if (value == null) { rejected++; continue; }
     rows.push([key, xmlUnescape(value)]);
   }
   return { rows, rejected };

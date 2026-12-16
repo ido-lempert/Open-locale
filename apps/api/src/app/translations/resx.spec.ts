@@ -109,6 +109,17 @@ describe('RESX (.NET) interchange', () => {
     expect(back.rejected).toBe(2);
   });
 
+  it('rejects ambiguous or malformed RESX values rather than choosing the first', () => {
+    for (const value of ['<value>first</value><value>second</value>', '<value/><value>second</value>', '<value xml:space>first</value>', '<value>first', '<value><value>inner</value></value>']) {
+      expect(parseResx(`<root><data name="k">${value}</data></root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+  });
+
+  it('accepts a single attributed value or a self-closing empty value', () => {
+    const text = `<root><data name="spaces"><value xml:space = 'preserve'>  padded  </value></data><data name="empty"><value /></data></root>`;
+    expect(parseResx(text)).toEqual({ rows: [['spaces', '  padded  '], ['empty', '']], rejected: 0 });
+  });
+
   it('rejects duplicate names, missing values and inner markup', () => {
     const dup = `<root><data name="k"><value>1</value></data><data name="k"><value>2</value></data></root>`;
     const dupBack = parseResx(dup);

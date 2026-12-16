@@ -1073,6 +1073,13 @@ try {
   const quotedAfterInvalid = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
   check('RESX typed attributes reject the preview despite different quoting and spacing', invalidQuoted.status === 400 && quotedAfterInvalid['quoted.key'] === quotedValues['quoted.key']);
 
+  const twoValues = '<root><data name="quoted.key"><value>first</value><value>second</value></data></root>';
+  const duplicateValuePreview = await call(`${resxCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { resx: twoValues } });
+  const duplicateValueImport = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: twoValues } });
+  const afterTwoValues = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('RESX duplicate value elements reject preview and import without changing saved text', duplicateValuePreview.status === 400 &&
+    duplicateValueImport.status === 400 && afterTwoValues['quoted.key'] === quotedValues['quoted.key']);
+
   const xliffCommentProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'XLIFF comments', slug: 'xliff-comments', locales: ['en'] } })).json;
   const xliffCommentBase = `/projects/${xliffCommentProject.id}`;
   const xliffComment = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: '<xliff><!-- <trans-unit id="disabled"><source>phantom</source><target>phantom</target></trans-unit> --><trans-unit id="real"><source>ok</source><target>ok</target></trans-unit></xliff>' } });

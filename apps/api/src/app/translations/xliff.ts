@@ -5,8 +5,9 @@
 // Units without a <target> are untranslated and skipped (not rejected):
 // importing a source-only file must not wipe stored values.
 
-import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
+import { decodeXmlEntities } from './xml-entities';
 import { readXmlAttributes } from './xml-attributes';
+import { readXmlTextElement } from './xml-text-element';
 
 const xmlEscape = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -36,26 +37,6 @@ const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-u
 const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
 const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier']);
 
-// Undefined means truly absent; null means present but outside the lexical subset.
-// Attribute metadata is checked as XML text but does not change project review status.
-function readTextElement(body: string, name: 'source' | 'target'): string | null | undefined {
-  const starts = body.matchAll(new RegExp(`<${name}(?=[ \\t\\r\\n/>]|$)`, 'g'));
-  const start = starts.next().value;
-  if (!start) return undefined;
-  if (!starts.next().done) return null;
-  const opening = new RegExp(`<${name}([^<>]*)>`, 'y');
-  opening.lastIndex = start.index;
-  const match = opening.exec(body);
-  if (!match) return null;
-  const selfClosing = match[1].endsWith('/');
-  const attributes = selfClosing ? match[1].slice(0, -1) : match[1];
-  if (!readXmlAttributes(attributes, name === 'source' ? SOURCE_ATTRIBUTES : TARGET_ATTRIBUTES)) return null;
-  if (selfClosing) return name === 'target' ? '' : null;
-  const close = body.indexOf(`</${name}>`, opening.lastIndex);
-  if (close < 0) return null;
-  const value = body.slice(opening.lastIndex, close);
-  return value.includes('<') || hasUnresolvableEntity(value) ? null : value;
-}
 // Unsupported constructs that must never be dropped silently.
 const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|x|bpt|ept|ph|it|sub|prop|note|context-group|count-group)\b/;
 
@@ -91,8 +72,8 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     if (UNSUPPORTED_UNIT_RE.test(body)) { rejected++; continue; }
-    if (readTextElement(body, 'source') == null) { rejected++; continue; }
-    const target = readTextElement(body, 'target');
+    if (readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, false) == null) { rejected++; continue; }
+    const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
     if (target === undefined) { skipped++; continue; } // untranslated unit
     if (target === null) { rejected++; continue; }
     rows.push([key, xmlUnescape(target)]);
