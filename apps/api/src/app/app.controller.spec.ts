@@ -22,6 +22,14 @@ describe('AppController', () => {
       expect(appController.getData()).toEqual({ message: 'Hello API' });
     });
 
+    it('liveness does not use the database', () => {
+      const appController = app.get<AppController>(AppController);
+      const query = jest.spyOn(app.get(PrismaService), '$queryRaw');
+      query.mockClear();
+      expect(appController.live()).toEqual({ status: 'ok' });
+      expect(query).not.toHaveBeenCalled();
+    });
+
     it('health reports ok with the stubbed database up', async () => {
       const appController = app.get<AppController>(AppController);
       await expect(appController.health()).resolves.toEqual({ status: 'ok', db: 'up' });

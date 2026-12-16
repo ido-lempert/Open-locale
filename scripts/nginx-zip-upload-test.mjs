@@ -206,6 +206,9 @@ try {
   const down = await fetch(through+'/health', { signal: AbortSignal.timeout(5000) });
   assert.equal(down.status, 502, 'proxy must not report healthy while the API is stopped');
   await down.arrayBuffer();
+  const processDown = await fetch(through+'/live', { signal: AbortSignal.timeout(5000) });
+  assert.equal(processDown.status, 502, 'liveness cannot succeed with the API process down');
+  await processDown.arrayBuffer();
   api = launchApi(env);
   await ready(through+'/health', api);
   const persisted = await call(through, `/projects/${id}/export/en?flat=true`, null, accessToken);
@@ -219,8 +222,12 @@ try {
     assert.equal(unhealthy.status, 503, `API health must report HTTP 503 for the stopped PostgreSQL fixture (${label})`);
     assert.deepEqual(await unhealthy.json(), { status: 'unavailable', db: 'down' });
     assert.equal(unhealthy.headers.get('cache-control'), 'no-store');
+    const live = await fetch(base+'/live', { signal: AbortSignal.timeout(5000) });
+    assert.equal(live.status, 200, `liveness must stay up when only the database is stopped (${label})`);
+    assert.deepEqual(await live.json(), { status: 'ok' });
+    assert.equal(live.headers.get('cache-control'), 'no-store');
   }
-  console.log('PASS the running API reports PostgreSQL downtime directly and through nginx');
+  console.log('PASS readiness reports PostgreSQL downtime while liveness stays healthy, directly and through nginx');
   await pg.start();
   // Recycle the API's connection pool after the database is back. The live
   // process is not assumed to recover on its own after a database outage.

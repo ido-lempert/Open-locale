@@ -43,6 +43,11 @@ export const OPENAPI = {
   },
   paths: {
     '/api/openapi.json': { get: pub('This OpenAPI document', 'meta') },
+    '/api/live': { get: {
+      ...pub('Liveness probe: HTTP serving only', 'meta'),
+      description: 'Unauthenticated and no-store. Does not query the database or indicate readiness.',
+      responses: { '200': { description: 'API process is serving HTTP', content: { 'application/json': { example: { status: 'ok' } } } } },
+    } },
     '/api/health': { get: {
       ...pub('Readiness probe: HTTP serving plus a live database round-trip', 'meta'),
       description: 'Unauthenticated and no-store. Does not expose database error details.',

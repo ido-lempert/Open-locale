@@ -10,6 +10,12 @@ export class AppController {
     return this.appService.getData();
   }
 
+  @Get('live')
+  @Header('Cache-Control', 'no-store')
+  live(): { status: 'ok' } {
+    return { status: 'ok' };
+  }
+
   @Get('health')
   @Header('Cache-Control', 'no-store')
   health() {
