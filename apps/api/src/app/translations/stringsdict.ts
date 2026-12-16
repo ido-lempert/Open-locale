@@ -3,9 +3,8 @@
 // <string>NSStringPluralRuleType</string> plus CLDR category
 // <key>cat</key><string>text</string> pairs, optionally wrapped in one Apple
 // localized format placeholder and its matching plural-rule dictionary. No
-// width variants or DOCTYPE/entity declarations (consistent with the
-// other XML formats; the emitter therefore omits the plist DOCTYPE so its
-// own output re-imports). Wrapped rules require the integer type "d".
+// width variants or general DOCTYPE/entity processing. One canonical Apple
+// plist declaration is accepted as inert text. Wrapped rules require "d".
 // Legacy flat rules still accept and ignore the type; export emits "d".
 
 import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
@@ -100,7 +99,10 @@ export function parseStringsdict(text: string): { plurals: [string, Record<strin
   if (text.includes('<!--') || text.includes('-->')) rejected++;
 
   // Match the supported document envelope, not just the presence of a plist tag.
-  // DOCTYPE/entity declarations remain unsupported; no general XML parser runs.
+  // Ignore only the documented Apple plist header in its prolog position.
+  // This is literal matching: there is no DTD parser or resource resolver.
+  const appleHeader = /^(\s*(?:<\?xml\s+[^<>?]*\?>\s*)?)<!DOCTYPE[ \t\n]+plist[ \t\n]+PUBLIC[ \t\n]+(["'])-\/\/Apple\/\/DTD PLIST 1\.0\/\/EN\2[ \t\n]+(["'])http:\/\/www\.apple\.com\/DTDs\/PropertyList-1\.0\.dtd\3[ \t\n]*>(?=\s*<plist[\s>])/;
+  text = text.replace(appleHeader, '$1');
   if (rejected || /<!(?:DOCTYPE|ENTITY)/i.test(text)) return { plurals, rejected: Math.max(1, rejected) };
   const root = /^\s*(?:<\?xml\s+[^<>?]*\?>\s*)?<plist(?:\s+version\s*=\s*(?:"1\.0"|'1\.0'))?\s*>\s*(?:<dict\s*\/>|<dict\s*>([\s\S]*)<\/dict\s*>)\s*<\/plist\s*>\s*$/.exec(text);
   if (!root) return { plurals, rejected: 1 };

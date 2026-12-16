@@ -4575,7 +4575,8 @@ encoding per locale entry. Other formats still use UTF-8.
 
 An iOS `.stringsdict` import accepts one Apple `NSStringLocalizedFormatKey`
 placeholder such as `%#@files@` with a single matching integer (`d`) plural
-rule. Format text around the placeholder, multiple rules, and DOCTYPE
-declarations remain unsupported. The importer also accepts the existing flat
-plural representation. New `.stringsdict` exports use the Apple wrapper
+rule. Format text around the placeholder and multiple rules remain
+unsupported. The importer ignores the standard Apple plist declaration
+without fetching its DTD, and still rejects other declarations. It also
+accepts the existing flat plural representation. New `.stringsdict` exports use the Apple wrapper
 with the integer variable named `count`.

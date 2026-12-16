@@ -86,6 +86,22 @@ describe('stringsdict document structure', () => {
   });
 });
 
+describe('stringsdict Apple plist header', () => {
+  const header = '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">';
+  const body = '<plist version="1.0"><dict/></plist>';
+  it('accepts the standard plist declaration ahead of the root', () => {
+    const xml = '<?xml version="1.0"?>\n' + header + '\n' + body;
+    expect(parseStringsdict(xml)).toEqual({plurals:[],rejected:0});
+    expect(parseStringsdict(header.replace(/"/g,"'") + body)).toEqual({plurals:[],rejected:0});
+  });
+  it('rejects different, duplicate and misplaced declarations', () => {
+    for (const text of [
+      '<!DOCTYPE plist>' + body, header + header + body, body + header,
+      header.replace('PropertyList-1.0.dtd','PropertyList-2.0.dtd') + body,
+    ]) expect(parseStringsdict(text)).toEqual({plurals:[],rejected:1});
+  });
+});
+
 describe('stringsdict line endings', () => {
   it('treats physical CRLF and CR as LF but preserves explicit carriage return references', () => {
     const input = '<plist><dict><key>lines</key><dict>' +

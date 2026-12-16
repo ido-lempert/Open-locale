@@ -936,6 +936,18 @@ try {
   const sdWrapperBad = await call(`${P}/import/he`, {token:at, method:'POST', body:sdWrapped('Found %#@files@')});
   check('stringsdict wrapper with surrounding text rejects without changing the stored value', sdWrapperBad.status === 400 &&
     (await call(`${P}/export/he?flat=true`,{token:at})).json?.['sd.wrapped'] === '%d files');
+  const plistDeclaration = '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">';
+  const declaredPlist = {stringsdict:'<?xml version="1.0"?>\n' + plistDeclaration + '\n' +
+    sdWrapped('%#@files@').stringsdict.replace('sd.wrapped','sd.appleheader')};
+  const sdHeaderPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:declaredPlist});
+  const sdHeaderBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const sdHeaderWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:declaredPlist});
+  const sdHeaderAfter = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('standard Apple plist header previews without writes and imports the wrapped rule', sdHeaderPreview.status === 201 &&
+    sdHeaderPreview.json?.keysCreated === 1 && sdHeaderBefore['sd.appleheader'] === undefined && sdHeaderWrite.status === 201 && sdHeaderAfter['sd.appleheader'] === '%d files');
+  const sdDuplicateHeader = await call(`${P}/import/he`, {token:at, method:'POST', body:{stringsdict:plistDeclaration + declaredPlist.stringsdict.replace('<?xml version="1.0"?>\n','').replace('sd.appleheader','sd.repeatedheader')}});
+  check('duplicate Apple plist declarations reject without writing a key', sdDuplicateHeader.status === 400 &&
+    (await call(`${P}/export/he?flat=true`, {token:at})).json?.['sd.repeatedheader'] === undefined);
   const sdBranchOut = await (await fetch(`${API}${P}/export/he/stringsdict?branch=resx-branch`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('stringsdict export scopes to the named branch', !sdBranchOut.includes('sd.cats'), sdBranchOut.slice(0, 200));
 
