@@ -323,8 +323,9 @@ requires string values. Valid response bytes are forwarded unchanged.
 Use `pull -o <file> --no-clobber` to keep existing local files. This works for
 single-locale files and ZIP bundles. Without the flag, exports can overwrite
 the destination as before.
-Single-file uploads must be valid UTF-8. The CLI rejects malformed bytes before
-preview or import rather than replacing characters.
+Single-file uploads must be valid UTF-8, except iOS `.strings` files can also
+use BOM-marked UTF-16. The CLI rejects malformed bytes before preview or import
+rather than replacing characters.
 
 ## Tests
 
@@ -4566,6 +4567,6 @@ between entry tokens. Quote every key and value, end each entry with a
 semicolon, and use escapes for line breaks inside quoted text. A malformed
 entry rejects the file rather than importing only the valid prefix.
 
-The web editor accepts UTF-8 and BOM-marked UTF-16 (`.strings`) in its
-single-file iOS preview and import. Other web single-file formats, ZIP
-entries and CLI uploads still use UTF-8.
+The web editor and CLI accept UTF-8 and BOM-marked UTF-16 in single-file iOS
+`.strings` previews and imports. Other single-file formats and ZIP entries
+still use UTF-8.

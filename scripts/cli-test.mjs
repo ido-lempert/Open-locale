@@ -231,6 +231,17 @@ try {
     invalidPlist.out.includes('unresolved character references') && afterInvalidPlist.status === 200 &&
     !afterInvalidPlist.json.some(k => k.name === 'cli.invalid'));
 
+  const utf16Strings = '"cli.utf16" = "שלום 😀";';
+  writeFileSync(join(workDir, 'preview.strings'), Buffer.from('\uFEFF' + utf16Strings, 'utf16le').swap16());
+  writeFileSync(join(workDir, 'import.strings'), Buffer.from('\uFEFF' + utf16Strings, 'utf16le'));
+  const utf16Preview = cli(['push','preview.strings','--locale','he','--dry-run'],workDir);
+  const utf16Before = await call(`/projects/${proj.json.id}/export/he?flat=true`,{jwt});
+  const utf16Write = cli(['push','import.strings','--locale','he'],workDir);
+  const utf16After = await call(`/projects/${proj.json.id}/export/he?flat=true`,{jwt});
+  check('CLI UTF-16BE iOS preview is read-only and UTF-16LE import stores exact Unicode', utf16Preview.status === 0 &&
+    utf16Preview.out.includes('nothing written') && !Object.hasOwn(utf16Before.json,'cli.utf16') && utf16Write.status === 0 &&
+    utf16After.json?.['cli.utf16'] === 'שלום 😀');
+
   // A fresh target prevents skipped ZIP entries from passing on existing data.
   // Distinct forms for the same key catch swapped or flattened locale entries.
   writeFileSync(join(workDir, 'en.stringsdict'), plist.replace('one&#32;item', 'one source').replace('many&#x20;items', 'many sources'));

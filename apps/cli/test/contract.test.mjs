@@ -316,6 +316,35 @@ test('push rejects malformed UTF-8 locally without encoding replacement characte
   assert.deepEqual(JSON.parse(requests[0].body), { entries: { greeting: 'literal � text' } });
 });
 
+test('iOS push accepts BOM-marked UTF-16 in both byte orders', async (t) => {
+  const { run, write, requests } = await fixture(t, request => json({
+    status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
+    translationsUpserted:1, keysCreated:1, unchangedSkipped:0, failed:0,
+  }, 201));
+  const text = '"greeting" = "שלום 😀";';
+  const le = Buffer.from('\uFEFF' + text, 'utf16le');
+  await write('Localizable.strings', le);
+  await write('Preview.STRINGS', Buffer.from(le).swap16());
+  assert.equal((await run(['push','Localizable.strings','--locale','he'])).code, 0);
+  const preview = await run(['push','Preview.STRINGS','--locale','he','--dry-run']);
+  assert.equal(preview.code, 0);
+  assert.match(preview.stdout, /nothing written/);
+  assert.deepEqual(requests.map(r=>JSON.parse(r.body)), [{strings:text},{strings:text}]);
+  assert.match(requests[1].path, /\?dryRun=true$/);
+});
+
+test('iOS push refuses malformed UTF-16 and the CLI does not enable it for other formats', async (t) => {
+  const { run, write, requests } = await fixture(t);
+  await write('bad.strings', Buffer.from([0xff,0xfe,0x00,0xd8]));
+  await write('bomless.strings', Buffer.from('"hello" = "value";', 'utf16le'));
+  await write('wrong.json', Buffer.from('\uFEFF{}', 'utf16le'));
+  for (const file of ['bad.strings', 'bomless.strings']) {
+    assertFailure(await run(['push',file,'--locale','en']), /not valid UTF-8 or UTF-16 with a BOM/);
+  }
+  assertFailure(await run(['push','wrong.json','--locale','en']), /not valid UTF-8;/);
+  assert.deepEqual(requests, []);
+});
+
 test('push reports a local file-selection error for directories before contacting the API', async (t) => {
   const { run, requests } = await fixture(t);
   assertFailure(await run(['push', '.', '--locale', 'en']), /^error: push needs a regular file, not a directory or device/);

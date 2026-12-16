@@ -198,15 +198,24 @@ async function push() {
   if (failOnSkipped) fail('--fail-on-skipped is only available for bundle push');
   if (opt('format')) fail('--format is only available for bundle push; single files use their extension');
   if (!locale) fail('push needs --locale <code>');
-  const bytes = readTranslationFile(file);
-  let text;
-  // Do not silently change malformed byte sequences into replacement characters.
-  // Keep any leading BOM for the selected format's existing parser policy.
-  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
-  catch { fail('translation file is not valid UTF-8; save it as UTF-8 and try again'); }
   const lower = file.toLowerCase();
   const hit = PUSH_EXTS.find(([ext]) => lower.endsWith(ext));
   const ext = hit ? hit[1] : 'json';
+  const bytes = readTranslationFile(file);
+  const utf16le = bytes[0] === 0xff && bytes[1] === 0xfe;
+  const utf16be = bytes[0] === 0xfe && bytes[1] === 0xff;
+  const encoding = ext === 'strings' && (utf16le || utf16be) ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
+  let text;
+  // Keep UTF-8 BOM handling per format. For UTF-16 .strings only, the BOM
+  // determines byte order and is consumed by the decoder.
+  try {
+    text = new TextDecoder(encoding, { fatal: true, ignoreBOM: encoding === 'utf-8' }).decode(bytes);
+    if (ext === 'strings' && text.includes('\0')) throw new Error('NUL in iOS strings text');
+  } catch {
+    fail(ext === 'strings'
+      ? 'iOS strings file is not valid UTF-8 or UTF-16 with a BOM; save it in either encoding and try again'
+      : 'translation file is not valid UTF-8; save it as UTF-8 and try again');
+  }
   let body;
   if (ext === 'json') {
     // JSON.parse diagnostics can quote the file contents. Don't put translations in CI logs.
