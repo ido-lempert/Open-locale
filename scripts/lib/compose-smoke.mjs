@@ -6,9 +6,11 @@ export async function checkCompose({ api, web, stdout = console.log, stderr = co
   let exitCode = 0;
   const checks = [
     { name: 'direct API and database', url: `${api}/api/health`, kind: 'health' },
+    { name: 'direct API liveness', url: `${api}/api/live`, kind: 'live' },
     { name: 'web app shell', url: `${web}/`, kind: 'web-entry' },
     { name: 'web login deep link', url: `${web}/login`, kind: 'web' },
     { name: 'web proxy to API and database', url: `${web}/api/health`, kind: 'health' },
+    { name: 'web proxy to API liveness', url: `${web}/api/live`, kind: 'live' },
     { name: 'web proxy to in-context editor host script', url: `${web}/embed/host.js`, kind: 'embed' },
   ];
 
@@ -16,9 +18,16 @@ export async function checkCompose({ api, web, stdout = console.log, stderr = co
     try {
       const response = await fetchLocal(url);
       if (response.status !== 200) throw new Error(`expected HTTP 200, got ${response.status}`);
-      if (kind === 'health') {
+      if (kind === 'health' || kind === 'live') {
         const data = await response.json().catch(() => null);
-        if (data?.status !== 'ok' || data?.db !== 'up') throw new Error('expected health JSON with status=ok and db=up');
+        if (kind === 'health' && (data?.status !== 'ok' || data?.db !== 'up')) {
+          throw new Error('expected health JSON with status=ok and db=up');
+        }
+        if (kind === 'live' && (data?.status !== 'ok' || Object.hasOwn(data, 'db'))) {
+          throw new Error('expected process-only liveness JSON with status=ok');
+        }
+        const directives = (response.headers.get('cache-control') ?? '').toLowerCase().split(',').map(value => value.trim());
+        if (!directives.includes('no-store')) throw new Error(`expected ${kind} endpoint to be no-store`);
       } else if (kind === 'embed') {
         const script = await response.text();
         if (!isJavaScript(response) || !script.includes('window.OpenLocaleEmbed =')) {

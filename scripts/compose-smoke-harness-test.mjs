@@ -9,7 +9,14 @@ let missingBundle = false;
 let proxy = 'healthy';
 let embedFallback = false;
 let missingDeepLink = false;
-const api = createServer((req, res) => req.url === '/api/health' ? res.end(ok) : res.writeHead(404).end());
+const live = '{"status":"ok"}';
+let proxyLive = live;
+const noStore = { 'Cache-Control': 'no-store' };
+const api = createServer((req, res) => {
+  if (req.url === '/api/live') return res.writeHead(200, noStore).end(live);
+  if (req.url === '/api/health') return res.writeHead(200, noStore).end(ok);
+  return res.writeHead(404).end();
+});
 const web = createServer((req, res) => {
   if (req.url === '/') return res.end(shell);
   if (req.url === '/main-AB12CD.js') return missingBundle
@@ -21,11 +28,13 @@ const web = createServer((req, res) => {
     return res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' })
       .end('window.OpenLocaleEmbed = { init };');
   }
+  if (req.url === '/api/live') return res.writeHead(200, noStore).end(proxyLive);
   if (req.url !== '/api/health') return res.writeHead(404).end();
   if (proxy === 'fallback') return res.end(shell);
   if (proxy === 'redirect') return res.writeHead(302, { Location: '/' }).end();
   if (proxy === 'database down') return res.end('{"status":"ok","db":"down"}');
-  return res.end(ok);
+  if (proxy === 'cached readiness') return res.writeHead(200, { 'Cache-Control': 'public, max-age=60' }).end(ok);
+  return res.writeHead(200, noStore).end(ok);
 });
 async function listen(server) {
   await new Promise((resolve, reject) => {
@@ -45,26 +54,35 @@ try {
   }
   const healthy = await run();
   assert.equal(healthy.code, 0);
-  assert.equal(healthy.logs.length, 5);
+  assert.equal(healthy.logs.length, 7);
   assert.deepEqual(healthy.errors, []);
-  console.log('PASS smoke accepts the web shell and both healthy paths');
+  console.log('PASS smoke accepts the web shell and both liveness and readiness paths');
   for (const [mode, reason] of [
     ['fallback', 'expected health JSON'], ['redirect', 'expected HTTP 200, got 302'], ['database down', 'expected health JSON'],
+    ['cached readiness', 'expected health endpoint to be no-store'],
   ]) {
     proxy = mode;
     const { code, logs, errors } = await run();
     assert.equal(code, 1);
-    assert.equal(logs.length, 4);
+    assert.equal(logs.length, 6);
     assert.equal(errors.length, 1);
     assert.ok(errors[0].startsWith('FAIL web proxy to API and database'), errors[0]);
     assert.ok(errors[0].includes(reason), errors[0]);
     console.log(`PASS smoke rejects proxy ${mode} without masking healthy paths`);
   }
   proxy = 'healthy';
+  proxyLive = ok;
+  const wrongLive = await run();
+  assert.equal(wrongLive.code, 1);
+  assert.equal(wrongLive.logs.length, 6);
+  assert.equal(wrongLive.errors.length, 1);
+  assert.match(wrongLive.errors[0], /^FAIL web proxy to API liveness.*expected process-only liveness JSON/);
+  console.log('PASS readiness cannot accidentally stand in for proxied liveness');
+  proxyLive = live;
   embedFallback = true;
   const embed = await run();
   assert.equal(embed.code, 1);
-  assert.equal(embed.logs.length, 4);
+  assert.equal(embed.logs.length, 6);
   assert.equal(embed.errors.length, 1);
   assert.match(embed.errors[0], /^FAIL web proxy to in-context editor host script/);
   console.log('PASS smoke rejects an HTML fallback on the embed host script route');
@@ -72,7 +90,7 @@ try {
   missingDeepLink = true;
   const deepLink = await run();
   assert.equal(deepLink.code, 1);
-  assert.equal(deepLink.logs.length, 4);
+  assert.equal(deepLink.logs.length, 6);
   assert.equal(deepLink.errors.length, 1);
   assert.match(deepLink.errors[0], /^FAIL web login deep link.*expected HTTP 200, got 404/);
   console.log('PASS smoke detects a missing web login deep link even if the home page works');
@@ -80,7 +98,7 @@ try {
   missingBundle = true;
   const bundle = await run();
   assert.equal(bundle.code, 1);
-  assert.equal(bundle.logs.length, 4);
+  assert.equal(bundle.logs.length, 6);
   assert.equal(bundle.errors.length, 1);
   assert.match(bundle.errors[0], /^FAIL web app shell.*expected the Angular entry bundle as JavaScript/);
   console.log('PASS smoke detects an HTML fallback in place of the Angular entry bundle');
