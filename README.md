@@ -284,6 +284,10 @@ than approximated. `push`, `pull` and `keys` accept `--branch <name>` to scope
 the read or write to a branch instead of main; import runs are not
 branch-scoped.
 
+Before saving a bundle, `pull --all` checks the basic ZIP structure expected
+from this server. It does not check entry contents or checksums; bundle import
+still validates the archive separately.
+
 Bundle zips are store-only, as written by `pull --all`; compressed zips are
 rejected before any write. The CLI rejects files over the API’s 40 MiB request
 limit before upload. The server still validates archive contents and applies

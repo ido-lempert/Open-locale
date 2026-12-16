@@ -193,8 +193,10 @@ test('other API and raw-export errors exit 1; failed export creates no file', as
 
 test('routes .stringsdict files and bundle formats without changing payloads', async (t) => {
   const plist = '<plist version="1.0"><dict><key>count</key></dict></plist>\n';
+  const emptyZip = Buffer.alloc(22);
+  emptyZip.writeUInt32LE(0x06054b50);
   const { run, read, write, requests } = await fixture(t, ({ method, path }) => {
-    if (method === 'GET') return { status: 200, body: path.includes('/export-bundle/') ? 'zip fixture' : plist };
+    if (method === 'GET') return { status: 200, body: path.includes('/export-bundle/') ? emptyZip : plist };
     return path.includes('/import-bundle/')
       ? json({ imported: [], skipped: [], failedLocales: [] }, 201)
       : json({ status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
@@ -209,12 +211,12 @@ test('routes .stringsdict files and bundle formats without changing payloads', a
   assert.deepEqual(pull, { code: 0, stdout: plist, stderr: '' });
   assert.equal(requests[1].path, '/api/projects/env-project/export/he/stringsdict');
   assert.equal((await run(['pull', '--all', '--format', 'stringsdict', '-o', 'bundle.zip'])).code, 0);
-  assert.equal(await read('bundle.zip'), 'zip fixture');
+  assert.equal(await read('bundle.zip'), emptyZip.toString());
   assert.equal(requests[2].path, '/api/projects/env-project/export-bundle/stringsdict');
   assert.equal((await run(['push', 'bundle.zip', '--format', 'stringsdict'])).code, 0);
   assert.equal(requests[3].path, '/api/projects/env-project/import-bundle/stringsdict');
   assert.equal(requests[3].contentType, 'application/zip');
-  assert.equal(requests[3].body, 'zip fixture');
+  assert.equal(requests[3].body, emptyZip.toString());
 });
 
 test('bundle --fail-on-skipped opts into exit 1 without losing the import receipt', async (t) => {
@@ -504,4 +506,21 @@ test('pull refuses invalid JSON before writing a file or stdout', async (t) => {
   assertFailure(await run(['pull', '--locale', 'en', '--flat']), /expected a flat map of strings/);
   body = '\uFEFF{ "hello.world": "שלום" }\r\n';
   assert.deepEqual(await run(['pull', '--locale', 'en', '--flat']), { code: 0, stdout: body, stderr: '' });
+});
+
+test('bundle pull refuses an invalid ZIP footer before replacing a local file', async (t) => {
+  let body;
+  const { run, read, write } = await fixture(t, () => ({ status: 200, body }));
+  await write('keep.zip', 'local archive');
+  const footer = Buffer.alloc(22);
+  footer.writeUInt32LE(0x06054b50);
+  const badOffset = Buffer.from(footer);
+  badOffset.writeUInt32LE(100, 16);
+  const badCount = Buffer.from(footer);
+  badCount.writeUInt16LE(1, 10);
+  for (const bad of ['<html>not a ZIP</html>', footer.subarray(0, 21), badOffset, badCount]) {
+    body = bad;
+    assertFailure(await run(['pull', '--all', '-o', 'keep.zip']), /invalid ZIP bundle/);
+    assert.equal(await read('keep.zip'), 'local archive');
+  }
 });

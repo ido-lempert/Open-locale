@@ -246,6 +246,23 @@ async function readExport(response) {
   catch { fail('export download was incomplete; check the connection and try again'); }
 }
 
+// The server writes a single-disk ZIP with no archive comment. Check its
+// envelope before saving. Entry validation and CRC checks belong to import.
+function validateBundleEnvelope(bytes) {
+  const invalid = () => fail('API returned an invalid ZIP bundle; check the server URL and try again');
+  const end = bytes.length - 22;
+  if (end < 0 || bytes.readUInt32LE(end) !== 0x06054b50 ||
+      bytes.readUInt32LE(end + 4) !== 0 || bytes.readUInt16LE(end + 20) !== 0) invalid();
+  const count = bytes.readUInt16LE(end + 10);
+  const directorySize = bytes.readUInt32LE(end + 12);
+  const directoryOffset = bytes.readUInt32LE(end + 16);
+  if (bytes.readUInt16LE(end + 8) !== count || directoryOffset + directorySize !== end) invalid();
+  if (count === 0) {
+    if (end !== 0) invalid();
+  } else if (directoryOffset < 30 || directorySize < 46 * count ||
+      bytes.readUInt32LE(0) !== 0x04034b50 || bytes.readUInt32LE(directoryOffset) !== 0x02014b50) invalid();
+}
+
 function validateJsonExport(bytes, flat) {
   const invalid = () => fail('API returned an invalid JSON export; check the server URL and try again');
   let value;
@@ -284,6 +301,7 @@ async function pull() {
     const res = await api(`/projects/${project}/export-bundle/${format}${branchQuery()}`, { raw: true });
     if (!res.ok) fail(`export-bundle -> ${res.status}`);
     const buf = await readExport(res);
+    validateBundleEnvelope(buf);
     writeExport(out, buf, noClobber);
     console.log(`wrote ${out} (${buf.length} bytes, all locales, ${format}, store-only zip)`);
     return;
