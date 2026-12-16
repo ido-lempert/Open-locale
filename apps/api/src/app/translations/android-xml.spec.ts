@@ -12,6 +12,23 @@ describe('Android plain string syntax', () => {
   });
 });
 
+describe('Android plural syntax', () => {
+  it('accepts a self-closing form and quoted names and quantities without trimming text', () => {
+    const text = `<resources><plurals name = 'mail&#46;count'> <item quantity = 'one'>  one  </item \t><item quantity='other' /></plurals \n></resources>`;
+    expect(parseAndroidXml(text)).toEqual({rows:[], plurals:[['mail.count', {one:'  one  ', other:''}]], rejected:0});
+  });
+  it('rejects empty groups, unknown or duplicate quantities and unsupported children', () => {
+    for (const xml of [
+      `<plurals name="count"/>`,
+      `<plurals name="count"><item quantity="none"/></plurals>`,
+      `<plurals name="count"><item quantity="other"/><item quantity="other">duplicate</item></plurals>`,
+      `<plurals name="count"><note>unsupported</note><item quantity="other">value</item></plurals>`,
+    ]) {
+      expect(parseAndroidXml(`<resources>${xml}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
+    }
+  });
+});
+
 describe('Android XML comments', () => {
   it('does not parse disabled resources or a commented root', () => {
     expect(parseAndroidXml('<resources><!-- <string name="ghost">bad</string> --><string name="live">good</string></resources>')).toEqual({ rows: [['live', 'good']], plurals: [], rejected: 0 });

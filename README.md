@@ -4535,3 +4535,7 @@ like an explicit empty string, not a skipped entry. Preview before importing if
 you are unsure which saved strings the file will clear. Plain string names
 can be single- or double-quoted; richer Android resource types and attributes
 remain outside this subset.
+
+Android plural groups accept explicit empty items such as
+`<item quantity="other"/>`. A group still needs an `other` form and only valid
+quantities for the chosen locale. Groups with unsupported children reject.

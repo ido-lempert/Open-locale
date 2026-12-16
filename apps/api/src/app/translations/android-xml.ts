@@ -82,12 +82,12 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   // Only named plain strings are supported. A self-closing named tag has
   // the same explicit empty value as <string name="..."></string>.
   const re = /<string(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/string[ \t\r\n]*>)/g;
-  const stringAttributes = new Set(['name']);
+  const nameAttributes = new Set(['name']);
   let m: RegExpExecArray | null;
   let matched = 0;
   while ((m = re.exec(text)) !== null) {
     matched++;
-    const name = readXmlAttributes(m[1], stringAttributes)?.get('name');
+    const name = readXmlAttributes(m[1], nameAttributes)?.get('name');
     const value = m[2] ?? '';
     if (name === undefined || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
     rows.push([xmlUnescape(name), unescapeValue(value)]);
@@ -97,26 +97,33 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   rejected += Math.max(0, attempted - matched);
   // <plurals name="..."><item quantity="cat">text</item>*</plurals>: quantity must
   // be a CLDR category, unique within the element; inner markup unsupported.
-  const pre = /<plurals\s+name="([^"]*)"\s*>([\s\S]*?)<\/plurals>/g;
+  const pre = /<plurals(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/plurals[ \t\r\n]*>)/g;
+  const itemAttributes = new Set(['quantity']);
+  const onlyXmlWhitespace = /^[ \t\r\n]*$/;
   let pm: RegExpExecArray | null;
   let pluralsMatched = 0;
   while ((pm = pre.exec(text)) !== null) {
     pluralsMatched++;
+    const name = readXmlAttributes(pm[1], nameAttributes)?.get('name');
+    if (name === undefined || pm[2] === undefined) { rejected++; continue; }
+    const body = pm[2];
     const forms: Record<string, string> = {};
     let ok = true;
-    let items = 0;
-    const ire = /<item\s+quantity="([^"]*)"\s*>([\s\S]*?)<\/item>/g;
+    let end = 0;
+    const ire = /<item(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/item[ \t\r\n]*>)/g;
     let im: RegExpExecArray | null;
-    while ((im = ire.exec(pm[2])) !== null) {
-      items++;
-      if (!CLDR_ORDER.includes(im[1]) || forms[im[1]] !== undefined || /<[a-zA-Z/]/.test(im[2])) { ok = false; break; }
-      forms[im[1]] = unescapeValue(im[2]);
+    while ((im = ire.exec(body)) !== null) {
+      const quantity = readXmlAttributes(im[1], itemAttributes)?.get('quantity');
+      const value = im[2] ?? '';
+      if (!onlyXmlWhitespace.test(body.slice(end, im.index)) || !quantity || !CLDR_ORDER.includes(quantity) ||
+          Object.prototype.hasOwnProperty.call(forms, quantity) || /<[a-zA-Z/]/.test(value)) { ok = false; break; }
+      forms[quantity] = unescapeValue(value);
+      end = ire.lastIndex;
     }
-    const attemptedItems = (pm[2].match(/<item[\s>]/g) ?? []).length;
-    if (!ok || attemptedItems !== items || items === 0) { rejected++; continue; }
-    plurals.push([xmlUnescape(pm[1]), forms]);
+    if (!ok || end === 0 || !onlyXmlWhitespace.test(body.slice(end))) { rejected++; continue; }
+    plurals.push([xmlUnescape(name), forms]);
   }
-  const attemptedPlurals = (text.match(/<plurals[\s>]/g) ?? []).length;
+  const attemptedPlurals = (text.match(/<plurals(?=[ \t\r\n/>]|$)/g) ?? []).length;
   rejected += Math.max(0, attemptedPlurals - pluralsMatched);
   // Unsupported constructs must never be silently dropped: string arrays and
   // DOCTYPE/entity declarations are counted so the caller rejects the import

@@ -301,8 +301,26 @@ try {
   const plForms = plKey?.translations.find((t) => t.localeCode === 'he')?.pluralForms;
   check('imported plurals set isPlural and forms', plKey?.isPlural === true && plForms?.one === '\u05e4\u05e8\u05d9\u05d8' && plForms?.other === '\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e8\u05d1\u05d9\u05dd', JSON.stringify(plForms));
   check('plural plain value carries the "other" form', plKey?.translations.find((t) => t.localeCode === 'he')?.value === '\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e8\u05d1\u05d9\u05dd');
+  const sparseAndroidXml = {xml:`<resources><plurals name = 'android.sparse'><item quantity='one'>  one  </item \t><item quantity='other' /></plurals \n></resources>`};
+  const sparsePreview = await call(`${P}/import/he?dryRun=true`, { token: at, method:'POST', body:sparseAndroidXml });
+  const sparseBefore = (await call(`${P}/keys`, { token: at })).json;
+  const sparseSave = await call(`${P}/import/he`, { token: at, method:'POST', body:sparseAndroidXml });
+  const sparseKeys = (await call(`${P}/keys`, { token: at })).json;
+  const sparseKey = sparseKeys.find(k => k.name === 'android.sparse');
+  const sparseTranslation = sparseKey?.translations.find(t => t.localeCode === 'he');
+  check('Android self-closing plural item previews without writing and stores an explicit empty other form',
+    sparsePreview.status === 201 && sparsePreview.json?.keysCreated === 1 && sparsePreview.json?.failed === 0 &&
+    !sparseBefore.some(k => k.name === 'android.sparse') && sparseSave.status === 201 && sparseSave.json?.keysCreated === 1 &&
+    sparseKey?.isPlural && sparseTranslation?.value === '' && sparseTranslation?.pluralForms?.one === '  one  ' && sparseTranslation?.pluralForms?.other === '');
+  const malformedAndroidGroup = await call(`${P}/import/he`, { token: at, method:'POST', body:{xml:'<resources><string name="android.group-atomic">same request</string><plurals name="android.bad"><note>unsupported</note><item quantity="other">text</item></plurals></resources>'} });
+  check('Android plural unknown child rejects the whole file before writing', malformedAndroidGroup.status === 400 &&
+    (await call(`${P}/export/he?flat=true`, {token:at})).json?.['android.group-atomic'] === undefined);
   const xmlPlOut = await (await fetch(`${API}${P}/export/he/android`, { headers: { Authorization: `Bearer ${at}` } })).text();
-  check('Android export emits a <plurals> element with CLDR items', xmlPlOut.includes('<plurals name="cart.items">') && xmlPlOut.includes('<item quantity="two">') && xmlPlOut.indexOf('<item quantity="one">') < xmlPlOut.indexOf('<item quantity="two">') && xmlPlOut.indexOf('<item quantity="two">') < xmlPlOut.indexOf('<item quantity="other">'));
+  const cartXml = xmlPlOut.split('<plurals name="cart.items">')[1]?.split('</plurals>')[0] ?? '';
+  const sparseXml = xmlPlOut.split('<plurals name="android.sparse">')[1]?.split('</plurals>')[0] ?? '';
+  check('Android export emits a <plurals> element with ordered CLDR items',
+    [...cartXml.matchAll(/<item quantity="([a-z]+)">/g)].map(([,q])=>q).join(',') === 'one,two,other');
+  check('Android export preserves the empty other item explicitly', sparseXml.includes('<item quantity="other"></item>'));
   const badCat = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<resources><plurals name="bad.cat"><item quantity="million">x</item></plurals></resources>' } });
   check('non-CLDR quantity rejected (400)', badCat.status === 400, String(badCat.status));
   const dupCat = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<resources><plurals name="dup.cat"><item quantity="one">a</item><item quantity="one">b</item></plurals></resources>' } });
