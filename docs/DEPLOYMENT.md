@@ -21,6 +21,13 @@ replace the database password yourself. Never commit `.env`. Use unique random
 values for both API secrets. `TOTP_ENCRYPTION_KEY` must be at least 16 characters.
 Changing `TOTP_ENCRYPTION_KEY` later makes stored two-factor secrets unreadable.
 
+Keep `POSTGRES_PASSWORD` as the raw password in `.env`; the API's startup
+encodes its PostgreSQL connection components. If a value contains `$` or
+other Compose interpolation characters, single-quote it in `.env` to pass it
+literally. The hex commands above avoid those quoting concerns. A standalone
+API image can still use an explicit `DATABASE_URL` instead of those three
+Compose inputs.
+
 ## 2. Start
 
 On a machine with Docker Compose v2, `npm run test:compose-config` can check

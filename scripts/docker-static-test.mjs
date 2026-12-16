@@ -24,7 +24,10 @@ const nginx = readFileSync(join(root, 'apps/web/nginx.conf'), 'utf8');
 const dockerignore = readFileSync(join(root, '.dockerignore'), 'utf8');
 
 // --- compose wiring ---
-check('compose passes DATABASE_URL to api', /DATABASE_URL: postgresql:\/\/\$\{POSTGRES_USER[:}]/.test(compose));
+const apiConfig = compose.split(/^  api:$/m)[1]?.split(/^  web:$/m)[0] ?? '';
+check('compose keeps PostgreSQL inputs separate in the API environment',
+  ['POSTGRES_USER', 'POSTGRES_PASSWORD', 'POSTGRES_DB'].every(key => apiConfig.includes(`${key}: ` + '${' + key + ':?')) &&
+  !apiConfig.includes('DATABASE_URL:'));
 check('compose passes JWT_SECRET to api', /JWT_SECRET: \$\{JWT_SECRET[:}]/.test(compose));
 check('compose passes TOTP_ENCRYPTION_KEY to api (production boot fails closed without it)', /TOTP_ENCRYPTION_KEY: \$\{TOTP_ENCRYPTION_KEY[:}]/.test(compose));
 check('compose passes CORS_ORIGIN to api', /CORS_ORIGIN:/.test(compose));
@@ -63,7 +66,8 @@ check('api build installs openssl before npm and Prisma generation', buildOpenSs
 check('api runtime stage installs openssl (prisma engines on alpine)', installOpenSsl.test(apiRuntimeStage ?? ''));
 check('api runtime runs prisma migrate deploy before serving', apiDockerfile.includes('prisma migrate deploy'));
 check('api startup replaces the migration shell with Node for shutdown signals',
-  apiDockerfile.includes('CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/main.js"]'));
+  apiDockerfile.includes('CMD ["sh", "-c", "DATABASE_URL=$(node docker-database-url.cjs) && export DATABASE_URL && npx prisma migrate deploy && exec node dist/main.js"]'));
+check('api runtime copies the database URL helper', apiRuntimeStage?.includes('COPY apps/api/docker-database-url.cjs ./docker-database-url.cjs'));
 check('api build stage generates the prisma client', apiDockerfile.includes('prisma generate'));
 check('api runtime copies the built nx output', apiDockerfile.includes('/app/dist/apps/api'));
 check('web runtime copies the Angular browser bundle', webDockerfile.includes('/app/dist/apps/web/browser'));

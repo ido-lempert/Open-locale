@@ -22,7 +22,9 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER in .env (see .env.example and docs/DEPLOYMENT.md)}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example and docs/DEPLOYMENT.md)}@db:5432/${POSTGRES_DB:?set POSTGRES_DB in .env (see .env.example and docs/DEPLOYMENT.md)}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env (see .env.example and docs/DEPLOYMENT.md)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example and docs/DEPLOYMENT.md)}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env (see .env.example and docs/DEPLOYMENT.md)}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (see .env.example and docs/DEPLOYMENT.md)}
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?set TOTP_ENCRYPTION_KEY in .env (see .env.example and docs/DEPLOYMENT.md)}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:4200}

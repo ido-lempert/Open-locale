@@ -17,6 +17,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist/apps/api ./dist
 COPY prisma ./prisma
 COPY apps/api/package.json ./package.json
+COPY apps/api/docker-database-url.cjs ./docker-database-url.cjs
 EXPOSE 3000
 # Replace the migration shell so the running API receives stop signals.
-CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/main.js"]
+CMD ["sh", "-c", "DATABASE_URL=$(node docker-database-url.cjs) && export DATABASE_URL && npx prisma migrate deploy && exec node dist/main.js"]

@@ -11,6 +11,7 @@ import puppeteer from 'puppeteer-core';
 import EmbeddedPostgres from 'embedded-postgres';
 import { PrismaClient } from '@prisma/client';
 import { checkCompose } from './lib/compose-smoke.mjs';
+import databaseUrlFrom from '../apps/api/docker-database-url.cjs';
 const webRoot = resolve('dist/apps/web/browser');
 assert.ok(readFileSync(join(webRoot, 'index.html')).includes('<ol-root'), 'Build the web app first: npx nx build web');
 const expectedMajor = process.env.PG_EXPECTED_MAJOR;
@@ -24,7 +25,7 @@ const d = mkdtempSync(join(tmpdir(), 'ol-nginx-runtime-'));
 const nginx = process.env.NGINX_BIN || 'nginx';
 const PG_PORT = 55891, apiPort = 3075, webPort = 4275;
 const databaseDir = join(d, 'pg');
-const password = randomBytes(24).toString('hex');
+const password = `${randomBytes(24).toString('hex')}@:/#?%`;
 const pg = serverBin ? localPostgres(serverBin) : new EmbeddedPostgres({
   // The fixture owns cleanup below; keep the temporary cluster across its restart.
   databaseDir, user: 'postgres', password, port: PG_PORT, persistent: true,
@@ -86,7 +87,7 @@ try {
   const env = {
     PATH: process.env.PATH,
     LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
-    DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${PG_PORT}/ol_nginx`,
+    DATABASE_URL: databaseUrlFrom({ POSTGRES_USER: 'postgres', POSTGRES_PASSWORD: password, POSTGRES_DB: 'ol_nginx' }, '127.0.0.1', PG_PORT),
     JWT_SECRET: randomBytes(48).toString('hex'),
     TOTP_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     PORT: String(apiPort), NODE_ENV: 'production', HOST: '127.0.0.1',
