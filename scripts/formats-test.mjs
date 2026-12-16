@@ -880,6 +880,8 @@ try {
   check('stringsdict import sets plain value to the other form', heAfterSd['sd.cats'] === 'many cats' && heAfterSd['sd.few'] === 'dogs', JSON.stringify({ c: heAfterSd['sd.cats'], f: heAfterSd['sd.few'] }));
   const sdOut = await (await fetch(`${API}${P}/export/he/stringsdict`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('stringsdict export emits plist entries in the documented subset', sdOut.includes('<plist version="1.0">') && sdOut.includes('<key>sd.few</key>') && sdOut.includes('<string>NSStringPluralRuleType</string>') && sdOut.includes('<key>two</key>') && sdOut.includes('<string>two dogs</string>') && !sdOut.includes('<!DOCTYPE'), sdOut.split('\n').find((l) => l.includes('sd.few')) ?? '');
+  check('stringsdict HTTP export declares a matching Apple localized format variable',
+    /<key>NSStringLocalizedFormatKey<\/key>\s*<string>%#@count@<\/string>\s*<key>count<\/key>\s*<dict>/.test(sdOut));
   const sdRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: sdOut } });
   check('stringsdict export -> import roundtrips (own output re-imports)', sdRound.status === 201 && sdRound.json.keysCreated === 0 && sdRound.json.failed === 0, JSON.stringify(sdRound.json));
   const sdOutEn = await (await fetch(`${API}${P}/export/en/stringsdict`, { headers: { Authorization: `Bearer ${at}` } })).text();

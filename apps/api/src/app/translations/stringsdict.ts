@@ -21,11 +21,13 @@ const VALUE_TYPE_KEY = 'NSStringFormatValueTypeKey';
 export function toStringsdict(plurals: [string, Record<string, string>][]): string {
   const entries = plurals.map(([name, forms]) => {
     const cats = CLDR_ORDER.filter((c) => c in forms)
-      .map((c) => `      <key>${c}</key>\n      <string>${xmlEscape(forms[c])}</string>`)
+      .map((c) => `        <key>${c}</key>\n        <string>${xmlEscape(forms[c])}</string>`)
       .join('\n');
     return `    <key>${xmlEscape(name)}</key>\n    <dict>\n` +
-      `      <key>NSStringFormatSpecTypeKey</key>\n      <string>NSStringPluralRuleType</string>\n` +
-      `      <key>NSStringFormatValueTypeKey</key>\n      <string>d</string>\n${cats}\n    </dict>`;
+      `      <key>NSStringLocalizedFormatKey</key>\n      <string>%#@count@</string>\n` +
+      `      <key>count</key>\n      <dict>\n` +
+      `        <key>NSStringFormatSpecTypeKey</key>\n        <string>NSStringPluralRuleType</string>\n` +
+      `        <key>NSStringFormatValueTypeKey</key>\n        <string>d</string>\n${cats}\n      </dict>\n    </dict>`;
   }).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n${entries}\n</dict>\n</plist>\n`;
 }

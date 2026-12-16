@@ -57,6 +57,13 @@ describe('stringsdict single wrapped plural rule', () => {
   it('reads one named plural rule from a localized format placeholder', () => {
     expect(parseStringsdict(wrap('%#@files@','files'))).toEqual({plurals:[['items',{one:'%d item',other:'%d items'}]],rejected:0});
   });
+  it('exports the established flat forms in a usable Apple wrapper with a matching variable', () => {
+    const plurals: [string, Record<string, string>][] = [['item.count', {one:'%d & file', other:'%d files'}]];
+    const xml = toStringsdict(plurals);
+    expect(xml).toMatch(/<key>NSStringLocalizedFormatKey<\/key>\s*<string>%#@count@<\/string>\s*<key>count<\/key>\s*<dict>/);
+    expect(xml).toContain('<string>%d &amp; file</string>');
+    expect(parseStringsdict(xml)).toEqual({plurals,rejected:0});
+  });
   it('rejects surrounding text, missing variables and multiple rules instead of discarding them', () => {
     for (const xml of [wrap('Found %#@files@','files'), wrap('%#@files@','other'),
       wrap('%#@files@','files',`<key>another</key>${rule}`), wrap('%#@files@','files').replace('<string>d</string>','<string>ld</string>')]) {
