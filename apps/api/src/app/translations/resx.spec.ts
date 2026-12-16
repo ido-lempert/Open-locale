@@ -22,6 +22,17 @@ describe('RESX (.NET) interchange', () => {
     expect(out).toContain('name="a&quot;b&amp;c"');
   });
 
+  it('reads quoted resource names with XML whitespace around equals', () => {
+    const doc = `<root><data name = 'cart.items' xml:space = "preserve"><value>  Items  </value></data></root>`;
+    expect(parseResx(doc)).toEqual({ rows: [['cart.items', '  Items  ']], rejected: 0 });
+  });
+
+  it('rejects ambiguous or unsupported resource attributes regardless of quoting', () => {
+    for (const attrs of [`name="k" type = 'Unsupported'`, `name="k" mimetype = 'binary'`, `name="k" name='other'`, `other:name="k"`, `name="k" xml:space`]) {
+      expect(parseResx(`<root><data ${attrs}><value>v</value></data></root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+  });
+
   it('roundtrips losslessly for flat string resources', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home" & <all>'],

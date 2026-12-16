@@ -1063,6 +1063,16 @@ try {
     check(`RESX malformed ${label} comment rejects without writes`, badResxComment.status === 400 && JSON.stringify(badResxAfter) === JSON.stringify(resxCommentAfter));
   }
 
+  const quotedResx = `<root><data name = 'quoted.key' xml:space = "preserve"><value>  Exact &amp; text  </value></data></root>`;
+  const quotedResult = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: quotedResx } });
+  const quotedValues = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('RESX import accepts a single-quoted name with XML spacing and keeps value bytes', quotedResult.status === 201 && quotedValues['quoted.key'] === '  Exact & text  ');
+  const invalidQuoted = await call(`${resxCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: {
+    resx: `<root><data name="quoted.key" type = 'Unsupported'><value>not a string resource</value></data></root>`,
+  } });
+  const quotedAfterInvalid = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('RESX typed attributes reject the preview despite different quoting and spacing', invalidQuoted.status === 400 && quotedAfterInvalid['quoted.key'] === quotedValues['quoted.key']);
+
   const xliffCommentProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'XLIFF comments', slug: 'xliff-comments', locales: ['en'] } })).json;
   const xliffCommentBase = `/projects/${xliffCommentProject.id}`;
   const xliffComment = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: '<xliff><!-- <trans-unit id="disabled"><source>phantom</source><target>phantom</target></trans-unit> --><trans-unit id="real"><source>ok</source><target>ok</target></trans-unit></xliff>' } });

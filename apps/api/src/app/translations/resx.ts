@@ -16,6 +16,7 @@
 // keeps it.
 
 import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
+import { readXmlAttributes } from './xml-attributes';
 
 const xmlEscape = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -41,9 +42,8 @@ export function toResx(rows: [string, string][]): string {
   );
 }
 
-const DATA_RE = /<data(?:\s+([^>]*?))?(?:\/>|>([\s\S]*?)<\/data>)/g;
-const NAME_RE = /\bname="([^"]*)"/;
-const TYPED_RE = /\b(type|mimetype)="[^"]*"/;
+const DATA_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/data>)/g;
+const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space']);
 const VALUE_RE = /<value(?:\s[^>]*)?\/>|<value(?:\s[^>]*)?>([\s\S]*?)<\/value>/;
 const INNER_MARKUP_RE = /<[a-zA-Z/]/;
 
@@ -83,11 +83,9 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   while ((m = DATA_RE.exec(text)) !== null) {
     const attrs = m[1] ?? '';
     const body = m[2] ?? '';
-    const nameMatch = NAME_RE.exec(attrs);
-    if (!nameMatch || nameMatch[1] === '') { rejected++; continue; }
-    if (unknownEntity(nameMatch[1])) { rejected++; continue; } // unresolvable entity in name
-    if (TYPED_RE.test(attrs)) { rejected++; continue; } // typed/binary resource
-    const key = xmlUnescape(nameMatch[1]);
+    const name = readXmlAttributes(attrs, STRING_RESOURCE_ATTRIBUTES)?.get('name');
+    if (!name) { rejected++; continue; }
+    const key = xmlUnescape(name);
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     const valueMatch = VALUE_RE.exec(body);

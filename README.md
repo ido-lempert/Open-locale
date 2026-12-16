@@ -4499,3 +4499,10 @@ is imported as usual; these attributes do not change review status, select a
 locale, or round-trip on export. A missing target still skips the unit, while
 malformed or duplicate source/target elements are rejected. Inline markup and
 full XML validation are still outside the supported subset.
+
+### RESX resource attributes
+
+Plain RESX string resources accept single- or double-quoted `name` and
+`xml:space` attributes, with XML whitespace allowed around `=`. Typed/binary
+resources and duplicate or unsupported attributes on `<data>` reject. Value
+whitespace is preserved. This is still a plain-text XML subset.

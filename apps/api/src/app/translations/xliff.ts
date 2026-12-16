@@ -6,6 +6,7 @@
 // importing a source-only file must not wipe stored values.
 
 import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
+import { readXmlAttributes } from './xml-attributes';
 
 const xmlEscape = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -48,16 +49,8 @@ function readTextElement(body: string, name: 'source' | 'target'): string | null
   const match = opening.exec(body);
   if (!match) return null;
   const selfClosing = match[1].endsWith('/');
-  let attributes = selfClosing ? match[1].slice(0, -1) : match[1];
-  attributes = attributes.replace(/[ \t\r\n]+$/, '');
-  const allowed = name === 'source' ? SOURCE_ATTRIBUTES : TARGET_ATTRIBUTES;
-  const seen = new Set<string>();
-  const attribute = /[ \t\r\n]+([a-zA-Z][a-zA-Z0-9:-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/y;
-  while (attribute.lastIndex < attributes.length) {
-    const part = attribute.exec(attributes);
-    if (!part || !allowed.has(part[1]) || seen.has(part[1]) || hasUnresolvableEntity(part[2] ?? part[3])) return null;
-    seen.add(part[1]);
-  }
+  const attributes = selfClosing ? match[1].slice(0, -1) : match[1];
+  if (!readXmlAttributes(attributes, name === 'source' ? SOURCE_ATTRIBUTES : TARGET_ATTRIBUTES)) return null;
   if (selfClosing) return name === 'target' ? '' : null;
   const close = body.indexOf(`</${name}>`, opening.lastIndex);
   if (close < 0) return null;
