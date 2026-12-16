@@ -155,6 +155,9 @@ export function createClient({ url, token, fetchImpl } = {}) {
         }
         return request(path, { method: 'PUT', body: { locale, value, pluralForms, expectedVersion, expectedRowId } });
       },
+      /** Up to 50 recent saved history entries for one key and locale. */
+      history: (projectId, keyId, locale) =>
+        request(`/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/translations/${pathComponent(locale)}/history`),
       /** Review only the stored row the caller read, not a newer edit. */
       setStatus: (projectId, keyId, locale, status, { expectedVersion, expectedRowId } = {}) => {
         const path = `/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/translations/${pathComponent(locale)}/status`;

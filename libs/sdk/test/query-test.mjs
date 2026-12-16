@@ -156,4 +156,12 @@ for (const guard of [undefined, {}, { expectedVersion: 2 }, { expectedRowId: row
 }
 pass('review never sends without both valid preconditions');
 
+await client.translations.history('p/a', 'k#b', 'he?x=1');
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/keys/k%23b/translations/he%3Fx%3D1/history');
+assert.equal(seen.url.search, '');
+assert.equal(seen.options.method, 'GET');
+assert.equal(seen.options.body, undefined);
+assert.equal(seen.options.redirect, 'error');
+pass('history is a read-only request with literal scope components');
+
 console.log(`SDK query contract ${count} checks passed`);

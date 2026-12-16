@@ -45,6 +45,19 @@ export interface TranslationRow {
   /** Serialized timestamp, not a Date instance. */
   updatedAt: string;
 }
+export interface TranslationHistoryEntry {
+  id: string;
+  keyId: string;
+  localeCode: string;
+  value: string;
+  previousValue: string | null;
+  status: string;
+  changedById: string | null;
+  changedBy: { displayName: string; email: string } | null;
+  importId: string | null;
+  /** Serialized timestamp, not a Date instance. */
+  createdAt: string;
+}
 export interface ProjectKey {
   id: string;
   projectId: string;
@@ -98,6 +111,8 @@ export interface OpenLocaleClient {
   translations: {
     get: (projectId: string, locale: string, opts?: BranchOpts) => Promise<Record<string, string>>;
     put: (projectId: string, keyId: string, locale: string, value: string, opts?: TranslationPutOptions) => Promise<TranslationRow>;
+    /** Up to 50 saved history entries; not a full audit or a source of row-version guards. */
+    history: (projectId: string, keyId: string, locale: string) => Promise<TranslationHistoryEntry[]>;
     setStatus: (projectId: string, keyId: string, locale: string, status: string, guard: TranslationReviewGuard) => Promise<TranslationRow>;
   };
   ota: {

@@ -31,6 +31,11 @@ async function checkTranslationReadThenWrite(): Promise<void> {
   });
   // @ts-expect-error review cannot omit the loaded row identity.
   void client.translations.setStatus('project', key.id, 'en', 'REVIEWED', { expectedVersion: updated.version });
+  const [latest] = await client.translations.history('project', key.id, 'en');
+  const priorText: string | null = latest?.previousValue ?? null;
+  // @ts-expect-error history cannot supply the current row's write guard.
+  void latest.version;
+  void priorText;
   const rowId: string = review.rowId;
   const count: number = key._count.comments;
   const forms: Record<string, string> | null = updated.pluralForms;

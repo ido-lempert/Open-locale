@@ -1073,6 +1073,17 @@ try {
   const staleAfterReview = await ol.translations.put(proj.id, plural.id, 'he', 'wrong after review', reviewGuard).catch(e => e);
   check('SDK status change also invalidates a previously loaded text save', staleAfterReview instanceof OpenLocaleError && staleAfterReview.status === 409);
 
+  const reviewHistory = await ol.translations.history(proj.id, plural.id, 'he');
+  const englishHistory = await ol.translations.history(proj.id, plural.id, 'en');
+  check('SDK history shows the persisted review and previous text for the selected locale',
+    reviewHistory.length === 3 && reviewHistory.every(entry => entry.keyId === plural.id && entry.localeCode === 'he' &&
+      typeof entry.createdAt === 'string' && entry.changedBy?.displayName === 'Alice A') &&
+    reviewHistory[0].value === 'second' && reviewHistory[0].previousValue === 'second' && reviewHistory[0].status === 'REVIEWED' &&
+    reviewHistory.some(entry => entry.value === 'second' && entry.previousValue === 'first') &&
+    englishHistory.length > 0 && englishHistory.every(entry => entry.localeCode === 'en' && entry.keyId === plural.id));
+  const missingHistory = await ol.translations.history(proj.id, '00000000-0000-4000-8000-000000000000', 'he').catch(e => e);
+  check('SDK history for an absent key returns 404', missingHistory instanceof OpenLocaleError && missingHistory.status === 404);
+
   // Errors carry status and path, not just a message.
   const err = await ol.projects.get('00000000-0000-0000-0000-000000000000').then(() => null).catch((e) => e);
   check('errors are OpenLocaleError with status and path', err instanceof OpenLocaleError && err.status === 404 && err.path.includes('/projects/'), String(err));

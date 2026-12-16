@@ -247,6 +247,11 @@ The guard must carry both the version and row ID from the translation you
 reviewed. The server validates the status. A conflict leaves the current row
 unchanged; re-read it before reviewing again.
 
+`ol.translations.history(projectId, keyId, locale)` reads up to 50 recent
+history entries for that key and locale. It can include older text and the
+editor's name and email; handle it as project data. It is not a full audit
+export and does not return the current version and row ID for a guarded save.
+
 ## CLI
 
 The `open-locale` CLI uploads and downloads translation files from the terminal.

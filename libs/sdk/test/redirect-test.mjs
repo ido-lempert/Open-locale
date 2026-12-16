@@ -19,6 +19,7 @@ const entryPoints = [
   ['keys.create', c => c.keys.create('p', 'n')],
   ['translations.get', c => c.translations.get('p', 'en')],
   ['translations.put', c => c.translations.put('p', 'k', 'en', 'v')],
+  ['translations.history', c => c.translations.history('p', 'k', 'en')],
   ['ota.latest', c => c.ota.latest('p', 'en').catch(() => {})],
   ['ota.version', c => c.ota.version('p', 1, 'en').catch(() => {})],
   ['io.importEntries', c => c.io.importEntries('p', 'en', {})],
