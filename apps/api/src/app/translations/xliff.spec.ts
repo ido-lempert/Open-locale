@@ -104,6 +104,22 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('uses the exact id attribute with either quote style and XML spacing', () => {
+    const doc = `<xliff><trans-unit id = 'cart&#46;items' resname="ignored"><source>Source</source><target>Items</target></trans-unit></xliff>`;
+    expect(parseXliff(doc)).toEqual({ rows: [['cart.items', 'Items']], rejected: 0, skipped: 0 });
+  });
+
+  it('rejects a missing, malformed or duplicate exact unit id', () => {
+    for (const attrs of [`xml:id="missing"`, `id="first" id = 'second'`, `id="first" resname`]) {
+      expect(parseXliff(`<xliff><trans-unit ${attrs}><source>Source</source><target>Items</target></trans-unit></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
+  it('rejects an empty unit without consuming the next sibling', () => {
+    const doc = '<xliff><trans-unit id="empty"/><trans-unit id="next"><source>s</source><target>t</target></trans-unit></xliff>';
+    expect(parseXliff(doc)).toEqual({ rows: [['next', 't']], rejected: 1, skipped: 0 });
+  });
+
   it('accepts a self-closing target as an empty value', () => {
     const back = parseXliff('<xliff><file><body><trans-unit id="a"><source>s</source><target/></trans-unit></body></file></xliff>');
     expect(back.rows).toEqual([['a', '']]);

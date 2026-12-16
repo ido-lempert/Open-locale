@@ -4499,6 +4499,8 @@ is imported as usual; these attributes do not change review status, select a
 locale, or round-trip on export. A missing target still skips the unit, while
 malformed or duplicate source/target elements are rejected. Inline markup and
 full XML validation are still outside the supported subset.
+A translation unit's key is its exact `id` attribute, regardless of quote
+style or whitespace around `=`. Other unit metadata does not select the key.
 
 ### RESX resource attributes
 

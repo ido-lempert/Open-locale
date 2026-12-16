@@ -32,8 +32,7 @@ export function toXliff(rows: [string, string][], sourceLanguage: string, target
   );
 }
 
-const UNIT_RE = /<trans-unit(?:\s+([^>]*))?>([\s\S]*?)<\/trans-unit>/g;
-const ID_RE = /\bid="([^"]*)"/;
+const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-unit>)/g;
 const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
 const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier']);
 
@@ -82,16 +81,13 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     // Nested group structure anywhere in the file is unsupported.
     return { rows, rejected: 1, skipped: 0 };
   }
-  const unknownEntity = hasUnresolvableEntity;
   const seen = new Set<string>();
   let m: RegExpExecArray | null;
   while ((m = UNIT_RE.exec(text)) !== null) {
-    const attrs = m[1] ?? '';
-    const body = m[2];
-    const idMatch = ID_RE.exec(attrs);
-    if (!idMatch || idMatch[1] === '') { rejected++; continue; }
-    if (unknownEntity(idMatch[1])) { rejected++; continue; }
-    const key = xmlUnescape(idMatch[1]);
+    const body = m[2] ?? '';
+    const id = readXmlAttributes(m[1])?.get('id');
+    if (!id) { rejected++; continue; }
+    const key = xmlUnescape(id);
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     if (UNSUPPORTED_UNIT_RE.test(body)) { rejected++; continue; }

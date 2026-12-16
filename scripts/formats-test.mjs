@@ -1099,6 +1099,16 @@ try {
   const afterAmbiguous = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   check('XLIFF multiple targets reject the file without changing a saved value', ambiguous.status === 400 && afterAmbiguous.attributed === afterAttribute.attributed);
 
+  const quotedXliff = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: {
+    xliff: `<xliff><trans-unit id = 'quoted&#46;key' resname="alternate"><source>Source</source><target>Exact target</target></trans-unit></xliff>`,
+  } });
+  const quotedXliffValues = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('XLIFF single-quoted id is decoded and used instead of resource metadata', quotedXliff.status === 201 && quotedXliffValues['quoted.key'] === 'Exact target' && quotedXliffValues.alternate === undefined);
+  const duplicateIdAttr = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: {
+    xliff: `<xliff><trans-unit id="quoted.key" id = 'alternate'><source>Source</source><target>ignored</target></trans-unit></xliff>`,
+  } });
+  check('XLIFF duplicate id attributes reject the preview', duplicateIdAttr.status === 400);
+
   const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {
     const xliffDtd = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: declaration + '<xliff><trans-unit id="valid"><source>safe</source><target>safe</target></trans-unit></xliff>' } });
