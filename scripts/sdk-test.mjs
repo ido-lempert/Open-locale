@@ -1058,6 +1058,21 @@ try {
       typeof row.description === 'string' && typeof row.createdAt === 'string' && typeof row.updatedAt === 'string' &&
       Number.isInteger(row.revision) && row.maxLength === null && Array.isArray(row.tags)));
 
+  const reviewGuard = { expectedVersion: finalGuarded.version, expectedRowId: finalGuarded.rowId };
+  const reviewed = await ol.translations.setStatus(proj.id, plural.id, 'he', 'REVIEWED', reviewGuard);
+  check('SDK review changes status and version but keeps text and identity', reviewed.status === 'REVIEWED' &&
+    reviewed.value === finalGuarded.value && reviewed.version === finalGuarded.version + 1 && reviewed.rowId === finalGuarded.rowId);
+  const staleReview = await ol.translations.setStatus(proj.id, plural.id, 'he', 'UNVERIFIED', reviewGuard).catch(e => e);
+  const wrongRowReview = await ol.translations.setStatus(proj.id, plural.id, 'he', 'UNVERIFIED', {
+    expectedVersion: reviewed.version, expectedRowId: savedPlural.rowId,
+  }).catch(e => e);
+  const reviewRow = (await ol.keys.list(proj.id, { branch: 'sdk-branch', search: 'sdk.plural-items' }))[0]?.translations.find(t => t.localeCode === 'he');
+  check('SDK stale version and wrong row reviews return 409 without changing the stored review',
+    staleReview instanceof OpenLocaleError && staleReview.status === 409 && wrongRowReview instanceof OpenLocaleError && wrongRowReview.status === 409 &&
+    reviewRow?.status === 'REVIEWED' && reviewRow.version === reviewed.version && reviewRow.value === reviewed.value);
+  const staleAfterReview = await ol.translations.put(proj.id, plural.id, 'he', 'wrong after review', reviewGuard).catch(e => e);
+  check('SDK status change also invalidates a previously loaded text save', staleAfterReview instanceof OpenLocaleError && staleAfterReview.status === 409);
+
   // Errors carry status and path, not just a message.
   const err = await ol.projects.get('00000000-0000-0000-0000-000000000000').then(() => null).catch((e) => e);
   check('errors are OpenLocaleError with status and path', err instanceof OpenLocaleError && err.status === 404 && err.path.includes('/projects/'), String(err));

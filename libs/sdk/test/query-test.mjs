@@ -143,4 +143,17 @@ for (const options of [{ expectedRowId: rowId }, { expectedVersion: 0, expectedR
 }
 pass('invalid conditional options cannot fall back to an unguarded request');
 
+await client.translations.setStatus('p', 'k', 'h/e', 'REVIEWED', { expectedVersion: 2, expectedRowId: rowId });
+assert.equal(seen.url.pathname, '/api/projects/p/keys/k/translations/h%2Fe/status');
+assert.equal(seen.options.method, 'PATCH');
+assert.equal(seen.options.redirect, 'error');
+assert.deepEqual(JSON.parse(seen.options.body), { status: 'REVIEWED', expectedVersion: 2, expectedRowId: rowId });
+pass('review uses the encoded locale path and both preconditions');
+const lastReviewRequest = seen;
+for (const guard of [undefined, {}, { expectedVersion: 2 }, { expectedRowId: rowId }, { expectedVersion: 0, expectedRowId: rowId }]) {
+  await assert.rejects(async () => client.translations.setStatus('p', 'k', 'en', 'REVIEWED', guard), { name: 'OpenLocaleError', status: 0 });
+  assert.equal(seen, lastReviewRequest);
+}
+pass('review never sends without both valid preconditions');
+
 console.log(`SDK query contract ${count} checks passed`);

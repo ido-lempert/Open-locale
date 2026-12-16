@@ -155,6 +155,14 @@ export function createClient({ url, token, fetchImpl } = {}) {
         }
         return request(path, { method: 'PUT', body: { locale, value, pluralForms, expectedVersion, expectedRowId } });
       },
+      /** Review only the stored row the caller read, not a newer edit. */
+      setStatus: (projectId, keyId, locale, status, { expectedVersion, expectedRowId } = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/translations/${pathComponent(locale)}/status`;
+        if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1 || typeof expectedRowId !== 'string' || !expectedRowId.trim()) {
+          throw new OpenLocaleError(0, 'Review requires a positive expectedVersion and a non-empty expectedRowId', path);
+        }
+        return request(path, { method: 'PATCH', body: { status, expectedVersion, expectedRowId } });
+      },
     },
     ota: {
       /** Latest published bundle for a locale: { notModified, etag, sha256, bundle }. */

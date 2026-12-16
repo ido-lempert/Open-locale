@@ -26,7 +26,12 @@ async function checkTranslationReadThenWrite(): Promise<void> {
   const updated = await client.translations.put('project', key.id, 'en', 'Items', {
     expectedVersion: translation.version, expectedRowId: translation.rowId,
   });
-  const rowId: string = updated.rowId;
+  const review = await client.translations.setStatus('project', key.id, 'en', 'REVIEWED', {
+    expectedVersion: updated.version, expectedRowId: updated.rowId,
+  });
+  // @ts-expect-error review cannot omit the loaded row identity.
+  void client.translations.setStatus('project', key.id, 'en', 'REVIEWED', { expectedVersion: updated.version });
+  const rowId: string = review.rowId;
   const count: number = key._count.comments;
   const forms: Record<string, string> | null = updated.pluralForms;
   void rowId; void count; void forms;

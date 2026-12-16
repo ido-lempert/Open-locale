@@ -23,6 +23,11 @@ export type TranslationPutOptions = BranchOpts & {
   /** Pair a previously loaded row identity with its positive version. */
   | { expectedVersion: number; expectedRowId: string }
 );
+export interface TranslationReviewGuard {
+  /** Positive version of the previously loaded stored row. */
+  expectedVersion: number;
+  expectedRowId: string;
+}
 /** An existing stored translation, as returned by key reads and translation saves. */
 export interface TranslationRow {
   keyId: string;
@@ -93,6 +98,7 @@ export interface OpenLocaleClient {
   translations: {
     get: (projectId: string, locale: string, opts?: BranchOpts) => Promise<Record<string, string>>;
     put: (projectId: string, keyId: string, locale: string, value: string, opts?: TranslationPutOptions) => Promise<TranslationRow>;
+    setStatus: (projectId: string, keyId: string, locale: string, status: string, guard: TranslationReviewGuard) => Promise<TranslationRow>;
   };
   ota: {
     latest: (projectId: string, locale: string, opts?: OtaOptions) => Promise<OtaPull>;

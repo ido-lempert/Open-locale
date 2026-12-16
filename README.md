@@ -241,6 +241,12 @@ callers get the stored `TranslationRow` shape from `keys.list` and
 `translations.put`, including the version, row ID and nullable plural forms.
 The declarations do not decode or validate the server response at runtime.
 
+To change only the review status, use
+`ol.translations.setStatus(projectId, keyId, locale, 'REVIEWED', guard)`.
+The guard must carry both the version and row ID from the translation you
+reviewed. The server validates the status. A conflict leaves the current row
+unchanged; re-read it before reviewing again.
+
 ## CLI
 
 The `open-locale` CLI uploads and downloads translation files from the terminal.
