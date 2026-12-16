@@ -4165,7 +4165,8 @@ No application/UI change.
 
 
 ### Strict UTF-8 bundle import text
-ZIP locale entries with invalid UTF-8 report locale400 before writes rather
+Except for BOM-marked UTF-16 iOS strings (see below), ZIP locale entries with
+invalid UTF-8 report locale400 before writes rather
 than replacement-decoding corrupted bytes. Valid neighboring locales still
 import; literal replacement characters preserved. Formats439/SDK715/permissions50/
 tokens48/API34/326 pass. [Review0962](docs/reviews/0962-bundle-utf8-text.md). No UI change.
@@ -4568,5 +4569,5 @@ semicolon, and use escapes for line breaks inside quoted text. A malformed
 entry rejects the file rather than importing only the valid prefix.
 
 The web editor and CLI accept UTF-8 and BOM-marked UTF-16 in single-file iOS
-`.strings` previews and imports. Other single-file formats and ZIP entries
-still use UTF-8.
+`.strings` previews and imports. Store-only iOS ZIP imports also accept either
+encoding per locale entry. Other formats still use UTF-8.

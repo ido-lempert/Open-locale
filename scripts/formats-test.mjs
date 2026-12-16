@@ -1373,6 +1373,34 @@ try {
     bomResult.failedLocales?.some(l => l.locale === 'he' && l.status === 400 && /valid JSON/.test(l.error)) &&
     bomHe.status === 200 && bomHe.json?.['bom.invalid'] === undefined);
 
+  const importEncodingZip = async (format, entries) => {
+    const response = await fetch(`${API}${encodingBase}/import-bundle/${format}`, {method:'POST',
+      headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`}, body:buildFixtureZip(entries)});
+    return {status:response.status, json:await response.json()};
+  };
+  const iosEncodingKey = 'ios.bundle.encoding';
+  const iosPair = await importEncodingZip('ios', [
+    {name:'en.strings', data:Buffer.from(`\uFEFF"${iosEncodingKey}" = "hello 😀";`, 'utf16le')},
+    {name:'he.strings', data:Buffer.from(`\uFEFF"${iosEncodingKey}" = "שלום 😀";`, 'utf16le').swap16()},
+  ]);
+  const iosEn = (await call(`${encodingBase}/export/en?flat=true`, {token:at})).json;
+  const iosHe = (await call(`${encodingBase}/export/he?flat=true`, {token:at})).json;
+  check('iOS ZIP imports BOM-marked UTF-16LE and UTF-16BE by their respective locale filenames', iosPair.status === 201 &&
+    iosPair.json.imported?.length === 2 && iosPair.json.failedLocales?.length === 0 && iosEn[iosEncodingKey] === 'hello 😀' && iosHe[iosEncodingKey] === 'שלום 😀');
+  const iosMixed = await importEncodingZip('ios', [
+    {name:'en.strings', data:Buffer.from([0xFF,0xFE,0x00,0xD8])},
+    {name:'he.strings', data:Buffer.from(`"${iosEncodingKey}" = "neighbor remains valid 😀";`)},
+  ]);
+  check('iOS ZIP malformed UTF-16 fails only that locale, keeps saved data, and accepts neighboring UTF-8', iosMixed.status === 201 &&
+    iosMixed.json.failedLocales?.some(l => l.locale === 'en' && l.status === 400 && /UTF-16 with a BOM/.test(l.error)) &&
+    iosMixed.json.imported?.some(l => l.locale === 'he') &&
+    (await call(`${encodingBase}/export/en?flat=true`, {token:at})).json?.[iosEncodingKey] === 'hello 😀' &&
+    (await call(`${encodingBase}/export/he?flat=true`, {token:at})).json?.[iosEncodingKey] === 'neighbor remains valid 😀');
+  const wrongZip = await importEncodingZip('json', [{name:'en.json',data:Buffer.from('\uFEFF{"wrong.encoding":"no"}', 'utf16le')}]);
+  check('a UTF-16 JSON ZIP entry remains invalid without writing data', wrongZip.status === 201 &&
+    wrongZip.json.failedLocales?.some(l => l.locale === 'en' && l.status === 400 && /UTF-8/.test(l.error)) &&
+    !wrongZip.json.imported?.length && (await call(`${encodingBase}/export/en?flat=true`, {token:at})).json?.['wrong.encoding'] === undefined);
+
   const impBundle = await fetch(`${API}${P2}/import-bundle/json`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip });
   const impBundleJson = await impBundle.json();
   const heIn2 = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
