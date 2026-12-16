@@ -4490,3 +4490,12 @@ Host script can outline data-ol-key elements (markKeys) so editors see what is
 editable; presentational only. Coverage row 26 stays PARTIAL (no automatic
 discovery of unmarked page text). Chrome incontext tests pass.
 [Review1007](docs/reviews/1007-incontext-key-markers.md). No change to saved data.
+
+### XLIFF source and target attributes
+
+XLIFF 1.2 import accepts `xml:lang` and `xml:space` on plain-text source and
+target elements, plus `state` and `state-qualifier` on targets. The target's text
+is imported as usual; these attributes do not change review status, select a
+locale, or round-trip on export. A missing target still skips the unit, while
+malformed or duplicate source/target elements are rejected. Inline markup and
+full XML validation are still outside the supported subset.

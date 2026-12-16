@@ -1074,6 +1074,21 @@ try {
     check(`XLIFF malformed ${label} comment rejects without writes`, badXliffComment.status === 400 && JSON.stringify(badXliffAfter) === JSON.stringify(xliffCommentAfter));
   }
 
+  const attributedXliff = `<xliff><trans-unit id="attributed"><source xml:lang="he">מקור</source><target state='translated' xml:lang="en" xml:space="preserve">  saved &amp; exact  </target></trans-unit></xliff>`;
+  const attributePreview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { xliff: attributedXliff } });
+  const beforeAttribute = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const attributeImport = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: attributedXliff } });
+  const afterAttribute = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const afterAttributeList = (await call(`${xliffCommentBase}/keys?search=attributed`, { token: at })).json;
+  check('XLIFF attributed target previews and imports exact text without importing review status', attributePreview.status === 201 &&
+    attributePreview.json.dryRun === true && attributePreview.json.translationsUpserted === 1 && beforeAttribute.attributed === undefined &&
+    attributeImport.status === 201 && afterAttribute.attributed === '  saved & exact  ' && afterAttributeList[0]?.translations?.[0]?.status === 'UNVERIFIED');
+  const ambiguous = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: {
+    xliff: '<xliff><trans-unit id="attributed"><source>Source</source><target state="translated">change</target><target>another</target></trans-unit></xliff>',
+  } });
+  const afterAmbiguous = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  check('XLIFF multiple targets reject the file without changing a saved value', ambiguous.status === 400 && afterAmbiguous.attributed === afterAttribute.attributed);
+
   const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {
     const xliffDtd = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: declaration + '<xliff><trans-unit id="valid"><source>safe</source><target>safe</target></trans-unit></xliff>' } });

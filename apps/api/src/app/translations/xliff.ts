@@ -33,11 +33,39 @@ export function toXliff(rows: [string, string][], sourceLanguage: string, target
 
 const UNIT_RE = /<trans-unit(?:\s+([^>]*))?>([\s\S]*?)<\/trans-unit>/g;
 const ID_RE = /\bid="([^"]*)"/;
-const SOURCE_RE = /<source>([\s\S]*?)<\/source>/;
-const TARGET_RE = /<target\s*\/>|<target>([\s\S]*?)<\/target>/;
+const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
+const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier']);
+
+// Undefined means truly absent; null means present but outside the lexical subset.
+// Attribute metadata is checked as XML text but does not change project review status.
+function readTextElement(body: string, name: 'source' | 'target'): string | null | undefined {
+  const starts = body.matchAll(new RegExp(`<${name}(?=[ \\t\\r\\n/>]|$)`, 'g'));
+  const start = starts.next().value;
+  if (!start) return undefined;
+  if (!starts.next().done) return null;
+  const opening = new RegExp(`<${name}([^<>]*)>`, 'y');
+  opening.lastIndex = start.index;
+  const match = opening.exec(body);
+  if (!match) return null;
+  const selfClosing = match[1].endsWith('/');
+  let attributes = selfClosing ? match[1].slice(0, -1) : match[1];
+  attributes = attributes.replace(/[ \t\r\n]+$/, '');
+  const allowed = name === 'source' ? SOURCE_ATTRIBUTES : TARGET_ATTRIBUTES;
+  const seen = new Set<string>();
+  const attribute = /[ \t\r\n]+([a-zA-Z][a-zA-Z0-9:-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/y;
+  while (attribute.lastIndex < attributes.length) {
+    const part = attribute.exec(attributes);
+    if (!part || !allowed.has(part[1]) || seen.has(part[1]) || hasUnresolvableEntity(part[2] ?? part[3])) return null;
+    seen.add(part[1]);
+  }
+  if (selfClosing) return name === 'target' ? '' : null;
+  const close = body.indexOf(`</${name}>`, opening.lastIndex);
+  if (close < 0) return null;
+  const value = body.slice(opening.lastIndex, close);
+  return value.includes('<') || hasUnresolvableEntity(value) ? null : value;
+}
 // Unsupported constructs that must never be dropped silently.
 const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|x|bpt|ept|ph|it|sub|prop|note|context-group|count-group)\b/;
-const INNER_MARKUP_RE = /<[a-zA-Z/]/;
 
 export function parseXliff(text: string): { rows: [string, string][]; rejected: number; skipped: number } {
   const rows: [string, string][] = [];
@@ -74,12 +102,10 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     if (UNSUPPORTED_UNIT_RE.test(body)) { rejected++; continue; }
-    const sourceMatch = SOURCE_RE.exec(body);
-    if (!sourceMatch || unknownEntity(sourceMatch[1]) || INNER_MARKUP_RE.test(sourceMatch[1])) { rejected++; continue; }
-    const targetMatch = TARGET_RE.exec(body);
-    if (!targetMatch) { skipped++; continue; } // untranslated unit
-    const target = targetMatch[1] ?? '';
-    if (unknownEntity(target) || INNER_MARKUP_RE.test(target)) { rejected++; continue; }
+    if (readTextElement(body, 'source') == null) { rejected++; continue; }
+    const target = readTextElement(body, 'target');
+    if (target === undefined) { skipped++; continue; } // untranslated unit
+    if (target === null) { rejected++; continue; }
     rows.push([key, xmlUnescape(target)]);
   }
   return { rows, rejected, skipped };

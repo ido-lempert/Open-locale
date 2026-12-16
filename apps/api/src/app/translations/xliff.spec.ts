@@ -93,6 +93,17 @@ describe('XLIFF 1.2 interchange', () => {
     expect(back.rejected).toBe(0);
   });
 
+  it('reads text from a target with common XLIFF attributes without changing whitespace', () => {
+    const doc = `<xliff><trans-unit id="term"><source xml:lang="en">Source</source><target state='translated' xml:lang="he" xml:space="preserve">  שלום &amp; ברוך  </target></trans-unit></xliff>`;
+    expect(parseXliff(doc)).toEqual({ rows: [['term', '  שלום & ברוך  ']], rejected: 0, skipped: 0 });
+  });
+
+  it('does not treat malformed, duplicate or unsupported targets as untranslated', () => {
+    for (const target of ['<target state>t</target>', '<target state="translated">', '<target state="a" state="b">t</target>', '<target custom="extra">t</target>', '<target>t</target><target>other</target>']) {
+      expect(parseXliff(`<xliff><trans-unit id="term"><source>Source</source>${target}</trans-unit></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('accepts a self-closing target as an empty value', () => {
     const back = parseXliff('<xliff><file><body><trans-unit id="a"><source>s</source><target/></trans-unit></body></file></xliff>');
     expect(back.rows).toEqual([['a', '']]);
