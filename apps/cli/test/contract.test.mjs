@@ -350,7 +350,7 @@ test('unknown or out-of-scope arguments never turn a preview into an upload', as
 });
 
 test('pull --no-clobber preserves existing files for single and bundle exports', async (t) => {
-  const { run, read, write, requests } = await fixture(t, () => ({ status: 200, body: 'export fixture' }));
+  const { run, read, write, requests } = await fixture(t, () => ({ status: 200, body: '{"export":"fixture"}' }));
   await write('existing.json', 'local work');
   await write('existing.zip', 'local archive');
   for (const [args, file, prior] of [
@@ -363,16 +363,16 @@ test('pull --no-clobber preserves existing files for single and bundle exports',
   assertFailure(await run(['pull', '--locale', 'en', '--no-clobber']), /--no-clobber needs -o/);
   assert.deepEqual(requests, []);
   assert.equal((await run(['pull', '--locale', 'en', '-o', 'new.json', '--no-clobber'])).code, 0);
-  assert.equal(await read('new.json'), 'export fixture');
+  assert.equal(await read('new.json'), '{"export":"fixture"}');
   assert.equal((await run(['pull', '--locale', 'en', '-o', 'existing.json'])).code, 0);
-  assert.equal(await read('existing.json'), 'export fixture');
+  assert.equal(await read('existing.json'), '{"export":"fixture"}');
 });
 
 test('pull --no-clobber protects a destination created while the request is in flight', async (t) => {
   let createOutput;
   const { run, read, write } = await fixture(t, async () => {
     await createOutput();
-    return { status: 200, body: 'remote export' };
+    return { status: 200, body: '{"remote":"export"}' };
   });
   createOutput = () => write('race.json', 'new local work');
   assertFailure(await run(['pull', '--locale', 'en', '-o', 'race.json', '--no-clobber']), /output file already exists/);
@@ -488,4 +488,20 @@ test('pull --flat requests only single-locale JSON and keeps branch and output b
   assertFailure(await run(['pull', '--all', '--flat', '-o', 'bundle.zip']), /already contain flat JSON/);
   assertFailure(await run(['pull', '--locale', 'he', '--format', 'csv', '--flat']), /only supported for JSON/);
   assert.equal(requests.length, 2);
+});
+
+test('pull refuses invalid JSON before writing a file or stdout', async (t) => {
+  let body;
+  const { run, read, write } = await fixture(t, () => ({ status: 200, body }));
+  await write('keep.json', 'local work');
+  for (const bad of ['<html>not an export</html>', '["not an object"]', '{', Buffer.from([0x7b, 0x22, 0xff, 0x22, 0x3a, 0x22, 0x22, 0x7d])]) {
+    body = bad;
+    assertFailure(await run(['pull', '--locale', 'en', '-o', 'keep.json']), /invalid JSON export/);
+    assert.equal(await read('keep.json'), 'local work');
+    assertFailure(await run(['pull', '--locale', 'en']), /invalid JSON export/);
+  }
+  body = '{"hello":{"world":"unexpected nested map"}}';
+  assertFailure(await run(['pull', '--locale', 'en', '--flat']), /expected a flat map of strings/);
+  body = '\uFEFF{ "hello.world": "שלום" }\r\n';
+  assert.deepEqual(await run(['pull', '--locale', 'en', '--flat']), { code: 0, stdout: body, stderr: '' });
 });

@@ -308,6 +308,9 @@ with literal dotted keys, such as `{"home.title":"Title"}`. It works with
 `--branch` and `-o`. Without `--flat`, single-locale JSON keeps the API's normal
 nested export behavior. JSON bundles already contain flat JSON, so leave
 `--flat` off when using `--all`. The flag is not available for other formats.
+For single-locale JSON pulls, the CLI rejects invalid UTF-8, malformed JSON or
+non-object responses before writing a file or stdout. With `--flat`, it also
+requires string values. Valid response bytes are forwarded unchanged.
 
 Use `pull -o <file> --no-clobber` to keep existing local files. This works for
 single-locale files and ZIP bundles. Without the flag, exports can overwrite

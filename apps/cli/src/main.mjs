@@ -246,6 +246,17 @@ async function readExport(response) {
   catch { fail('export download was incomplete; check the connection and try again'); }
 }
 
+function validateJsonExport(bytes, flat) {
+  const invalid = () => fail('API returned an invalid JSON export; check the server URL and try again');
+  let value;
+  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  catch { invalid(); }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid();
+  if (flat && Object.values(value).some(entry => typeof entry !== 'string')) {
+    fail('API returned an invalid JSON export: expected a flat map of strings');
+  }
+}
+
 function writeExport(out, data, noClobber) {
   try { writeFileSync(out, data, { flag: noClobber ? 'wx' : 'w' }); }
   catch (error) {
@@ -285,6 +296,7 @@ async function pull() {
   if (!res.ok) fail(`export -> ${res.status}`);
   // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
   const bytes = await readExport(res);
+  if (format === 'json') validateJsonExport(bytes, flat);
   if (out) { writeExport(out, bytes, noClobber); console.log(`wrote ${out} (${locale}, ${format})`); }
   else process.stdout.write(bytes);
 }
