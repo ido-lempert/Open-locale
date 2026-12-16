@@ -216,8 +216,9 @@ try {
   await pg.stop();
   for (const [label, base] of [['direct', direct], ['through nginx', through]]) {
     const unhealthy = await fetch(base+'/health', { signal: AbortSignal.timeout(7000) });
-    assert.ok([500, 503].includes(unhealthy.status), `API health must report the stopped PostgreSQL fixture (${label})`);
-    await unhealthy.arrayBuffer();
+    assert.equal(unhealthy.status, 503, `API health must report HTTP 503 for the stopped PostgreSQL fixture (${label})`);
+    assert.deepEqual(await unhealthy.json(), { status: 'unavailable', db: 'down' });
+    assert.equal(unhealthy.headers.get('cache-control'), 'no-store');
   }
   console.log('PASS the running API reports PostgreSQL downtime directly and through nginx');
   await pg.start();
@@ -227,6 +228,9 @@ try {
   assert.ok(recoveryCode === 0 || recoverySignal === 'SIGTERM', 'API must stop cleanly during database recovery');
   api = launchApi(env);
   await ready(through+'/health', api);
+  const healthy = await fetch(through+'/health', { signal: AbortSignal.timeout(5000) });
+  assert.deepEqual(await healthy.json(), { status: 'ok', db: 'up' });
+  assert.equal(healthy.headers.get('cache-control'), 'no-store');
   const restored = await call(through, `/projects/${id}/export/en?flat=true`, null, accessToken);
   assert.equal(restored.verified, 'through nginx', 'the stored translation must survive the PostgreSQL restart');
   console.log('PASS after PostgreSQL and API restart, nginx serves the stored translation');

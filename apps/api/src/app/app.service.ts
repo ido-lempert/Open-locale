@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from './prisma/prisma.service';
 
 @Injectable()
@@ -9,10 +9,14 @@ export class AppService {
     return { message: 'Hello API' };
   }
 
-  // Liveness for container orchestration: proves the process serves HTTP AND
-  // can reach the database (a wedged pool must read as down, not up).
-  async health(): Promise<{ status: string; db: string }> {
-    await this.prisma.$queryRaw`SELECT 1`;
+  // Readiness for serving requests: HTTP alone is not enough without the DB.
+  async health(): Promise<{ status: 'ok'; db: 'up' }> {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+    } catch {
+      // Public health checks should not expose driver/connection details.
+      throw new ServiceUnavailableException({ status: 'unavailable', db: 'down' });
+    }
     return { status: 'ok', db: 'up' };
   }
 }

@@ -27,7 +27,9 @@ describe('AppService', () => {
     it('health fails closed when the database is wedged', async () => {
       const prisma = (service as never as { prisma: { $queryRaw: jest.Mock } }).prisma;
       prisma.$queryRaw.mockRejectedValueOnce(new Error('connection refused'));
-      await expect(service.health()).rejects.toThrow('connection refused');
+      await expect(service.health()).rejects.toMatchObject({
+        status: 503, response: { status: 'unavailable', db: 'down' },
+      });
     });
   });
 });

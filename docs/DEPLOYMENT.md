@@ -93,7 +93,10 @@ connection the API uses and stops before starting the API if the version
 does not match. Without that setting it still reports the connected major.
 
 The smoke check also stops the disposable PostgreSQL while the API and nginx
-are still running. Both health checks must report the outage. It then starts
+are still running. `/api/health` is a readiness check: it returns HTTP 200
+with `{"status":"ok","db":"up"}` when a database query succeeds, or HTTP 503
+with `{"status":"unavailable","db":"down"}` when it fails. Both responses
+use `Cache-Control: no-store`; they do not include driver errors. It then starts
 PostgreSQL, restarts the API to refresh its database connections, and checks
 that the same session can read the saved translation through nginx. This is a
 manual recovery rehearsal, not an automatic failover test. In one local

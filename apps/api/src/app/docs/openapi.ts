@@ -43,7 +43,14 @@ export const OPENAPI = {
   },
   paths: {
     '/api/openapi.json': { get: pub('This OpenAPI document', 'meta') },
-    '/api/health': { get: pub('Liveness probe: HTTP serving plus a live database round-trip', 'meta') },
+    '/api/health': { get: {
+      ...pub('Readiness probe: HTTP serving plus a live database round-trip', 'meta'),
+      description: 'Unauthenticated and no-store. Does not expose database error details.',
+      responses: {
+        '200': { description: 'Database check passed', content: { 'application/json': { example: { status: 'ok', db: 'up' } } } },
+        '503': { description: 'Database check failed', content: { 'application/json': { example: { status: 'unavailable', db: 'down' } } } },
+      },
+    } },
     '/api/auth/signup': { post: pub('Create an account', 'auth', true) },
     '/api/auth/login': { post: pub('Log in and receive a session JWT', 'auth', true) },
     '/api/auth/2fa/setup': { post: p('Generate a pending TOTP secret (session only; not enabled until verified)', 'auth') },
