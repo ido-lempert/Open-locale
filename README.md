@@ -4572,3 +4572,9 @@ breaks inside quoted text. A malformed entry rejects the whole file.
 The web editor and CLI accept UTF-8 and BOM-marked UTF-16 in single-file iOS
 `.strings` previews and imports. Store-only iOS ZIP imports also accept either
 encoding per locale entry. Other formats still use UTF-8.
+
+An iOS `.stringsdict` import accepts one Apple `NSStringLocalizedFormatKey`
+placeholder such as `%#@files@` with a single matching integer (`d`) plural
+rule. Format text around the placeholder, multiple rules, and DOCTYPE
+declarations remain unsupported. The importer also accepts the existing flat
+plural representation; export still writes that flat representation.

@@ -918,6 +918,22 @@ try {
   check('stringsdict non-string plural value rejects before writing any key', sdNonStringImport.status === 400 &&
     JSON.stringify(sdNonStringImport.json).includes('non-string values') && sdAfterNonString.status === 200 &&
     !sdAfterNonString.json.some(k => ['sd.nonstring', 'sd.valid-sibling'].includes(k.name)));
+  const sdWrapped = format => ({stringsdict: `<plist version="1.0"><dict><key>sd.wrapped</key><dict>
+    <key>NSStringLocalizedFormatKey</key><string>${format}</string><key>files</key><dict>
+    <key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>
+    <key>NSStringFormatValueTypeKey</key><string>d</string><key>one</key><string>%d file</string>
+    <key>other</key><string>%d files</string></dict></dict></dict></plist>`});
+  const sdWrappedPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:sdWrapped('%#@files@')});
+  const sdBeforeWrapped = (await call(`${P}/keys`,{token:at})).json;
+  const sdWrappedWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:sdWrapped('%#@files@')});
+  const sdWrappedRow = (await call(`${P}/keys`,{token:at})).json.find(k=>k.name==='sd.wrapped');
+  const sdWrappedValue = sdWrappedRow?.translations.find(t=>t.localeCode==='he');
+  check('Apple wrapped stringsdict plural previews without writes and imports its one plural rule', sdWrappedPreview.status === 201 &&
+    sdWrappedPreview.json?.keysCreated === 1 && !sdBeforeWrapped.some(k=>k.name==='sd.wrapped') && sdWrappedWrite.status === 201 &&
+    sdWrappedRow?.isPlural && sdWrappedValue?.pluralForms?.one === '%d file' && sdWrappedValue?.pluralForms?.other === '%d files');
+  const sdWrapperBad = await call(`${P}/import/he`, {token:at, method:'POST', body:sdWrapped('Found %#@files@')});
+  check('stringsdict wrapper with surrounding text rejects without changing the stored value', sdWrapperBad.status === 400 &&
+    (await call(`${P}/export/he?flat=true`,{token:at})).json?.['sd.wrapped'] === '%d files');
   const sdBranchOut = await (await fetch(`${API}${P}/export/he/stringsdict?branch=resx-branch`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('stringsdict export scopes to the named branch', !sdBranchOut.includes('sd.cats'), sdBranchOut.slice(0, 200));
 

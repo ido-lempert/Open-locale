@@ -767,7 +767,7 @@ export class TranslationsService {
     if (dto.stringsdict != null) {
       const { plurals, rejected } = parseStringsdict(dto.stringsdict);
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} .stringsdict ${rejected === 1 ? 'entry' : 'entries'} rejected: a missing or malformed <plist> dictionary, non-plural or unknown dict keys, duplicate dict keys, non-string values, inner markup, nested dicts, unresolved character references, and DOCTYPE/entity declarations are not supported`);
+        throw new BadRequestException(`${rejected} .stringsdict ${rejected === 1 ? 'entry' : 'entries'} rejected: a missing or malformed <plist> dictionary, non-plural or unknown dict keys, duplicate dict keys, non-string values, inner markup, unsupported plural wrappers, unresolved character references, and DOCTYPE/entity declarations are not supported`);
       }
       const names = new Set<string>();
       for (const [name] of plurals) {

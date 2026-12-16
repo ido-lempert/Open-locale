@@ -48,6 +48,23 @@ describe('stringsdict plural dictionary values', () => {
   });
 });
 
+describe('stringsdict single wrapped plural rule', () => {
+  const rule = '<dict><key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>' +
+    '<key>NSStringFormatValueTypeKey</key><string>d</string><key>one</key><string>%d item</string>' +
+    '<key>other</key><string>%d items</string></dict>';
+  const wrap = (format: string, name: string, extra = '') => '<plist><dict><key>items</key><dict>' +
+    `<key>NSStringLocalizedFormatKey</key><string>${format}</string><key>${name}</key>${rule}${extra}</dict></dict></plist>`;
+  it('reads one named plural rule from a localized format placeholder', () => {
+    expect(parseStringsdict(wrap('%#@files@','files'))).toEqual({plurals:[['items',{one:'%d item',other:'%d items'}]],rejected:0});
+  });
+  it('rejects surrounding text, missing variables and multiple rules instead of discarding them', () => {
+    for (const xml of [wrap('Found %#@files@','files'), wrap('%#@files@','other'),
+      wrap('%#@files@','files',`<key>another</key>${rule}`), wrap('%#@files@','files').replace('<string>d</string>','<string>ld</string>')]) {
+      expect(parseStringsdict(xml)).toEqual({plurals:[],rejected:1});
+    }
+  });
+});
+
 describe('stringsdict document structure', () => {
   it('requires a complete plist-wrapped dictionary and rejects stray content', () => {
     for (const input of ['<plist><dict></dict>', '<plist></plist>', '<plist><array/></plist>',

@@ -1,11 +1,12 @@
 // iOS .stringsdict interchange. Subset: one-level plural rules only -
 // <key>name</key><dict><key>NSStringFormatSpecTypeKey</key>
 // <string>NSStringPluralRuleType</string> plus CLDR category
-// <key>cat</key><string>text</string> pairs. No width variants, no nested
-// dicts, no DOCTYPE/entity declarations (rejected, consistent with the
+// <key>cat</key><string>text</string> pairs, optionally wrapped in one Apple
+// localized format placeholder and its matching plural-rule dictionary. No
+// width variants or DOCTYPE/entity declarations (consistent with the
 // other XML formats; the emitter therefore omits the plist DOCTYPE so its
-// own output re-imports). NSStringFormatValueTypeKey is accepted and
-// ignored; emitted as "d" by convention.
+// own output re-imports). Wrapped rules require the integer type "d".
+// Legacy flat rules still accept and ignore the type; export emits "d".
 
 import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
 
@@ -29,6 +30,61 @@ export function toStringsdict(plurals: [string, Record<string, string>][]): stri
   return `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n${entries}\n</dict>\n</plist>\n`;
 }
 
+type Dictionary = Map<string, string | Dictionary>;
+
+// Read a bounded dictionary, consuming every field. Only the outer entry
+// may contain a nested dictionary; unknown XML types are never skipped.
+function readDictionary(text: string, offset: number, allowNested: boolean): { fields: Dictionary; end: number } | null {
+  const fields: Dictionary = new Map();
+  const next = /\s*(?:<\/dict\s*>|<key>([^<]*)<\/key>)/y;
+  const value = /\s*(?:<string>([^<]*)<\/string>|<dict>)/y;
+  next.lastIndex = offset;
+  while (next.lastIndex < text.length) {
+    const token = next.exec(text);
+    if (!token) return null;
+    if (token[1] === undefined) return { fields, end: next.lastIndex };
+    if (hasUnresolvableEntity(token[1])) return null;
+    const key = decodeXmlEntities(token[1]);
+    if (fields.has(key)) return null;
+    value.lastIndex = next.lastIndex;
+    const field = value.exec(text);
+    if (!field) return null;
+    if (field[1] !== undefined) {
+      if (hasUnresolvableEntity(field[1])) return null;
+      fields.set(key, decodeXmlEntities(field[1]));
+      next.lastIndex = value.lastIndex;
+    } else {
+      if (!allowNested) return null;
+      const child = readDictionary(text, value.lastIndex, false);
+      if (!child) return null;
+      fields.set(key, child.fields);
+      next.lastIndex = child.end;
+    }
+  }
+  return null;
+}
+
+function readForms(fields: Dictionary): Record<string, string> | null {
+  const format = fields.get('NSStringLocalizedFormatKey');
+  let rule = fields;
+  if (format !== undefined) {
+    const variable = typeof format === 'string' ? /^%#@([A-Za-z_][A-Za-z0-9_]*)@$/.exec(format)?.[1] : undefined;
+    const nested = variable ? fields.get(variable) : undefined;
+    // A single integer rule can be flattened without throwing away text,
+    // another parameter, or a value type the exporter does not preserve.
+    if (fields.size !== 2 || !(nested instanceof Map) || nested.get(VALUE_TYPE_KEY) !== 'd') return null;
+    rule = nested;
+  }
+  if (rule.get(SPEC_KEY) !== 'NSStringPluralRuleType') return null;
+  const forms: Record<string, string> = {};
+  for (const [key, value] of rule) {
+    if (typeof value !== 'string') return null;
+    if (CLDR_ORDER.includes(key)) forms[key] = value;
+    else if (key !== SPEC_KEY && key !== VALUE_TYPE_KEY) return null;
+  }
+  return Object.keys(forms).length > 0 ? forms : null;
+}
+
 export function parseStringsdict(text: string): { plurals: [string, Record<string, string>][]; rejected: number } {
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
@@ -47,30 +103,15 @@ export function parseStringsdict(text: string): { plurals: [string, Record<strin
   const root = /^\s*(?:<\?xml\s+[^<>?]*\?>\s*)?<plist(?:\s+version\s*=\s*(?:"1\.0"|'1\.0'))?\s*>\s*(?:<dict\s*\/>|<dict\s*>([\s\S]*)<\/dict\s*>)\s*<\/plist\s*>\s*$/.exec(text);
   if (!root) return { plurals, rejected: 1 };
   const entries = (root[1] ?? '').trim();
-  const re = /\s*<key>([^<]*)<\/key>\s*<dict>([\s\S]*?)<\/dict>/y;
+  const re = /\s*<key>([^<]*)<\/key>\s*<dict>/y;
   while (re.lastIndex < entries.length) {
     const m = re.exec(entries);
     if (!m) { rejected++; break; }
-    if (hasUnresolvableEntity(m[1])) { rejected++; continue; }
-    const inner = m[2].trim();
-    // Consume the entire dictionary in consecutive key/string pairs. Finding
-    // only the pairs we understand would silently drop non-string forms.
-    const pair = /\s*<key>([^<]*)<\/key>\s*<string>([^<]*)<\/string>/y;
-    const seen = new Set<string>();
-    const forms: Record<string, string> = {};
-    let validSpec = false;
-    let bad = false;
-    while (pair.lastIndex < inner.length) {
-      const field = pair.exec(inner);
-      if (!field) { bad = true; break; }
-      const [, key, raw] = field;
-      if (seen.has(key) || hasUnresolvableEntity(raw)) { bad = true; break; }
-      seen.add(key);
-      if (key === SPEC_KEY) validSpec = raw === 'NSStringPluralRuleType';
-      else if (CLDR_ORDER.includes(key)) forms[key] = decodeXmlEntities(raw);
-      else if (key !== VALUE_TYPE_KEY) { bad = true; break; }
-    }
-    if (bad || !validSpec || Object.keys(forms).length === 0) { rejected++; continue; }
+    const dict = readDictionary(entries, re.lastIndex, true);
+    if (!dict) { rejected++; break; }
+    re.lastIndex = dict.end;
+    const forms = readForms(dict.fields);
+    if (hasUnresolvableEntity(m[1]) || !forms) { rejected++; continue; }
     plurals.push([decodeXmlEntities(m[1]), forms]);
   }
   return { plurals, rejected };
