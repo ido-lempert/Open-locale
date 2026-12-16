@@ -1128,6 +1128,23 @@ try {
       roundtrip.json.translationsUpserted === 0 && values['xml.breaks'] === originalMixedBreaks);
   }
 
+  const paddedKey = 'padded.close';
+  const paddedValue = '  saved & exact  ';
+  for (const [format, text] of [
+    ['xliff', '<xliff version="1.2"><file><body><trans-unit id="padded.close"><source>s</source \t><target>  saved &amp; exact  </target\n></trans-unit\r\n></body></file></xliff>'],
+    ['resx', '<root><data name="padded.close"><value>  saved &amp; exact  </value\t></data\r\n></root>'],
+  ]) {
+    const body = {[format]: text.replace(paddedKey, `${format}.${paddedKey}`)};
+    const key = `${format}.${paddedKey}`;
+    const preview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body });
+    const readAfterPreview = await call(`${xliffCommentBase}/export/en?flat=true`, { token: at });
+    const saved = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body });
+    const after = await call(`${xliffCommentBase}/export/en?flat=true`, { token: at });
+    check(`${format} padded XML closing tags preview and import without trimming values`, preview.status === 201 &&
+      preview.json?.dryRun === true && preview.json?.keysCreated === 1 && readAfterPreview.json?.[key] === undefined &&
+      saved.status === 201 && saved.json?.keysCreated === 1 && after.json?.[key] === paddedValue);
+  }
+
   const wrongVersion = { xliff: `<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en" trgLang="he"><file id="f"><unit id="real"><segment><source>old</source><target>new</target></segment></unit></file></xliff>` };
   const beforeWrong = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const runsBeforeWrong = (await call(`${xliffCommentBase}/imports`, { token: at })).json;

@@ -1,6 +1,11 @@
 import { parseXliff, toXliff } from './xliff';
 
 describe('XLIFF 1.2 interchange', () => {
+  it('accepts XML whitespace before closing brackets without trimming values', () => {
+    const text = '<xliff><trans-unit id="k"><source>s</source \t><target>  saved  </target\n></trans-unit \r\n></xliff>';
+    expect(parseXliff(text)).toEqual({ rows: [['k', '  saved  ']], rejected: 0, skipped: 0 });
+  });
+
   it('decodes numeric character references in a single pass', () => {
     const doc = (id: string, t: string) => `<xliff><trans-unit id="${id}"><source>s</source><target>${t}</target></trans-unit></xliff>`;
     expect(parseXliff(doc('k&#x41;', 'a&#65;&#x20AC;&#10;b&#x1F600;'))).toEqual({ rows: [['kA', 'aA\u20ac\nb\u{1F600}']], rejected: 0, skipped: 0 });

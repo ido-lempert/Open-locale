@@ -1,6 +1,11 @@
 import { parseResx, toResx } from './resx';
 
 describe('RESX (.NET) interchange', () => {
+  it('accepts XML whitespace before closing brackets without trimming values', () => {
+    const text = '<root><data name="k"><value>  saved  </value\t></data \r\n></root>';
+    expect(parseResx(text)).toEqual({ rows: [['k', '  saved  ']], rejected: 0 });
+  });
+
   it('ignores XML comments instead of importing disabled resources', () => {
     expect(parseResx('<root><!-- <data name="disabled"><value>phantom</value></data> --><data name="real"><value>ok</value></data></root>')).toEqual({ rows: [['real', 'ok']], rejected: 0 });
   });

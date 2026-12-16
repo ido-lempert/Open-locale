@@ -16,8 +16,10 @@ export function readXmlTextElement(body: string, name: 'source' | 'target' | 'va
   const attributes = selfClosing ? match[1].slice(0, -1) : match[1];
   if (!readXmlAttributes(attributes, allowed)) return null;
   if (selfClosing) return allowEmptyTag ? '' : null;
-  const close = body.indexOf(`</${name}>`, opening.lastIndex);
-  if (close < 0) return null;
-  const value = body.slice(opening.lastIndex, close);
+  const closing = new RegExp(`</${name}[ \\t\\r\\n]*>`, 'g');
+  closing.lastIndex = opening.lastIndex;
+  const close = closing.exec(body);
+  if (!close) return null;
+  const value = body.slice(opening.lastIndex, close.index);
   return value.includes('<') || hasUnresolvableEntity(value) ? null : value;
 }

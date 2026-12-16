@@ -39,7 +39,7 @@ export function toResx(rows: [string, string][]): string {
   );
 }
 
-const DATA_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/data>)/g;
+const DATA_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/data[ \t\r\n]*>)/g;
 const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space']);
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
 

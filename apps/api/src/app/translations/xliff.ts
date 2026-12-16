@@ -30,7 +30,7 @@ export function toXliff(rows: [string, string][], sourceLanguage: string, target
 }
 
 const XLIFF_12_NAMESPACE = 'urn:oasis:names:tc:xliff:document:1.2';
-const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-unit>)/g;
+const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-unit[ \t\r\n]*>)/g;
 const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
 const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier']);
 

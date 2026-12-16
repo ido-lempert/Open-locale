@@ -4521,3 +4521,7 @@ works; a declared 2.x file no longer looks like a successful empty import.
 An XLIFF import accepts at most one active `<file>` section. Split multi-file
 XLIFF before importing; one upload targets one Open-locale locale, and the
 importer does not merge translations across file sections.
+
+Plain-text XLIFF and RESX imports accept ordinary XML spaces, tabs, and line
+breaks before the closing `>` on supported unit and text tags. This does not
+trim any spaces inside the translation itself.
