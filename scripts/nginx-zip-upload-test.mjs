@@ -9,9 +9,12 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import puppeteer from 'puppeteer-core';
 import EmbeddedPostgres from 'embedded-postgres';
+import { PrismaClient } from '@prisma/client';
 import { checkCompose } from './lib/compose-smoke.mjs';
 const webRoot = resolve('dist/apps/web/browser');
 assert.ok(readFileSync(join(webRoot, 'index.html')).includes('<ol-root'), 'Build the web app first: npx nx build web');
+const expectedMajor = process.env.PG_EXPECTED_MAJOR;
+assert.ok(expectedMajor === undefined || /^[1-9][0-9]?$/.test(expectedMajor), 'PG_EXPECTED_MAJOR must be a positive major version number');
 const serverBin = process.env.PG_SERVER_BIN;
 if (serverBin) for (const command of ['initdb', 'pg_ctl', 'postgres', 'createdb']) {
   assert.ok(existsSync(join(serverBin, command)), `PG_SERVER_BIN must contain ${command}`);
@@ -40,7 +43,6 @@ function localPostgres(server) {
     start() {
       exec('pg_ctl', ['-D', databaseDir, '-l', join(d, 'postgres.log'),
         '-o', `-p ${PG_PORT} -k ${d} -h 127.0.0.1`, '-w', '-t', '10', 'start']);
-      console.log(`Using local ${exec('postgres', ['--version']).trim()}`);
     },
     createDatabase(name) {
       exec('createdb', ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', name],
@@ -88,6 +90,20 @@ try {
     TOTP_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
     PORT: String(apiPort), NODE_ENV: 'production', HOST: '127.0.0.1',
   };
+  // Read server identity through the exact connection supplied to the API.
+  // A binary's --version does not prove which database answered the test.
+  const fixtureDb = new PrismaClient({ datasources: { db: { url: env.DATABASE_URL } } });
+  try {
+    const [identity] = await fixtureDb.$queryRaw`
+      SELECT current_database() AS database,
+             current_setting('server_version_num')::int AS "versionNumber"`;
+    assert.equal(identity?.database, 'ol_nginx', 'must use the disposable nginx fixture database');
+    assert.ok(Number.isInteger(identity?.versionNumber) && identity.versionNumber >= 100000,
+      'fixture PostgreSQL must report a supported server version number');
+    const major = Math.trunc(identity.versionNumber / 10000);
+    if (expectedMajor !== undefined) assert.equal(major, Number(expectedMajor), 'connected fixture PostgreSQL major does not match PG_EXPECTED_MAJOR');
+    console.log(`PASS fixture PostgreSQL reports server major ${major} (server_version_num=${identity.versionNumber})`);
+  } finally { await fixtureDb.$disconnect(); }
   execFileSync('node_modules/.bin/prisma',['migrate','deploy'],{env,stdio:'pipe'});
   api = launchApi(env);
   await ready(direct+'/health', api);

@@ -87,7 +87,10 @@ PostgreSQL. To rehearse with the same major version as Compose, set
 `PG_SERVER_BIN` to a PostgreSQL 16 server/client binary directory. The test
 still creates a disposable local cluster and never uses an existing database. If
 you are using unpacked binaries and `initdb` needs the matching share
-directory, set `PG_SHARE_DIR`.
+directory, set `PG_SHARE_DIR`. Set `PG_EXPECTED_MAJOR=16` for a PostgreSQL 16
+check: the suite queries the running disposable database over the same
+connection the API uses and stops before starting the API if the version
+does not match. Without that setting it still reports the connected major.
 
 ## 5. OTA bundles behind a proxy
 
