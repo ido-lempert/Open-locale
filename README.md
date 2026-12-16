@@ -4555,3 +4555,8 @@ compiler output, run the optional test with an installed
 ```sh
 AAPT2_BIN=/path/to/aapt2 npx nx test api --skipNxCache --runInBand --testPathPatterns=android-compiler.spec
 ```
+
+The iOS `.strings` importer decodes Apple's uppercase `\U` Unicode escapes
+in keys and values. An escaped backslash remains literal; malformed escapes
+and isolated surrogate code units reject the upload rather than changing the
+text. Export still emits UTF-8 characters directly.

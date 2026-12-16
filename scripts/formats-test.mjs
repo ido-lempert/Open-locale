@@ -367,6 +367,19 @@ try {
   check('iOS strings import accepted', impIos.status === 201, JSON.stringify(impIos.json));
   const iosOut = await (await fetch(`${API}${P}/export/he/ios`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('iOS export format', iosOut.includes('"app.title" = "האפליקציה";'), iosOut.split('\n')[0] ?? '');
+  const iosUnicode = {strings:String.raw`"ios\U002Eunicode" = "Espa\U00F1ol \UD83D\UDE00";`};
+  const iosUnicodePreview = await call(`${P}/import/he?dryRun=true`, {token:at,method:'POST',body:iosUnicode});
+  const iosBeforeUnicode = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const iosUnicodeWrite = await call(`${P}/import/he`, {token:at,method:'POST',body:iosUnicode});
+  const iosAfterUnicode = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('iOS Unicode escapes in key and value decode after a read-only preview', iosUnicodePreview.status === 201 &&
+    iosUnicodePreview.json?.keysCreated === 1 && iosBeforeUnicode['ios.unicode'] === undefined && iosUnicodeWrite.status === 201 &&
+    iosAfterUnicode['ios.unicode'] === 'Español 😀');
+  const iosUnicodeCollision = await call(`${P}/import/he`, {token:at,method:'POST',body:{strings:String.raw`"ios.unicode" = "one";
+"ios\U002Eunicode" = "two";`}});
+  check('iOS literal and escaped duplicate keys reject without writes', iosUnicodeCollision.status === 400 &&
+    String(iosUnicodeCollision.json?.message).includes('Duplicate iOS .strings key') &&
+    (await call(`${P}/export/he?flat=true`, {token:at})).json?.['ios.unicode'] === 'Español 😀');
   const badLine = await call(`${P}/import/he`, { token: at, method: 'POST', body: { strings: 'not an entry\n' } });
   check('malformed strings line rejected (400)', badLine.status === 400, String(badLine.status));
   const crossXml = await fetch(`${API}${P}/export/he/android`, { headers: { Authorization: `Bearer ${bt}` } });

@@ -10,11 +10,19 @@ export function toIosStrings(rows: [string, string][]): string {
 
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
-const unesc = (v: string) => {
+const unesc = (v: string): string | null => {
   let out = '';
   for (let i = 0; i < v.length; i++) {
     if (v[i] === '\\' && i + 1 < v.length) {
       const c = v[++i];
+      if (c === 'U') {
+        // Apple .strings uses an uppercase U and one to four hex digits.
+        const hex = /^[0-9A-Fa-f]{1,4}/.exec(v.slice(i + 1, i + 5))?.[0];
+        if (!hex) return null;
+        out += String.fromCharCode(parseInt(hex, 16));
+        i += hex.length;
+        continue;
+      }
       if (c === 'n') { out += '\n'; continue; }
       if (c === 'r') { out += '\r'; continue; }
       if (c === 't') { out += '\t'; continue; }
@@ -25,7 +33,9 @@ const unesc = (v: string) => {
     }
     out += v[i];
   }
-  return out;
+  // In Unicode regex mode paired surrogates are one scalar, so this only
+  // detects isolated code units that cannot be preserved in PostgreSQL text.
+  return /[\uD800-\uDFFF]/u.test(out) ? null : out;
 };
 
 // Replace comments with whitespace, preserving line boundaries and quoted text.
@@ -62,7 +72,10 @@ export function parseIosStrings(text: string): { rows: [string, string][]; rejec
     if (!line.trim()) continue;
     const match = re.exec(line);
     if (!match) { rejected++; continue; }
-    rows.push([unesc(match[1]), unesc(match[2])]);
+    const key = unesc(match[1]);
+    const value = unesc(match[2]);
+    if (key === null || value === null) { rejected++; continue; }
+    rows.push([key, value]);
   }
   rejected += Number(masked.unfinished);
   return { rows, rejected };

@@ -1,5 +1,18 @@
 import { parseIosStrings, toIosStrings } from './ios-strings';
 
+describe('iOS strings Unicode escapes', () => {
+  it('decodes uppercase Unicode escapes in keys and values, including surrogate pairs', () => {
+    const input = String.raw`"app\U002Etitle" = "a\U20 \UD83D\UDE00 \U00F1";`;
+    expect(parseIosStrings(input)).toEqual({rows:[['app.title','a  😀 ñ']],rejected:0});
+  });
+  it('preserves escaped backslashes and refuses malformed Unicode escapes', () => {
+    expect(parseIosStrings(String.raw`"key" = "\\U0041 \u0041";`).rows).toEqual([['key',String.raw`\U0041 \u0041`]]);
+    for (const text of [String.raw`"key" = "\U";`, String.raw`"\UD83D" = "value";`, String.raw`"key" = "\UDE00";`]) {
+      expect(parseIosStrings(text)).toEqual({rows:[],rejected:1});
+    }
+  });
+});
+
 describe('iOS strings comments', () => {
   it('ignores disabled entries and allows trailing comments', () => {
     expect(parseIosStrings('/* disabled\n"ghost" = "bad";\n*/\n"live" = "good"; // note')).toEqual({ rows: [['live', 'good']], rejected: 0 });
