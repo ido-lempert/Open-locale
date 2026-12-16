@@ -4529,3 +4529,9 @@ trim any spaces inside the translation itself.
 XLIFF exports use the saved base-language text from the same branch as
 `<source>` and the chosen locale as `<target>`. A missing base translation
 leaves `<source>` empty. The file still lists keys with a saved target only.
+
+An Android `strings.xml` upload treats a self-closing `<string name="key"/>`
+like an explicit empty string, not a skipped entry. Preview before importing if
+you are unsure which saved strings the file will clear. Plain string names
+can be single- or double-quoted; richer Android resource types and attributes
+remain outside this subset.

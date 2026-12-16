@@ -260,6 +260,20 @@ try {
   check('Android XML export has entities + escapes', xmlOut.includes('<string name="app.title">Rocks &amp; Co</string>') && xmlOut.includes("say \\\"hi\\\"\\nnext"), xmlOut.split("\n").find((l) => l.includes("msg.quote")) ?? "");
   const xmlRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: xmlOut } });
   check('Android export-import roundtrip stable', xmlRound.status === 201 && xmlRound.json.unchangedSkipped >= 2, JSON.stringify(xmlRound.json));
+  const emptyAndroidKey = 'android.explicit-empty';
+  const seedEmptyAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body: { entries:{[emptyAndroidKey]:'Saved text'} } });
+  const selfClosingAndroid = {xml:`<resources><string name = '${emptyAndroidKey}' /></resources>`};
+  const previewEmptyAndroid = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body:selfClosingAndroid });
+  const previewValuesAndroid = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const writeEmptyAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body:selfClosingAndroid });
+  const writtenValuesAndroid = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('Android self-closing string previews a change and writes explicit empty without deleting the key',
+    seedEmptyAndroid.status === 201 && previewEmptyAndroid.status === 201 && previewEmptyAndroid.json?.dryRun === true &&
+    previewEmptyAndroid.json?.translationsUpserted === 1 && previewValuesAndroid[emptyAndroidKey] === 'Saved text' &&
+    writeEmptyAndroid.status === 201 && writeEmptyAndroid.json?.translationsUpserted === 1 && writtenValuesAndroid[emptyAndroidKey] === '');
+  const invalidEmptyAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body:{xml:'<resources><string name="android.do-not-write">new</string><string/></resources>'} });
+  check('Android nameless self-closing string rejects the mixed upload before any write', invalidEmptyAndroid.status === 400 &&
+    (await call(`${P}/export/he?flat=true`, {token:at})).json?.['android.do-not-write'] === undefined);
   const noRootXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<xliff version="1.2"><file><body><trans-unit id="android.noroot"><source>s</source><target>t</target></trans-unit></body></file></xliff>' } });
   check('Android import without a <resources> root rejected (400)', noRootXml.status === 400, String(noRootXml.status));
   const nested = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<resources><string name="x">a <b>bold</b></string></resources>' } });

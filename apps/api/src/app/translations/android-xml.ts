@@ -1,4 +1,5 @@
 // Android strings.xml interchange. Subset: <string name="...">text</string> entries
+// and self-closing named strings for explicitly empty values,
 // plus <plurals name="..."><item quantity="...">text</item></plurals> where quantity
 // is one of the six CLDR categories (zero/one/two/few/many/other). Keys with dots
 // are legal Android names, so mapping is 1:1. No string-array, no inner markup, no
@@ -6,6 +7,7 @@
 // Escaping follows Android conventions: XML entities plus backslash-escaped quotes,
 // newlines written as the two-character sequence \n.
 
+import { readXmlAttributes } from './xml-attributes';
 import { decodeXmlEntities } from './xml-entities';
 
 const xmlEscape = (v: string) =>
@@ -77,17 +79,21 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
     // of silently importing zero keys (wrong-format file pick).
     return { rows, plurals, rejected: 1 };
   }
-  // Linear scan for <string name="...">...</string>; inner markup unsupported.
-  const re = /<string\s+name="([^"]*)"\s*>([\s\S]*?)<\/string>/g;
+  // Only named plain strings are supported. A self-closing named tag has
+  // the same explicit empty value as <string name="..."></string>.
+  const re = /<string(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/string[ \t\r\n]*>)/g;
+  const stringAttributes = new Set(['name']);
   let m: RegExpExecArray | null;
   let matched = 0;
   while ((m = re.exec(text)) !== null) {
     matched++;
-    if (/<[a-zA-Z/]/.test(m[2])) { rejected++; continue; } // inner markup unsupported
-    rows.push([xmlUnescape(m[1]), unescapeValue(m[2])]);
+    const name = readXmlAttributes(m[1], stringAttributes)?.get('name');
+    const value = m[2] ?? '';
+    if (name === undefined || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
+    rows.push([xmlUnescape(name), unescapeValue(value)]);
   }
-  // <string> elements the pattern could not parse at all (extra attributes, unclosed)
-  const attempted = (text.match(/<string[\s>]/g) ?? []).length;
+  // Count malformed and nameless tags instead of silently dropping them.
+  const attempted = (text.match(/<string(?=[ \t\r\n/>]|$)/g) ?? []).length;
   rejected += Math.max(0, attempted - matched);
   // <plurals name="..."><item quantity="cat">text</item>*</plurals>: quantity must
   // be a CLDR category, unique within the element; inner markup unsupported.

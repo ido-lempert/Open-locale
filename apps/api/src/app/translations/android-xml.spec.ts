@@ -1,5 +1,17 @@
 import { parseAndroidXml, toAndroidXml } from './android-xml';
 
+describe('Android plain string syntax', () => {
+  it('accepts self-closing strings as explicit empty and parses quoted names', () => {
+    const text = `<resources><string name='blank' /><string name = "quoted&#46;name">  exact  </string \t></resources>`;
+    expect(parseAndroidXml(text)).toEqual({rows:[['blank', ''], ['quoted.name', '  exact  ']], plurals:[], rejected:0});
+  });
+  it('counts a nameless or unsupported self-closing string as rejected', () => {
+    for (const node of ['<string/>', '<string name="k" name="other"/>', '<string name="k" translatable="false"/>']) {
+      expect(parseAndroidXml(`<resources>${node}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
+    }
+  });
+});
+
 describe('Android XML comments', () => {
   it('does not parse disabled resources or a commented root', () => {
     expect(parseAndroidXml('<resources><!-- <string name="ghost">bad</string> --><string name="live">good</string></resources>')).toEqual({ rows: [['live', 'good']], plurals: [], rejected: 0 });
