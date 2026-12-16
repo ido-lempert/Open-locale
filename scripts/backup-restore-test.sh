@@ -87,3 +87,29 @@ grep -q 'backup_missing_table' "$work/rejected.log"
 remaining=$(pg psql -X --dbname=service=rejected -Atc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
 [[ $remaining -eq 0 ]] || { echo 'FAIL corrupted dump left a partially restored database' >&2; exit 1; }
 echo 'PASS invalid SQL rolls back the entire plain dump restore'
+
+# A fresh deployment can use a different database role. Give the restore role
+# ownership of only its target database and no membership in the source role.
+pg psql -X --dbname=service=source --set=ON_ERROR_STOP=1 <<'SQL'
+\getenv role_password PGPASSWORD
+CREATE ROLE restore_owner LOGIN PASSWORD :'role_password';
+CREATE ROLE backup_observer;
+CREATE DATABASE backup_portable OWNER restore_owner;
+GRANT SELECT ON translations TO backup_observer;
+SQL
+printf '[portable]\nhost=127.0.0.1\nport=%s\nuser=restore_owner\ndbname=backup_portable\n' "$port" >> "$config"
+role_rc=0; restore portable "$work/backup.sql" > "$work/role-rejected.log" 2>&1 || role_rc=$?
+[[ $role_rc -eq 3 ]] && grep -Eq 'must (be member of|be able to SET ROLE) "?fixture"?' "$work/role-rejected.log" || {
+  echo 'FAIL expected a source ownership error under the different restore role' >&2
+  tail -10 "$work/role-rejected.log"
+  exit 1
+}
+echo 'PASS regular backup requires the source owner or sufficient privileges'
+source_grant=$(pg psql -X --dbname=service=source -Atc "SELECT has_table_privilege('backup_observer', 'translations', 'SELECT')")
+[[ $source_grant == t ]] || { echo 'FAIL source grant is missing from the fixture' >&2; exit 1; }
+
+( set -C; pg pg_dump --no-owner --no-privileges --dbname=service=source > "$work/portable.sql" )
+restore portable "$work/portable.sql" > "$work/portable.log" 2>&1 || { tail -15 "$work/portable.log"; exit 1; }
+portable=$(pg psql -X --dbname=service=portable -Atc "SELECT current_user, pg_get_userbyid(relowner), has_table_privilege('backup_observer', 'translations', 'SELECT'), (SELECT count(*) FROM translations WHERE status = 'REVIEWED' AND version = 3) FROM pg_class WHERE oid = 'translations'::regclass")
+[[ $portable == 'restore_owner|restore_owner|f|1' ]] || { echo 'FAIL portable restore ownership, grants, or translation did not match' >&2; exit 1; }
+echo 'PASS portable backup restores the translation under the new owner without source grants'

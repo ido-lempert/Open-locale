@@ -151,13 +151,29 @@ restore instead of leaving a partially loaded database. After a successful
 restore, check a known project and its translations in the test database
 before relying on the backup.
 
+If the test environment uses a different database role, you can create a
+portable copy for that environment. This keeps table data and schema, but
+omits source ownership and grants; it is not a backup of your access rules.
+Keep the regular dump if those rules matter.
+
+    (umask 077; set -C; docker compose exec -T db sh -c 'exec pg_dump --no-owner --no-privileges -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-portable.sql)
+
+Verify the `openlocale-restore` connection points to the separate empty test
+database and connects as the intended owner before restoring `backup-portable.sql`
+with the same `psql` options. Objects created by this restore belong to that
+role. Reapply any required database grants explicitly. PostgreSQL role
+definitions are cluster-level and are not part of either per-database dump.
+
 For a dry rehearsal with fixture data, use `npm run test:backup-restore` on
 a dev machine with matching PostgreSQL server and client tools. It launches
 a disposable local server. It checks that a reviewed plural translation
-and the migration history restore, and that invalid SQL rolls back. It does
-not read your backups or run Compose. If the server binaries are not in the
-directory from `pg_config --bindir`, set `PG_SERVER_BIN` to their directory.
-The rehearsal has passed on PostgreSQL 14 and 16. The PostgreSQL 16 run used
-a local server, not the Compose image.
+and the migration history restore, that invalid SQL rolls back, and that
+a portable copy restores under a different non-superuser without the source
+grants. It does not read your backups or run Compose. If the server binaries
+are not in the directory from `pg_config --bindir`, set `PG_SERVER_BIN` to
+their directory.
+The ordinary restore rehearsal has passed on PostgreSQL 14 and 16. The
+portable restore has been verified on local PostgreSQL 16, not the Compose
+image.
 
 `docker compose down` keeps the volume; `docker compose down -v` deletes it.
