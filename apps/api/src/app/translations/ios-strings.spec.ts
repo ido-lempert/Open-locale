@@ -26,6 +26,14 @@ describe('iOS strings comments', () => {
     expect(parseIosStrings('"a"\n= "b";').rejected).toBeGreaterThan(0);
     expect(parseIosStrings('"a" = "line1\nline2";').rejected).toBeGreaterThan(0);
   });
+  it('accepts multiple complete entries on one line, including semicolons inside values', () => {
+    expect(parseIosStrings('"a" = "a;b"; /* note */ "b" = "";"c" = "last"; // trailing'))
+      .toEqual({ rows:[['a','a;b'],['b',''],['c','last']], rejected:0 });
+  });
+  it('does not accept a valid prefix of a malformed compact line', () => {
+    expect(parseIosStrings('"ok" = "value"; "not finished" = "tail"'))
+      .toEqual({ rows:[], rejected:1 });
+  });
   it('rejects unfinished block comment even if it masks a valid-looking entry', () => {
     expect(parseIosStrings('/*\n"ghost" = "bad";').rejected).toBeGreaterThan(0);
   });

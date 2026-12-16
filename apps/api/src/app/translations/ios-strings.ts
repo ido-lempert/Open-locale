@@ -65,17 +65,24 @@ export function parseIosStrings(text: string): { rows: [string, string][]; rejec
   const rows: [string, string][] = [];
   let rejected = 0;
   const masked = maskComments(text);
-  // Match each physical line separately: whitespace must never join entries
-  // across line boundaries. Masked comments can precede the opening quote.
-  const re = /^[ \t\ufeff]*"((?:[^"\\]|\\.)*)"[ \t]*=[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*;[ \t]*$/;
+  // Each entry must fit on one physical line. A sticky cursor accepts
+  // adjacent entries without skipping malformed text between them.
+  const entry = /[ \t\ufeff]*"((?:[^"\\]|\\.)*)"[ \t]*=[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*;[ \t]*/y;
   for (const line of masked.text.split(/\r\n|\r|\n/)) {
     if (!line.trim()) continue;
-    const match = re.exec(line);
-    if (!match) { rejected++; continue; }
-    const key = unesc(match[1]);
-    const value = unesc(match[2]);
-    if (key === null || value === null) { rejected++; continue; }
-    rows.push([key, value]);
+    const beforeLine = rows.length;
+    entry.lastIndex = 0;
+    while (entry.lastIndex < line.length) {
+      const match = entry.exec(line);
+      const key = match && unesc(match[1]);
+      const value = match && unesc(match[2]);
+      if (key === null || value === null) {
+        rows.length = beforeLine;
+        rejected++;
+        break;
+      }
+      rows.push([key, value]);
+    }
   }
   rejected += Number(masked.unfinished);
   return { rows, rejected };

@@ -380,6 +380,17 @@ try {
   check('iOS literal and escaped duplicate keys reject without writes', iosUnicodeCollision.status === 400 &&
     String(iosUnicodeCollision.json?.message).includes('Duplicate iOS .strings key') &&
     (await call(`${P}/export/he?flat=true`, {token:at})).json?.['ios.unicode'] === 'Español 😀');
+  const compactStrings = {strings:'"ios.compact.first" = "section;one"; /* translator note */ "ios.compact.second" = "section two";'};
+  const compactPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:compactStrings});
+  const compactBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const compactWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:compactStrings});
+  const compactAfter = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('iOS compact strings preview and import every complete semicolon-terminated entry', compactPreview.status === 201 &&
+    compactPreview.json?.keysCreated === 2 && compactBefore['ios.compact.first'] === undefined && compactWrite.status === 201 &&
+    compactAfter['ios.compact.first'] === 'section;one' && compactAfter['ios.compact.second'] === 'section two');
+  const badCompact = await call(`${P}/import/he`, {token:at, method:'POST', body:{strings:'"ios.compact.first" = "changed"; "bad tail" = "unterminated entry"'}});
+  check('iOS malformed compact tail rejects the whole file without accepting a valid prefix', badCompact.status === 400 &&
+    (await call(`${P}/export/he?flat=true`, {token:at})).json?.['ios.compact.first'] === 'section;one');
   const badLine = await call(`${P}/import/he`, { token: at, method: 'POST', body: { strings: 'not an entry\n' } });
   check('malformed strings line rejected (400)', badLine.status === 400, String(badLine.status));
   const crossXml = await fetch(`${API}${P}/export/he/android`, { headers: { Authorization: `Bearer ${bt}` } });
