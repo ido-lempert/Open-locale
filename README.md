@@ -4561,7 +4561,7 @@ in keys and values. An escaped backslash remains literal; malformed escapes
 and isolated surrogate code units reject the upload rather than changing the
 text. Export still emits UTF-8 characters directly.
 
-An iOS `.strings` import accepts multiple complete quoted entries on the
-same line, each ending in a semicolon. An individual entry still must fit on
-one physical line. A malformed entry rejects the file rather than importing
-only the valid prefix.
+An iOS `.strings` import accepts multiple entries per line and line breaks
+between entry tokens. Quote every key and value, end each entry with a
+semicolon, and use escapes for line breaks inside quoted text. A malformed
+entry rejects the file rather than importing only the valid prefix.

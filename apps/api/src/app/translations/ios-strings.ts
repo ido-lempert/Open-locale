@@ -1,4 +1,4 @@
-// iOS .strings interchange: "key" = "value"; lines, C-style escaping.
+// iOS .strings interchange: quoted "key" = "value"; entries, C-style escaping.
 // Keys with dots are quoted so mapping is 1:1.
 
 const esc = (v: string) =>
@@ -63,27 +63,19 @@ function maskComments(text: string): { text: string; unfinished: boolean } {
 
 export function parseIosStrings(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
-  let rejected = 0;
   const masked = maskComments(text);
-  // Each entry must fit on one physical line. A sticky cursor accepts
-  // adjacent entries without skipping malformed text between them.
-  const entry = /[ \t\ufeff]*"((?:[^"\\]|\\.)*)"[ \t]*=[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*;[ \t]*/y;
-  for (const line of masked.text.split(/\r\n|\r|\n/)) {
-    if (!line.trim()) continue;
-    const beforeLine = rows.length;
-    entry.lastIndex = 0;
-    while (entry.lastIndex < line.length) {
-      const match = entry.exec(line);
-      const key = match && unesc(match[1]);
-      const value = match && unesc(match[2]);
-      if (key === null || value === null) {
-        rows.length = beforeLine;
-        rejected++;
-        break;
-      }
-      rows.push([key, value]);
-    }
+  if (masked.unfinished) return { rows: [], rejected: 1 };
+  const input = masked.text.trimEnd();
+  // Line breaks can separate tokens, but not appear inside a quoted key
+  // or value. A sticky cursor never skips malformed text between entries.
+  const entry = /[ \t\r\n\ufeff]*"((?:[^"\\\r\n]|\\.)*)"[ \t\r\n]*=[ \t\r\n]*"((?:[^"\\\r\n]|\\.)*)"[ \t\r\n]*;/y;
+  while (entry.lastIndex < input.length) {
+    const match = entry.exec(input);
+    if (!match) return { rows: [], rejected: 1 };
+    const key = unesc(match[1]);
+    const value = unesc(match[2]);
+    if (key === null || value === null) return { rows: [], rejected: 1 };
+    rows.push([key, value]);
   }
-  rejected += Number(masked.unfinished);
-  return { rows, rejected };
+  return { rows, rejected: 0 };
 }

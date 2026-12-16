@@ -391,6 +391,16 @@ try {
   const badCompact = await call(`${P}/import/he`, {token:at, method:'POST', body:{strings:'"ios.compact.first" = "changed"; "bad tail" = "unterminated entry"'}});
   check('iOS malformed compact tail rejects the whole file without accepting a valid prefix', badCompact.status === 400 &&
     (await call(`${P}/export/he?flat=true`, {token:at})).json?.['ios.compact.first'] === 'section;one');
+  const splitStrings = {strings:'"ios.split" /* translator\n notes */\r\n=\n"words stay together"\n;'};
+  const splitPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:splitStrings});
+  const splitBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const splitWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:splitStrings});
+  const splitAfter = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('iOS line breaks between entry tokens preview without writing and import the exact value', splitPreview.status === 201 &&
+    splitPreview.json?.keysCreated === 1 && splitBefore['ios.split'] === undefined && splitWrite.status === 201 && splitAfter['ios.split'] === 'words stay together');
+  const splitQuoted = await call(`${P}/import/he`, {token:at, method:'POST', body:{strings:'"ios.split" = "line one\nline two";'}});
+  check('iOS literal line break inside a quoted token stays out of the supported subset', splitQuoted.status === 400 &&
+    (await call(`${P}/export/he?flat=true`, {token:at})).json?.['ios.split'] === 'words stay together');
   const badLine = await call(`${P}/import/he`, { token: at, method: 'POST', body: { strings: 'not an entry\n' } });
   check('malformed strings line rejected (400)', badLine.status === 400, String(badLine.status));
   const crossXml = await fetch(`${API}${P}/export/he/android`, { headers: { Authorization: `Bearer ${bt}` } });

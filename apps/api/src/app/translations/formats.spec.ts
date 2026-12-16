@@ -27,9 +27,9 @@ describe('ios-strings', () => {
     ];
     expect(parseIosStrings(toIosStrings(rows)).rows).toEqual(rows);
   });
-  it('rejects malformed lines, tolerates comments', () => {
+  it('rejects a malformed file without keeping staged entries', () => {
     const { rows, rejected } = parseIosStrings('// comment\n"a" = "b";\nnot an entry\n');
-    expect(rows).toEqual([['a', 'b']]);
+    expect(rows).toEqual([]);
     expect(rejected).toBe(1);
   });
 });

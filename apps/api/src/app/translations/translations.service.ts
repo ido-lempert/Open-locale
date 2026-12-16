@@ -748,7 +748,7 @@ export class TranslationsService {
     if (dto.strings != null) {
       const { rows, rejected } = parseIosStrings(dto.strings);
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} line(s) are not valid "key" = "value"; entries`);
+        throw new BadRequestException('Invalid iOS .strings file. Quote each key and value, end each entry with a semicolon, and escape line breaks inside quotes.');
       }
       const names = new Set<string>();
       for (const [name] of rows) {
