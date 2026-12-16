@@ -4580,3 +4580,7 @@ unsupported. The importer ignores the standard Apple plist declaration
 without fetching its DTD, and still rejects other declarations. It also
 accepts the existing flat plural representation. New `.stringsdict` exports use the Apple wrapper
 with the integer variable named `count`.
+
+A self-closing `<string/>` in a supported `.stringsdict` plural rule is an
+explicit empty value, not a missing form. Use preview if you are unsure which
+saved values an import will clear.

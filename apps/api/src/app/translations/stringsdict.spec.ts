@@ -39,6 +39,15 @@ describe('stringsdict plural dictionary values', () => {
     expect(parseStringsdict(document('<key>one</key><integer>1</integer><key>other</key><string>items</string>')))
       .toEqual({ plurals: [], rejected: 1 });
   });
+  it('reads a self-closing plural string as explicitly empty', () => {
+    const xml = document('<key>one</key><string>single</string><key>other</key><string />');
+    expect(parseStringsdict(xml)).toEqual({plurals:[['count',{one:'single',other:''}]],rejected:0});
+  });
+  it('does not confuse self-closing non-strings or a duplicate empty form with a valid string', () => {
+    for (const fields of ['<key>other</key><dict/>', '<key>other</key><string/><key>other</key><string>duplicate</string>']) {
+      expect(parseStringsdict(document(fields))).toEqual({plurals:[],rejected:1});
+    }
+  });
   it('keeps empty string forms and accepts the spec and forms in any order', () => {
     const input = '<plist><dict><key>count</key><dict><key>other</key><string></string>' +
       '<key>NSStringFormatValueTypeKey</key><string>ld</string>' +

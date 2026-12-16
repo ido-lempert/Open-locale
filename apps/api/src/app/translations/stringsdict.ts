@@ -38,7 +38,7 @@ type Dictionary = Map<string, string | Dictionary>;
 function readDictionary(text: string, offset: number, allowNested: boolean): { fields: Dictionary; end: number } | null {
   const fields: Dictionary = new Map();
   const next = /\s*(?:<\/dict\s*>|<key>([^<]*)<\/key>)/y;
-  const value = /\s*(?:<string>([^<]*)<\/string>|<dict>)/y;
+  const value = /\s*(?:<string>([^<]*)<\/string>|(<string[ \t\n]*\/>)|<dict>)/y;
   next.lastIndex = offset;
   while (next.lastIndex < text.length) {
     const token = next.exec(text);
@@ -50,9 +50,11 @@ function readDictionary(text: string, offset: number, allowNested: boolean): { f
     value.lastIndex = next.lastIndex;
     const field = value.exec(text);
     if (!field) return null;
-    if (field[1] !== undefined) {
-      if (hasUnresolvableEntity(field[1])) return null;
-      fields.set(key, decodeXmlEntities(field[1]));
+    if (field[1] !== undefined || field[2] !== undefined) {
+      // A self-closing string is explicitly empty, not a missing field.
+      const raw = field[1] ?? '';
+      if (hasUnresolvableEntity(raw)) return null;
+      fields.set(key, decodeXmlEntities(raw));
       next.lastIndex = value.lastIndex;
     } else {
       if (!allowNested) return null;

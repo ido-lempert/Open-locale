@@ -948,6 +948,14 @@ try {
   const sdDuplicateHeader = await call(`${P}/import/he`, {token:at, method:'POST', body:{stringsdict:plistDeclaration + declaredPlist.stringsdict.replace('<?xml version="1.0"?>\n','').replace('sd.appleheader','sd.repeatedheader')}});
   check('duplicate Apple plist declarations reject without writing a key', sdDuplicateHeader.status === 400 &&
     (await call(`${P}/export/he?flat=true`, {token:at})).json?.['sd.repeatedheader'] === undefined);
+  const sdEmpty = {stringsdict:sdWrapped('%#@files@').stringsdict.replace('<string>%d files</string>','<string />')};
+  const sdEmptyPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:sdEmpty});
+  const sdBeforeEmpty = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const sdEmptyWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:sdEmpty});
+  const sdEmptyForms = (await call(`${P}/keys`, {token:at})).json.find(k=>k.name==='sd.wrapped')?.translations.find(t=>t.localeCode==='he');
+  check('stringsdict self-closing string imports as explicit empty without removing the plural form', sdEmptyPreview.status === 201 &&
+    sdEmptyPreview.json?.translationsUpserted === 1 && sdBeforeEmpty['sd.wrapped'] === '%d files' && sdEmptyWrite.status === 201 &&
+    sdEmptyForms?.value === '' && sdEmptyForms?.pluralForms?.other === '' && sdEmptyForms?.pluralForms?.one === '%d file');
   const sdBranchOut = await (await fetch(`${API}${P}/export/he/stringsdict?branch=resx-branch`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('stringsdict export scopes to the named branch', !sdBranchOut.includes('sd.cats'), sdBranchOut.slice(0, 200));
 
