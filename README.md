@@ -236,7 +236,10 @@ translation without overwriting a newer edit or a replacement row, pass the
 `expectedVersion` and `expectedRowId` from the same previously loaded
 translation (its `version` and `rowId`). A conflict returns HTTP 409; re-read
 and review before trying again. Version alone does not detect a replaced row
-at the same version. Omitting both keeps the existing unconditional behavior.
+at the same version. Omitting both keeps the existing unconditional behavior. TypeScript
+callers get the stored `TranslationRow` shape from `keys.list` and
+`translations.put`, including the version, row ID and nullable plural forms.
+The declarations do not decode or validate the server response at runtime.
 
 ## CLI
 

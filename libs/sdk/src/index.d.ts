@@ -23,6 +23,40 @@ export type TranslationPutOptions = BranchOpts & {
   /** Pair a previously loaded row identity with its positive version. */
   | { expectedVersion: number; expectedRowId: string }
 );
+/** An existing stored translation, as returned by key reads and translation saves. */
+export interface TranslationRow {
+  keyId: string;
+  projectId: string;
+  localeCode: string;
+  value: string;
+  /** May be a project-defined status. */
+  status: string;
+  /** Use the version with the row ID from the same read for a guarded update. */
+  version: number;
+  rowId: string;
+  pluralForms: Record<string, string> | null;
+  mtScore: number | null;
+  mtProvider: string | null;
+  /** Serialized timestamp, not a Date instance. */
+  updatedAt: string;
+}
+export interface ProjectKey {
+  id: string;
+  projectId: string;
+  branchId: string;
+  name: string;
+  description: string;
+  isPlural: boolean;
+  maxLength: number | null;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  revision: number;
+  translations: TranslationRow[];
+}
+export interface ProjectKeyListRow extends ProjectKey {
+  _count: { comments: number; screenshots: number };
+}
 export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 /** Escape hatch for endpoints without a named helper. `raw` returns the Response. */
 export interface RequestOptions { method?: string; body?: unknown; raw?: boolean; }
@@ -53,12 +87,12 @@ export interface OpenLocaleClient {
     get: (projectId: string) => Promise<any>;
   };
   keys: {
-    list: (projectId: string, opts?: KeysListOptions) => Promise<any[]>;
-    create: (projectId: string, name: string, opts?: KeyCreateOptions) => Promise<any>;
+    list: (projectId: string, opts?: KeysListOptions) => Promise<ProjectKeyListRow[]>;
+    create: (projectId: string, name: string, opts?: KeyCreateOptions) => Promise<ProjectKey>;
   };
   translations: {
     get: (projectId: string, locale: string, opts?: BranchOpts) => Promise<Record<string, string>>;
-    put: (projectId: string, keyId: string, locale: string, value: string, opts?: TranslationPutOptions) => Promise<any>;
+    put: (projectId: string, keyId: string, locale: string, value: string, opts?: TranslationPutOptions) => Promise<TranslationRow>;
   };
   ota: {
     latest: (projectId: string, locale: string, opts?: OtaOptions) => Promise<OtaPull>;

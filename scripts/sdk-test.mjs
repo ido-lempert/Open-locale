@@ -1044,6 +1044,20 @@ try {
   check('SDK mismatched identity at the same version rejects and preserves the row', wrongIdentity instanceof OpenLocaleError && wrongIdentity.status === 409 &&
     finalGuarded?.rowId === createOnly.rowId && finalGuarded.version === 2 && finalGuarded.value === 'second');
 
+  // Ground the SDK declarations in the actual JSON from list/create/put.
+  const typedKey = (await ol.keys.list(proj.id, { branch: 'sdk-branch', search: 'sdk.plural-items' }))[0];
+  const typedRows = [updatedGuarded, ...typedKey.translations];
+  check('SDK declared translation fields match read and save JSON', typedRows.length === 3 && typedRows.every(row =>
+    row.keyId === plural.id && row.projectId === proj.id && typeof row.rowId === 'string' && Number.isInteger(row.version) &&
+    typeof row.localeCode === 'string' && typeof row.value === 'string' && typeof row.status === 'string' &&
+    typeof row.updatedAt === 'string' && row.mtScore === null && row.mtProvider === null) &&
+    typedRows.find(row => row.localeCode === 'en')?.pluralForms?.other === 'many items' && updatedGuarded.pluralForms === null);
+  check('SDK declared list-only counts and key metadata match create and list JSON', !Object.hasOwn(plural, '_count') &&
+    Array.isArray(plural.translations) && typedKey._count.comments === 0 && typedKey._count.screenshots === 0 &&
+    [plural, typedKey].every(row => row.id === plural.id && row.projectId === proj.id && typeof row.branchId === 'string' &&
+      typeof row.description === 'string' && typeof row.createdAt === 'string' && typeof row.updatedAt === 'string' &&
+      Number.isInteger(row.revision) && row.maxLength === null && Array.isArray(row.tags)));
+
   // Errors carry status and path, not just a message.
   const err = await ol.projects.get('00000000-0000-0000-0000-000000000000').then(() => null).catch((e) => e);
   check('errors are OpenLocaleError with status and path', err instanceof OpenLocaleError && err.status === 404 && err.path.includes('/projects/'), String(err));

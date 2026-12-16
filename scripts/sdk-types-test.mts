@@ -17,3 +17,26 @@ const missing: OtaPull = { notModified: false, etag: null, sha256: null };
 // @ts-expect-error304 cannot carry fresh bundle.
 const wrong: OtaPull = { notModified: true, etag: null, sha256: null, bundle: { version: 1, branch: 'main', translations: {} } };
 void check; void missing; void wrong;
+
+async function checkTranslationReadThenWrite(): Promise<void> {
+  const keys = await client.keys.list('project', { branch: 'main' });
+  const key = keys.find(k => k.name === 'cart.items');
+  const translation = key?.translations.find(row => row.localeCode === 'en');
+  if (!key || !translation) return;
+  const updated = await client.translations.put('project', key.id, 'en', 'Items', {
+    expectedVersion: translation.version, expectedRowId: translation.rowId,
+  });
+  const rowId: string = updated.rowId;
+  const count: number = key._count.comments;
+  const forms: Record<string, string> | null = updated.pluralForms;
+  void rowId; void count; void forms;
+  // @ts-expect-error row ID is not a number.
+  const badRow: number = updated.rowId;
+  // @ts-expect-error translation rows have a version, not the key revision.
+  const badVersion: number = translation.revision;
+  const created = await client.keys.create('project', 'brand.new');
+  // @ts-expect-error create does not include the list-only counts.
+  void created._count;
+  void badRow; void badVersion;
+}
+void checkTranslationReadThenWrite;
