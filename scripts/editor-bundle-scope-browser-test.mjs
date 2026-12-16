@@ -76,6 +76,25 @@ try {
   await page.$eval('[aria-label="alpha in en"]',e=>{e.value='Existing local draft';e.dispatchEvent(new Event('input',{bubbles:true}));});await pick();await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('Bundle import unavailable'));check('dirty local draft blocks bundle before request',imports===0&&puts===0);await page.screenshot({path:'/downloads/editor-bundle-draft-blocked.png',fullPage:false});
   await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');await pick();for(let n=0;n<100&&!held;n++)await new Promise(r=>setTimeout(r,20));if(!held)throw new Error('bundle POST not held');await page.waitForSelector('[name=importPending]');check('bundle shares pending controls with both single-file inputs',await page.$eval('[name=bundleFile]',e=>e.disabled)&&await page.$eval('[name=importFile]',e=>e.disabled)&&await page.$eval('[name=previewFile]',e=>e.disabled));await page.click('[aria-label="alpha in en"]');await page.keyboard.down('Control');await page.keyboard.press('KeyA');await page.keyboard.up('Control');await page.keyboard.type('Typed during bundle');await page.click('[name=newKey]');const before=reads;await held.continue();await page.waitForSelector('[name=retryKeys]');const keys=await call(`${P}/keys`,null,token);check('confirmed bundle keeps newer draft/no reload while DB receives bundle source',puts===0&&reads===before&&await page.$eval('[aria-label="alpha in en"]',e=>e.value==='Typed during bundle')&&keys[0].translations.find(t=>t.localeCode==='en').value==='Bundle source'&&await page.$eval('.notice',e=>e.textContent.includes('not rolled back')&&e.textContent.includes('Local values were kept')));await page.screenshot({path:'/downloads/editor-bundle-draft-retained.png',fullPage:false});
   await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');failImport=true;await pick();await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('Bundle import result could not be confirmed'));await pick();await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('Bundle import unavailable'));check('unknown bundle marks grid unconfirmed and blocks blind replay',imports===2&&!!await page.$('[name=retryKeys]')&&!(await page.$eval('main',e=>e.innerText)).includes('PRIVATE_'));
+  // Simulate a malformed successful response without sending this POST to the server.
+  await page.reload({waitUntil:'networkidle0'});
+  await page.waitForSelector('[aria-label="alpha in en"]');
+  held = null;
+  failImport = false;
+  const beforeMalformed = JSON.stringify(await call(`${P}/keys`,null,token));
+  const counts = { imports, reads };
+  await pick();
+  for (let n = 0; n < 100 && !held; n++) await new Promise(r => setTimeout(r,20));
+  if (!held) throw new Error('malformed receipt POST was not held');
+  await held.respond({status:200,contentType:'application/json',body:JSON.stringify({
+    format:'json',branch:'main',imported:[{locale:'en',keysCreated:1}],skipped:[],failedLocales:[],
+  })});
+  await page.waitForFunction(() => document.querySelector('.error')?.textContent.includes('Bundle import result could not be confirmed'));
+  check('malformed 200 bundle receipt claims no result, does not reload or replay, and marks grid unconfirmed',
+    imports === counts.imports + 1 && reads === counts.reads && !!await page.$('[name=retryKeys]') && !await page.$('.notice') &&
+    JSON.stringify(await call(`${P}/keys`,null,token)) === beforeMalformed);
+  await page.$eval('.error', e => e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-bundle-malformed-receipt.png'});
   check('no bundle continuation runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

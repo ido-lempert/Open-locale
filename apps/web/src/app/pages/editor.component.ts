@@ -1379,6 +1379,16 @@ export class EditorComponent implements OnInit, OnDestroy {
     try {
       const res = await this.api.importBundle(this.projectId, scope.format, file, scope.branch);
       if (!this.importScopeCurrent(scope)) return;
+      // A 200 response with a malformed receipt must never be rendered as a
+      // bundle outcome. Throwing lands in the fixed catch below: the result
+      // stays unconfirmed, drafts are kept and blind replay stays blocked.
+      const counter = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
+      const receiptOk = !!res && res.format === scope.format && res.branch === scope.branch
+        && Array.isArray(res.imported) && Array.isArray(res.skipped) && Array.isArray(res.failedLocales)
+        && res.imported.every(r => typeof r?.locale === 'string' && counter(r.keysCreated) && counter(r.translationsUpserted) && counter(r.unchangedSkipped) && counter(r.failed))
+        && res.skipped.every(x => typeof x?.name === 'string' && typeof x.reason === 'string')
+        && res.failedLocales.every(x => typeof x?.locale === 'string' && typeof x.error === 'string');
+      if (!receiptOk) throw new Error('Malformed bundle import receipt');
       const parts = res.imported.map(r => `${r.locale}: ${r.keysCreated} created, ${r.translationsUpserted} updated, ${r.unchangedSkipped} unchanged${r.failed ? `, ${r.failed} failed` : ''}`);
       const skips = res.skipped.map(x => `skipped ${x.name} (${x.reason})`);
       const fails = res.failedLocales.map(x => `${x.locale} failed (${x.error})`);
