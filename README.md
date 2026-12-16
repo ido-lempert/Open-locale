@@ -303,6 +303,12 @@ root must be an object; the CLI rejects arrays and scalar values before upload.
 The CLI rejects unrecognized options instead of silently ignoring them.
 Set `OPENLOCALE_URL` or the config file `url` to the final server URL; the CLI
 does not follow API redirects.
+Use `open-locale pull --locale he --flat` for a single-locale JSON object
+with literal dotted keys, such as `{"home.title":"Title"}`. It works with
+`--branch` and `-o`. Without `--flat`, single-locale JSON keeps the API's normal
+nested export behavior. JSON bundles already contain flat JSON, so leave
+`--flat` off when using `--all`. The flag is not available for other formats.
+
 Use `pull -o <file> --no-clobber` to keep existing local files. This works for
 single-locale files and ZIP bundles. Without the flag, exports can overwrite
 the destination as before.

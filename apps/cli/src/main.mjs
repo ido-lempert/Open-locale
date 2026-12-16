@@ -67,7 +67,7 @@ const opt = (name, dflt) => {
 
 const commandFlags = {
   push: { values: ['--locale', '--branch', '--format'], switches: ['--dry-run', '--fail-on-skipped'] },
-  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber'] },
+  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat'] },
   keys: { values: ['--search', '--branch'], switches: [] },
   imports: { values: ['--limit', '--branch'], switches: [] },
   docs: { values: [], switches: [] },
@@ -260,6 +260,9 @@ async function pull() {
   const out = opt('o');
   const all = args.includes('--all');
   const noClobber = args.includes('--no-clobber');
+  const flat = args.includes('--flat');
+  if (flat && format !== 'json') fail('--flat is only supported for JSON pull');
+  if (flat && all) fail('JSON bundles already contain flat JSON; drop --flat');
   if (noClobber && !out) fail('--no-clobber needs -o <file>');
   if (noClobber && existsSync(out)) fail('output file already exists; choose a new path to keep the existing file');
   if (!FORMATS.has(format)) fail(`unknown format ${format} (${[...FORMATS].join('|')})`);
@@ -276,7 +279,9 @@ async function pull() {
   }
   if (!locale) fail('pull needs --locale <code> (or --all for a bundle zip)');
   const suffix = format === 'json' ? '' : `/${format}`;
-  const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${branchQuery()}`, { raw: true });
+  const branch = branchQuery();
+  const scope = flat ? `${branch}${branch ? '&' : '?'}flat=true` : branch;
+  const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${scope}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
   // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
   const bytes = await readExport(res);
@@ -331,6 +336,7 @@ const usage = `open-locale <command>
                                          --fail-on-skipped exits 1 if any bundle entry is skipped
   pull --locale <code> [--format f] [-o file]   export translations (json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx)
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
+  pull --locale <code> --flat           export single-locale JSON with literal dotted keys
   pull with -o and --no-clobber         refuse to overwrite an existing file
   keys [--search term]                   list keys
   imports [--limit N]                    list recent import runs (newest first, API caps at 50)

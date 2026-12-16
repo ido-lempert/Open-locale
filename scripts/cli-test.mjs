@@ -175,6 +175,13 @@ try {
   const pullBr = cli(['pull', '--locale', 'he', '--branch', 'cli-br'], workDir);
   const pullMain = cli(['pull', '--locale', 'he'], workDir);
   check('cli push/pull --branch writes and reads only the branch', pushBr.status === 0 && pullBr.out.includes('ענף') && !pullMain.out.includes('ענף') && pullMain.out.includes('ראשי'), `${pushBr.status}|${pullBr.status}|${pullMain.status}`);
+  const flatBranch = cli(['pull', '--locale', 'he', '--branch', 'cli-br', '--flat', '-o', 'he-flat.json'], workDir);
+  const flattened = existsSync(join(workDir, 'he-flat.json')) ? JSON.parse(readFileSync(join(workDir, 'he-flat.json'), 'utf8')) : null;
+  const nestedBranch = pullBr.status === 0 ? JSON.parse(pullBr.out) : null;
+  check('CLI explicit flat JSON preserves dotted keys on the selected branch while default remains nested',
+    flatBranch.status === 0 && flattened?.['app.title'] === 'ענף' && !Object.hasOwn(flattened, 'app') && nestedBranch?.app?.title === 'ענף');
+  const flatMain = cli(['pull', '--locale', 'he', '--flat'], workDir);
+  check('CLI flat stdout remains clean JSON and defaults to main', flatMain.status === 0 && JSON.parse(flatMain.out)['app.title'] === 'ראשי');
   // Bundle push --branch routes every locale import to the named branch.
   const pushZipBr = cli(['push', 'bundle.zip', '--branch', 'cli-br'], workDir);
   const brHe = (await call(`/projects/${proj.json.id}/export/he?flat=true&branch=cli-br`, { jwt })).json;

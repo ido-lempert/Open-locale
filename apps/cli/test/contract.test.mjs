@@ -475,3 +475,17 @@ test('push rejects a ZIP larger than the API request limit without uploading it'
   assertFailure(await run(['push', 'large.zip']), /^error: bundle exceeds the 40 MiB upload limit/);
   assert.deepEqual(requests, []);
 });
+
+test('pull --flat requests only single-locale JSON and keeps branch and output bytes', async (t) => {
+  const payload = '{"feature.title":"Title"}\n';
+  const { run, requests, read } = await fixture(t, () => ({ status: 200, body: payload }));
+  const result = await run(['pull', '--locale', 'he', '--branch', 'a/b', '--flat', '-o', 'he.json']);
+  assert.equal(result.code, 0);
+  assert.equal(await read('he.json'), payload);
+  assert.equal(requests[0].path, '/api/projects/env-project/export/he?branch=a%2Fb&flat=true');
+  assert.deepEqual(await run(['pull', '--locale', 'he', '--format', 'json', '--flat']), { code: 0, stdout: payload, stderr: '' });
+  assert.equal(requests[1].path, '/api/projects/env-project/export/he?flat=true');
+  assertFailure(await run(['pull', '--all', '--flat', '-o', 'bundle.zip']), /already contain flat JSON/);
+  assertFailure(await run(['pull', '--locale', 'he', '--format', 'csv', '--flat']), /only supported for JSON/);
+  assert.equal(requests.length, 2);
+});
