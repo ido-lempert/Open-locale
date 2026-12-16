@@ -4510,3 +4510,7 @@ resources and duplicate or unsupported attributes on `<data>` reject. Value
 whitespace is preserved. Each resource must have exactly one plain-text
 `<value>` element; a self-closing `<value/>` is an explicit empty string.
 This is still a plain-text XML subset.
+
+RESX and XLIFF exports encode carriage returns in text and tabs and line
+breaks in attributes as character references, so standard XML readers keep the
+original whitespace rather than normalizing it.

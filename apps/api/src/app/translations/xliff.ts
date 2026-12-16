@@ -5,30 +5,26 @@
 // Units without a <target> are untranslated and skipped (not rejected):
 // importing a source-only file must not wipe stored values.
 
-import { decodeXmlEntities } from './xml-entities';
+import { decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 
-const xmlEscape = (v: string) =>
-  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const xmlAttrEscape = (v: string) =>
-  xmlEscape(v).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const xmlUnescape = decodeXmlEntities;
 
 export function toXliff(rows: [string, string][], sourceLanguage: string, targetLanguage: string): string {
   const units = rows
     .map(
       ([k, v]) =>
-        `      <trans-unit id="${xmlAttrEscape(k)}">\n` +
-        `        <source>${xmlEscape(v)}</source>\n` +
-        `        <target>${xmlEscape(v)}</target>\n` +
+        `      <trans-unit id="${escapeXmlAttribute(k)}">\n` +
+        `        <source>${escapeXmlText(v)}</source>\n` +
+        `        <target>${escapeXmlText(v)}</target>\n` +
         `      </trans-unit>`,
     )
     .join('\n');
   return (
     `<?xml version="1.0" encoding="utf-8"?>\n` +
     `<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">\n` +
-    `  <file source-language="${xmlAttrEscape(sourceLanguage)}" target-language="${xmlAttrEscape(targetLanguage)}" datatype="plaintext" original="open-locale">\n` +
+    `  <file source-language="${escapeXmlAttribute(sourceLanguage)}" target-language="${escapeXmlAttribute(targetLanguage)}" datatype="plaintext" original="open-locale">\n` +
     `    <body>\n${units}\n    </body>\n  </file>\n</xliff>\n`
   );
 }

@@ -15,22 +15,18 @@
 // xml:space, and export always emits xml:space="preserve" so the round trip
 // keeps it.
 
-import { decodeXmlEntities } from './xml-entities';
+import { decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 
-const xmlEscape = (v: string) =>
-  v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const xmlAttrEscape = (v: string) =>
-  xmlEscape(v).replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const xmlUnescape = decodeXmlEntities;
 
 export function toResx(rows: [string, string][]): string {
   const data = rows
     .map(
       ([k, v]) =>
-        `  <data name="${xmlAttrEscape(k)}" xml:space="preserve">\n` +
-        `    <value>${xmlEscape(v)}</value>\n  </data>`,
+        `  <data name="${escapeXmlAttribute(k)}" xml:space="preserve">\n` +
+        `    <value>${escapeXmlText(v)}</value>\n  </data>`,
     )
     .join('\n');
   return (

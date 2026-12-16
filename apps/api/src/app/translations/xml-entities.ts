@@ -28,3 +28,11 @@ export function decodeXmlEntities(v: string): string {
 export function hasUnresolvableEntity(raw: string): boolean {
   return /&/.test(raw.replace(ENTITY_RE, (whole, name, dec, hex) => (resolve(name, dec, hex) === null ? whole : '')));
 }
+
+/** Preserve carriage returns when an XML reader normalizes literal line ends. */
+export const escapeXmlText = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r/g, '&#13;');
+
+/** XML also normalizes literal tabs and newlines in attributes. */
+export const escapeXmlAttribute = (value: string): string =>
+  escapeXmlText(value).replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\t/g, '&#9;').replace(/\n/g, '&#10;');

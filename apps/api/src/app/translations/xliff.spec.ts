@@ -43,6 +43,14 @@ describe('XLIFF 1.2 interchange', () => {
     expect(out).toContain('id="a&quot;b&amp;c"');
   });
 
+  it('exports attribute whitespace and carriage returns as XML character references', () => {
+    const rows: [string, string][] = [['key\twith\nwhitespace\r', 'a\r\nb\rc']];
+    const text = toXliff(rows, 'en', 'he');
+    expect(text).toContain('key&#9;with&#10;whitespace&#13;');
+    expect(text).toContain('a&#13;\nb&#13;c');
+    expect(parseXliff(text).rows).toEqual(rows);
+  });
+
   it('roundtrips losslessly', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home" & <all>'],

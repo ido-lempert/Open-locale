@@ -33,6 +33,14 @@ describe('RESX (.NET) interchange', () => {
     }
   });
 
+  it('exports attribute whitespace and carriage returns as XML character references', () => {
+    const rows: [string, string][] = [['key\twith\nwhitespace\r', 'a\r\nb\rc']];
+    const text = toResx(rows);
+    expect(text).toContain('key&#9;with&#10;whitespace&#13;');
+    expect(text).toContain('a&#13;\nb&#13;c');
+    expect(parseResx(text).rows).toEqual(rows);
+  });
+
   it('roundtrips losslessly for flat string resources', () => {
     const rows: [string, string][] = [
       ['home.title', 'Welcome "home" & <all>'],

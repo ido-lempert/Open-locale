@@ -1116,6 +1116,18 @@ try {
   } });
   check('XLIFF duplicate id attributes reject the preview', duplicateIdAttr.status === 400);
 
+  const originalMixedBreaks = 'first\r\nsecond\rthird';
+  const mixedBreaks = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { entries: { 'xml.breaks': originalMixedBreaks } } });
+  for (const format of ['resx', 'xliff']) {
+    const payload = await fetch(`${API}${xliffCommentBase}/export/en/${format}`, { headers: { Authorization: `Bearer ${at}` } });
+    const text = await payload.text();
+    const roundtrip = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { [format]: text } });
+    const values = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+    check(`${format} escapes stored carriage returns and reimports without changing the original`, mixedBreaks.status === 201 &&
+      payload.status === 200 && text.includes('first&#13;\nsecond&#13;third') && !text.includes('\r') && roundtrip.status === 201 &&
+      roundtrip.json.translationsUpserted === 0 && values['xml.breaks'] === originalMixedBreaks);
+  }
+
   const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {
     const xliffDtd = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: declaration + '<xliff><trans-unit id="valid"><source>safe</source><target>safe</target></trans-unit></xliff>' } });
