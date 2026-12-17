@@ -265,6 +265,43 @@ try {
     savedT.value === editedTranslation && savedT.version === uneditedSave.version + 1);
   await page.screenshot({ path: join(SHOTS, 'frame-02-saved.png') });
 
+  // Hold one ordinary save so a newer draft can be typed while it is in flight.
+  const pendingRow = rowSel(k2b.id);
+  const setPendingText = value => frame.$eval(pendingRow + ' textarea', (field, text) => {
+    field.value = text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+  let captureSave;
+  const capturedSave = new Promise(resolve => { captureSave = resolve; });
+  const holdSave = req => {
+    if (req.method() === 'PUT' && req.url().endsWith(`/keys/${k2b.id}/translations`)) captureSave(req);
+    else req.continue();
+  };
+  await page.setRequestInterception(true);
+  page.on('request', holdSave);
+  await setPendingText('Earlier text');
+  await frame.$eval(pendingRow + ' .save', button => button.click());
+  const saveRequest = await capturedSave;
+  check('only Save is disabled for this key while its write is pending',
+    await frame.$eval(pendingRow, row => row.querySelector('.save').disabled && !row.querySelector('textarea').disabled));
+  await setPendingText('Newer unsaved text');
+  const finishPending = page.waitForResponse(res => res.request() === saveRequest, { timeout: 8000 });
+  await saveRequest.continue();
+  await finishPending;
+  await frame.waitForFunction(sel => !document.querySelector(sel + ' .st').textContent.startsWith('Saving'), { timeout: 8000 }, pendingRow);
+  page.off('request', holdSave);
+  await page.setRequestInterception(false);
+  check('earlier save keeps the newer draft and reports it as unsaved',
+    (await vOf(k2b.id, 'en')).value === 'Earlier text' &&
+    await frame.$eval(pendingRow, row => row.querySelector('textarea').value === 'Newer unsaved text' &&
+      !row.querySelector('.save').disabled && row.querySelector('.st').textContent.includes('Newer edits are not saved')));
+  await page.screenshot({ path: join(SHOTS, 'frame-02-newer-draft.png') });
+  const latestPendingSave = page.waitForResponse(res => res.request().method() === 'PUT' && res.url().endsWith(`/keys/${k2b.id}/translations`), { timeout: 8000 });
+  await frame.$eval(pendingRow + ' .save', button => button.click());
+  await latestPendingSave;
+  await frame.waitForFunction(sel => document.querySelector(sel + ' .st').textContent === 'Saved', { timeout: 8000 }, pendingRow);
+  check('a later explicit save commits the newer value', (await vOf(k2b.id, 'en')).value === 'Newer unsaved text');
+
   // Conflict: server moves on after the frame loaded (frame holds version 4;
   // write v5 directly via API), then the frame saves -> conflict UI.
   await call(`/projects/${pid}/keys/${k1.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Server moved', expectedVersion: savedT.version } });

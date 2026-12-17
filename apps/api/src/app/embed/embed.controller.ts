@@ -156,6 +156,7 @@ const FRAME_JS = `(() => {
     // closed until the handshake happens.
     parentOrigin: null,
     keyFilter: '',
+    saving: new Set(),
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
   };
@@ -272,7 +273,9 @@ const FRAME_JS = `(() => {
       const save = li.querySelector('.save');
       // Translation data is a control value, never part of its HTML markup.
       setTranslationValue(input, draft !== undefined ? draft : (t ? t.value : ''));
-      input.disabled = save.disabled = Boolean(disabled);
+      input.disabled = Boolean(disabled);
+      save.disabled = Boolean(disabled) || state.saving.has(key.id);
+      if (state.saving.has(key.id)) li.querySelector('.st').textContent = 'Saving...';
       input.addEventListener('input', (ev) => { state.drafts[key.id] = ev.target.value; });
       save.addEventListener('click', () => saveRow(li));
       rows.appendChild(li);
@@ -287,30 +290,41 @@ const FRAME_JS = `(() => {
     }
   };
   const saveRow = async (li, forceIdentity) => {
-    if (state.withdrawn) return;
+    if (state.withdrawn || !li.isConnected) return;
     if (isEmbedded && !state.parentOrigin) return; // locked: no handshake yet
     const keyId = li.getAttribute('data-key-id');
+    if (state.saving.has(keyId)) return;
+    const liveRow = () => root.querySelector('li[data-key-id="' + CSS.escape(keyId) + '"]');
     const key = state.keys.find((k) => k.id === keyId);
     const input = li.querySelector('textarea');
     const value = readTranslationValue(input);
     const st = li.querySelector('.st');
+    state.saving.add(keyId);
+    li.querySelector('.save').disabled = true;
+    st.textContent = 'Saving...'; st.className = 'muted st';
     const old = li.querySelector('.conflict');
     if (old) old.remove();
     // Writes revalidate trust at save time too, not only on host messages:
     // a withdrawn origin or lost membership must not accept ongoing writes.
-    if (!(await revalidate())) return;
-    const identity = forceIdentity || state.identities[keyId] || { version: 0, rowId: null };
-    st.textContent = 'Saving...'; st.className = 'muted st';
     try {
+      if (!(await revalidate())) return;
+      const identity = forceIdentity || state.identities[keyId] || { version: 0, rowId: null };
       const saved = await api('/projects/' + projectId + '/keys/' + keyId + '/translations', {
         method: 'PUT',
         body: { locale: state.editLocale, value, expectedVersion: identity.version, ...(identity.rowId ? { expectedRowId: identity.rowId } : {}) },
       });
       rememberTranslation(key, saved.value, saved.version, saved.rowId);
-      // A newer edit may have been made while the request was pending.
-      input.defaultValue = saved.value;
-      if (readTranslationValue(input) === saved.value) delete state.drafts[keyId];
-      st.textContent = 'Saved'; st.className = 'ok st';
+      const current = liveRow();
+      if (current) {
+        const currentInput = current.querySelector('textarea');
+        const currentStatus = current.querySelector('.st');
+        currentInput.defaultValue = saved.value;
+        const newer = readTranslationValue(currentInput) !== saved.value;
+        if (newer) state.drafts[keyId] = readTranslationValue(currentInput);
+        else delete state.drafts[keyId];
+        currentStatus.textContent = newer ? 'Earlier text saved. Newer edits are not saved.' : 'Saved';
+        currentStatus.className = newer ? 'muted st' : 'ok st';
+      }
     } catch (e) {
       if (e.status === 409) {
         // Re-read the current server value so the conflict UI shows truth,
@@ -344,6 +358,14 @@ const FRAME_JS = `(() => {
         st.textContent = 'No write access for ' + state.editLocale; st.className = 'error st';
       } else {
         st.textContent = 'Save failed (' + e.message + ')'; st.className = 'error st';
+      }
+    } finally {
+      state.saving.delete(keyId);
+      const current = liveRow();
+      if (current) {
+        current.querySelector('.save').disabled = current.querySelector('textarea').disabled;
+        const status = current.querySelector('.st');
+        if (status.textContent === 'Saving...') status.textContent = state.withdrawn ? '' : 'Check the latest value before saving again.';
       }
     }
   };
