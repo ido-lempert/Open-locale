@@ -600,11 +600,39 @@ try {
       await localeFrame.$eval('textarea', el => el.readOnly && !el.disabled && el.value === 'Unsaved locale draft') &&
       await localeFrame.$eval('.save', el => el.disabled) && localePuts.length === 0);
     await page.screenshot({ path: join(SHOTS, 'frame-removed-locale-draft.png') });
+    let heldRetry;
+    const holdRetry = req => {
+      if (req.method() === 'GET' && req.url() === `${API}/projects/${localeProject}` && !heldRetry) { heldRetry = req; return; }
+      req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request', holdRetry);
+    await localeFrame.click('#check-locale');
+    for (let n = 0; n < 60 && !heldRetry; n++) await new Promise(r => setTimeout(r, 25));
+    check('locale retry announces its pending read while edits stay paused', !!heldRetry &&
+      await localeFrame.$eval('#check-locale', el => el.disabled) &&
+      !!await localeFrame.$('#locale-check-status') &&
+      await localeFrame.$eval('#locale-check-status', el => el.getAttribute('role') === 'status' && el.textContent.includes('Checking locale')) &&
+      await localeFrame.$eval('.save', el => el.disabled));
+    if (heldRetry) await heldRetry.continue();
+    await page.waitForNetworkIdle({ idleTime: 600 });
+    page.off('request', holdRetry);
+    await page.setRequestInterception(false);
+    check('retry while the locale is absent confirms no change and keeps the draft without writing', localePuts.length === 0 &&
+      !!await localeFrame.$('#locale-check-status') &&
+      await localeFrame.$eval('#locale-check-status', el => el.textContent.includes('still unavailable')) &&
+      await localeFrame.$eval('#check-locale', el => !el.disabled) &&
+      await localeFrame.$eval('textarea', el => el.readOnly && el.value === 'Unsaved locale draft'));
+    await page.screenshot({ path: join(SHOTS, 'frame-locale-still-removed.png') });
     await call(`/projects/${localeProject}/locales`, { jwt, method: 'POST', body: { code: 'fr' } });
     await localeFrame.click('#check-locale');
     await localeFrame.waitForFunction(() => !document.querySelector('#withdrawn') && !document.querySelector('.save').disabled, { timeout: 8000 });
     check('checking a restored locale keeps the unsaved draft and does not save it', localePuts.length === 0 &&
+      !!await localeFrame.$('#locale-recovery-status') &&
+      await localeFrame.$eval('#locale-recovery-status', el => el.textContent.includes('Editing is available again')) &&
+      await localeFrame.$eval('#conn', el => el.textContent.startsWith('Connected to host')) &&
       await localeFrame.$eval('textarea', el => el.value === 'Unsaved locale draft' && !el.disabled));
+    await page.screenshot({ path: join(SHOTS, 'frame-locale-restored.png') });
     await localeFrame.click('.save');
     await localeFrame.waitForFunction(() => document.querySelector('.st').textContent === 'Saved', { timeout: 8000 });
     const localeSaved = (await call(`/projects/${localeProject}/keys`, { jwt })).json.find(k => k.id === localeKey)?.translations;

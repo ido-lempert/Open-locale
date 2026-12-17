@@ -60,6 +60,7 @@ const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;
 .muted{color:#6b7280;font-size:.85rem}
 .error{color:#b91c1c}
 .scope-error{overflow-wrap:anywhere}
+.locale-retry{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem}
 .ok{color:#15803d}
 .bar{display:flex;gap:.5rem;align-items:baseline;border-bottom:1px solid #e5e7eb;padding-bottom:.35rem;margin-bottom:.5rem}
 ul{list-style:none;padding:0;margin:0}
@@ -326,12 +327,16 @@ const FRAME_JS = `(() => {
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
     const disabled = state.withdrawn || locked;
     const localePaused = state.withdrawn === localePauseMessage();
+    const connectionText = state.parentOrigin && !state.withdrawn ? 'Connected to host ' + state.parentOrigin :
+      'Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.';
     root.innerHTML = '<header class="bar"><strong>Open-locale</strong><span class="muted">in-context - ' + esc(state.project.name) +
       ' (' + esc(state.branch) + ', editing <code>' + esc(state.editLocale) + '</code>)</span></header>' +
       (state.withdrawn ? '<p class="error" role="alert" id="withdrawn">' + esc(state.withdrawn) + '</p>' : '') +
-      (localePaused ? '<button id="check-locale" type="button">Check locale again</button>' : '') +
+      (localePaused ? '<div class="locale-retry"><button id="check-locale" type="button">Check locale again</button>' +
+        '<div class="muted" role="status" id="locale-check-status"></div></div>' :
+        '<div class="ok" role="status" id="locale-recovery-status"></div>') +
       (locked ? '<p class="error" id="locked">Editing is locked until the host page connects over the allowlisted-origin handshake.</p>' : '') +
-      (localePaused ? '' : '<p class="muted" id="conn">Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.</p>') +
+      (localePaused ? '' : '<p class="muted" id="conn">' + esc(connectionText) + '</p>') +
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">Find a key</label>' +
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
@@ -339,13 +344,20 @@ const FRAME_JS = `(() => {
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const checkLocale = document.getElementById('check-locale');
     if (checkLocale) checkLocale.addEventListener('click', async () => {
+      const status = document.getElementById('locale-check-status');
       checkLocale.disabled = true;
+      status.textContent = 'Checking locale…';
       try {
-        if (await revalidate() && state.withdrawn === localePauseMessage()) {
-          state.withdrawn = null;
-          render();
-          document.getElementById('key-filter')?.focus();
+        const available = await revalidate();
+        if (!checkLocale.isConnected || state.withdrawn !== localePauseMessage()) return;
+        if (!available) {
+          status.textContent = 'The locale is still unavailable. No drafts were saved.';
+          return;
         }
+        state.withdrawn = null;
+        render();
+        document.getElementById('locale-recovery-status').textContent = 'Editing is available again. No drafts were saved.';
+        document.getElementById('key-filter')?.focus();
       } finally {
         if (checkLocale.isConnected) checkLocale.disabled = false;
       }
