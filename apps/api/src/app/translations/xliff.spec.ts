@@ -44,9 +44,18 @@ describe('XLIFF 1.2 interchange', () => {
     const good = { rows: [['k', 'T']], rejected: 0, skipped: 0 };
     expect(parseXliff(document(" target-language = 'PT&#45;br'"), 'pt-BR')).toEqual(good);
     expect(parseXliff(document(' source-language="en"'), 'pt-BR')).toEqual(good);
-    expect(parseXliff(document(' target-language="pt"'), 'pt-BR')).toEqual({ rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: true });
-    expect(parseXliff(document(' target-language=""'), 'pt-BR')).toEqual({ rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: true });
+    expect(parseXliff(document(' target-language="pt"'), 'pt-BR')).toEqual({ rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'file' });
+    expect(parseXliff(document(' target-language=""'), 'pt-BR')).toEqual({ rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'file' });
     expect(parseXliff(document(' target-language="pt-BR" target-language="fr"'), 'pt-BR').rejected).toBe(1);
+  });
+
+  it('confirms target xml:lang even when the file-level declaration matches', () => {
+    const doc = (target: string, file = ' target-language="en"') => `<xliff><file${file}><body><trans-unit id="k"><source xml:lang="fr">S</source>${target}</trans-unit></body></file></xliff>`;
+    const mismatch = { rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'target' };
+    expect(parseXliff(doc('<target xml:lang="fr">T</target>'), 'en')).toEqual(mismatch);
+    expect(parseXliff(doc('<target xml:lang="fr"/>', ''), 'en')).toEqual(mismatch);
+    expect(parseXliff(doc('<target xml:lang="&#69;N">T</target>'), 'en').rows).toEqual([['k', 'T']]);
+    expect(parseXliff(doc('<target xml:lang="">T</target>'), 'en').rows).toEqual([['k', 'T']]);
   });
 
   it('exports units with XML-escaped source and target', () => {

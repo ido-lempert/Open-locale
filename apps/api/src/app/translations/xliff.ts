@@ -39,7 +39,7 @@ const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifi
 const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|x|bpt|ept|ph|it|sub|prop|note|context-group|count-group)\b/;
 
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
-  rows: [string, string][]; rejected: number; skipped: number; targetLanguageMismatch?: true;
+  rows: [string, string][]; rejected: number; skipped: number; targetLanguageMismatch?: 'file' | 'target';
 } {
   const rows: [string, string][] = [];
   let rejected = 0;
@@ -79,7 +79,7 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     const targetLanguage = attrs.get('target-language');
     if (targetLanguage !== undefined && expectedTargetLanguage !== undefined &&
         xmlUnescape(targetLanguage).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
-      return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: true };
+      return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: 'file' };
     }
   }
   if (/<group[\s>]/.test(text)) {
@@ -87,8 +87,7 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     return { rows, rejected: 1, skipped: 0 };
   }
   const seen = new Set<string>();
-  let m: RegExpExecArray | null;
-  while ((m = UNIT_RE.exec(text)) !== null) {
+  for (const m of text.matchAll(UNIT_RE)) {
     const body = m[2] ?? '';
     const id = readXmlAttributes(m[1])?.get('id');
     if (!id) { rejected++; continue; }
@@ -101,7 +100,14 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
     if (target === undefined) { skipped++; continue; } // untranslated unit
     if (target === null) { rejected++; continue; }
-    rows.push([key, decodeXmlElementText(target)]);
+    // Empty xml:lang makes no language assertion. Nonempty values must
+    // agree with the import locale, even if a file declaration also agrees.
+    const targetLang = target.attributes.get('xml:lang');
+    if (targetLang && expectedTargetLanguage !== undefined &&
+        xmlUnescape(targetLang).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
+      return { rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'target' };
+    }
+    rows.push([key, decodeXmlElementText(target.value)]);
   }
   return { rows, rejected, skipped };
 }

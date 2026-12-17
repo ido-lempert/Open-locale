@@ -4628,6 +4628,8 @@ Literal CRLF and CR line endings in imported target text become LF. Use
 If the XLIFF file declares `target-language`, it must match the import locale
 (case-insensitively). This also applies to the locale selected by each ZIP
 entry's filename. Files without a declaration still use the import locale.
+A nonempty `xml:lang` on an individual `<target>` must also match, even if
+the file itself matches.
 
 RESX preview and import likewise require one complete `<root>` element. A
 file cut off after a complete-looking `<data>` entry writes nothing.

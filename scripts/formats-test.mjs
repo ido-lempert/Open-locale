@@ -1436,6 +1436,20 @@ try {
   const caseLangPreview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: caseLanguage });
   check('XLIFF target-language match ignores case', caseLangPreview.status === 201 && caseLangPreview.json?.unchangedSkipped === 1);
 
+  const targetLanguageConflict = { xliff: '<xliff><file target-language="en"><body>' +
+    '<trans-unit id="other_unit"><source>s</source><target xml:lang="EN">Do not create</target></trans-unit>' +
+    '<trans-unit id="real"><source>s</source><target xml:lang="he"/></trans-unit></body></file></xliff>' };
+  const targetLangBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const targetLangRuns = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
+  const targetLangPreview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: targetLanguageConflict });
+  const targetLangImport = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: targetLanguageConflict });
+  const targetLangAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const targetLangRunsAfter = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
+  check('XLIFF conflicting target xml:lang prevents a clear and any neighboring writes despite matching file locale',
+    [targetLangPreview, targetLangImport].every(r => r.status === 400 && r.json?.message?.includes('target xml:lang does not match')) &&
+    targetLangBefore.real === 'ok' && JSON.stringify(targetLangBefore) === JSON.stringify(targetLangAfter) &&
+    JSON.stringify(targetLangRuns) === JSON.stringify(targetLangRunsAfter));
+
   const twoFiles = { xliff: `<xliff version="1.2"><file target-language="en"><body><trans-unit id="real"><source>s</source><target>other text</target></trans-unit></body></file><file target-language="fr"><body><trans-unit id="other-file"><source>s</source><target>Bonjour</target></trans-unit></body></file></xliff>` };
   const beforeTwoFiles = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const previewTwoFiles = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: twoFiles });

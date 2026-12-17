@@ -81,7 +81,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     seen.add(key);
     const value = readXmlTextElement(body, 'value', VALUE_ATTRIBUTES, true);
     if (value == null) { rejected++; continue; }
-    rows.push([key, decodeXmlElementText(value)]);
+    rows.push([key, decodeXmlElementText(value.value)]);
   }
   return { rows, rejected };
 }
