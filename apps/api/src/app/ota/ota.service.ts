@@ -143,6 +143,7 @@ export class OtaService {
     // (which only needs to distinguish versions, not prove integrity).
     const sha256 = createHash('sha256').update(JSON.stringify(body)).digest('hex');
     return {
+      publicationId: row.id,
       etag: `W/"ota-${projectId}-${branch.id}-v${row.version}-${opts.locale}-${hash}${includePluralForms ? `-plurals-${sha256.slice(0, 12)}` : ''}"`,
       sha256,
       body,

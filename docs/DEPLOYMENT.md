@@ -126,7 +126,9 @@ OTA bundle reads require authorization and send `Cache-Control: private, no-cach
 If you add a reverse proxy or CDN, bypass shared caching for routes under
 `/api/projects/<projectId>/ota/`. Forward the caller's `Authorization` or
 `X-Api-Key` header and `If-None-Match` to the API. Preserve the API's
-`Cache-Control`, `ETag`, and `X-OpenLocale-Bundle-SHA256` response headers.
+`Cache-Control`, `ETag`, `X-OpenLocale-Bundle-SHA256`, and
+`X-OpenLocale-Publication-Id` response headers. Pinned inspection links need
+the publication ID header to confirm that the response matches the link.
 Requests must reach the API for authorization, even when it returns
 `304 Not Modified`. These routes are not a public CDN distribution point.
 

@@ -210,7 +210,7 @@ export class ApiService {
     return res.json() as Promise<T>;
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, readResponse?: (response: Response) => Promise<T>): Promise<T> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
     const res = await fetch(`${this.base}${path}`, { ...init, headers });
@@ -219,7 +219,7 @@ export class ApiService {
       const body = await res.json().catch(() => ({}));
       throw new Error((body as { message?: string | string[] }).message?.toString() ?? `HTTP ${res.status}`);
     }
-    return res.json() as Promise<T>;
+    return readResponse ? readResponse(res) : res.json() as Promise<T>;
   }
 
   startSamlBrowser(challenge: string) { return this.request<{ url: string }>('/auth/saml/browser/start', { method: 'POST', body: JSON.stringify({ challenge }) }); }
@@ -363,7 +363,12 @@ export class ApiService {
     return this.request<MtPretranslateResult>(`/projects/${projectId}/mt/pretranslate`, { method: 'POST', body: JSON.stringify({ providerId, locale, ...(branch ? { branch } : {}) }) });
   }
   async getOtaBundle(projectId:string,branch:string,version:string,locale:string,publicationId?:string,includePluralForms=false) {
-    const bundle=await this.request<OtaBundle>(`/projects/${encodeURIComponent(projectId)}/ota/${encodeURIComponent(version)}/${encodeURIComponent(locale)}?branch=${encodeURIComponent(branch)}${publicationId!==undefined?`&publicationId=${encodeURIComponent(publicationId)}`:''}${includePluralForms?'&includePluralForms=true':''}`);
+    const bundle=await this.request<OtaBundle>(`/projects/${encodeURIComponent(projectId)}/ota/${encodeURIComponent(version)}/${encodeURIComponent(locale)}?branch=${encodeURIComponent(branch)}${publicationId!==undefined?`&publicationId=${encodeURIComponent(publicationId)}`:''}${includePluralForms?'&includePluralForms=true':''}`,{},async response=>{
+      if(publicationId!==undefined&&response.headers.get('X-OpenLocale-Publication-Id')!==publicationId){
+        throw new Error('OTA response did not confirm the requested publication');
+      }
+      return response.json() as Promise<OtaBundle>;
+    });
     // A successful HTTP status alone does not establish that the received
     // bundle matches the branch, numbered release, and locale in the link.
     if(!bundle||bundle.branch!==(branch||'main')||bundle.locale!==locale||bundle.version!==Number(version)||

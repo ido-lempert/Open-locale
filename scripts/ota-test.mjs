@@ -147,15 +147,16 @@ try {
   const cache304 = await fetch(`${API}/projects/${pid}/ota/latest?locale=he`, { headers: { Authorization: `Bearer ${jwt}`, 'If-None-Match': l1.etag } });
   check('200 and304 retain private revalidation policy', cache200.status === 200 && cache304.status === 304 && [cache200, cache304].every(r => r.headers.get('cache-control') === 'private, no-cache'));
   check('304 preserves complete current validator', cache304.headers.get('etag') === l1.etag);
+  check('OTA 200 and 304 identify the same selected publication', [cache200,cache304].every(r=>r.headers.get('x-openlocale-publication-id')===p1.id));
   const browserOrigin = 'http://localhost:4200';
   for (const [label, validator, status] of [['fresh', undefined, 200], ['revalidated', l1.etag, 304]]) {
     const response = await fetch(`${API}/projects/${pid}/ota/latest?locale=he`, { headers: {
       Origin: browserOrigin, Authorization: `Bearer ${jwt}`, ...(validator ? { 'If-None-Match': validator } : {}),
     } });
     const exposed = (response.headers.get('access-control-expose-headers') ?? '').toLowerCase().split(',').map(h => h.trim());
-    check(`browser ${label} response exposes ETag and digest`, response.status === status &&
+    check(`browser ${label} response exposes ETag digest and publication ID`, response.status === status &&
       response.headers.get('access-control-allow-origin') === browserOrigin &&
-      exposed.includes('etag') && exposed.includes('x-openlocale-bundle-sha256'));
+      exposed.includes('etag') && exposed.includes('x-openlocale-bundle-sha256') && exposed.includes('x-openlocale-publication-id'));
   }
   for (const [label, validator, status] of [
     ['unconditional', undefined, 200], ['exact', l1.etag, 304],

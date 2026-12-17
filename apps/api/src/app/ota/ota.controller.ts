@@ -68,12 +68,13 @@ export class OtaController {
     req: { headers: Record<string, string | undefined> }, res: Response,
   ) {
     if (!opts.locale) throw new NotFoundException('locale query parameter is required');
-    const { etag, sha256, body } = await ota.bundle(user.userId, projectId, { ...opts, locale: opts.locale });
+    const { etag, sha256, body, publicationId } = await ota.bundle(user.userId, projectId, { ...opts, locale: opts.locale });
     res.setHeader('ETag', etag);
     res.setHeader('X-OpenLocale-Bundle-SHA256', sha256);
+    res.setHeader('X-OpenLocale-Publication-Id', publicationId);
     res.setHeader('Cache-Control', 'private, no-cache');
     // Cross-origin SDK clients need these headers on both 200 and 304.
-    res.setHeader('Access-Control-Expose-Headers', 'ETag, X-OpenLocale-Bundle-SHA256');
+    res.setHeader('Access-Control-Expose-Headers', 'ETag, X-OpenLocale-Bundle-SHA256, X-OpenLocale-Publication-Id');
     if (matchesIfNoneMatch(req.headers['if-none-match'], etag)) {
       // The digest header rides the 304 too: a client holding the body can
       // re-verify integrity without re-downloading it.
