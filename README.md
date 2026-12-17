@@ -4638,3 +4638,7 @@ per-client in-memory cache for the latest OTA bundle. Every call revalidates
 with the server. The helper reuses a verified bundle only when both the ETag
 and SHA-256 match; HTTP errors never serve an older bundle. Use `ota.latest`
 if you want to manage validators and cache storage yourself.
+
+`client.ota.versionCached(projectId, version, locale, options)` does the same
+for a numbered version. Pass the publication ID if you need to pin the exact
+publication, since a recreated branch can reuse a version number.

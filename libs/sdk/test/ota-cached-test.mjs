@@ -80,3 +80,27 @@ const he = publication('שלום', 'he');
   assert.deepEqual(validators.slice(9), [en.headers.etag, undefined, undefined, undefined]);
   console.log('PASS bounded cache evicts old entries and never forwards a wildcard validator');
 }
+{
+  const requests = [];
+  const client = clientFor(async (url, opts) => {
+    requests.push({ path: new URL(url).pathname, pin: new URL(url).searchParams.get('publicationId'), etag: opts.headers['If-None-Match'] });
+    return opts.headers['If-None-Match'] ? notModified(en.headers) : response(en);
+  });
+  await client.ota.latestCached('p', 'en');
+  const fresh = await client.ota.versionCached('p', 1, 'en', { publicationId: 'p1' });
+  const reuse = await client.ota.versionCached('p', 1, 'en', { publicationId: 'p1' });
+  const otherPin = await client.ota.versionCached('p', 1, 'en', { publicationId: 'other' });
+  assert.equal(fresh.revalidated, false);
+  assert.equal(reuse.revalidated, true);
+  assert.equal(reuse.bundle.version, 1);
+  assert.equal(otherPin.revalidated, false);
+  await assert.rejects(client.ota.versionCached('p', 2, 'en'), /OTA bundle does not match requested scope/);
+  assert.deepEqual(requests, [
+    { path: '/api/projects/p/ota/latest', pin: null, etag: undefined },
+    { path: '/api/projects/p/ota/1/en', pin: 'p1', etag: undefined },
+    { path: '/api/projects/p/ota/1/en', pin: 'p1', etag: en.headers.etag },
+    { path: '/api/projects/p/ota/1/en', pin: 'other', etag: undefined },
+    { path: '/api/projects/p/ota/2/en', pin: null, etag: undefined },
+  ]);
+  console.log('PASS managed version cache is scoped to requested version and publication pin');
+}

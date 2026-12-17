@@ -139,8 +139,10 @@ export function createClient({ url, token, fetchImpl } = {}) {
   };
   const latestPath = (projectId, locale, branch, publicationId) =>
     `/projects/${pathComponent(projectId)}/ota/latest${branchQuery(branch, { locale, publicationId })}`;
+  const versionPath = (projectId, version, locale, branch, publicationId) =>
+    `/projects/${pathComponent(projectId)}/ota/${pathComponent(version)}/${pathComponent(locale)}${branchQuery(branch, { publicationId })}`;
 
-  async function readLatestCached(path, scope) {
+  async function readCachedBundle(path, scope) {
     const previous = recentBundles.get(path);
     let text;
     const fetchVerified = etag => otaPull(path, etag, scope, verifiedText => { text = verifiedText; });
@@ -166,11 +168,10 @@ export function createClient({ url, token, fetchImpl } = {}) {
     }
   }
 
-  async function latestCached(projectId, locale, { branch, publicationId } = {}) {
-    const path = latestPath(projectId, locale, branch, publicationId);
+  async function cachedPull(path, scope) {
     let pending = pendingBundles.get(path);
     if (!pending) {
-      pending = readLatestCached(path, { branch, locale }).finally(() => pendingBundles.delete(path));
+      pending = readCachedBundle(path, scope).finally(() => pendingBundles.delete(path));
       pendingBundles.set(path, pending);
     }
     const { text, ...result } = await pending;
@@ -221,10 +222,13 @@ export function createClient({ url, token, fetchImpl } = {}) {
       /** Latest published bundle for a locale: { notModified, etag, sha256, bundle }. */
       latest: (projectId, locale, { branch, etag, publicationId } = {}) =>
         otaPull(latestPath(projectId, locale, branch, publicationId), etag, { branch, locale }),
-      latestCached,
+      latestCached: async (projectId, locale, { branch, publicationId } = {}) =>
+        cachedPull(latestPath(projectId, locale, branch, publicationId), { branch, locale }),
       /** A specific immutable version: { notModified, etag, sha256, bundle }. */
       version: (projectId, version, locale, { branch, etag, publicationId } = {}) =>
-        otaPull(`/projects/${pathComponent(projectId)}/ota/${pathComponent(version)}/${pathComponent(locale)}${branchQuery(branch, { publicationId })}`, etag, { branch, version, locale }),
+        otaPull(versionPath(projectId, version, locale, branch, publicationId), etag, { branch, version, locale }),
+      versionCached: async (projectId, version, locale, { branch, publicationId } = {}) =>
+        cachedPull(versionPath(projectId, version, locale, branch, publicationId), { branch, version, locale }),
     },
     io: {
       /** Import a flat entries map into a locale. Set dryRun to preview without writing. */

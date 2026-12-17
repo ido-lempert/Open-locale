@@ -25,6 +25,10 @@ async function cachedPull(): Promise<void> {
   const revalidated: boolean = result.revalidated;
   const bundle: OtaBundle = result.bundle;
   void revalidated; void bundle;
+  const pinned: OtaBundle = (await client.ota.versionCached('project', 1, 'en', { publicationId: 'pub-1' })).bundle;
+  void pinned;
+  // @ts-expect-error a version must be supplied as a number.
+  client.ota.versionCached('project', '1', 'en');
   // @ts-expect-error the helper manages the validator itself.
   client.ota.latestCached('project', 'en', { etag: 'custom' });
 }

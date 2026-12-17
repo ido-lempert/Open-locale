@@ -89,7 +89,7 @@ export interface ImportSummary {
  */
 export interface OtaOptions extends BranchOpts { etag?: string; publicationId?: string; }
 export interface OtaBundle { version: number; branch: string; translations: Record<string, string>; }
-/** Latest pull options with SDK-managed revalidation. */
+/** Bundle pull options with SDK-managed revalidation. */
 export interface OtaCachedOptions extends BranchOpts { publicationId?: string; }
 export type OtaCachedPull = { revalidated: boolean; etag: string | null; sha256: string; bundle: OtaBundle };
 /**
@@ -123,6 +123,8 @@ export interface OpenLocaleClient {
     /** Revalidate the latest bundle before use. Bounded in-memory cache per client; never falls back on errors. */
     latestCached: (projectId: string, locale: string, opts?: OtaCachedOptions) => Promise<OtaCachedPull>;
     version: (projectId: string, version: number, locale: string, opts?: OtaOptions) => Promise<OtaPull>;
+    /** Revalidate a specific version. Optionally pin a publication ID to distinguish a recreated branch. */
+    versionCached: (projectId: string, version: number, locale: string, opts?: OtaCachedOptions) => Promise<OtaCachedPull>;
   };
   io: {
     importEntries: (projectId: string, locale: string, entries: Record<string, unknown>, opts?: ImportOptions) => Promise<ImportSummary>;

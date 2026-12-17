@@ -210,6 +210,10 @@ try {
   const freshSdkPull = await cachedClient.ota.latestCached(pid, 'he');
   check('SDK cache returns a fresh verified version after publish', !freshSdkPull.revalidated &&
     freshSdkPull.bundle.version === 2 && freshSdkPull.bundle.translations['app.title'] === 'כותרת חדשה');
+  const cachedOldVersion = await cachedClient.ota.versionCached(pid, 1, 'he', { publicationId: p1.id });
+  const revalidatedOldVersion = await cachedClient.ota.versionCached(pid, 1, 'he', { publicationId: p1.id });
+  check('SDK version cache revalidates the pinned old publication after latest changes', !cachedOldVersion.revalidated &&
+    revalidatedOldVersion.revalidated && revalidatedOldVersion.bundle.version === 1 && revalidatedOldVersion.bundle.translations['app.title'] === 'כותרת');
   check('old ETag no longer matches after v2', (await call(`/projects/${pid}/ota/latest?locale=he`, { jwt, headers: { 'If-None-Match': l1.etag } })).status === 200);
   check('unknown version 404', (await call(`/projects/${pid}/ota/99/he`, { jwt })).status === 404);
   check('unknown locale 404', (await call(`/projects/${pid}/ota/latest?locale=fr`, { jwt })).status === 404);
@@ -251,9 +255,15 @@ try {
   }
   const ephemeral=(await call(`/projects/${pid}/branches`,{jwt,method:'POST',body:{name:'pin-race'}})).json;
   await call(`/projects/${pid}/import/he?branch=pin-race`,{jwt,method:'POST',body:{entries:{identity:'Original'}}});const original=(await call(`/projects/${pid}/ota/publish`,{jwt,method:'POST',body:{branch:'pin-race'}})).json;
+  const originalOptions = { branch: 'pin-race', publicationId: original.id };
+  const originalSdkPin = await cachedClient.ota.versionCached(pid, 1, 'he', originalOptions);
   await call(`/projects/${pid}/branches/${ephemeral.id}`,{jwt,method:'DELETE'});await call(`/projects/${pid}/branches`,{jwt,method:'POST',body:{name:'pin-race'}});await call(`/projects/${pid}/import/he?branch=pin-race`,{jwt,method:'POST',body:{entries:{identity:'Replacement'}}});const replacement=(await call(`/projects/${pid}/ota/publish`,{jwt,method:'POST',body:{branch:'pin-race'}})).json;
   check('recreated branch reusesv1 but different publication identity',original.version===1&&replacement.version===1&&original.id!==replacement.id);
   check('old pin404 cannot select recreated branchv1',(await call(`/projects/${pid}/ota/1/he?branch=pin-race&publicationId=${original.id}`,{jwt})).status===404);
+  const oldSdkPinFailure = await cachedClient.ota.versionCached(pid, 1, 'he', originalOptions).catch(error => error);
+  const replacementSdkPin = await cachedClient.ota.versionCached(pid, 1, 'he', { branch: 'pin-race', publicationId: replacement.id });
+  check('SDK version cache does not reuse a pin after branch recreation', originalSdkPin.bundle.translations.identity === 'Original' &&
+    oldSdkPinFailure.status === 404 && !oldSdkPinFailure.bundle && !replacementSdkPin.revalidated && replacementSdkPin.bundle.translations.identity === 'Replacement');
   const newPinned=await call(`/projects/${pid}/ota/1/he?branch=pin-race&publicationId=${replacement.id}`,{jwt});check('replacement pin reads new retained bytes',newPinned.status===200&&newPinned.json.translations.identity==='Replacement');
   check('legacy unpinned version read remains replacement-compatible',(await call(`/projects/${pid}/ota/1/he?branch=pin-race`,{jwt})).json.translations.identity==='Replacement');
 
