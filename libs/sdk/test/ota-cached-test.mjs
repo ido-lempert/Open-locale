@@ -17,7 +17,9 @@ const he = publication('שלום', 'he');
   const client = clientFor(async (url, opts) => {
     calls.push({ url: new URL(url), opts });
     const expected = calls.at(-1).url.searchParams.get('locale') === 'he' ? he : en;
-    return opts.headers['If-None-Match'] ? notModified(expected.headers) : response(expected);
+    const pin = new URL(url).searchParams.get('publicationId');
+    const headers = pin ? { ...expected.headers, 'x-openlocale-publication-id': pin } : expected.headers;
+    return opts.headers['If-None-Match'] ? notModified(headers) : response({ ...expected, headers });
   });
   const first = await client.ota.latestCached('project', 'en');
   assert.equal(first.revalidated, false);
@@ -83,8 +85,10 @@ const he = publication('שלום', 'he');
 {
   const requests = [];
   const client = clientFor(async (url, opts) => {
-    requests.push({ path: new URL(url).pathname, pin: new URL(url).searchParams.get('publicationId'), etag: opts.headers['If-None-Match'] });
-    return opts.headers['If-None-Match'] ? notModified(en.headers) : response(en);
+    const pin = new URL(url).searchParams.get('publicationId');
+    requests.push({ path: new URL(url).pathname, pin, etag: opts.headers['If-None-Match'] });
+    const headers = pin ? { ...en.headers, 'x-openlocale-publication-id': pin } : en.headers;
+    return opts.headers['If-None-Match'] ? notModified(headers) : response({ ...en, headers });
   });
   await client.ota.latestCached('p', 'en');
   const fresh = await client.ota.versionCached('p', 1, 'en', { publicationId: 'p1' });
@@ -123,4 +127,19 @@ const he = publication('שלום', 'he');
   assert.equal(enrichedReuse.bundle.pluralForms.hello.one, '');
   assert.equal(flatReuse.bundle.pluralForms, undefined);
   console.log('PASS OTA cache separates the flat and plural representations of a version');
+}
+
+{
+  let corruptPin = false;
+  const client = clientFor(async (_url, opts) => {
+    const headers = { ...en.headers, 'x-openlocale-publication-id': corruptPin ? 'different' : 'pin' };
+    return opts.headers['If-None-Match'] ? notModified(headers) : response({ ...en, headers });
+  });
+  const options = { publicationId: 'pin' };
+  await client.ota.latestCached('p', 'en', options);
+  corruptPin = true;
+  await assert.rejects(client.ota.latestCached('p', 'en', options), /did not confirm the requested publication/);
+  corruptPin = false;
+  assert.equal((await client.ota.latestCached('p', 'en', options)).revalidated, false);
+  console.log('PASS wrong pin on conditional OTA response does not serve or preserve a cached copy');
 }

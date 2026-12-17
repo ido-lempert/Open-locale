@@ -69,8 +69,8 @@ export function createClient({ url, token, fetchImpl } = {}) {
   // bytes received, or the promise rejects - a corrupted or tampered bundle
   // is NEVER returned as data. Pass the etag from a previous pull for
   // conditional revalidation; a 304 resolves to { notModified: true, sha256 }.
-  // On a 304 the SDK verifies NOTHING itself - it never sees the caller's
-  // cached bytes; it returns the selected response ETag (null if absent),
+  // A 304 can confirm a pinned publication ID, but has no body bytes to
+  // verify. It returns the selected response ETag (null if absent),
   // never the request expression. It returns the digest header so the CALLER can compare it
   // against the digest of the copy it holds.
   // Scope of the check: the digest proves the body matches the header the
@@ -85,7 +85,15 @@ export function createClient({ url, token, fetchImpl } = {}) {
       ...(onVerified ? { cache: 'no-store' } : {}),
     });
     const sha256 = res.headers.get('x-openlocale-bundle-sha256');
-    if (res.status === 304) return { notModified: true, etag: res.headers.get('etag'), sha256 };
+    const confirmPublication = () => {
+      if (scope.publicationId != null && res.headers.get('x-openlocale-publication-id') !== scope.publicationId) {
+        throw new OpenLocaleError(res.status, 'OTA response did not confirm the requested publication', path);
+      }
+    };
+    if (res.status === 304) {
+      confirmPublication();
+      return { notModified: true, etag: res.headers.get('etag'), sha256 };
+    }
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (!res.ok) {
       const text = new TextDecoder().decode(bytes);
@@ -100,6 +108,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
     if ((await sha256Hex(bytes)) !== sha256) {
       throw new OpenLocaleError(res.status, 'OTA bundle integrity check failed: digest mismatch', path);
     }
+    confirmPublication();
     let text;
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch {
       throw new OpenLocaleError(res.status, 'OTA bundle is not valid UTF-8', path);
@@ -235,14 +244,14 @@ export function createClient({ url, token, fetchImpl } = {}) {
     ota: {
       /** Latest published bundle for a locale: { notModified, etag, sha256, bundle }. */
       latest: (projectId, locale, { branch, etag, publicationId, includePluralForms } = {}) =>
-        otaPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), etag, { branch, locale, includePluralForms }),
+        otaPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), etag, { branch, locale, publicationId, includePluralForms }),
       latestCached: async (projectId, locale, { branch, publicationId, includePluralForms } = {}) =>
-        cachedPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), { branch, locale, includePluralForms }),
+        cachedPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), { branch, locale, publicationId, includePluralForms }),
       /** A specific immutable version: { notModified, etag, sha256, bundle }. */
       version: (projectId, version, locale, { branch, etag, publicationId, includePluralForms } = {}) =>
-        otaPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), etag, { branch, version, locale, includePluralForms }),
+        otaPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), etag, { branch, version, locale, publicationId, includePluralForms }),
       versionCached: async (projectId, version, locale, { branch, publicationId, includePluralForms } = {}) =>
-        cachedPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), { branch, version, locale, includePluralForms }),
+        cachedPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), { branch, version, locale, publicationId, includePluralForms }),
     },
     io: {
       /** Import a flat entries map into a locale. Set dryRun to preview without writing. */

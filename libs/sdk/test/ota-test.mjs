@@ -161,7 +161,7 @@ for (const [label, version, ok] of [
 // content-type payload.
 {
   const { body, headers } = signed({ version: 3, branch: 'dev', translations: bundle.translations });
-  const { client, calls } = fakePull({ body, headers });
+  const { client, calls } = fakePull({ body, headers: {...headers, 'x-openlocale-publication-id': 'pub-1'} });
   await client.ota.version('p', 3, 'he', { branch: 'dev', publicationId: 'pub-1' });
   assert.equal(calls[0].url.pathname, '/api/projects/p/ota/3/he');
   assert.deepEqual([...calls[0].url.searchParams.entries()], [['branch', 'dev'], ['publicationId', 'pub-1']]);
@@ -186,6 +186,18 @@ for (const [label, version, ok] of [
   const legacy = fakePull(signed({ ...bundle, pluralForms: null }));
   assert.equal((await legacy.client.ota.latest('p', 'en', { includePluralForms: true })).bundle.pluralForms, null);
   pass('OTA plural options reach both reads and require an explicit valid plural map or null');
+}
+
+{
+  const signedBody = signed(bundle);
+  for (const observed of ['other', undefined]) {
+    const headers = observed ? { 'x-openlocale-publication-id': observed } : {};
+    const fresh = fakePull({ body: signedBody.body, headers: { ...signedBody.headers, ...headers } });
+    const revalidated = fakePull({ status: 304, headers: { ...signedBody.headers, ...headers, etag: '"v1"' } });
+    await assert.rejects(fresh.client.ota.latest('p', 'en', { publicationId: 'p1' }), /did not confirm the requested publication/);
+    await assert.rejects(revalidated.client.ota.version('p', 1, 'en', { publicationId: 'p1', etag: '"v1"' }), /did not confirm the requested publication/);
+  }
+  pass('pinned OTA 200 and 304 require a matching publication response header');
 }
 
 console.log(`SDK OTA contract ${count} checks passed`);

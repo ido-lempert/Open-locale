@@ -100,8 +100,8 @@ export interface OtaCachedOptions extends BranchOpts { publicationId?: string; i
 export type OtaCachedPull = { revalidated: boolean; etag: string | null; sha256: string; bundle: OtaBundle };
 /**
  * Selected response ETag is null when absent. A 304 has no bundle: the SDK
- * verifies nothing on a 304 (it never sees the caller's cached bytes) and
- * returns the response digest header so the caller can compare it against
+ * confirms any requested publication ID but cannot verify body bytes on a 304.
+ * It returns the response digest header so the caller can compare it against
  * the copy it holds. A fresh pull always carries a verified digest and bundle.
  */
 export type OtaPull =

@@ -4661,3 +4661,7 @@ The JavaScript SDK supports this via `{ includePluralForms: true }` on its
 latest and version pulls, including the managed cache methods. Read the
 returned `bundle.pluralForms` before choosing a form. Flat and plural
 responses are cached separately.
+
+When an SDK pull specifies `publicationId`, the API must confirm it in
+`X-OpenLocale-Publication-Id`, including on a 304. Serve the matching API
+version and preserve this header through proxies for pinned pulls.
