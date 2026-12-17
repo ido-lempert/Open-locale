@@ -198,6 +198,7 @@ const FRAME_JS = `(() => {
     parentOrigin: null,
     keyFilter: '',
     draftsOnly: false,
+    missingOnly: false,
     saving: new Set(),
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
@@ -304,16 +305,19 @@ const FRAME_JS = `(() => {
     for (const row of rows) {
       const matchesName = row.querySelector('code').textContent.toLowerCase().includes(query);
       const matchesDraft = !state.draftsOnly || Object.hasOwn(state.drafts, row.dataset.keyId);
-      const hide = !matchesName || !matchesDraft;
+      const matchesMissing = !state.missingOnly || row.dataset.missing === 'true';
+      const hide = !matchesName || !matchesDraft || !matchesMissing;
       if (hide && row.contains(document.activeElement)) focusHidden = true;
       row.hidden = hide;
       if (!hide) visible++;
     }
-    const empty = state.draftsOnly ? (query ? 'No matching unsaved keys' : 'No unsaved changes') : 'No matching keys';
+    const empty = state.missingOnly
+      ? (state.draftsOnly ? 'No missing translations with unsaved changes' : query ? 'No matching missing translations' : 'No missing translations')
+      : state.draftsOnly ? (query ? 'No matching unsaved keys' : 'No unsaved changes') : 'No matching keys';
     const count = visible === 0 ? empty : visible + ' of ' + rows.length + ' keys';
     const label = note ? note + ' ' + count : count;
     if (status.textContent !== label) status.textContent = label;
-    if (focusHidden) document.getElementById('draft-filter').focus({ preventScroll: true });
+    if (focusHidden) document.getElementById(state.missingOnly ? 'missing-filter' : 'draft-filter').focus({ preventScroll: true });
   };
   const refreshDraftFilter = () => {
     const button = document.getElementById('draft-filter');
@@ -321,7 +325,7 @@ const FRAME_JS = `(() => {
     const text = 'Only unsaved (' + Object.keys(state.drafts).length + ')';
     if (button.textContent !== text) button.textContent = text;
     button.setAttribute('aria-pressed', String(state.draftsOnly));
-    if (state.draftsOnly) filterKeys();
+    if (state.draftsOnly || state.missingOnly) filterKeys();
   };
   const render = () => {
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
@@ -340,6 +344,7 @@ const FRAME_JS = `(() => {
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">Find a key</label>' +
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
+        '<button id="missing-filter" type="button" aria-pressed="false">Only missing</button>' +
         '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const checkLocale = document.getElementById('check-locale');
@@ -368,6 +373,7 @@ const FRAME_JS = `(() => {
       const draft = state.drafts[key.id];
       const li = document.createElement('li');
       li.dataset.keyId = key.id;
+      li.dataset.missing = String(!t);
       li.innerHTML = '<code></code><textarea rows="2"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
       li.querySelector('code').textContent = key.name;
       const input = li.querySelector('textarea');
@@ -410,8 +416,16 @@ const FRAME_JS = `(() => {
         refreshDraftFilter();
         if (!state.draftsOnly) filterKeys();
       });
+      const missing = document.getElementById('missing-filter');
+      missing.disabled = locked;
+      missing.setAttribute('aria-pressed', String(state.missingOnly));
+      missing.addEventListener('click', () => {
+        state.missingOnly = !state.missingOnly;
+        missing.setAttribute('aria-pressed', String(state.missingOnly));
+        filterKeys();
+      });
       refreshDraftFilter();
-      if (!state.draftsOnly) filterKeys();
+      if (!state.draftsOnly && !state.missingOnly) filterKeys();
     }
   };
   const saveRow = async (li, forceIdentity) => {
@@ -441,6 +455,7 @@ const FRAME_JS = `(() => {
       rememberTranslation(key, saved.value, saved.version, saved.rowId);
       const current = liveRow();
       if (current) {
+        current.dataset.missing = 'false';
         const currentInput = current.querySelector('textarea');
         const currentStatus = current.querySelector('.st');
         currentInput.defaultValue = saved.value;
@@ -470,6 +485,7 @@ const FRAME_JS = `(() => {
         box.querySelector('.use-latest').addEventListener('click', () => {
           setTranslationValue(input, current || '');
           rememberTranslation(key, current, currentVersion || 0, currentRowId || null);
+          li.dataset.missing = String(current == null);
           delete state.drafts[keyId];
           refreshDraftFilter();
           box.remove();
@@ -585,7 +601,9 @@ const FRAME_JS = `(() => {
         if (li.hidden) {
           state.keyFilter = '';
           state.draftsOnly = false;
+          state.missingOnly = false;
           document.getElementById('key-filter').value = '';
+          document.getElementById('missing-filter').setAttribute('aria-pressed', 'false');
           refreshDraftFilter();
           filterKeys('Filter cleared to show the selected key.');
         }

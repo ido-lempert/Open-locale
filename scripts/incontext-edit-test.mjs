@@ -641,6 +641,43 @@ try {
   }
   page.off('request', watchLocaleWrite);
 
+  // ---- Missing translations: no locale row is distinct from saved empty text. ----
+  const missingProject = (await call('/projects', { jwt, method: 'POST', body: { name: 'Missing strings', slug: `missing-${Date.now()}`, locales: ['en', 'he'] } })).json.id;
+  const missingKey = (await call(`/projects/${missingProject}/keys`, { jwt, method: 'POST', body: { name: 'page.missing' } })).json.id;
+  const emptyKey = (await call(`/projects/${missingProject}/keys`, { jwt, method: 'POST', body: { name: 'page.saved_empty' } })).json.id;
+  await call(`/projects/${missingProject}/keys/${emptyKey}/translations`, { jwt, method: 'PUT', body: { locale: 'he', value: '' } });
+  await call(`/projects/${missingProject}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
+  await page.goto(`${HOST1}/?pid=${missingProject}&fq=${encodeURIComponent('?locale=he')}`, { waitUntil: 'networkidle0' });
+  const missingFrame = page.frames().find(f => f.url().includes(`/embed/projects/${missingProject}`));
+  await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+  await missingFrame.waitForFunction(() => document.querySelector('.save') && !document.querySelector('.save').disabled, { timeout: 8000 });
+  const hasMissingFilter = !!await missingFrame.$('#missing-filter');
+  check('in-context editor offers a missing-translation filter', hasMissingFilter);
+  if (hasMissingFilter) {
+    const visible = () => missingFrame.$$eval('li:not([hidden]) code', rows => rows.map(r => r.textContent).join(','));
+    await missingFrame.click('#missing-filter');
+    check('missing filter distinguishes an absent locale row from a saved empty translation', await visible() === 'page.missing' &&
+      await missingFrame.$eval('#missing-filter', b => b.getAttribute('aria-pressed') === 'true'));
+    await page.screenshot({ path: join(SHOTS, 'frame-only-missing.png') });
+    await missingFrame.click('#draft-filter');
+    check('missing and unsaved filters combine and explain an empty intersection', await visible() === '' &&
+      await missingFrame.$eval('#key-filter-status', el => el.textContent.includes('missing') && el.textContent.includes('unsaved')));
+    await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:highlight', key: 'page.saved_empty' }));
+    await missingFrame.waitForFunction(() => document.querySelector('li.hl code')?.textContent === 'page.saved_empty', { timeout: 8000 });
+    check('host selection clears missing and unsaved filters without changing saved text',
+      await missingFrame.$eval('#missing-filter', b => b.getAttribute('aria-pressed') === 'false') &&
+      await missingFrame.$eval('#draft-filter', b => b.getAttribute('aria-pressed') === 'false') &&
+      await missingFrame.$eval('li.hl textarea', el => el.value === ''));
+    await missingFrame.click('#missing-filter');
+    await missingFrame.type(`li[data-key-id="${missingKey}"] textarea`, 'Saved in Hebrew');
+    await missingFrame.click(`li[data-key-id="${missingKey}"] .save`);
+    await missingFrame.waitForFunction(() => document.querySelector('#key-filter-status')?.textContent === 'No missing translations', { timeout: 8000 });
+    const localeValues = (await call(`/projects/${missingProject}/keys`, { jwt })).json.flatMap(k => k.translations);
+    check('saving creates the missing locale row, removing it from the filter without touching the saved empty value',
+      await visible() === '' && localeValues.length === 2 && localeValues.some(t => t.localeCode === 'he' && t.value === 'Saved in Hebrew') &&
+      localeValues.some(t => t.localeCode === 'he' && t.value === ''));
+  }
+
   // ---- Part D: denied host (origin not on the allowlist) ----
   const HOST2 = 'http://127.0.0.1:4902';
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
