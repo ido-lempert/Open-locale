@@ -301,6 +301,16 @@ try {
   await latestPendingSave;
   await frame.waitForFunction(sel => document.querySelector(sel + ' .st').textContent === 'Saved', { timeout: 8000 }, pendingRow);
   check('a later explicit save commits the newer value', (await vOf(k2b.id, 'en')).value === 'Newer unsaved text');
+  const beforePostSaveEdits = await vOf(k2b.id, 'en');
+  await setPendingText('Post-save edit');
+  check('editing after a save replaces Saved with Unsaved changes',
+    await frame.$eval(pendingRow + ' .st', status => status.textContent === 'Unsaved changes'));
+  await page.screenshot({ path: join(SHOTS, 'frame-02-post-save-draft.png') });
+  await setPendingText(beforePostSaveEdits.value);
+  check('restoring the saved text clears the unsaved label without another write',
+    await frame.$eval(pendingRow + ' .st', status => !status.textContent) &&
+    (await vOf(k2b.id, 'en')).version === beforePostSaveEdits.version);
+
 
   // Conflict: server moves on after the frame loaded (frame holds version 4;
   // write v5 directly via API), then the frame saves -> conflict UI.
@@ -370,8 +380,10 @@ try {
     bannerGone: !document.getElementById('withdrawn'),
     enabled: [...document.querySelectorAll('li textarea, li .save')].every((el) => !el.disabled),
     draftKept: document.querySelector(sel + ' textarea').value,
+    status: document.querySelector(sel + ' .st').textContent,
   }), rowSel(k1.id));
   check('re-allowlisting re-enables editing with the draft still intact', reenabled.bannerGone && reenabled.enabled && reenabled.draftKept === quotedDraft, JSON.stringify(reenabled).slice(0, 140));
+  check('retained draft is still labeled unsaved when the frame renders again', reenabled.status === 'Unsaved changes');
 
   // ---- Part C: frame-level ABA - recreated row at the SAME version, new rowId ----
   const pidB = (await call('/projects', { jwt, method: 'POST', body: { name: 'IeB', slug: `ieb-${Date.now()}`, baseLocale: 'en', locales: ['en', 'de'] } })).json.id;

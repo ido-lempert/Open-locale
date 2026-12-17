@@ -70,6 +70,8 @@ li.hl{background:#fef3c7;outline:2px solid #f59e0b}
 li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;min-width:9rem}
 li textarea{flex:1;min-width:min(10rem,100%);box-sizing:border-box;padding:.3rem .45rem;font:inherit;border:1px solid #d1d5db;border-radius:6px;resize:vertical}
 li button{padding:.3rem .6rem;font:inherit}
+li .st{flex-basis:100%}
+li .st:empty{display:none}
 .conflict{background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:.4rem .5rem;width:100%;font-size:.85rem}
 .conflict .cur{font-style:italic}
 form{display:flex;flex-direction:column;gap:.4rem;max-width:260px;margin-top:.5rem}
@@ -179,13 +181,19 @@ const FRAME_JS = `(() => {
   // endings when the person saves the visible value without changing it.
   const readTranslationValue = (field) => field.value === field.defaultValue.replace(/\\r\\n?/g, '\\n')
     ? field.defaultValue : field.value;
+  const trackDraft = (keyId, field) => {
+    const value = readTranslationValue(field);
+    const dirty = value !== field.defaultValue;
+    if (dirty) state.drafts[keyId] = value;
+    else delete state.drafts[keyId];
+    return dirty;
+  };
   // Drafts survive trust changes: any text the user typed is kept in memory
   // and restored whenever the editing UI re-renders.
   const captureDrafts = () => {
     for (const li of root.querySelectorAll('li[data-key-id] textarea')) {
       const keyId = li.closest('li').getAttribute('data-key-id');
-      const value = readTranslationValue(li);
-      if (value !== li.defaultValue) state.drafts[keyId] = value;
+      trackDraft(keyId, li);
     }
   };
   const renderLogin = (msg) => {
@@ -267,16 +275,25 @@ const FRAME_JS = `(() => {
       const draft = state.drafts[key.id];
       const li = document.createElement('li');
       li.dataset.keyId = key.id;
-      li.innerHTML = '<code></code><textarea rows="2" aria-label="Translation"></textarea><button type="button" class="save">Save</button><span class="muted st"></span>';
+      li.innerHTML = '<code></code><textarea rows="2" aria-label="Translation"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
       li.querySelector('code').textContent = key.name;
       const input = li.querySelector('textarea');
       const save = li.querySelector('.save');
-      // Translation data is a control value, never part of its HTML markup.
-      setTranslationValue(input, draft !== undefined ? draft : (t ? t.value : ''));
+      const status = li.querySelector('.st');
+      // Keep the confirmed baseline separate from a draft rendered into the field.
+      setTranslationValue(input, t ? t.value : '');
+      if (draft !== undefined) input.value = draft;
       input.disabled = Boolean(disabled);
       save.disabled = Boolean(disabled) || state.saving.has(key.id);
-      if (state.saving.has(key.id)) li.querySelector('.st').textContent = 'Saving...';
-      input.addEventListener('input', (ev) => { state.drafts[key.id] = ev.target.value; });
+      const dirty = trackDraft(key.id, input);
+      status.textContent = state.saving.has(key.id) ? 'Saving...' : dirty ? 'Unsaved changes' : '';
+      input.addEventListener('input', () => {
+        const changed = trackDraft(key.id, input);
+        if (state.saving.has(key.id) || li.querySelector('.conflict') || status.classList.contains('error')) return;
+        const label = changed ? 'Unsaved changes' : '';
+        if (status.textContent !== label) status.textContent = label;
+        status.className = 'muted st';
+      });
       save.addEventListener('click', () => saveRow(li));
       rows.appendChild(li);
     }
@@ -319,9 +336,7 @@ const FRAME_JS = `(() => {
         const currentInput = current.querySelector('textarea');
         const currentStatus = current.querySelector('.st');
         currentInput.defaultValue = saved.value;
-        const newer = readTranslationValue(currentInput) !== saved.value;
-        if (newer) state.drafts[keyId] = readTranslationValue(currentInput);
-        else delete state.drafts[keyId];
+        const newer = trackDraft(keyId, currentInput);
         currentStatus.textContent = newer ? 'Earlier text saved. Newer edits are not saved.' : 'Saved';
         currentStatus.className = newer ? 'muted st' : 'ok st';
       }
