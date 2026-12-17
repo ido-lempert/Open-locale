@@ -581,14 +581,24 @@ try {
   const localePaused = !!await localeFrame.$('#withdrawn');
   check('removed edit locale pauses before a write and keeps the draft', removedLocale.status === 200 && localePaused && localePuts.length === 0 &&
     !await localeFrame.$('#conn') &&
-    await localeFrame.$eval('#withdrawn', el => el.textContent.includes('Locale fr') && el.textContent.includes('drafts are kept')) &&
-    await localeFrame.$eval('textarea', el => el.disabled && el.value === 'Unsaved locale draft'));
+    await localeFrame.$eval('#withdrawn', el => el.textContent.includes('Locale fr') && el.textContent.includes('select and copy unsaved text')) &&
+    await localeFrame.$eval('textarea', el => el.value === 'Unsaved locale draft') &&
+    await localeFrame.$eval('.save', el => el.disabled));
   const repliesBefore = await page.evaluate(() => window.__received.filter(r => r.data?.type === 'ol:pong').length);
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await page.waitForNetworkIdle({ idleTime: 600 });
   check('removed locale no longer reports an editable frame to the host',
     await page.evaluate(() => window.__received.filter(r => r.data?.type === 'ol:pong').length) === repliesBefore);
   if (localePaused) {
+    await localeFrame.focus('textarea');
+    await page.keyboard.down('Control');
+    await page.keyboard.press('A');
+    await page.keyboard.up('Control');
+    const draftSelected = await localeFrame.$eval('textarea', el => document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length);
+    await page.keyboard.press('X');
+    check('paused draft can be selected by keyboard but cannot be edited or saved', draftSelected &&
+      await localeFrame.$eval('textarea', el => el.readOnly && !el.disabled && el.value === 'Unsaved locale draft') &&
+      await localeFrame.$eval('.save', el => el.disabled) && localePuts.length === 0);
     await page.screenshot({ path: join(SHOTS, 'frame-removed-locale-draft.png') });
     await call(`/projects/${localeProject}/locales`, { jwt, method: 'POST', body: { code: 'fr' } });
     await localeFrame.click('#check-locale');

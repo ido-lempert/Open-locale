@@ -4659,6 +4659,7 @@ each in the iframe URL; repeated entries stop the editor from opening.
 If an open editor's locale is removed, the next save or host message pauses
 editing and keeps unsaved drafts in the frame. After the locale is restored,
 choose **Check locale again** to resume. Checking never saves a draft.
+You can select and copy unsaved text from a paused draft without editing it.
 
 If a host mounts and unmounts the in-context editor, call `handle.destroy()`
 on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing

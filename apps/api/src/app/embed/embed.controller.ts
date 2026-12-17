@@ -261,7 +261,7 @@ const FRAME_JS = `(() => {
     render();
   };
   const localePauseMessage = () => 'Locale ' + state.editLocale + ' is no longer in this project. ' +
-    'Editing is paused; your drafts are kept.';
+    'Editing is paused; you can still select and copy unsaved text.';
   const confirmEditLocale = project => {
     if (project.locales?.some(item => item.code === state.editLocale)) return true;
     const reason = localePauseMessage();
@@ -367,7 +367,10 @@ const FRAME_JS = `(() => {
       // Keep the confirmed baseline separate from a draft rendered into the field.
       setTranslationValue(input, t ? t.value : '');
       if (draft !== undefined) input.value = draft;
-      input.disabled = Boolean(disabled);
+      // Let the editor recover their own draft without editing or saving it.
+      // An access or origin pause still disables the translation fields.
+      input.readOnly = localePaused && draft !== undefined;
+      input.disabled = Boolean(disabled) && !input.readOnly;
       save.disabled = Boolean(disabled) || state.saving.has(key.id);
       const dirty = trackDraft(key.id, input);
       status.textContent = state.saving.has(key.id) ? 'Saving...' : dirty ? 'Unsaved changes' : '';
@@ -473,9 +476,11 @@ const FRAME_JS = `(() => {
       state.saving.delete(keyId);
       const current = liveRow();
       if (current) {
-        current.querySelector('.save').disabled = current.querySelector('textarea').disabled;
+        const currentInput = current.querySelector('textarea');
+        current.querySelector('.save').disabled = currentInput.disabled || currentInput.readOnly;
         const status = current.querySelector('.st');
-        if (status.textContent === 'Saving...') status.textContent = state.withdrawn ? '' : 'Check the latest value before saving again.';
+        if (status.textContent === 'Saving...') status.textContent = state.withdrawn
+          ? (Object.hasOwn(state.drafts, keyId) ? 'Unsaved changes' : '') : 'Check the latest value before saving again.';
       }
     }
   };
@@ -547,7 +552,8 @@ const FRAME_JS = `(() => {
       return;
     }
     if (!state.origins.includes(event.origin)) {
-      if (!state.withdrawn) withdrawEditing('This host page is no longer allowlisted. Editing is paused; your drafts are kept.');
+      const reason = 'This host page is no longer allowlisted. Editing is paused; your drafts are kept.';
+      if (state.withdrawn !== reason) withdrawEditing(reason);
       return;
     }
     if (!confirmEditLocale(fresh)) return;
