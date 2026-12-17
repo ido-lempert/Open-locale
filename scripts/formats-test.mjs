@@ -568,6 +568,14 @@ try {
   check('XLIFF import saves the target with a self-closing source but does not overwrite a unit without a target',
     emptySourceWrite.status === 201 && emptySourceWrite.json?.untranslatedSkipped === 1 &&
     afterEmptySource['xliff.empty-source'] === 'Translation' && afterEmptySource['xliff.title'] === beforeEmptySource['xliff.title']);
+  const truncatedXliff = '<xliff version="1.2"><file><body>' +
+    '<trans-unit id="xliff.incomplete"><source>Source</source><target>Do not save</target></trans-unit></body></file>';
+  const beforeTruncatedXliff = await emptySourceExport();
+  const previewTruncatedXliff = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: truncatedXliff } });
+  const importTruncatedXliff = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: truncatedXliff } });
+  check('XLIFF with a truncated root returns 400 in preview and import with no saved changes',
+    previewTruncatedXliff.status === 400 && importTruncatedXliff.status === 400 &&
+    JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeTruncatedXliff));
   const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlGroup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><group id="g"><trans-unit id="xliff.grouped"><source>s</source><target>should not land</target></trans-unit></group></body></file></xliff>' } });
   const xlAfterGroup = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();

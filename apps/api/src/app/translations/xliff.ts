@@ -50,9 +50,21 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
   if (rejected > 0) return { rows, rejected, skipped };
   // No DTD/entity processing: reject declarations instead of guessing semantics.
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) return { rows, rejected: 1, skipped };
-  const rootTag = /<xliff(?=[ \t\r\n>])([^<>]*)>/.exec(text);
-  const rootAttrs = rootTag && readXmlAttributes(rootTag[1]);
+  // Verify the document envelope before extracting any complete-looking units.
+  // The header may have a BOM/declaration and other processing instructions;
+  // comments were already handled above. This is not full XML validation.
+  const rootTag = /^\uFEFF?[ \t\r\n]*(?:<\?[^<>]*?\?>[ \t\r\n]*)*<xliff(?=[ \t\r\n>])([^<>]*)>/.exec(text);
+  if (!rootTag) return { rows, rejected: 1, skipped: 0 };
+  const rootAttrs = readXmlAttributes(rootTag[1]);
   if (!rootAttrs) return { rows, rejected: 1, skipped: 0 };
+  const closeTag = /<\/xliff[ \t\r\n]*>/g;
+  closeTag.lastIndex = rootTag[0].length;
+  const close = closeTag.exec(text);
+  if (!close || !/^[ \t\r\n]*(?:<\?[^<>]*?\?>[ \t\r\n]*)*$/.test(text.slice(closeTag.lastIndex))) {
+    return { rows, rejected: 1, skipped: 0 };
+  }
+  text = text.slice(rootTag[0].length, close.index);
+  if (/<xliff(?=[ \t\r\n/>])/.test(text)) return { rows, rejected: 1, skipped: 0 };
   const version = rootAttrs.get('version');
   const namespace = rootAttrs.get('xmlns');
   // Keep unversioned legacy inputs, but never report success for a declared

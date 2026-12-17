@@ -4609,3 +4609,7 @@ entries, not units without a target inside an accepted file.
 XLIFF preview and import accept `<source/>` as an empty source, the same as
 `<source></source>`. A source element is still required, and a unit without
 a target still does not overwrite saved text.
+
+XLIFF preview and import require a complete `<xliff>` root. A file cut off
+before its closing tag does not apply even the translation units that appear
+complete. The supported format is still a plain-text subset of XLIFF 1.2.

@@ -170,6 +170,16 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('requires one complete XLIFF root before reading translation units', () => {
+    const unit = '<trans-unit id="k"><source>s</source><target>t</target></trans-unit>';
+    for (const text of [`<xliff>${unit}`, `<xliff>${unit}</xliff>trailing text`,
+      `<xliff>${unit}</xliff><xliff></xliff>`, `<other><xliff>${unit}</xliff></other>`]) {
+      expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    const complete = `\uFEFF<?xml version="1.0"?>\n<!-- before --><?tool hint?><xliff>${unit}</xliff \r\n><?tool next?><!-- after -->`;
+    expect(parseXliff(complete)).toEqual({ rows: [['k', 't']], rejected: 0, skipped: 0 });
+  });
+
   it('rejects a document with no <xliff> root instead of a silent zero-key import', () => {
     const res = parseXliff('<?xml version="1.0"?><resources><string name="a">x</string></resources>');
     expect(res.rows).toEqual([]);
