@@ -160,6 +160,9 @@ try {
   check('save with matching rowId commits', abaMatch.status === 200, `got ${abaMatch.status}`);
 
   // ---- Part B: the frame UI in real Chrome ----
+  const quotedTranslation = 'Say "hello" & keep <the label>';
+  const quoteSeed = await call(`/projects/${pid}/import/en`, { jwt, method: 'POST', body: { entries: { 'hero.title': quotedTranslation } } });
+  if (quoteSeed.status !== 201) throw new Error('Unable to seed the quoted translation');
   host1 = createServer((req, res) => {
     const u = new URL(req.url, HOST1);
     res.setHeader('Content-Type', 'text/html');
@@ -201,21 +204,24 @@ try {
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await frame.waitForFunction(() => !document.getElementById('locked') && ![...document.querySelectorAll('li input')].some((el) => el.disabled), { timeout: 8000 });
   check('verified handshake unlocks editing', true);
+  check('the frame displays the full saved translation with quotes and punctuation',
+    await frame.$eval(k1sel + ' input', (input, expected) => input.value === expected, quotedTranslation));
   await page.screenshot({ path: join(SHOTS, 'frame-01-editor.png') });
 
   // User-initiated save inside the frame.
   const rowSel = (id) => `li[data-key-id="${id}"]`;
-  await frame.evaluate((sel) => {
+  const editedTranslation = 'Say "hi" & keep <label>';
+  await frame.evaluate((sel, value) => {
     const input = document.querySelector(sel + ' input');
-    input.value = 'Frame hello';
+    input.value = value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, rowSel(k1.id));
+  }, rowSel(k1.id), editedTranslation);
   await frame.evaluate((sel) => document.querySelector(sel + ' .save').click(), rowSel(k1.id));
   await frame.waitForFunction((sel) => document.querySelector(sel + ' .st')?.textContent === 'Saved', { timeout: 8000 }, rowSel(k1.id));
   const savedApi = (await call(`/projects/${pid}/keys?branch=main`, { jwt })).json.find((k) => k.id === k1.id);
   const savedT = savedApi.translations.find((t) => t.localeCode === 'en');
   const preFrameV = savedT.version - 1; // the frame loaded the version before its own save
-  check('frame save lands via API with version bump', savedT.value === 'Frame hello' && savedT.version === preFrameV + 1);
+  check('frame save lands via API with version bump', savedT.value === editedTranslation && savedT.version === preFrameV + 1);
   await page.screenshot({ path: join(SHOTS, 'frame-02-saved.png') });
 
   // Conflict: server moves on after the frame loaded (frame holds version 4;
@@ -255,11 +261,12 @@ try {
   const got1 = await page.waitForFunction((b) => window.__received.slice(b).some((r) => r.data && r.data.type === 'ol:pong'), { timeout: 4000 }, pong1).then(() => true).catch(() => false);
   check('open frame answers while allowlisted', got1);
   // Type an unsaved draft first: trust withdrawal must pause editing but keep the text.
-  await frame.evaluate((sel) => {
+  const quotedDraft = 'unsaved "draft" & <label>';
+  await frame.evaluate((sel, value) => {
     const input = document.querySelector(sel + ' input');
-    input.value = 'unsaved draft text';
+    input.value = value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
-  }, rowSel(k1.id));
+  }, rowSel(k1.id), quotedDraft);
   await call(`/projects/${pid}`, { jwt, method: 'PATCH', body: { embedOrigins: [] } });
   const b2 = await page.evaluate(() => { const b = window.__received.length; window.__send({ source: 'open-locale-host', type: 'ol:ping' }); return b; });
   const got2 = await page.waitForFunction((b) => window.__received.slice(b).some((r) => r.data && r.data.type === 'ol:pong'), { timeout: 3000 }, b2).then(() => true).catch(() => false);
@@ -270,7 +277,7 @@ try {
     disabled: [...document.querySelectorAll('li input, li .save')].every((el) => el.disabled),
     draftKept: document.querySelector(sel + ' input').value,
   }), rowSel(k1.id));
-  check('withdrawal visibly disables editing and keeps the unsaved draft', withdrawn.disabled && withdrawn.draftKept === 'unsaved draft text' && withdrawn.banner.length > 10, JSON.stringify(withdrawn).slice(0, 140));
+  check('withdrawal visibly disables editing and keeps the unsaved draft', withdrawn.disabled && withdrawn.draftKept === quotedDraft && withdrawn.banner.length > 10, JSON.stringify(withdrawn).slice(0, 140));
   await page.screenshot({ path: join(SHOTS, 'frame-04-withdrawn.png') });
   // A save attempt while withdrawn must not write anything.
   const beforeWithdrawnSave = (await vOf(k1.id, 'en')).value;
@@ -286,7 +293,7 @@ try {
     enabled: [...document.querySelectorAll('li input, li .save')].every((el) => !el.disabled),
     draftKept: document.querySelector(sel + ' input').value,
   }), rowSel(k1.id));
-  check('re-allowlisting re-enables editing with the draft still intact', reenabled.bannerGone && reenabled.enabled && reenabled.draftKept === 'unsaved draft text', JSON.stringify(reenabled).slice(0, 140));
+  check('re-allowlisting re-enables editing with the draft still intact', reenabled.bannerGone && reenabled.enabled && reenabled.draftKept === quotedDraft, JSON.stringify(reenabled).slice(0, 140));
 
   // ---- Part C: frame-level ABA - recreated row at the SAME version, new rowId ----
   const pidB = (await call('/projects', { jwt, method: 'POST', body: { name: 'IeB', slug: `ieb-${Date.now()}`, baseLocale: 'en', locales: ['en', 'de'] } })).json.id;

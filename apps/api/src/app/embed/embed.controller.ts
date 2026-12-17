@@ -223,20 +223,25 @@ const FRAME_JS = `(() => {
       (state.withdrawn ? '<p class="error" id="withdrawn">' + esc(state.withdrawn) + '</p>' : '') +
       (locked ? '<p class="error" id="locked">Editing is locked until the host page connects over the allowlisted-origin handshake.</p>' : '') +
       '<p class="muted" id="conn">Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.</p>' +
-      '<ul>' + state.keys.map((k) => {
-        const t = tFor(k);
-        const draft = state.drafts[k.id];
-        const shown = draft !== undefined ? draft : (t ? t.value : '');
-        return '<li data-key-id="' + esc(k.id) + '"><code>' + esc(k.name) + '</code>' +
-          '<input aria-label="Translation" value="' + esc(shown) + '"' + (disabled ? ' disabled' : '') + '>' +
-          '<button type="button" class="save"' + (disabled ? ' disabled' : '') + '>Save</button><span class="muted st"></span></li>';
-      }).join('') + '</ul>' +
-      (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
-    for (const li of root.querySelectorAll('li[data-key-id]')) {
-      const keyId = li.getAttribute('data-key-id');
-      li.querySelector('input').addEventListener('input', (ev) => { state.drafts[keyId] = ev.target.value; });
-      li.querySelector('.save').addEventListener('click', () => saveRow(li));
+      '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
+    const rows = document.createDocumentFragment();
+    for (const key of state.keys) {
+      const t = tFor(key);
+      const draft = state.drafts[key.id];
+      const li = document.createElement('li');
+      li.dataset.keyId = key.id;
+      li.innerHTML = '<code></code><input aria-label="Translation"><button type="button" class="save">Save</button><span class="muted st"></span>';
+      li.querySelector('code').textContent = key.name;
+      const input = li.querySelector('input');
+      const save = li.querySelector('.save');
+      // Translation data is a control value, never part of its HTML markup.
+      input.value = draft !== undefined ? draft : (t ? t.value : '');
+      input.disabled = save.disabled = Boolean(disabled);
+      input.addEventListener('input', (ev) => { state.drafts[key.id] = ev.target.value; });
+      save.addEventListener('click', () => saveRow(li));
+      rows.appendChild(li);
     }
+    root.querySelector('ul').appendChild(rows);
   };
   const saveRow = async (li, forceIdentity) => {
     if (state.withdrawn) return;
