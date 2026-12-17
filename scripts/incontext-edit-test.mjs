@@ -192,6 +192,26 @@ try {
   await page.screenshot({ path: join(SHOTS, 'frame-login-labels-mobile.png') });
   await page.setViewport({ width: 1100, height: 800 });
   await page.evaluate((t) => localStorage.setItem('ol_embed_token', t), jwt);
+  const badLocale = 'unknown-locale';
+  const badLocaleRequests = [];
+  const collectBadLocale = req => { if (req.url().startsWith(`${API}/projects/${pid}/keys`)) badLocaleRequests.push(req.method()); };
+  page.on('request', collectBadLocale);
+  const beforeBadLocale = await vOf(k1.id, 'en');
+  // The preceding Node API check does not count as a browser request.
+  await page.goto(`${HOST1}/?fq=${encodeURIComponent(`?locale=${badLocale}`)}`, { waitUntil: 'networkidle0' });
+  const badFrame = page.frames().find(f => f.url().includes(`/embed/projects/${pid}`));
+  await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+  await page.waitForNetworkIdle({ idleTime: 600 });
+  const badState = await badFrame.evaluate(() => ({
+    warning: document.querySelector('[role="alert"]')?.textContent,
+    controls: document.querySelectorAll('textarea, .save').length,
+  }));
+  check('unknown configured locale blocks the editor before key reads or host handshake',
+    badState.warning?.includes(badLocale) && badState.warning.includes('iframe URL') && badState.controls === 0 &&
+    badLocaleRequests.length === 0 && await page.evaluate(() => !window.__received.some(p => p.data?.type === 'ol:pong')) &&
+    (await vOf(k1.id, 'en')).version === beforeBadLocale.version);
+  await page.screenshot({ path: join(SHOTS, 'frame-invalid-locale.png') });
+  page.off('request', collectBadLocale);
   await page.goto(`${HOST1}/`, { waitUntil: 'networkidle0' });
   let frame;
   for (let i = 0; i < 40 && !frame; i++) { frame = page.frames().find((f) => f.url().includes('/embed/projects/')); if (!frame) await new Promise((r) => setTimeout(r, 250)); }

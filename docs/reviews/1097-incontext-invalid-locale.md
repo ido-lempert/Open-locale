@@ -1,0 +1,7 @@
+# 1097: Explain invalid in-context locale configuration
+
+- Developer: Resolve the requested or base locale against the authenticated project's current locale list before fetching keys. An unknown locale shows a dedicated error with no editor state. A valid configuration keeps the existing handshake and save flow.
+- Product: A stale or mistyped iframe `locale` no longer looks like an empty translation editor. The frame does not substitute a different locale. The notice tells the embedder to fix the URL and reload; omitting the parameter still uses the project's base locale.
+- Designer: Inspected the real embedded Chrome screenshot. The error is readable, wraps inside the frame, and has no competing key fields or Save controls. It is exposed as an alert to assistive technology.
+- Security: Membership and project loading still precede this check. The reported locale comes from the URL and is set via `textContent`. A bad locale never fetches key rows, answers the host handshake, or enables writes. Existing allowlist and save authorization stay in place. This check is for initial frame configuration, not a new live locale-removal policy.
+- QA/integration: The new browser assertion first reproduced an invalid-locale editor and handshake. After the fix, 72 real Chrome/API/PostgreSQL editing checks exercised the error and normal base/non-base flows; 48 existing protocol checks and an uncached API build passed. Full Compose not run, no coverage change.

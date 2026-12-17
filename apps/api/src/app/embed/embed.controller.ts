@@ -59,6 +59,7 @@ export class EmbedController {
 const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;color:#111827}
 .muted{color:#6b7280;font-size:.85rem}
 .error{color:#b91c1c}
+.locale-error{overflow-wrap:anywhere}
 .ok{color:#15803d}
 .bar{display:flex;gap:.5rem;align-items:baseline;border-bottom:1px solid #e5e7eb;padding-bottom:.35rem;margin-bottom:.5rem}
 ul{list-style:none;padding:0;margin:0}
@@ -457,10 +458,23 @@ const FRAME_JS = `(() => {
   };
   const load = async () => {
     try {
-      state.project = await api('/projects/' + projectId);
-      state.origins = state.project.embedOrigins || [];
-      if (!state.editLocale) state.editLocale = state.project.baseLocale;
+      const project = await api('/projects/' + projectId);
+      const locale = state.editLocale || project.baseLocale;
+      if (!project.locales?.some(item => item.code === locale)) {
+        // Never show a blank or fallback editor for a misconfigured locale.
+        state.project = null;
+        state.keys = [];
+        root.innerHTML = '<header class="bar"><strong>Open-locale</strong><span class="muted">in-context</span></header>' +
+          '<p class="error locale-error" role="alert"></p>';
+        const label = locale.length > 80 ? locale.slice(0, 80) + '…' : locale;
+        root.querySelector('.locale-error').textContent = 'Locale "' + label + '" is not part of this project. ' +
+          'Update the locale in the iframe URL and reload the page.';
+        return;
+      }
+      state.editLocale = locale;
       state.keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
+      state.project = project;
+      state.origins = project.embedOrigins || [];
       state.identities = {};
       for (const k of state.keys) { const t = tFor(k); state.identities[k.id] = t ? { version: t.version || 0, rowId: t.rowId || null } : { version: 0, rowId: null }; }
       render();

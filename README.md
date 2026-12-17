@@ -4649,6 +4649,11 @@ The in-context frame can filter the current branch by key name. Filtering
 does not save or discard drafts. Selecting a key on the host page clears
 the filter if it would hide that key.
 
+If the iframe URL names a locale that is not part of the project, the
+in-context frame displays a configuration error instead of showing blank
+translation fields. Fix the `locale` in the iframe URL and reload the page.
+Omitting it still uses the project's base locale.
+
 If a host mounts and unmounts the in-context editor, call `handle.destroy()`
 on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing
 the frame. This stops the SDK listeners and releases that handle's outlines.
