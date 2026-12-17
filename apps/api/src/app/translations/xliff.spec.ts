@@ -6,6 +6,12 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(text)).toEqual({ rows: [['k', '  saved  ']], rejected: 0, skipped: 0 });
   });
 
+  it('normalizes raw XML line endings without changing referenced carriage returns', () => {
+    const value = '  first\r\nsecond\rthird&#13;fourth&#xD;&#xA;last  ';
+    const text = `<xliff><trans-unit id="k"><source>s</source><target>${value}</target></trans-unit></xliff>`;
+    expect(parseXliff(text)).toEqual({ rows: [['k', '  first\nsecond\nthird\rfourth\r\nlast  ']], rejected: 0, skipped: 0 });
+  });
+
   it('decodes numeric character references in a single pass', () => {
     const doc = (id: string, t: string) => `<xliff><trans-unit id="${id}"><source>s</source><target>${t}</target></trans-unit></xliff>`;
     expect(parseXliff(doc('k&#x41;', 'a&#65;&#x20AC;&#10;b&#x1F600;'))).toEqual({ rows: [['kA', 'aA\u20ac\nb\u{1F600}']], rejected: 0, skipped: 0 });

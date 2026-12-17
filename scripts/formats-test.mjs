@@ -583,6 +583,18 @@ try {
   check('XLIFF import saves the target with a self-closing source but does not overwrite a unit without a target',
     emptySourceWrite.status === 201 && emptySourceWrite.json?.untranslatedSkipped === 1 &&
     afterEmptySource['xliff.empty-source'] === 'Translation' && afterEmptySource['xliff.title'] === beforeEmptySource['xliff.title']);
+  const multilineXliff = (value) => '<xliff version="1.2"><file><body>' +
+    `<trans-unit id="xliff.eol"><source>Source</source><target>${value}</target></trans-unit></body></file></xliff>`;
+  const mixedEndings = await call(`${P}/import/he`, { token: at, method: 'POST', body: {
+    xliff: multilineXliff('first\r\nsecond\rthird&#13;last'),
+  } });
+  check('XLIFF import folds raw line endings but preserves explicitly referenced carriage return', mixedEndings.status === 201 &&
+    (await emptySourceExport())['xliff.eol'] === 'first\nsecond\nthird\rlast');
+  const lfPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: {
+    xliff: multilineXliff('first\nsecond\nthird&#13;last'),
+  } });
+  check('XLIFF LF reimport preview is unchanged after a mixed-line-ending import', lfPreview.status === 201 &&
+    lfPreview.json?.translationsUpserted === 0 && lfPreview.json?.unchangedSkipped === 1);
   const truncatedXliff = '<xliff version="1.2"><file><body>' +
     '<trans-unit id="xliff.incomplete"><source>Source</source><target>Do not save</target></trans-unit></body></file>';
   const beforeTruncatedXliff = await emptySourceExport();

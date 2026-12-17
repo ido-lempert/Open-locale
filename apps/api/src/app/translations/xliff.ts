@@ -86,7 +86,9 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
     if (target === undefined) { skipped++; continue; } // untranslated unit
     if (target === null) { rejected++; continue; }
-    rows.push([key, xmlUnescape(target)]);
+    // XML 1.0 folds literal CRLF and CR to LF. Do this before expanding
+    // character references so an explicit &#13; stays a carriage return.
+    rows.push([key, xmlUnescape(target.replace(/\r\n?/g, '\n'))]);
   }
   return { rows, rejected, skipped };
 }
