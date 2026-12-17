@@ -1,0 +1,7 @@
+# 1088: Keep numbered and bare printf arguments distinct
+
+- Developer: The formatter finds the explicitly referenced arguments using the same token matcher as interpolation. A bare token takes the next unreserved argument. Numbered repeats still reference the same value. The named-parameter discovery API is unchanged.
+- Product: A translator can move a numbered token after a bare one without changing its argument or making a valid call throw. A call that supplied one value for both now needs to explicitly reuse its position or supply a separate argument. The SDK documents its own mixed-token rules, not full C printf support.
+- Designer: No UI change. Literal percent escapes and placeholder-looking values still render literally. When a remaining argument is missing, the existing error points to the bare token.
+- Security: Argument lookup still requires an own property. The discovery pass reads the source message only, so inserted values cannot create or reserve additional tokens. The result is still text, not sanitized HTML.
+- QA/integration: The new Node test failed because an explicit slot was consumed by an earlier bare token. After the fix, both orders, repeats, missing and escaped arguments passed. Chromium verified the mixed-token output. SDK runtime (155), strict types, package exports, URL contract (93), Chromium (36), and real API/PostgreSQL OTA (182) passed. No UI screenshot, Compose run or coverage change.

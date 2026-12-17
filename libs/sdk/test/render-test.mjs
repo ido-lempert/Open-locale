@@ -46,6 +46,23 @@ const messages = {
   pass('named parameters remain reserved and discovery is unique');
 }
 
+// Explicit references keep their arguments even when a bare token is first.
+{
+  const formatter = createMessageFormatter({
+    first: '%s saved %1$d files for {team}',
+    last: '%1$d files saved by %s for {team}',
+    escaped: 'Literal %%1$d, then %s',
+    repeated: '%s (%2$d, again %2$d), by %s',
+  });
+  const args = { 1: 7, 2: 'Rae', team: 'Studio' };
+  assert.equal(formatter.format('first', args), 'Rae saved 7 files for Studio');
+  assert.equal(formatter.format('last', args), '7 files saved by Rae for Studio');
+  assert.equal(formatter.format('escaped', { 1: 'next' }), 'Literal %1$d, then next');
+  assert.equal(formatter.format('repeated', { 1: 'Saved', 2: 7, 3: 'Rae' }), 'Saved (7, again 7), by Rae');
+  assert.throws(() => formatter.format('first', { 1: 7, team: 'Studio' }), /no value for %s/);
+  pass('mixed printf reserves explicit positions independent of token order');
+}
+
 // 2. Missing, unused or mistyped parameters reject; no placeholder is guessed.
 {
   const formatter = createMessageFormatter(messages);

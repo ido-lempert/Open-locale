@@ -99,6 +99,9 @@ try {
     const escaped = createMessageFormatter({ percent: 'Saved %d%% and %%s' });
     if (escaped.format('percent', { 1: 42 }) !== 'Saved 42% and %s') throw new Error('Failed printf percent escape');
     results.push('printf percent escape');
+    const mixedPosition = createMessageFormatter({ message: 'Show %%2$s: %s saved %1$d files for {team}' });
+    if (mixedPosition.format('message', { 1: 7, 2: 'Rae', team: 'Studio' }) !== 'Show %2$s: Rae saved 7 files for Studio') throw new Error('Failed mixed printf argument order');
+    results.push('printf reserves numbered slots and keeps escaped positions literal');
     const forms = { one: 'One item', few: '{count} items (few)', other: '{count} items' };
     if (formatPluralMessage(forms, 'en', 1) !== 'One item' || formatPluralMessage(forms, 'ru', 2, { count: 2 }) !== '2 items (few)') throw new Error('Failed stored plural map rendering');
     results.push('stored plural map render');
@@ -157,7 +160,7 @@ try {
     }
     return results;
   });
-  assert.equal(results.length, 35);
+  assert.equal(results.length, 36);
   assert.deepEqual(cacheFixtureReads, [undefined, undefined, '"fixture-2"']);
   assert.equal(redirectTargetReads, 0, 'Redirect destination must receive no request');
   assert.deepEqual(redirectReads, [301, 302, 303, 307, 308].flatMap(status => [
@@ -174,7 +177,7 @@ try {
   ]);
   assert.deepEqual(unexpected, []);
   for (const label of results) console.log(`PASS native browser SDK ${label}`);
-  console.log('SDK browser contract 35 checks passed');
+  console.log('SDK browser contract 36 checks passed');
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

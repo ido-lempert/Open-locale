@@ -214,8 +214,11 @@ above: `createMessageFormatter` resolves ICU/simple `{name}` placeholders and
 printf `%s`/`%d`/`%i`/`%f` tokens (with optional `%1$s` position), treats `%%`
 as a literal percent, and requires every parameter explicitly. `%d`, `%i` and
 `%f` accept finite numbers or nonblank numeric strings, not booleans or blank
-input. The renderer rejects full ICU select/plural syntax. Substituted values
-are returned as literal text, not parsed as new placeholders. Use a text sink when rendering the result on a web page.
+input. Named and numbered tokens reserve their arguments; bare printf tokens
+consume the remaining arguments in `Object.keys(params)` order. The renderer
+rejects full ICU select/plural syntax. Substituted values are returned as
+literal text, not parsed as new placeholders. Use a text sink when rendering
+the result on a web page.
 See [review1009](docs/reviews/1009-sdk-literal-message-values.md).
 
 Use `formatPluralMessage(row.pluralForms, row.localeCode, count, params)`

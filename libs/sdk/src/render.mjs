@@ -17,9 +17,6 @@ function assertSupported(message, key) {
   }
 }
 
-// Sequential printf placeholders are positional: the first bare %s/%d/%i/%f
-// consumes the first parameter that has not already supplied another token,
-// matching the QA family without claiming C printf's full conversion rules.
 const placeholderNames = (message) => [...message.matchAll(ICU_TOKEN)].map((match) => match[1]);
 const hasOwnParam = (params, name) => Object.hasOwn(params, name);
 
@@ -43,10 +40,17 @@ export function createMessageFormatter(translations) {
     const message = translations[key];
     assertSupported(message, key);
     const used = new Set();
-    // Named tokens reserve their parameters regardless of where they appear.
-    // Replace only tokens from the original message, never from inserted text.
-    const reserved = new Set(placeholderNames(message));
+    // Named and numbered tokens reserve their arguments regardless of order.
+    // Scan with the same parser as replacement so %% and brace contents do
+    // not reserve printf slots. Inserted text is never scanned for tokens.
+    const reserved = new Set();
+    for (const [, named, position] of message.matchAll(TEMPLATE_TOKEN)) {
+      if (named !== undefined) reserved.add(named);
+      else if (position) reserved.add(position);
+    }
     const entries = Object.keys(params);
+    const sequential = entries.filter(name => !reserved.has(name));
+    let next = 0;
     const text = message.replace(TEMPLATE_TOKEN, (whole, named, position, conversion) => {
       if (whole === '%%') return '%';
       if (named !== undefined) {
@@ -61,8 +65,8 @@ export function createMessageFormatter(translations) {
         used.add(name);
         return String(value);
       }
-      const name = position || (entries.find((candidate) => !reserved.has(candidate) && !used.has(candidate)) ?? null);
-      if (name === null || !hasOwnParam(params, name)) {
+      const name = position || sequential[next++];
+      if (name === undefined || !hasOwnParam(params, name)) {
         throw new OpenLocaleError(0, `formatMessage: no value for ${whole} in ${key}`, '');
       }
       const value = params[name];

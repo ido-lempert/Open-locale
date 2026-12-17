@@ -150,6 +150,8 @@ export interface MessageFormatter {
  * `%s`/`%d`/`%i`/`%f` tokens (with optional `%1$s` position) are resolved.
  * `%%` emits a literal percent and consumes no parameter.
  * `%d`, `%i` and `%f` require a finite number or a nonblank numeric string.
+ * Named and numbered tokens reserve their arguments. Bare printf tokens use
+ * the remaining arguments in Object.keys(params) order.
  * Full ICU select/plural syntax is rejected, never evaluated.
  */
 export declare function createMessageFormatter(translations: Record<string, string>): MessageFormatter;
