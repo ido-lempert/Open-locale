@@ -132,6 +132,12 @@ the publication ID header to confirm that the response matches the requested ID.
 Requests must reach the API for authorization, even when it returns
 `304 Not Modified`. These routes are not a public CDN distribution point.
 
+For a browser SDK on a different origin, allow its exact origin in
+`CORS_ORIGIN` (a comma-separated list). Expose `ETag`,
+`X-OpenLocale-Bundle-SHA256`, and `X-OpenLocale-Publication-Id` to browsers on
+both 200 and 304. After building the API, `npm run test:sdk-ota-cors` checks
+this with local Chromium and disposable PostgreSQL.
+
 ## 6. Data and backups
 
 Data lives in the `db-data` volume. Back up with:

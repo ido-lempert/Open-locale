@@ -27,14 +27,20 @@ async function call(path, { jwt, token, method = 'GET', body, headers: extra } =
 
 const dataDir = mkdtempSync(join(tmpdir(), 'ol-pg-ota-'));
 const pg = new EmbeddedPostgres({ databaseDir: dataDir, user: 'postgres', password: 'postgres', port: PG_PORT, persistent: false });
-let api;
+let api, sdkPage, verifyPinnedSdkCors;
 try {
+  if (process.argv.includes('--sdk-browser')) {
+    const { startSdkTestPage, verifyPinnedSdkCors: verify } = await import('./lib/sdk-ota-cors.mjs');
+    sdkPage = await startSdkTestPage();
+    verifyPinnedSdkCors = verify;
+  }
+  const browserOrigin = sdkPage?.origin ?? 'http://localhost:4200';
   await pg.initialise(); await pg.start(); await pg.createDatabase('openlocale_ota');
   const url = `postgresql://postgres:postgres@localhost:${PG_PORT}/openlocale_ota`;
   execFileSync(join(root, 'node_modules', '.bin', 'prisma'), ['migrate', 'deploy'], {
     env: { ...process.env, DATABASE_URL: url }, stdio: 'pipe' });
   api = spawn(process.execPath, [join(root, 'dist', 'apps', 'api', 'main.js')], {
-    env: { ...process.env, DATABASE_URL: url, JWT_SECRET: 'ota-secret', CORS_ORIGIN: 'http://localhost:4200', PORT: String(API_PORT) }, stdio: 'pipe' });
+    env: { ...process.env, DATABASE_URL: url, JWT_SECRET: 'ota-secret', CORS_ORIGIN: browserOrigin, PORT: String(API_PORT) }, stdio: 'pipe' });
   let up = false;
   for (let i = 0; i < 60 && !up; i++) {
     await new Promise((r) => setTimeout(r, 500));
@@ -148,7 +154,7 @@ try {
   check('200 and304 retain private revalidation policy', cache200.status === 200 && cache304.status === 304 && [cache200, cache304].every(r => r.headers.get('cache-control') === 'private, no-cache'));
   check('304 preserves complete current validator', cache304.headers.get('etag') === l1.etag);
   check('OTA 200 and 304 identify the same selected publication', [cache200,cache304].every(r=>r.headers.get('x-openlocale-publication-id')===p1.id));
-  const browserOrigin = 'http://localhost:4200';
+
   for (const [label, validator, status] of [['fresh', undefined, 200], ['revalidated', l1.etag, 304]]) {
     const response = await fetch(`${API}/projects/${pid}/ota/latest?locale=he`, { headers: {
       Origin: browserOrigin, Authorization: `Bearer ${jwt}`, ...(validator ? { 'If-None-Match': validator } : {}),
@@ -192,6 +198,15 @@ try {
   const rtok = (await call('/auth/tokens', { jwt, method: 'POST', body: { name: 'sdk', scopes: ['read'] } })).json.token;
   const lt = await call(`/projects/${pid}/ota/latest?locale=en`, { token: rtok });
   check('read token pulls bundle', lt.status === 200 && lt.json.translations['app.title'] === 'Title');
+  if (sdkPage) {
+    const label = 'cross-origin Chromium SDK confirms pinned manual and managed OTA 200/304 responses';
+    try {
+      await verifyPinnedSdkCors({ origin: sdkPage.origin, apiOrigin: new URL(API).origin, token: rtok, project: pid, pin: p1.id });
+      check(label, true);
+    } catch (error) {
+      check(label, false, error.message);
+    }
+  }
   const cachedClient = createClient({ url: `http://127.0.0.1:${API_PORT}`, token: rtok });
   const firstCachedSdkPull = await cachedClient.ota.latestCached(pid, 'he');
   const reusedSdkPull = await cachedClient.ota.latestCached(pid, 'he');
@@ -466,6 +481,7 @@ try {
   process.exit(1);
 } finally {
   if (api) api.kill('SIGTERM');
+  await sdkPage?.close();
   await pg.stop();
   rmSync(dataDir, { recursive: true, force: true });
 }
