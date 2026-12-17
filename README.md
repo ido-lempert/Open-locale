@@ -4619,3 +4619,7 @@ file cut off after a complete-looking `<data>` entry writes nothing.
 
 Android XML also requires one complete `<resources>` root before it reads
 strings or plurals. `<resources/>` is accepted as an empty file.
+
+The in-context frame can filter the current branch by key name. Filtering
+does not save or discard drafts. Selecting a key on the host page clears
+the filter if it would hide that key.

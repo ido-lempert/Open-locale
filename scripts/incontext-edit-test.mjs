@@ -204,6 +204,41 @@ try {
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await frame.waitForFunction(() => !document.getElementById('locked') && ![...document.querySelectorAll('li textarea')].some((el) => el.disabled), { timeout: 8000 });
   check('verified handshake unlocks editing', true);
+  const hasKeyFilter = !!await frame.$('#key-filter');
+  check('key filter is available after the verified handshake', hasKeyFilter);
+  if (hasKeyFilter) {
+    const search = async value => frame.$eval('#key-filter', (field, query) => {
+      field.value = query;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+    const listVisible = () => frame.$$eval('li[data-key-id]:not([hidden]) code', labels => labels.map(label => label.textContent));
+    const titleField = k1sel + ' textarea';
+    const version = (await vOf(k1.id, 'en')).version;
+    await frame.$eval(titleField, field => {
+      field.value = 'Kept while filtering';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await search(' SUBTITLE ');
+    check('key filter is case-insensitive and matches key names', (await listVisible()).join() === 'hero.subtitle' &&
+      await frame.$eval('#key-filter-status', el => el.textContent.includes('1 of 2 keys')));
+    await page.screenshot({ path: join(SHOTS, 'frame-key-filter-match.png') });
+    await search('no such key');
+    check('key filter explains zero matches', (await listVisible()).length === 0 &&
+      await frame.$eval('#key-filter-status', el => el.textContent.includes('No matching keys')));
+    await page.screenshot({ path: join(SHOTS, 'frame-key-filter-empty.png') });
+    await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:highlight', key: 'hero.title' }));
+    await frame.waitForFunction(sel => document.querySelector(sel).classList.contains('hl'), { timeout: 8000 }, k1sel);
+    check('selecting a hidden key from the host reveals it and keeps its draft',
+      (await listVisible()).includes('hero.title') && await frame.$eval(titleField, field => field.value === 'Kept while filtering') &&
+      await frame.$eval('#key-filter', field => field.value === '') &&
+      await frame.$eval('#key-filter-status', el => el.textContent.includes('Filter cleared')) &&
+      (await vOf(k1.id, 'en')).version === version);
+    await page.screenshot({ path: join(SHOTS, 'frame-key-filter-revealed.png') });
+    await frame.$eval(titleField, (field, value) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }, quotedTranslation);
+  }
   check('the frame displays the full saved translation with an embedded line break',
     await frame.$eval(k1sel + ' textarea', (input, expected) => input.value === expected, quotedTranslation.replace('\r\n', '\n')));
   await page.screenshot({ path: join(SHOTS, 'frame-01-editor.png') });

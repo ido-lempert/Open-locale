@@ -62,6 +62,9 @@ const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;
 .ok{color:#15803d}
 .bar{display:flex;gap:.5rem;align-items:baseline;border-bottom:1px solid #e5e7eb;padding-bottom:.35rem;margin-bottom:.5rem}
 ul{list-style:none;padding:0;margin:0}
+.key-filter{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem;margin:.5rem 0}
+.key-filter input{padding:.25rem .4rem;min-width:min(10rem,100%);max-width:100%;box-sizing:border-box;border:1px solid #d1d5db;border-radius:6px}
+li[hidden]{display:none}
 li{display:flex;gap:.5rem;padding:.35rem .4rem;border-radius:6px;align-items:center;flex-wrap:wrap}
 li.hl{background:#fef3c7;outline:2px solid #f59e0b}
 li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;min-width:9rem}
@@ -152,6 +155,7 @@ const FRAME_JS = `(() => {
     // is never used: it can be suppressed, and embedding trust must fail
     // closed until the handshake happens.
     parentOrigin: null,
+    keyFilter: '',
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
   };
@@ -231,6 +235,19 @@ const FRAME_JS = `(() => {
     const others = (key.translations || []).filter(t => t.localeCode !== state.editLocale);
     key.translations = value == null ? others : others.concat([{ localeCode: state.editLocale, value, version, rowId }]);
   };
+  const filterKeys = (note = '') => {
+    const rows = root.querySelectorAll('li[data-key-id]');
+    const status = document.getElementById('key-filter-status');
+    if (!status) return;
+    const query = state.keyFilter.trim().toLowerCase();
+    let visible = 0;
+    for (const row of rows) {
+      row.hidden = !row.querySelector('code').textContent.toLowerCase().includes(query);
+      if (!row.hidden) visible++;
+    }
+    const count = visible === 0 ? 'No matching keys' : visible + ' of ' + rows.length + ' keys';
+    status.textContent = note ? note + ' ' + count : count;
+  };
   const render = () => {
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
     const disabled = state.withdrawn || locked;
@@ -239,6 +256,9 @@ const FRAME_JS = `(() => {
       (state.withdrawn ? '<p class="error" id="withdrawn">' + esc(state.withdrawn) + '</p>' : '') +
       (locked ? '<p class="error" id="locked">Editing is locked until the host page connects over the allowlisted-origin handshake.</p>' : '') +
       '<p class="muted" id="conn">Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.</p>' +
+      (state.keys.length ? '<div class="key-filter"><label for="key-filter">Find a key</label>' +
+        '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
+        '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const rows = document.createDocumentFragment();
     for (const key of state.keys) {
@@ -258,6 +278,13 @@ const FRAME_JS = `(() => {
       rows.appendChild(li);
     }
     root.querySelector('ul').appendChild(rows);
+    const filter = document.getElementById('key-filter');
+    if (filter) {
+      filter.value = state.keyFilter;
+      filter.disabled = locked;
+      filter.addEventListener('input', () => { state.keyFilter = filter.value; filterKeys(); });
+      filterKeys();
+    }
   };
   const saveRow = async (li, forceIdentity) => {
     if (state.withdrawn) return;
@@ -372,7 +399,16 @@ const FRAME_JS = `(() => {
     } else if (event.data.type === 'ol:highlight') {
       const key = state.keys.find((k) => k.name === event.data.key);
       const li = key && document.querySelector('li[data-key-id="' + CSS.escape(key.id) + '"]');
-      if (li) { li.classList.add('hl'); li.scrollIntoView({ block: 'nearest' }); }
+      if (li) {
+        if (li.hidden) {
+          state.keyFilter = '';
+          document.getElementById('key-filter').value = '';
+          filterKeys('Filter cleared to show the selected key.');
+        }
+        for (const highlighted of root.querySelectorAll('li.hl')) highlighted.classList.remove('hl');
+        li.classList.add('hl');
+        li.scrollIntoView({ block: 'nearest' });
+      }
       reply({ type: 'ol:highlighted', key: event.data.key, found: !!key });
     }
   });
