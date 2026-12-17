@@ -4635,7 +4635,10 @@ Android XML also requires one complete `<resources>` root before it reads
 strings or plurals. `<resources/>` is accepted as an empty file.
 String and plural text normalize literal CRLF and CR to LF before decoding
 XML references and Android escapes. Written `&#13;` still keeps a carriage
-return.
+return. Android strings and plural forms also accept `\uXXXX` for characters
+allowed in XML. Malformed escapes and surrogate codes reject the import. To
+enter an emoji, write it directly rather than as a pair of surrogate escapes.
+Write `\\uXXXX` to store the literal backslash sequence.
 
 The in-context frame can filter the current branch by key name. Filtering
 does not save or discard drafts. Selecting a key on the host page clears

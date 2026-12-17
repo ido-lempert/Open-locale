@@ -9,7 +9,7 @@
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const ENTITY_RE = /&(?:([a-z]+)|#([0-9]{1,8})|#x([0-9a-fA-F]{1,6}));/g;
 
-const isXmlChar = (cp: number) =>
+export const isXmlChar = (cp: number) =>
   cp === 0x9 || cp === 0xa || cp === 0xd ||
   (cp >= 0x20 && cp <= 0xd7ff) || (cp >= 0xe000 && cp <= 0xfffd) || (cp >= 0x10000 && cp <= 0x10ffff);
 

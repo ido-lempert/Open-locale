@@ -29,6 +29,19 @@ describe('Android plain string syntax', () => {
     expect(parsed).toEqual({ rows: [['k', '  a\nb\nc\rd\nlast  ']], plurals: [['count', { other: 'a\nb\rc' }]], rejected: 0 });
     expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
   });
+  it('decodes Android BMP Unicode escapes once in strings and plural forms', () => {
+    const xml = String.raw`<resources><string name="plain">\u00e9 \u263A \u0041B \\u263A \u005cn</string><plurals name="count"><item quantity="other">\u03A9 items</item></plurals></resources>`;
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({ rows: [['plain', String.raw`é ☺ AB \u263A \n`]], plurals: [['count', { other: 'Ω items' }]], rejected: 0 });
+    expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
+  });
+  it('rejects malformed or unrepresentable Unicode escapes instead of writing replacement text', () => {
+    for (const invalid of [String.raw`\uZZZZ`, String.raw`\u12`, String.raw`\u0000`, String.raw`\uD800`, String.raw`\uD83D\uDE00`]) {
+      expect(parseAndroidXml(`<resources><string name="k">${invalid}</string></resources>`)).toEqual({ rows: [], plurals: [], rejected: 1 });
+      expect(parseAndroidXml(`<resources><plurals name="k"><item quantity="other">${invalid}</item></plurals></resources>`)).toEqual({ rows: [], plurals: [], rejected: 1 });
+    }
+    expect(parseAndroidXml('<resources><string name="k">😀</string></resources>').rows).toEqual([['k', '😀']]);
+  });
   it('exports carriage returns as references within quoted XML values', () => {
     const rows: [string, string][] = [['mixed', 'first\r\nsecond\rthird']];
     const plurals: [string, Record<string, string>][] = [['count', {other:'one\rtwo'}]];

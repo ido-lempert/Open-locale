@@ -5,11 +5,12 @@
 // are legal Android names, so mapping is 1:1. No string-array, no inner markup, no
 // xliff namespace annotations.
 // Escaping follows Android conventions: XML entities plus backslash-escaped quotes,
-// newlines written as the two-character sequence \n.
+// newlines written as the two-character sequence \n. Import also reads
+// four-digit Android Unicode escapes for characters representable in XML.
 
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
-import { decodeXmlElementText, decodeXmlEntities, escapeXmlAttribute, escapeXmlText } from './xml-entities';
+import { decodeXmlElementText, decodeXmlEntities, escapeXmlAttribute, escapeXmlText, isXmlChar } from './xml-entities';
 
 // Canonical CLDR category order for deterministic output.
 const CLDR_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
@@ -41,7 +42,7 @@ const xmlUnescape = decodeXmlEntities;
 
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
-const unescapeValue = (v: string) => {
+const unescapeValue = (v: string): string | null => {
   const decoded = decodeXmlElementText(v);
   // A single full-value quote pair is Android syntax, not literal text.
   // Do not peel escaped quotes or try to parse mixed quoted segments.
@@ -52,6 +53,15 @@ const unescapeValue = (v: string) => {
       const c = s[++i];
       if (c === 'n') { out += '\n'; continue; }
       if (c === 't') { out += '\t'; continue; }
+      if (c === 'u') {
+        const hex = s.slice(i + 1, i + 5);
+        if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
+        const cp = Number.parseInt(hex, 16);
+        if (!isXmlChar(cp)) return null;
+        out += String.fromCodePoint(cp);
+        i += 4;
+        continue;
+      }
       if (c === "'") { out += "'"; continue; }
       if (c === '"') { out += '"'; continue; }
       if (c === '\\') { out += '\\'; continue; }
@@ -91,7 +101,9 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
     const name = readXmlAttributes(m[1], nameAttributes)?.get('name');
     const value = m[2] ?? '';
     if (name === undefined || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
-    rows.push([xmlUnescape(name), unescapeValue(value)]);
+    const decoded = unescapeValue(value);
+    if (decoded === null) { rejected++; continue; }
+    rows.push([xmlUnescape(name), decoded]);
   }
   // Count malformed and nameless tags instead of silently dropping them.
   const attempted = (text.match(/<string(?=[ \t\r\n/>]|$)/g) ?? []).length;
@@ -118,7 +130,9 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
       const value = im[2] ?? '';
       if (!onlyXmlWhitespace.test(body.slice(end, im.index)) || !quantity || !CLDR_ORDER.includes(quantity) ||
           Object.prototype.hasOwnProperty.call(forms, quantity) || /<[a-zA-Z/]/.test(value)) { ok = false; break; }
-      forms[quantity] = unescapeValue(value);
+      const decoded = unescapeValue(value);
+      if (decoded === null) { ok = false; break; }
+      forms[quantity] = decoded;
       end = ire.lastIndex;
     }
     if (!ok || end === 0 || !onlyXmlWhitespace.test(body.slice(end))) { rejected++; continue; }

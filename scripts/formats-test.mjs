@@ -310,6 +310,17 @@ try {
   } });
   check('Android LF preview finds both mixed-line-ending values unchanged', androidMultilinePreview.status === 201 &&
     androidMultilinePreview.json?.translationsUpserted === 0 && androidMultilinePreview.json?.unchangedSkipped === 2);
+  const unicodeAndroid = { xml: String.raw`<resources><string name="android.unicode">\u00e9 \\u263A</string><plurals name="android.unicode_count"><item quantity="other">\u03A9 items</item></plurals></resources>` };
+  const unicodeAndroidWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: unicodeAndroid });
+  const unicodeAndroidKeys = (await call(`${P}/keys`, { token: at })).json;
+  const unicodeAndroidValue = name => unicodeAndroidKeys.find(k => k.name === name)?.translations.find(t => t.localeCode === 'he');
+  check('Android Unicode escapes decode in stored text and plurals; doubled backslashes remain literal', unicodeAndroidWrite.status === 201 &&
+    unicodeAndroidValue('android.unicode')?.value === String.raw`é \u263A` && unicodeAndroidValue('android.unicode_count')?.pluralForms?.other === 'Ω items');
+  const malformedUnicodeAndroid = { xml: String.raw`<resources><string name="android.unicode">Do not overwrite</string><plurals name="android.unicode_count"><item quantity="other">\uZZZZ</item></plurals></resources>` };
+  const malformedUnicodePreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: malformedUnicodeAndroid });
+  const malformedUnicodeWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: malformedUnicodeAndroid });
+  check('Android invalid Unicode escape rejects preview and leaves previous text intact', malformedUnicodePreview.status === 400 &&
+    malformedUnicodeWrite.status === 400 && (await call(`${P}/export/he?flat=true`, { token: at })).json['android.unicode'] === String.raw`é \u263A`);
   const noRootXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<xliff version="1.2"><file><body><trans-unit id="android.noroot"><source>s</source><target>t</target></trans-unit></body></file></xliff>' } });
   check('Android import without a <resources> root rejected (400)', noRootXml.status === 400, String(noRootXml.status));
   const truncatedAndroid = { xml: '<resources><string name="android.incomplete">Do not save</string>' };
