@@ -66,6 +66,16 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(withComment).rows).toEqual([['k', 'v']]);
   });
 
+  it('requires one complete top-level root before reading data entries', () => {
+    const item = '<data name="k"><value>v</value></data>';
+    for (const text of [`<root>${item}`, `<other><root>${item}</root></other>`,
+      `<root>${item}</root>${item}`, `<root>${item}</root><root></root>`]) {
+      expect(parseResx(text)).toEqual({ rows: [], rejected: 1 });
+    }
+    expect(parseResx(`\uFEFF<?xml version="1.0"?>\n<!-- before --><root>${item}</root\t><?tool hint?><!-- after -->`))
+      .toEqual({ rows: [['k', 'v']], rejected: 0 });
+  });
+
   it('rejects a document without a root element', () => {
     expect(parseResx('<data name="k"><value>v</value></data>').rejected).toBe(1);
   });
@@ -108,6 +118,7 @@ describe('RESX (.NET) interchange', () => {
   it('rejects namespaced roots in both prefix and default-xmlns forms', () => {
     expect(parseResx('<r:root xmlns:r="urn:x"><data name="k"><value>v</value></data></r:root>').rejected).toBe(1);
     expect(parseResx('<root xmlns="urn:x"><data name="k"><value>v</value></data></root>').rejected).toBe(1);
+    expect(parseResx('<root xmlns = "urn:x"><data name="k"><value>v</value></data></root>').rejected).toBe(1);
     expect(parseResx('<r:root xmlns:r="urn:x"><data name="k"><value>v</value></data></r:root>').rows).toEqual([]);
   });
 

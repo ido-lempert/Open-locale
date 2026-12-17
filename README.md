@@ -4613,3 +4613,6 @@ a target still does not overwrite saved text.
 XLIFF preview and import require a complete `<xliff>` root. A file cut off
 before its closing tag does not apply even the translation units that appear
 complete. The supported format is still a plain-text subset of XLIFF 1.2.
+
+RESX preview and import likewise require one complete `<root>` element. A
+file cut off after a complete-looking `<data>` entry writes nothing.

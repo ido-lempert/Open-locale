@@ -1255,6 +1255,17 @@ try {
     check(`RESX malformed ${label} comment rejects without writes`, badResxComment.status === 400 && JSON.stringify(badResxAfter) === JSON.stringify(resxCommentAfter));
   }
 
+  const truncatedResx = '<root><data name="resx.incomplete"><value>Do not save</value></data>';
+  const beforeTruncatedResx = await call(`${resxCommentBase}/imports`, { token: at });
+  const previewTruncatedResx = await call(`${resxCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { resx: truncatedResx } });
+  const importTruncatedResx = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: truncatedResx } });
+  const afterTruncatedResx = await call(`${resxCommentBase}/export/en?flat=true`, { token: at });
+  const afterTruncatedRuns = await call(`${resxCommentBase}/imports`, { token: at });
+  check('truncated RESX returns 400 in preview and import without saving keys or recording an import run',
+    previewTruncatedResx.status === 400 && importTruncatedResx.status === 400 &&
+    JSON.stringify(afterTruncatedResx.json) === JSON.stringify(resxCommentAfter) &&
+    beforeTruncatedResx.status === 200 && afterTruncatedRuns.status === 200 &&
+    JSON.stringify(afterTruncatedRuns.json) === JSON.stringify(beforeTruncatedResx.json));
   const quotedResx = `<root><data name = 'quoted.key' xml:space = "preserve"><value>  Exact &amp; text  </value></data></root>`;
   const quotedResult = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: quotedResx } });
   const quotedValues = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;

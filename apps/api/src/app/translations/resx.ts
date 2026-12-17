@@ -18,6 +18,7 @@
 import { decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
+import { readXmlDocumentEnvelope } from './xml-document-envelope';
 
 const xmlUnescape = decodeXmlEntities;
 
@@ -53,22 +54,17 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   });
   if (text.includes('<!--') || text.includes('-->')) rejected++;
   if (rejected > 0) return { rows, rejected };
-  const rootMatch = /<root(\s[^>]*)?>/.exec(text);
-  if (!rootMatch) {
-    // No RESX root element: not a RESX document at all. Reject instead of
-    // silently importing zero keys (wrong-format file pick).
-    return { rows, rejected: 1 };
-  }
-  if (/\bxmlns[:=]/.test(rootMatch[1] ?? '')) {
-    // Namespaced root: outside the subset. Reject rather than guess at
-    // namespace semantics we do not implement.
-    return { rows, rejected: 1 };
-  }
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) {
     // DTDs are outside the subset and would change parsing semantics (entity
     // expansion, external resolution): reject the document outright.
     return { rows, rejected: 1 };
   }
+  const document = readXmlDocumentEnvelope(text, 'root');
+  if (!document || [...document.attributes.keys()].some(name => name === 'xmlns' || name.startsWith('xmlns:'))) {
+    // Missing or incomplete roots and namespace declarations are outside the subset.
+    return { rows, rejected: 1 };
+  }
+  text = document.body;
   if (/<metadata[\s>]|<assembly[\s>]/.test(text)) {
     // <metadata> sections and assembly aliases are outside the subset.
     return { rows, rejected: 1 };
