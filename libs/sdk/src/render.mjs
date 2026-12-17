@@ -1,13 +1,14 @@
 // Deliberate local message renderer for SDK consumers. This is NOT ICU
 // MessageFormat: it resolves only ICU/simple `{name}` placeholders and the
 // same printf family the QA checks recognize (`%s`, `%d`, `%i`, `%f`,
-// optional positional `%1$s`). Every parameter is supplied explicitly; an
+// optional positional `%1$s`) and the literal-percent escape `%%`. Every
+// parameter is supplied explicitly; an
 // unresolved, unknown, extra or mistyped value rejects instead of guessing.
 import { OpenLocaleError } from './index.mjs';
 
 // Recognize the simple brace and printf families from QA.
 const ICU_TOKEN = /\{([^{}]+)\}/g;
-const TEMPLATE_TOKEN = /\{([^{}]+)\}|%([0-9]*)\$?([sdif])/g;
+const TEMPLATE_TOKEN = /\{([^{}]+)\}|%%|%([0-9]*)\$?([sdif])/g;
 const ICU_SELECTOR = /\{\s*[^\s{},]+\s*,\s*(?:plural|select|selectordinal)\s*,/;
 
 function assertSupported(message, key) {
@@ -47,6 +48,7 @@ export function createMessageFormatter(translations) {
     const reserved = new Set(placeholderNames(message));
     const entries = Object.keys(params);
     const text = message.replace(TEMPLATE_TOKEN, (whole, named, position, conversion) => {
+      if (whole === '%%') return '%';
       if (named !== undefined) {
         const name = named;
         if (!hasOwnParam(params, name)) {

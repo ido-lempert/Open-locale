@@ -211,8 +211,9 @@ const en = await ol.translations.get(projectId, 'en');
 
 The SDK also ships a deliberate local renderer for flat maps such as `en`
 above: `createMessageFormatter` resolves ICU/simple `{name}` placeholders and
-printf `%s`/`%d`/`%i`/`%f` tokens (with optional `%1$s` position), requires
-every parameter explicitly, and rejects full ICU select/plural syntax instead
+printf `%s`/`%d`/`%i`/`%f` tokens (with optional `%1$s` position), treats `%%`
+as a literal percent, requires every parameter explicitly, and rejects full
+ICU select/plural syntax instead
 of evaluating it. Substituted values are returned as literal text, not parsed
 as new placeholders. Use a text sink when rendering the result on a web page.
 See [review1009](docs/reviews/1009-sdk-literal-message-values.md).

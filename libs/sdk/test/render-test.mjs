@@ -27,6 +27,15 @@ const messages = {
   pass('ICU/simple and printf interpolation resolve explicit values');
 }
 
+// A printf percent escape is literal and does not reserve a parameter.
+{
+  const formatter = createMessageFormatter({ ...messages, literal: 'Show %%s, then %s', odd: 'Triple %%%d and 50%.' });
+  assert.equal(formatter.format('percent', { 1: 40 }), 'Coverage is 40% complete');
+  assert.equal(formatter.format('literal', { 1: 'text' }), 'Show %s, then text');
+  assert.equal(formatter.format('odd', { 1: 7 }), 'Triple %7 and 50%.');
+  pass('printf percent escapes render literally without consuming a parameter');
+}
+
 // A substitution is data, even when it looks like another placeholder.
 {
   const formatter = createMessageFormatter({ message: '%s: {name} (%2$d)', mixed: '%s {name}', repeat: '{name} {name}' });

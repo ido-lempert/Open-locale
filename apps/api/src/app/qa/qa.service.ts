@@ -14,7 +14,8 @@ export interface QaIssue {
 // Placeholder families: ICU/simple {var} tokens and printf %s/%d/%f tokens.
 export function placeholders(text: string): string[] {
   const braces = text.match(/\{[^{}]+\}/g) ?? [];
-  const printf = text.match(/%[0-9]*\$?[sdif]/g) ?? [];
+  // Consume literal percent pairs before looking for argument tokens.
+  const printf = (text.match(/%%|%[0-9]*\$?[sdif]/g) ?? []).filter(token => token !== '%%');
   return [...braces, ...printf].sort();
 }
 

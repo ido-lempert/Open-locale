@@ -151,6 +151,14 @@ try {
   check('html: different tag flagged; case and attributes ignored in de', JSON.stringify(q2types('k.html')) === JSON.stringify(['he:html_mismatch']), JSON.stringify(q2types('k.html')));
   check('numbers checked per plural category form (de untranslated as expected)', JSON.stringify(q2types('k.pluralnum')) === JSON.stringify(['de:untranslated', 'he:number_mismatch']), JSON.stringify(q2types('k.pluralnum')));
   check('plural number detail names the category', (q2.issues.find((i) => i.key === 'k.pluralnum')?.detail ?? '').startsWith('category "one":'), q2.issues.find((i) => i.key === 'k.pluralnum')?.detail);
+  const percentKey = (await call(`${P}/keys`, { token: at, method: 'POST', body: { name: 'k.percent' } })).json;
+  for (const [locale, value] of [['en', 'Example %%s, then %d'], ['he', 'Example literal, then %d'], ['de', 'Example %%s, then %%d']]) {
+    const saved = await call(`${P}/keys/${percentKey.id}/translations`, { token: at, method: 'PUT', body: { locale, value } });
+    if (saved.status !== 200) throw new Error(`Could not save percent fixture in ${locale}: ${saved.status}`);
+  }
+  const percentIssues = (await call(`${P}/qa`, { token: at })).json?.issues?.filter(issue => issue.key === 'k.percent') ?? [];
+  check('QA ignores a literal printf percent escape but flags an escaped real parameter',
+    percentIssues.length === 1 && percentIssues[0].locale === 'de' && percentIssues[0].type === 'placeholder_mismatch', JSON.stringify(percentIssues));
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

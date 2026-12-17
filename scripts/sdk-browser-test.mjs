@@ -76,6 +76,9 @@ try {
     results.push('literal insertion');
     if (formatter.format('printf', { 1: 'file', 2: 42 }) !== 'Saved file in 42 ms') throw new Error('Failed printf render');
     results.push('printf render');
+    const escaped = createMessageFormatter({ percent: 'Saved %d%% and %%s' });
+    if (escaped.format('percent', { 1: 42 }) !== 'Saved 42% and %s') throw new Error('Failed printf percent escape');
+    results.push('printf percent escape');
     const invalidRender = (() => { try { return formatter.format('plural', { count: 2 }); } catch (e) { return e; } })();
     if (!(invalidRender instanceof OpenLocaleError) || invalidRender.message !== 'Unsupported ICU selector syntax in plural') throw new Error('Failed unsupported ICU rejection');
     results.push('unsupported ICU plural rejected');
@@ -119,7 +122,7 @@ try {
     }
     return results;
   });
-  assert.equal(results.length, 31);
+  assert.equal(results.length, 32);
   assert.equal(redirectTargetReads, 0, 'Redirect destination must receive no request');
   assert.deepEqual(redirectReads, [301, 302, 303, 307, 308].flatMap(status => [
     { path: `/api/projects/redirect-${status}`, token: 'test-only', method: 'GET', body: '' },
@@ -135,7 +138,7 @@ try {
   ]);
   assert.deepEqual(unexpected, []);
   for (const label of results) console.log(`PASS native browser SDK ${label}`);
-  console.log('SDK browser contract 31 checks passed');
+  console.log('SDK browser contract 32 checks passed');
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
