@@ -30,3 +30,18 @@ describe('retained OTA publication-time fallback',()=>{
 describe('departed retained-bundle pagination',()=>{
  for(const delta of [-1,1,99,-99])it(`departed delta ${delta} preserves captured page and loaded bytes without reads`,()=>{const api={getOtaBundle:jest.fn()},c=make(api),rows:[string,string][]=Array.from({length:101},(_,n)=>['key'+n,'value'+n]);c.rows.set(rows);c.changePage(1);c.query.set('keep');c.downloadNotice.set('Keep notice');c.ngOnDestroy();c.changePage(delta);expect(c.page()).toBe(1);expect(c.rows()).toBe(rows);expect(c.query()).toBe('keep');expect(c.downloadNotice()).toBe('Keep notice');expect(api.getOtaBundle).not.toHaveBeenCalled();});
 });
+
+
+describe('opt-in retained plural forms',()=>{
+ it('keeps pinned scope, validates forms and never exposes a partial malformed bundle', async()=>{
+   const published=bundle({key:'base value'}),api={getOtaBundle:jest.fn()
+     .mockResolvedValueOnce({...published,pluralForms:{key:{one:'',other:'many'}}})
+     .mockResolvedValueOnce({...published,pluralForms:{otherKey:{other:'unrelated'}}})},c=make(api);
+   c.projectId='project';c.branch='main';c.version='1';c.locale='he';c.publicationId='pin';
+   await c.setIncludePluralForms(true);
+   expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','1','he','pin',true);
+   expect(c.pluralEntries('key')).toEqual([['one',''],['other','many']]);
+   await c.reload();
+   expect(c.bundle()).toBeNull();expect(c.rows()).toEqual([]);expect(c.error()).toBe(true);
+ });
+});

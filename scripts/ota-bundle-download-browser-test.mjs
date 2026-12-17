@@ -57,6 +57,40 @@ try {
   fail=false;await page.evaluate(p=>{history.pushState({},'',p);dispatchEvent(new PopStateEvent('popstate'));},`${P}/ota/1/en?branch=main`);await page.waitForFunction(()=>!document.querySelector('[name=bundleLoading]')&&!document.querySelector('[name=downloadBundle]')?.disabled);await page.$eval('[name=downloadBundle]',e=>e.click());const legacy=await readDownload();check('query-only legacy scope exports explicit unpinned identity without old pin',legacy.publicationId===null&&legacy.projectId===project.id&&isDeepStrictEqual(legacy.bundle,expected)&&await page.$eval('[name=bundleIdentity]',e=>e.textContent.includes('Unpinned legacy link')));rmSync(file);
   await page.evaluate(()=>{URL.createObjectURL=()=>{throw new Error('PRIVATE_DOWNLOAD');};ng.getComponent(document.querySelector('ol-ota-bundle')).download();});await page.waitForFunction(()=>document.querySelector('[name=bundleDownloadNotice]')?.textContent.includes('could not be started'));check('local download failure gives fixed guidance',!(await page.content()).includes('PRIVATE_DOWNLOAD'));
   await page.evaluate(()=>{window.oldBundle=ng.getComponent(document.querySelector('ol-ota-bundle'));window.oldBundle.search('');window.oldBundle.changePage(1);window.departedPage=window.oldBundle.page();window.departedRows=window.oldBundle.rows();window.departedNotice=window.oldBundle.downloadNotice();window.afterDestroy=0;URL.createObjectURL=()=>{window.afterDestroy++;return 'blob:local';};history.pushState({},'','/projects');dispatchEvent(new PopStateEvent('popstate'));});await page.waitForFunction(()=>!document.querySelector('ol-ota-bundle'));await page.waitForNetworkIdle({idleTime:100});const departedReads=reads;await page.evaluate(()=>{window.oldBundle.download();window.oldBundle.changePage(-1);});check('departed pagination callbacks preserve captured page rows and feedback without reads',reads===departedReads&&await page.evaluate(()=>window.oldBundle.page()===window.departedPage&&window.departedPage===1&&window.oldBundle.rows()===window.departedRows&&window.oldBundle.downloadNotice()===window.departedNotice));check('departed captured handler cannot export and no mutation occurred',await page.evaluate(()=>window.afterDestroy===0)&&readdirSync(downloadDir).length===0&&writes===0);
+  // A separate publication keeps the existing flat download assertions intact.
+  const pluralProject = await call('/projects', {name:'Plural bundle fixture',slug:'plural-bundle-fixture',locales:['en','he']}, token);
+  const pluralBase = `/projects/${pluralProject.id}`;
+  const pluralKey = await call(`${pluralBase}/keys`, {name:'cart.items',isPlural:true}, token);
+  await call(`${pluralBase}/keys/${pluralKey.id}/translations`, {locale:'en',value:'Items',pluralForms:{one:'',other:'{count} items'}}, token, 'PUT');
+  const pluralPub = await call(`${pluralBase}/ota/publish`, {}, token);
+  const pluralPath = `${pluralBase}/ota/1/en?branch=main&publicationId=${pluralPub.id}`;
+  await page.goto(`${WEB}${pluralPath}`, {waitUntil:'networkidle0'});
+  await page.waitForSelector('.bundle-row');
+  const pluralControl = await page.$('[name=includeBundlePluralForms]');
+  check('retained bundle can opt in to published plural forms', !!pluralControl);
+  if (pluralControl) {
+    const priorReads = reads;
+    await pluralControl.click();
+    await page.waitForSelector('[name=bundlePluralForms]');
+    check('real opt-in shows the captured forms without replacing the base value', reads === priorReads + 1 &&
+      await page.$eval('.bundle-value', e => e.textContent.trim() === 'Items') &&
+      await page.$eval('[name=bundlePluralForms]', e => e.textContent.includes('one') && e.textContent.includes('Empty form') && e.textContent.includes('{count} items')));
+    await page.setViewport({width:1280,height:900});
+    await page.screenshot({path:'/downloads/ota-published-plural-desktop.png',fullPage:true});
+    await page.setViewport({width:390,height:844});
+    await page.screenshot({path:'/downloads/ota-published-plural-mobile.png',fullPage:true});
+    check('retained plural forms fit a narrow viewport', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.click('[name=downloadBundle]');
+    const pluralFile = await readDownload();
+    check('opt-in download retains the complete locale forms and pinned identity', pluralFile.publicationId === pluralPub.id &&
+      pluralFile.bundle.translations['cart.items'] === 'Items' && pluralFile.bundle.pluralForms['cart.items'].one === '' && pluralFile.bundle.pluralForms['cart.items'].other === '{count} items');
+    rmSync(file);
+    await prisma.$executeRaw`UPDATE ota_publications SET plural_payload = NULL WHERE id = ${pluralPub.id}::uuid`;
+    await page.click('[name=refreshBundle]');
+    await page.waitForFunction(() => document.querySelector('[name=bundlePluralScope]')?.textContent.includes('did not capture'));
+    check('legacy publication explains that plural forms were not captured', !(await page.$('[name=bundlePluralForms]')) &&
+      await page.$eval('.bundle-value', e => e.textContent.trim() === 'Items'));
+  }
   check('no OTA download runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {
