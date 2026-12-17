@@ -563,6 +563,46 @@ try {
   check('origin removal between handshake and save blocks the write', trAfterRemoval.version === 2 && trAfterRemoval.value === '', JSON.stringify({ v: trAfterRemoval.version, val: trAfterRemoval.value }));
   await page.screenshot({ path: join(SHOTS, 'frame-06-withdrawn-save.png') });
 
+  // ---- Removed locale: pause before write and keep the draft for recovery. ----
+  const localeProject = (await call('/projects', { jwt, method: 'POST', body: { name: 'Locale fixture', slug: `locale-${Date.now()}`, locales: ['en', 'fr'] } })).json.id;
+  const localeKey = (await call(`/projects/${localeProject}/keys`, { jwt, method: 'POST', body: { name: 'page.title' } })).json.id;
+  await call(`/projects/${localeProject}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
+  await page.goto(`${HOST1}/?pid=${localeProject}&fq=${encodeURIComponent('?locale=fr')}`, { waitUntil: 'networkidle0' });
+  const localeFrame = page.frames().find(f => f.url().includes(`/embed/projects/${localeProject}`));
+  await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+  await localeFrame.waitForFunction(() => document.querySelector('.save') && !document.querySelector('.save').disabled, { timeout: 8000 });
+  await localeFrame.type('textarea', 'Unsaved locale draft');
+  const removedLocale = await call(`/projects/${localeProject}/locales/fr`, { jwt, method: 'DELETE' });
+  const localePuts = [];
+  const watchLocaleWrite = req => { if (req.method() === 'PUT' && req.url().startsWith(`${API}/projects/${localeProject}/keys/`)) localePuts.push(req.url()); };
+  page.on('request', watchLocaleWrite);
+  await localeFrame.click('.save');
+  await page.waitForNetworkIdle({ idleTime: 600 });
+  const localePaused = !!await localeFrame.$('#withdrawn');
+  check('removed edit locale pauses before a write and keeps the draft', removedLocale.status === 200 && localePaused && localePuts.length === 0 &&
+    !await localeFrame.$('#conn') &&
+    await localeFrame.$eval('#withdrawn', el => el.textContent.includes('Locale fr') && el.textContent.includes('drafts are kept')) &&
+    await localeFrame.$eval('textarea', el => el.disabled && el.value === 'Unsaved locale draft'));
+  const repliesBefore = await page.evaluate(() => window.__received.filter(r => r.data?.type === 'ol:pong').length);
+  await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+  await page.waitForNetworkIdle({ idleTime: 600 });
+  check('removed locale no longer reports an editable frame to the host',
+    await page.evaluate(() => window.__received.filter(r => r.data?.type === 'ol:pong').length) === repliesBefore);
+  if (localePaused) {
+    await page.screenshot({ path: join(SHOTS, 'frame-removed-locale-draft.png') });
+    await call(`/projects/${localeProject}/locales`, { jwt, method: 'POST', body: { code: 'fr' } });
+    await localeFrame.click('#check-locale');
+    await localeFrame.waitForFunction(() => !document.querySelector('#withdrawn') && !document.querySelector('.save').disabled, { timeout: 8000 });
+    check('checking a restored locale keeps the unsaved draft and does not save it', localePuts.length === 0 &&
+      await localeFrame.$eval('textarea', el => el.value === 'Unsaved locale draft' && !el.disabled));
+    await localeFrame.click('.save');
+    await localeFrame.waitForFunction(() => document.querySelector('.st').textContent === 'Saved', { timeout: 8000 });
+    const localeSaved = (await call(`/projects/${localeProject}/keys`, { jwt })).json.find(k => k.id === localeKey)?.translations;
+    check('restored locale writes only its draft after an explicit save', localePuts.length === 1 &&
+      localeSaved?.find(t => t.localeCode === 'fr')?.value === 'Unsaved locale draft' && !localeSaved?.some(t => t.localeCode === 'en'));
+  }
+  page.off('request', watchLocaleWrite);
+
   // ---- Part D: denied host (origin not on the allowlist) ----
   const HOST2 = 'http://127.0.0.1:4902';
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });

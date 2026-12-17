@@ -260,6 +260,14 @@ const FRAME_JS = `(() => {
     state.withdrawn = reason;
     render();
   };
+  const localePauseMessage = () => 'Locale ' + state.editLocale + ' is no longer in this project. ' +
+    'Editing is paused; your drafts are kept.';
+  const confirmEditLocale = project => {
+    if (project.locales?.some(item => item.code === state.editLocale)) return true;
+    const reason = localePauseMessage();
+    if (state.withdrawn !== reason) withdrawEditing(reason);
+    return false;
+  };
   // Revalidate trust from the server right now: fresh allowlist + membership.
   // Returns true when editing/host-answering is currently legitimate.
   const revalidate = async () => {
@@ -275,7 +283,7 @@ const FRAME_JS = `(() => {
       withdrawEditing('This host page is no longer allowlisted. Editing is paused; your drafts are kept.');
       return false;
     }
-    return true;
+    return confirmEditLocale(fresh);
   };
   const tFor = (k) => (k.translations || []).find((t) => t.localeCode === state.editLocale);
   // A saved or explicitly adopted server value is the baseline for later
@@ -317,16 +325,31 @@ const FRAME_JS = `(() => {
   const render = () => {
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
     const disabled = state.withdrawn || locked;
+    const localePaused = state.withdrawn === localePauseMessage();
     root.innerHTML = '<header class="bar"><strong>Open-locale</strong><span class="muted">in-context - ' + esc(state.project.name) +
       ' (' + esc(state.branch) + ', editing <code>' + esc(state.editLocale) + '</code>)</span></header>' +
-      (state.withdrawn ? '<p class="error" id="withdrawn">' + esc(state.withdrawn) + '</p>' : '') +
+      (state.withdrawn ? '<p class="error" role="alert" id="withdrawn">' + esc(state.withdrawn) + '</p>' : '') +
+      (localePaused ? '<button id="check-locale" type="button">Check locale again</button>' : '') +
       (locked ? '<p class="error" id="locked">Editing is locked until the host page connects over the allowlisted-origin handshake.</p>' : '') +
-      '<p class="muted" id="conn">Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.</p>' +
+      (localePaused ? '' : '<p class="muted" id="conn">Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.</p>') +
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">Find a key</label>' +
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
         '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
+    const checkLocale = document.getElementById('check-locale');
+    if (checkLocale) checkLocale.addEventListener('click', async () => {
+      checkLocale.disabled = true;
+      try {
+        if (await revalidate() && state.withdrawn === localePauseMessage()) {
+          state.withdrawn = null;
+          render();
+          document.getElementById('key-filter')?.focus();
+        }
+      } finally {
+        if (checkLocale.isConnected) checkLocale.disabled = false;
+      }
+    });
     const rows = document.createDocumentFragment();
     for (const key of state.keys) {
       const t = tFor(key);
@@ -527,6 +550,7 @@ const FRAME_JS = `(() => {
       if (!state.withdrawn) withdrawEditing('This host page is no longer allowlisted. Editing is paused; your drafts are kept.');
       return;
     }
+    if (!confirmEditLocale(fresh)) return;
     // Verified source+origin handshake: THIS is what establishes the parent
     // origin and unlocks editing (fail-closed until now).
     if (!state.parentOrigin) { state.parentOrigin = event.origin; render(); }

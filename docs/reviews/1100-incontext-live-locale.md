@@ -1,0 +1,7 @@
+# 1100: Pause an open editor when its locale is removed
+
+- Developer: The existing project revalidation before a save or host response now also checks that the edit locale still exists. The recovery button reuses that check and never invokes a save. There is no timer, locale switch, or fallback.
+- Product: If a language is removed while a frame is open, the editor pauses and explains why. Drafts stay in memory in that frame. An editor can check again after the locale is restored and explicitly save. Reloading the page is not a draft recovery method.
+- Designer: Inspected the real Chrome screenshot. The alert and recovery button sit above the retained, disabled draft and Save button. The normal host-waiting copy is suppressed during a locale pause. Recovery moves keyboard focus to the key filter when present.
+- Security: A removed locale is checked after project and origin authorization. While it is absent there are no writes or host replies. Recovery does not relax origin, version, or row identity checks. Server-side authorization and concurrency checks are still the write boundary.
+- QA/integration: The old frame attempted a save and continued to answer its host. After the fix, Chromium verified no PUT while removed, no host pong, no autosave on recovery, and one explicit write to the restored locale. Uncached API build, 80 real Chrome/API/PostgreSQL editing checks, and 48 protocol checks passed. No full Compose run or coverage change.
