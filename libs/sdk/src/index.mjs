@@ -8,7 +8,7 @@
 //   const ol = createClient({ url: 'http://localhost:3000', token: process.env.OPENLOCALE_TOKEN });
 //   const projects = await ol.projects.list();
 
-export { createMessageFormatter, formatMessage } from './render.mjs';
+export { createMessageFormatter, formatMessage, formatPluralMessage } from './render.mjs';
 
 export class OpenLocaleError extends Error {
   constructor(status, message, path) {

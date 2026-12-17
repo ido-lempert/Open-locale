@@ -52,7 +52,7 @@ try {
   });
   await page.goto(origin, { waitUntil: 'networkidle0' });
   const results = await page.evaluate(async () => {
-    const { createClient, OpenLocaleError, createMessageFormatter } = await import('/index.mjs');
+    const { createClient, OpenLocaleError, createMessageFormatter, formatPluralMessage } = await import('/index.mjs');
     if (!globalThis.isSecureContext || !crypto.subtle) throw new Error('Native WebCrypto unavailable');
     const encoder = new TextEncoder(), bundle = { version: 1, branch: 'main', translations: { key: 'שלום 😀 �' } };
     const canonical = encoder.encode(JSON.stringify(bundle));
@@ -79,6 +79,9 @@ try {
     const escaped = createMessageFormatter({ percent: 'Saved %d%% and %%s' });
     if (escaped.format('percent', { 1: 42 }) !== 'Saved 42% and %s') throw new Error('Failed printf percent escape');
     results.push('printf percent escape');
+    const forms = { one: 'One item', few: '{count} items (few)', other: '{count} items' };
+    if (formatPluralMessage(forms, 'en', 1) !== 'One item' || formatPluralMessage(forms, 'ru', 2, { count: 2 }) !== '2 items (few)') throw new Error('Failed stored plural map rendering');
+    results.push('stored plural map render');
     const invalidRender = (() => { try { return formatter.format('plural', { count: 2 }); } catch (e) { return e; } })();
     if (!(invalidRender instanceof OpenLocaleError) || invalidRender.message !== 'Unsupported ICU selector syntax in plural') throw new Error('Failed unsupported ICU rejection');
     results.push('unsupported ICU plural rejected');
@@ -122,7 +125,7 @@ try {
     }
     return results;
   });
-  assert.equal(results.length, 32);
+  assert.equal(results.length, 33);
   assert.equal(redirectTargetReads, 0, 'Redirect destination must receive no request');
   assert.deepEqual(redirectReads, [301, 302, 303, 307, 308].flatMap(status => [
     { path: `/api/projects/redirect-${status}`, token: 'test-only', method: 'GET', body: '' },
@@ -138,7 +141,7 @@ try {
   ]);
   assert.deepEqual(unexpected, []);
   for (const label of results) console.log(`PASS native browser SDK ${label}`);
-  console.log('SDK browser contract 32 checks passed');
+  console.log('SDK browser contract 33 checks passed');
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

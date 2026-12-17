@@ -2,7 +2,7 @@
 // printf family QA recognizes, with explicit parameter validation. Synthetic
 // maps only; no network, database or private data.
 import assert from 'node:assert/strict';
-import { createMessageFormatter, formatMessage, OpenLocaleError } from '../src/index.mjs';
+import { createMessageFormatter, formatMessage, formatPluralMessage, OpenLocaleError } from '../src/index.mjs';
 
 let count = 0;
 const pass = (name) => { console.log(`PASS ${name}`); count++; };
@@ -118,6 +118,23 @@ for (const [kind, text, params] of [
   const error = (() => { try { return formatter.parameterNames('missing'); } catch (e) { return e; } })();
   assert(error instanceof OpenLocaleError && error.message === 'parameterNames: unknown key missing');
   pass('parameterNames lists ICU placeholders and rejects unknown keys');
+}
+
+// Stored plural maps are selected by locale before their text is rendered.
+{
+  const forms = { one: 'One item', few: '{count} items (few)', other: '{count} items' };
+  assert.equal(formatPluralMessage(forms, 'en', 1), 'One item');
+  assert.equal(formatPluralMessage(forms, 'ru', 2, { count: 2 }), '2 items (few)');
+  assert.equal(formatPluralMessage(forms, 'ru', 5, { count: 5 }), '5 items');
+  assert.equal(formatPluralMessage({ one: '', other: 'Fallback' }, 'en', 1), '');
+  assert.equal(formatPluralMessage({ other: 'Only fallback' }, 'en', 1), 'Only fallback');
+  assert.throws(() => formatPluralMessage(forms, 'en', 2), /missing value for \{count\}/);
+  assert.throws(() => formatPluralMessage(forms, 'en', '2'), /finite number/);
+  assert.throws(() => formatPluralMessage(forms, 'zxx', 1), /not supported/);
+  assert.throws(() => formatPluralMessage(forms, 'bad_locale', 1), /not supported/);
+  assert.throws(() => formatPluralMessage({ one: 'missing fallback' }, 'en', 1), /other/);
+  assert.throws(() => formatPluralMessage({ other: 'fallback', unknown: 'x' }, 'en', 1), /category/);
+  pass('stored plural forms select by locale, preserve empties and require explicit values');
 }
 
 console.log(`SDK message render contract ${count} checks passed`);

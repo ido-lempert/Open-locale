@@ -147,4 +147,11 @@ export interface MessageFormatter {
  */
 export declare function createMessageFormatter(translations: Record<string, string>): MessageFormatter;
 export declare function formatMessage(translations: Record<string, string>, key: string, params?: Record<string, string | number | boolean>): string;
+/** Select a stored cardinal plural form for a locale and interpolate it.
+ * An absent category uses `other`; an explicitly empty form is kept.
+ * The count selects the form but is not injected as a placeholder.
+ */
+export declare function formatPluralMessage(
+  forms: Readonly<Record<string, string>>, locale: string, count: number, params?: Record<string, string | number | boolean>,
+): string;
 export declare function createClient(opts: ClientOptions): OpenLocaleClient;

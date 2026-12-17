@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import EmbeddedPostgres from 'embedded-postgres';
-import { createClient, OpenLocaleError } from '../libs/sdk/src/index.mjs';
+import { createClient, formatPluralMessage, OpenLocaleError } from '../libs/sdk/src/index.mjs';
 
 const PG_PORT = Number(process.env.SDK_TEST_PG_PORT ?? 55471), API_PORT = 3021;
 const API = `http://127.0.0.1:${API_PORT}/api`;
@@ -1018,6 +1018,9 @@ try {
     pluralForms: { one: 'one item', other: 'many items' },
   });
   check('SDK saves both locale forms with the base value', savedPlural.pluralForms?.one === 'one item' && savedPlural.pluralForms?.other === 'many items');
+  check('SDK formats the stored plural map returned by the API',
+    formatPluralMessage(savedPlural.pluralForms, savedPlural.localeCode, 1) === 'one item' &&
+    formatPluralMessage(savedPlural.pluralForms, savedPlural.localeCode, 3) === 'many items');
   const missingOther = await ol.translations.put(proj.id, plural.id, 'en', 'must not save', {
     pluralForms: { one: 'must not save' },
   }).catch(e => e);

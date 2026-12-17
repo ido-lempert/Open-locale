@@ -218,6 +218,12 @@ of evaluating it. Substituted values are returned as literal text, not parsed
 as new placeholders. Use a text sink when rendering the result on a web page.
 See [review1009](docs/reviews/1009-sdk-literal-message-values.md).
 
+Use `formatPluralMessage(row.pluralForms, row.localeCode, count, params)`
+when you have the stored forms for a plural key. It selects a cardinal form
+using the locale's plural rules, falls back to `other` for a missing form,
+and keeps an explicitly empty form. If a chosen form uses `{count}`, pass
+`{ count }` explicitly; selecting a form does not fill its placeholders.
+
 To write plurals, create a key with `isPlural: true` and save locale-specific
 forms against the returned key ID. Set `branch` when creating the key; the
 subsequent save targets that key ID. The server validates which categories

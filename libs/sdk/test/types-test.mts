@@ -6,6 +6,7 @@ import {
   createClient,
   createMessageFormatter,
   formatMessage,
+  formatPluralMessage,
   OpenLocaleError,
   type BranchOpts,
   type ClientOptions,
@@ -31,6 +32,13 @@ async function cachedPull(): Promise<void> {
   client.ota.versionCached('project', '1', 'en');
   // @ts-expect-error the helper manages the validator itself.
   client.ota.latestCached('project', 'en', { etag: 'custom' });
+}
+
+function pluralFormatting(): void {
+  const text: string = formatPluralMessage({ other: '{count} items' }, 'en', 2, { count: 2 });
+  void text;
+  // @ts-expect-error counts are numbers, not preformatted labels.
+  formatPluralMessage({ other: 'items' }, 'en', 'two');
 }
 
 async function otaNarrowing(): Promise<void> {
