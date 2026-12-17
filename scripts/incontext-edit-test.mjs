@@ -212,6 +212,28 @@ try {
     (await vOf(k1.id, 'en')).version === beforeBadLocale.version);
   await page.screenshot({ path: join(SHOTS, 'frame-invalid-locale.png') });
   page.off('request', collectBadLocale);
+  const badBranch = 'unavailable-branch';
+  const branchReads = [];
+  const recordBranch = res => { if (res.url() === `${API}/projects/${pid}/keys?branch=${badBranch}`) branchReads.push(res.status()); };
+  page.on('response', recordBranch);
+  await page.goto(`${HOST1}/?fq=${encodeURIComponent(`?branch=${badBranch}`)}`, { waitUntil: 'networkidle0' });
+  const badBranchFrame = page.frames().find(f => f.url().includes(`/embed/projects/${pid}`));
+  await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+  await page.waitForNetworkIdle({ idleTime: 600 });
+  const branchState = await badBranchFrame.evaluate(() => ({
+    warning: document.querySelector('[role="alert"]')?.textContent,
+    controls: document.querySelectorAll('textarea, .save').length,
+    signIn: !!document.querySelector('#f'),
+    sessionKept: !!localStorage.getItem('ol_embed_token'),
+  }));
+  check('branch lookup failure explains the iframe setting without clearing the session or enabling editing',
+    branchReads.join() === '404' && branchState.warning?.includes(badBranch) && branchState.warning.includes('iframe URL') &&
+    branchState.controls === 0 && !branchState.signIn && branchState.sessionKept &&
+    await page.evaluate(() => !window.__received.some(p => p.data?.type === 'ol:pong')));
+  await page.screenshot({ path: join(SHOTS, 'frame-invalid-branch.png') });
+  page.off('response', recordBranch);
+  // Preserve the rest of the suite when the negative control clears the session.
+  if (!branchState.sessionKept) await badBranchFrame.evaluate(t => localStorage.setItem('ol_embed_token', t), jwt);
   await page.goto(`${HOST1}/`, { waitUntil: 'networkidle0' });
   let frame;
   for (let i = 0; i < 40 && !frame; i++) { frame = page.frames().find((f) => f.url().includes('/embed/projects/')); if (!frame) await new Promise((r) => setTimeout(r, 250)); }

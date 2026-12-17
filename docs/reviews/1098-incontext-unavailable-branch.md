@@ -1,0 +1,7 @@
+# 1098: Explain unavailable branches in the in-context frame
+
+- Developer: After authenticated project loading, a 404 from the selected branch's key request shows a scope error and stops. It does not clear the existing frame session, retry on another branch or set up the editor. Other errors keep their existing behavior.
+- Product: If the iframe points to an unavailable branch, the user now sees which branch to check instead of being sent back to sign in. Correcting the URL reopens the editor with the same session. There is no fallback to `main`.
+- Designer: Inspected the real Chrome screenshot of the embedded error. The branch and recovery instruction are visible and wrap inside the iframe. The notice uses the accessible alert already used for locale errors. No unusable editor controls are shown.
+- Security: The browser checks only after the ordinary project authorization. No token is printed or sent to the host. The branch label is text, the error UI does not answer host messages, and server authorization is unchanged. Keeping a session does not grant access if the project or account is revoked.
+- QA/integration: The new regression failed before the fix. The real browser later observed the expected 404, read the warning, retained the session, got no host reply, and loaded the normal editor after correcting the URL. Uncached API build, 73 real Chrome/API/PostgreSQL editing checks and 48 protocol checks passed. Full Compose and deployment not run; coverage unchanged.

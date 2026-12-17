@@ -4652,7 +4652,9 @@ the filter if it would hide that key.
 If the iframe URL names a locale that is not part of the project, the
 in-context frame displays a configuration error instead of showing blank
 translation fields. Fix the `locale` in the iframe URL and reload the page.
-Omitting it still uses the project's base locale.
+Omitting it still uses the project's base locale. If the configured branch
+is unavailable, the frame explains the branch setting without signing the
+user out or falling back to `main`.
 
 If a host mounts and unmounts the in-context editor, call `handle.destroy()`
 on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing

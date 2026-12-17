@@ -59,7 +59,7 @@ export class EmbedController {
 const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;color:#111827}
 .muted{color:#6b7280;font-size:.85rem}
 .error{color:#b91c1c}
-.locale-error{overflow-wrap:anywhere}
+.scope-error{overflow-wrap:anywhere}
 .ok{color:#15803d}
 .bar{display:flex;gap:.5rem;align-items:baseline;border-bottom:1px solid #e5e7eb;padding-bottom:.35rem;margin-bottom:.5rem}
 ul{list-style:none;padding:0;margin:0}
@@ -456,23 +456,35 @@ const FRAME_JS = `(() => {
       }
     }
   };
+  const renderScopeError = (message) => {
+    state.project = null;
+    state.keys = [];
+    root.innerHTML = '<header class="bar"><strong>Open-locale</strong><span class="muted">in-context</span></header>' +
+      '<p class="error scope-error" role="alert"></p>';
+    root.querySelector('.scope-error').textContent = message;
+  };
+  const scopeLabel = value => value.length > 80 ? value.slice(0, 80) + '…' : value;
   const load = async () => {
     try {
       const project = await api('/projects/' + projectId);
       const locale = state.editLocale || project.baseLocale;
       if (!project.locales?.some(item => item.code === locale)) {
         // Never show a blank or fallback editor for a misconfigured locale.
-        state.project = null;
-        state.keys = [];
-        root.innerHTML = '<header class="bar"><strong>Open-locale</strong><span class="muted">in-context</span></header>' +
-          '<p class="error locale-error" role="alert"></p>';
-        const label = locale.length > 80 ? locale.slice(0, 80) + '…' : locale;
-        root.querySelector('.locale-error').textContent = 'Locale "' + label + '" is not part of this project. ' +
-          'Update the locale in the iframe URL and reload the page.';
+        renderScopeError('Locale "' + scopeLabel(locale) + '" is not part of this project. ' +
+          'Update the locale in the iframe URL and reload the page.');
         return;
       }
       state.editLocale = locale;
-      state.keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
+      try {
+        state.keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
+      } catch (e) {
+        if (e.status !== 404) throw e;
+        // The project resolved but the selected branch's keys did not.
+        // Do not retry on main or turn a scope error into a sign-in loop.
+        renderScopeError('Could not load branch "' + scopeLabel(state.branch) + '". ' +
+          'Check the branch in the iframe URL and reload the page.');
+        return;
+      }
       state.project = project;
       state.origins = project.embedOrigins || [];
       state.identities = {};
