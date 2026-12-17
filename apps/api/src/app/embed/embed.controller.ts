@@ -76,7 +76,10 @@ li .st{flex-basis:100%}
 li .st:empty{display:none}
 .conflict{background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:.4rem .5rem;width:100%;font-size:.85rem}
 .conflict .cur{font-style:italic}
-form{display:flex;flex-direction:column;gap:.4rem;max-width:260px;margin-top:.5rem}
+form{display:flex;flex-direction:column;gap:.6rem;max-width:260px;margin-top:.5rem}
+.signin-field{display:flex;flex-direction:column;gap:.18rem}
+.signin-field label{font-size:.9rem;font-weight:600}
+.signin-field input{min-width:0;box-sizing:border-box;padding:.35rem .45rem}
 input,button{font:inherit}
 `;
 
@@ -235,8 +238,10 @@ const FRAME_JS = `(() => {
     root.innerHTML = '<header class="bar"><strong>Open-locale</strong><span class="muted">in-context</span></header>' +
       (msg ? '<p class="error">' + esc(msg) + '</p>' : '') +
       '<p class="muted">Sign in as a project member to use the in-context editor.</p>' +
-      '<form id="f"><input id="e" type="email" placeholder="Email" required autocomplete="username">' +
-      '<input id="p" type="password" placeholder="Password" required autocomplete="current-password">' +
+      '<form id="f"><div class="signin-field"><label for="e">Email</label>' +
+      '<input id="e" type="email" required autocomplete="username"></div>' +
+      '<div class="signin-field"><label for="p">Password</label>' +
+      '<input id="p" type="password" required autocomplete="current-password"></div>' +
       '<button type="submit">Sign in</button></form>';
     document.getElementById('f').addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -327,10 +332,13 @@ const FRAME_JS = `(() => {
       const draft = state.drafts[key.id];
       const li = document.createElement('li');
       li.dataset.keyId = key.id;
-      li.innerHTML = '<code></code><textarea rows="2" aria-label="Translation"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
+      li.innerHTML = '<code></code><textarea rows="2"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
       li.querySelector('code').textContent = key.name;
       const input = li.querySelector('textarea');
       const save = li.querySelector('.save');
+      const rowLabel = key.name + ' (' + state.editLocale + ')';
+      input.setAttribute('aria-label', 'Translation for ' + rowLabel);
+      save.setAttribute('aria-label', 'Save ' + rowLabel);
       const status = li.querySelector('.st');
       // Keep the confirmed baseline separate from a draft rendered into the field.
       setTranslationValue(input, t ? t.value : '');

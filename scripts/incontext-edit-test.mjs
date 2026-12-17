@@ -180,6 +180,17 @@ try {
   page.on('pageerror', (e) => console.log('[pageerror]', String(e).slice(0, 300)));
   // Seed the frame session on the API origin, then load the host page.
   await page.goto(`${EMBED}/embed/projects/${pid}`, { waitUntil: 'networkidle0' });
+  const emailControl = await page.$('::-p-aria([name="Email"][role="textbox"])');
+  const passwordLabel = await page.$('label[for="p"]');
+  check('frame sign-in has persistent accessible email and password labels', !!emailControl && !!passwordLabel &&
+    await page.$eval('#e', input => input.labels[0]?.textContent === 'Email') &&
+    await page.$eval('#p', input => input.labels[0]?.textContent === 'Password'));
+  await page.setViewport({ width: 390, height: 740 });
+  check('frame sign-in labels fit the mobile viewport', await page.evaluate(() =>
+    document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('form label, form input')].every(el =>
+      el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().right <= innerWidth)));
+  await page.screenshot({ path: join(SHOTS, 'frame-login-labels-mobile.png') });
+  await page.setViewport({ width: 1100, height: 800 });
   await page.evaluate((t) => localStorage.setItem('ol_embed_token', t), jwt);
   await page.goto(`${HOST1}/`, { waitUntil: 'networkidle0' });
   let frame;
@@ -204,6 +215,11 @@ try {
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await frame.waitForFunction(() => !document.getElementById('locked') && ![...document.querySelectorAll('li textarea')].some((el) => el.disabled), { timeout: 8000 });
   check('verified handshake unlocks editing', true);
+  check('accessible translation and save names identify the key and locale',
+    !!await frame.$('::-p-aria([name="Translation for hero.title (en)"][role="textbox"])') &&
+    !!await frame.$('::-p-aria([name="Save hero.title (en)"][role="button"])') &&
+    !!await frame.$('::-p-aria([name="Translation for hero.subtitle (en)"][role="textbox"])') &&
+    !!await frame.$('::-p-aria([name="Save hero.subtitle (en)"][role="button"])'));
   const hasKeyFilter = !!await frame.$('#key-filter');
   check('key filter is available after the verified handshake', hasKeyFilter);
   if (hasKeyFilter) {
