@@ -4605,3 +4605,7 @@ without counting source-only units as skipped ZIP entries or failed keys.
 CLI `push` reports the same source-only XLIFF counts for previews, imports,
 and each ZIP locale. `--fail-on-skipped` still applies only to skipped ZIP
 entries, not units without a target inside an accepted file.
+
+XLIFF preview and import accept `<source/>` as an empty source, the same as
+`<source></source>`. A source element is still required, and a unit without
+a target still does not overwrite saved text.

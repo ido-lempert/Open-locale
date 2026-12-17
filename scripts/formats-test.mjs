@@ -553,6 +553,21 @@ try {
   check('XLIFF paired sources stay behind project membership', forbiddenXliff.status === 404 && !(await forbiddenXliff.text()).includes('Base &amp;'));
   const xlRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: xlOut } });
   check('XLIFF export-import roundtrip stable', xlRound.status === 201 && xlRound.json.unchangedSkipped >= 3, JSON.stringify(xlRound.json));
+  const emptySourceDocument = '<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">' +
+    '<file source-language="en" target-language="he" datatype="plaintext" original="fixture"><body>' +
+    '<trans-unit id="xliff.empty-source"><source/><target>Translation</target></trans-unit>' +
+    '<trans-unit id="xliff.title"><source/></trans-unit></body></file></xliff>';
+  const emptySourceExport = async () => (await call(`${P}/export/he?flat=true`, { token: at })).json;
+  const beforeEmptySource = await emptySourceExport();
+  const emptySourcePreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: emptySourceDocument } });
+  check('XLIFF preview accepts an explicit empty source and does not write', emptySourcePreview.status === 201 &&
+    emptySourcePreview.json?.dryRun === true && emptySourcePreview.json?.translationsUpserted === 1 && emptySourcePreview.json?.untranslatedSkipped === 1 &&
+    JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeEmptySource));
+  const emptySourceWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: emptySourceDocument } });
+  const afterEmptySource = await emptySourceExport();
+  check('XLIFF import saves the target with a self-closing source but does not overwrite a unit without a target',
+    emptySourceWrite.status === 201 && emptySourceWrite.json?.untranslatedSkipped === 1 &&
+    afterEmptySource['xliff.empty-source'] === 'Translation' && afterEmptySource['xliff.title'] === beforeEmptySource['xliff.title']);
   const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlGroup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><group id="g"><trans-unit id="xliff.grouped"><source>s</source><target>should not land</target></trans-unit></group></body></file></xliff>' } });
   const xlAfterGroup = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();

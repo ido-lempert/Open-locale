@@ -133,6 +133,17 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(doc)).toEqual({ rows: [['next', 't']], rejected: 1, skipped: 0 });
   });
 
+  it('treats a self-closing source as explicit empty text, not as a missing source', () => {
+    for (const source of ['<source></source>', '<source/>', '<source xml:lang="en" xml:space="preserve" />']) {
+      const doc = `<xliff><trans-unit id="a">${source}<target>saved</target></trans-unit><trans-unit id="b">${source}</trans-unit></xliff>`;
+      expect(parseXliff(doc)).toEqual({ rows: [['a', 'saved']], rejected: 0, skipped: 1 });
+    }
+    for (const source of ['', '<source unknown="extra"/>', '<source/ ><source/>']) {
+      const doc = `<xliff><trans-unit id="a">${source}<target>saved</target></trans-unit></xliff>`;
+      expect(parseXliff(doc)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('accepts a self-closing target as an empty value', () => {
     const back = parseXliff('<xliff><file><body><trans-unit id="a"><source>s</source><target/></trans-unit></body></file></xliff>');
     expect(back.rows).toEqual([['a', '']]);

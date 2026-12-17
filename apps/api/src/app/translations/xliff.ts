@@ -79,7 +79,8 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     if (UNSUPPORTED_UNIT_RE.test(body)) { rejected++; continue; }
-    if (readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, false) == null) { rejected++; continue; }
+    // Both <source/> and <source></source> are present, empty XML elements.
+    if (readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true) == null) { rejected++; continue; }
     const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
     if (target === undefined) { skipped++; continue; } // untranslated unit
     if (target === null) { rejected++; continue; }
