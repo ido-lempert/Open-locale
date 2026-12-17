@@ -15,6 +15,28 @@ describe('bundle import continuation',()=>{
  for(const state of ['dirty','plural','saving','unknown','loading','error','bulk','deleting','import'])it(`${state} blocks bundle write`,async()=>{const api={importBundle:jest.fn()},c=make(api),cell=c.cell('k','en');if(state==='dirty')cell.update(x=>({...x,value:'draft'}));if(state==='plural')cell.update(x=>({...x,forms:{one:'draft'}}));if(state==='saving')cell.update(x=>({...x,status:'saving'}));if(state==='unknown')cell.update(x=>({...x,needsReload:true}));if(state==='loading')c.keysLoading.set(true);if(state==='error')c.keysError.set(true);if(state==='bulk')c.bulkReviewPending.set(true);if(state==='deleting')c.keyDeleting.set(['k']);if(state==='import')c.importPending.set(true);await c.bundleFile(pick());expect(api.importBundle).not.toHaveBeenCalled();});
  it('one pending captured write, typed draft retained and partial semantics kept',async()=>{const held=wait(),api={importBundle:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn()},c=make(api);const p=c.bundleFile(pick());await c.bundleFile(pick());expect(api.importBundle).toHaveBeenCalledTimes(1);expect(api.importBundle).toHaveBeenCalledWith('p','json',file,'main');c.edit(key,'en','new draft');held.resolve(result);await p;expect(c.cell('k','en')().value).toBe('new draft');expect(api.listKeys).not.toHaveBeenCalled();expect(c.keysError()).toBe(true);expect(c.notice()).toContain('he failed (invalid)');expect(c.notice()).toContain('not rolled back');expect(c.notice()).toContain('Local values were kept');expect(c.importWritePending()).toBe(false);expect(c.importPending()).toBe(false);});
  for(const change of ['branch','format','locale','reload','destroy'])for(const failed of [false,true])it(`${change} suppresses old ${failed?'failure':'success'}`,async()=>{const held=wait(),api={importBundle:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);const p=c.bundleFile(pick());if(change==='branch')await c.switchBranch('other');if(change==='format')c.onFormatPick('po');if(change==='locale')c.onIoLocalePick('he');if(change==='reload')await c.reload();if(change==='destroy')c.ngOnDestroy();const reads=api.listKeys.mock.calls.length;failed?held.reject(new Error('PRIVATE')):held.resolve(result);await p;expect(api.listKeys).toHaveBeenCalledTimes(reads);expect(c.notice()).toBe('');expect(c.error()).toBe('');});
+ it('reports source-only XLIFF units per locale without labeling them failed archive entries',async()=>{
+   const row={...result.imported[0],untranslatedSkipped:1};
+   const receipt={...result,format:'xliff',imported:[row,{...row,locale:'he',untranslatedSkipped:2},{...row,locale:'fr',untranslatedSkipped:0}],skipped:[],failedLocales:[]};
+   const api={importBundle:jest.fn().mockResolvedValue(receipt),listKeys:jest.fn().mockResolvedValue([])},c=make(api);
+   c.onFormatPick('xliff');
+   await c.bundleFile(pick());
+   expect(c.notice()).toContain('en: 1 created, 1 updated, 0 unchanged, 1 unit without a target skipped');
+   expect(c.notice()).toContain('he: 1 created, 1 updated, 0 unchanged, 2 units without a target skipped');
+   expect(c.notice()).toContain('fr: 1 created, 1 updated, 0 unchanged.');
+   expect(c.importWarningNotice()).toBe('');
+ });
+ it('does not claim a bundle outcome for an invalid XLIFF skip count',async()=>{
+   for(const untranslatedSkipped of [-1,1.5,'1',Number.MAX_SAFE_INTEGER+1]) {
+     const receipt={...result,format:'xliff',imported:[{...result.imported[0],untranslatedSkipped}]};
+     const api={importBundle:jest.fn().mockResolvedValue(receipt),listKeys:jest.fn()},c=make(api);
+     c.onFormatPick('xliff');
+     await c.bundleFile(pick());
+     expect(c.error()).toContain('could not be confirmed');
+     expect(c.notice()).toBe('');
+     expect(api.listKeys).not.toHaveBeenCalled();
+   }
+ });
  it('malformed bundle receipt claims no outcome and keeps the grid unconfirmed',async()=>{
    for(const bad of [
      {...result, imported:[{locale:'en'}]},

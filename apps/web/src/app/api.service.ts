@@ -481,7 +481,7 @@ export class ApiService {
     });
     const body = await res.json().catch(() => null);
     if (!res.ok) throw new Error(body?.message ?? `Bundle import failed (HTTP ${res.status})`);
-    return body as { format: string; branch: string; imported: Array<{ locale: string; keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number }>; skipped: Array<{ name: string; reason: string }>; failedLocales: Array<{ locale: string; status: number; error: string }> };
+    return body as { format: string; branch: string; imported: Array<{ locale: string; keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; untranslatedSkipped?: number }>; skipped: Array<{ name: string; reason: string }>; failedLocales: Array<{ locale: string; status: number; error: string }> };
   }
   async exportBundle(projectId: string, format: string, branch?: string) {
     const res = await fetch(`${this.base}/projects/${projectId}/export-bundle/${format}${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`, {

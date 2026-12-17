@@ -4600,3 +4600,5 @@ backslashes still represent a literal backslash.
 
 The web editor shows XLIFF units without a target separately in single-file
 preview and import receipts. These skipped units do not clear saved text.
+In an XLIFF ZIP import, the receipt shows this count separately for each locale,
+without counting source-only units as skipped ZIP entries or failed keys.

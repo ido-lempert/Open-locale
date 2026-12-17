@@ -69,12 +69,41 @@ try {
   check('valid locale writes remain applied alongside a skipped locale', updated['bundle.saved'] === 'Accepted translation');
   await page.$eval('.notice', e => e.scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: '/downloads/editor-bundle-skipped.png' });
+  const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
+  const { buildZip } = await import('data:text/javascript;base64,' + Buffer.from(zipSource).toString('base64'));
+  const units = body => Buffer.from(`<xliff version="1.2"><file><body>${body}</body></file></xliff>`);
+  const sourceOnly = id => `<trans-unit id="${id}"><source>Only source</source></trans-unit>`;
+  const translated = '<trans-unit id="xliff.bundle"><source>Source</source><target>Saved from the bundle</target></trans-unit>';
+  const xliffZip = buildZip([
+    { name: 'en.xlf', data: units(sourceOnly('alpha') + translated) },
+    { name: 'he.xlf', data: units(sourceOnly('alpha') + sourceOnly('xliff.bundle')) },
+  ]);
+  await page.select('[name=ioFormat]', 'xliff');
+  await page.evaluate(bytes => {
+    const input = document.querySelector('[name=bundleFile]'), data = new DataTransfer();
+    data.items.add(new File([new Uint8Array(bytes)], 'units.zip', { type: 'application/zip' }));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [...xliffZip]);
+  await page.waitForSelector('[aria-label="xliff.bundle in en"]');
+  check('XLIFF ZIP receipt reports source-only units per locale without an archive-entry warning', await page.$eval('.notice', e =>
+    !e.classList.contains('import-warning') && e.textContent.includes('en: 1 created, 1 updated, 0 unchanged, 1 unit without a target skipped') &&
+    e.textContent.includes('he: 0 created, 0 updated, 0 unchanged, 2 units without a target skipped')));
+  const xliffValues = await call(`${P}/export/en?flat=true`, null, token);
+  check('XLIFF ZIP preserves source-only stored text and applies the unit with a target', xliffValues.alpha === 'Original' && xliffValues['xliff.bundle'] === 'Saved from the bundle');
+  await page.$eval('.notice', e => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: '/downloads/editor-xliff-zip-receipt.png' });
+  await page.setViewport({ width: 390, height: 844 });
+  await page.$eval('.notice', e => e.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: '/downloads/editor-xliff-zip-receipt-mobile.png' });
+  await page.setViewport({ width: 1280, height: 900 });
+
   await page.reload({ waitUntil: 'networkidle0' });
   await page.waitForSelector('[aria-label="alpha in en"]');
   let held,imports=0,reads=0,puts=0,failImport=false;await page.setRequestInterception(true);page.on('request',req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import-bundle/`)){imports++;if(failImport)return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'PRIVATE_BUNDLE_ERROR'})});held=req;return;}if(req.method()==='PUT'&&path.endsWith('/translations'))puts++;if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();});
   const pick=async()=>page.evaluate(bytes=>{const input=document.querySelector('[name=bundleFile]'),data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],'bundle.zip',{type:'application/zip'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},[...new Uint8Array(zip)]);
   await page.$eval('[aria-label="alpha in en"]',e=>{e.value='Existing local draft';e.dispatchEvent(new Event('input',{bubbles:true}));});await pick();await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('Bundle import unavailable'));check('dirty local draft blocks bundle before request',imports===0&&puts===0);await page.screenshot({path:'/downloads/editor-bundle-draft-blocked.png',fullPage:false});
-  await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');await pick();for(let n=0;n<100&&!held;n++)await new Promise(r=>setTimeout(r,20));if(!held)throw new Error('bundle POST not held');await page.waitForSelector('[name=importPending]');check('bundle shares pending controls with both single-file inputs',await page.$eval('[name=bundleFile]',e=>e.disabled)&&await page.$eval('[name=importFile]',e=>e.disabled)&&await page.$eval('[name=previewFile]',e=>e.disabled));await page.click('[aria-label="alpha in en"]');await page.keyboard.down('Control');await page.keyboard.press('KeyA');await page.keyboard.up('Control');await page.keyboard.type('Typed during bundle');await page.click('[name=newKey]');const before=reads;await held.continue();await page.waitForSelector('[name=retryKeys]');const keys=await call(`${P}/keys`,null,token);check('confirmed bundle keeps newer draft/no reload while DB receives bundle source',puts===0&&reads===before&&await page.$eval('[aria-label="alpha in en"]',e=>e.value==='Typed during bundle')&&keys[0].translations.find(t=>t.localeCode==='en').value==='Bundle source'&&await page.$eval('.notice',e=>e.textContent.includes('not rolled back')&&e.textContent.includes('Local values were kept')));await page.screenshot({path:'/downloads/editor-bundle-draft-retained.png',fullPage:false});
+  await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');await pick();for(let n=0;n<100&&!held;n++)await new Promise(r=>setTimeout(r,20));if(!held)throw new Error('bundle POST not held');await page.waitForSelector('[name=importPending]');check('bundle shares pending controls with both single-file inputs',await page.$eval('[name=bundleFile]',e=>e.disabled)&&await page.$eval('[name=importFile]',e=>e.disabled)&&await page.$eval('[name=previewFile]',e=>e.disabled));await page.click('[aria-label="alpha in en"]');await page.keyboard.down('Control');await page.keyboard.press('KeyA');await page.keyboard.up('Control');await page.keyboard.type('Typed during bundle');await page.click('[name=newKey]');const before=reads;await held.continue();await page.waitForSelector('[name=retryKeys]');check('confirmed bundle keeps newer draft/no reload while DB receives bundle source',puts===0&&reads===before&&await page.$eval('[aria-label="alpha in en"]',e=>e.value==='Typed during bundle')&&(await call(`${P}/export/en?flat=true`,null,token)).alpha==='Bundle source'&&await page.$eval('.notice',e=>e.textContent.includes('not rolled back')&&e.textContent.includes('Local values were kept')));await page.screenshot({path:'/downloads/editor-bundle-draft-retained.png',fullPage:false});
   await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');failImport=true;await pick();await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('Bundle import result could not be confirmed'));await pick();await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('Bundle import unavailable'));check('unknown bundle marks grid unconfirmed and blocks blind replay',imports===2&&!!await page.$('[name=retryKeys]')&&!(await page.$eval('main',e=>e.innerText)).includes('PRIVATE_'));
   // Simulate a malformed successful response without sending this POST to the server.
   await page.reload({waitUntil:'networkidle0'});
