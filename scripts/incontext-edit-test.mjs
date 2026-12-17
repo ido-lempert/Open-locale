@@ -160,7 +160,7 @@ try {
   check('save with matching rowId commits', abaMatch.status === 200, `got ${abaMatch.status}`);
 
   // ---- Part B: the frame UI in real Chrome ----
-  const quotedTranslation = 'Say "hello" & keep <the label>';
+  const quotedTranslation = 'Say "hello" & keep <the label>\r\nSecond line';
   const quoteSeed = await call(`/projects/${pid}/import/en`, { jwt, method: 'POST', body: { entries: { 'hero.title': quotedTranslation } } });
   if (quoteSeed.status !== 201) throw new Error('Unable to seed the quoted translation');
   host1 = createServer((req, res) => {
@@ -185,14 +185,14 @@ try {
   let frame;
   for (let i = 0; i < 40 && !frame; i++) { frame = page.frames().find((f) => f.url().includes('/embed/projects/')); if (!frame) await new Promise((r) => setTimeout(r, 250)); }
   check('embed frame loaded', !!frame);
-  await frame.waitForFunction(() => document.querySelector('li[data-key-id] input'), { timeout: 10000 });
-  check('frame renders editable rows for the base locale', await frame.evaluate(() => document.querySelectorAll('li[data-key-id] input').length === 2));
+  await frame.waitForFunction(() => document.querySelector('li[data-key-id] textarea'), { timeout: 10000 });
+  check('frame renders editable rows for the base locale', await frame.evaluate(() => document.querySelectorAll('li[data-key-id] textarea').length === 2));
   // Fail closed: embedded with no verified handshake yet (and no Referer
   // header on this host - the frame never consults it), editing is locked.
   const k1sel = `li[data-key-id="${k1.id}"]`;
   const lockedState = await frame.evaluate(() => ({
     notice: !!document.getElementById('locked'),
-    disabled: [...document.querySelectorAll('li input, li .save')].every((el) => el.disabled),
+    disabled: [...document.querySelectorAll('li textarea, li .save')].every((el) => el.disabled),
   }));
   check('before the handshake the frame is visibly locked (fail closed)', lockedState.notice && lockedState.disabled, JSON.stringify(lockedState));
   await page.screenshot({ path: join(SHOTS, 'frame-00-locked.png') });
@@ -202,33 +202,39 @@ try {
   check('save while locked writes nothing', (await vOf(k1.id, 'en')).version === vBeforeLocked);
   // Verified source+origin handshake unlocks editing.
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
-  await frame.waitForFunction(() => !document.getElementById('locked') && ![...document.querySelectorAll('li input')].some((el) => el.disabled), { timeout: 8000 });
+  await frame.waitForFunction(() => !document.getElementById('locked') && ![...document.querySelectorAll('li textarea')].some((el) => el.disabled), { timeout: 8000 });
   check('verified handshake unlocks editing', true);
-  check('the frame displays the full saved translation with quotes and punctuation',
-    await frame.$eval(k1sel + ' input', (input, expected) => input.value === expected, quotedTranslation));
+  check('the frame displays the full saved translation with an embedded line break',
+    await frame.$eval(k1sel + ' textarea', (input, expected) => input.value === expected, quotedTranslation.replace('\r\n', '\n')));
   await page.screenshot({ path: join(SHOTS, 'frame-01-editor.png') });
+  await frame.$eval(k1sel + ' .save', button => button.click());
+  await frame.waitForFunction(sel => document.querySelector(sel + ' .st')?.textContent === 'Saved', { timeout: 8000 }, k1sel);
+  const uneditedSave = await vOf(k1.id, 'en');
+  check('saving the visible value unchanged preserves its stored CRLF', uneditedSave.value === quotedTranslation);
 
   // User-initiated save inside the frame.
   const rowSel = (id) => `li[data-key-id="${id}"]`;
-  const editedTranslation = 'Say "hi" & keep <label>';
+  const editedTranslation = 'Say "hi" & keep <label>\nAdd a second line';
   await frame.evaluate((sel, value) => {
-    const input = document.querySelector(sel + ' input');
+    const input = document.querySelector(sel + ' textarea');
     input.value = value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, rowSel(k1.id), editedTranslation);
+  const editedSave = page.waitForResponse(res => res.request().method() === 'PUT' && res.url().endsWith(`/keys/${k1.id}/translations`), { timeout: 8000 });
   await frame.evaluate((sel) => document.querySelector(sel + ' .save').click(), rowSel(k1.id));
+  const editedResponse = await editedSave;
   await frame.waitForFunction((sel) => document.querySelector(sel + ' .st')?.textContent === 'Saved', { timeout: 8000 }, rowSel(k1.id));
   const savedApi = (await call(`/projects/${pid}/keys?branch=main`, { jwt })).json.find((k) => k.id === k1.id);
   const savedT = savedApi.translations.find((t) => t.localeCode === 'en');
-  const preFrameV = savedT.version - 1; // the frame loaded the version before its own save
-  check('frame save lands via API with version bump', savedT.value === editedTranslation && savedT.version === preFrameV + 1);
+  check('frame save lands via API with version bump', editedResponse.status() === 200 &&
+    savedT.value === editedTranslation && savedT.version === uneditedSave.version + 1);
   await page.screenshot({ path: join(SHOTS, 'frame-02-saved.png') });
 
   // Conflict: server moves on after the frame loaded (frame holds version 4;
   // write v5 directly via API), then the frame saves -> conflict UI.
   await call(`/projects/${pid}/keys/${k1.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Server moved', expectedVersion: savedT.version } });
   await frame.evaluate((sel) => {
-    const input = document.querySelector(sel + ' input');
+    const input = document.querySelector(sel + ' textarea');
     input.value = 'My conflicting text';
   }, rowSel(k1.id));
   await frame.evaluate((sel) => document.querySelector(sel + ' .save').click(), rowSel(k1.id));
@@ -261,9 +267,9 @@ try {
   const got1 = await page.waitForFunction((b) => window.__received.slice(b).some((r) => r.data && r.data.type === 'ol:pong'), { timeout: 4000 }, pong1).then(() => true).catch(() => false);
   check('open frame answers while allowlisted', got1);
   // Type an unsaved draft first: trust withdrawal must pause editing but keep the text.
-  const quotedDraft = 'unsaved "draft" & <label>';
+  const quotedDraft = 'unsaved "draft" & <label>\nSecond line of the draft';
   await frame.evaluate((sel, value) => {
-    const input = document.querySelector(sel + ' input');
+    const input = document.querySelector(sel + ' textarea');
     input.value = value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, rowSel(k1.id), quotedDraft);
@@ -274,8 +280,8 @@ try {
   await frame.waitForFunction(() => !!document.getElementById('withdrawn'), { timeout: 5000 });
   const withdrawn = await frame.evaluate((sel) => ({
     banner: document.getElementById('withdrawn').textContent,
-    disabled: [...document.querySelectorAll('li input, li .save')].every((el) => el.disabled),
-    draftKept: document.querySelector(sel + ' input').value,
+    disabled: [...document.querySelectorAll('li textarea, li .save')].every((el) => el.disabled),
+    draftKept: document.querySelector(sel + ' textarea').value,
   }), rowSel(k1.id));
   check('withdrawal visibly disables editing and keeps the unsaved draft', withdrawn.disabled && withdrawn.draftKept === quotedDraft && withdrawn.banner.length > 10, JSON.stringify(withdrawn).slice(0, 140));
   await page.screenshot({ path: join(SHOTS, 'frame-04-withdrawn.png') });
@@ -290,8 +296,8 @@ try {
   check('re-allowlisting restores answers without reload', got3);
   const reenabled = await frame.evaluate((sel) => ({
     bannerGone: !document.getElementById('withdrawn'),
-    enabled: [...document.querySelectorAll('li input, li .save')].every((el) => !el.disabled),
-    draftKept: document.querySelector(sel + ' input').value,
+    enabled: [...document.querySelectorAll('li textarea, li .save')].every((el) => !el.disabled),
+    draftKept: document.querySelector(sel + ' textarea').value,
   }), rowSel(k1.id));
   check('re-allowlisting re-enables editing with the draft still intact', reenabled.bannerGone && reenabled.enabled && reenabled.draftKept === quotedDraft, JSON.stringify(reenabled).slice(0, 140));
 
@@ -305,7 +311,7 @@ try {
   for (let i = 0; i < 40 && !frameB; i++) { frameB = page.frames().find((f) => f.url().includes(`/embed/projects/${pidB}`)); if (!frameB) await new Promise((r) => setTimeout(r, 250)); }
   check('project B frame loaded', !!frameB);
   try {
-    await frameB.waitForFunction(() => document.querySelector('li[data-key-id] input'), { timeout: 10000 });
+    await frameB.waitForFunction(() => document.querySelector('li[data-key-id] textarea'), { timeout: 10000 });
   } catch (e) {
     console.log('frameB url:', frameB.url());
     console.log('frameB body:', await frameB.evaluate(() => document.body.innerText.slice(0, 400)).catch((x) => String(x)));
@@ -315,7 +321,7 @@ try {
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await frameB.waitForFunction(() => !document.getElementById('locked'), { timeout: 8000 });
   await frameB.evaluate(() => {
-    const input = document.querySelector('li[data-key-id] input');
+    const input = document.querySelector('li[data-key-id] textarea');
     input.value = 'draft one';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
@@ -331,7 +337,7 @@ try {
   check('frame B target row recreated at the same version, new rowId', rowB2.version === 1 && rowB2.rowId !== rowB1.rowId);
   // The frame still holds {v1, old rowId}: its save must conflict.
   await frameB.evaluate(() => {
-    const input = document.querySelector('li[data-key-id] input');
+    const input = document.querySelector('li[data-key-id] textarea');
     input.value = 'stale frame write';
   });
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .save').click());
@@ -341,7 +347,7 @@ try {
   check('frame ABA conflict did NOT overwrite the recreated row', (await trB()).value === 'recreated draft');
   await page.screenshot({ path: join(SHOTS, 'frame-05-aba.png') });
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .use-latest').click());
-  await frameB.waitForFunction(() => document.querySelector('li[data-key-id] input').value === 'recreated draft', { timeout: 5000 });
+  await frameB.waitForFunction(() => document.querySelector('li[data-key-id] textarea').value === 'recreated draft', { timeout: 5000 });
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .save').click());
   await frameB.waitForFunction(() => document.querySelector('li[data-key-id] .st')?.textContent === 'Saved', { timeout: 8000 });
   check('use-latest adopts the new identity and saves', (await trB()).version === 2 && (await trB()).value === 'recreated draft');
@@ -350,7 +356,7 @@ try {
   // must stop the write and withdraw editing.
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [] } });
   await frameB.evaluate(() => {
-    const input = document.querySelector('li[data-key-id] input');
+    const input = document.querySelector('li[data-key-id] textarea');
     input.value = 'should be refused';
   });
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .save').click());

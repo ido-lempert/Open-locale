@@ -65,7 +65,7 @@ ul{list-style:none;padding:0;margin:0}
 li{display:flex;gap:.5rem;padding:.35rem .4rem;border-radius:6px;align-items:center;flex-wrap:wrap}
 li.hl{background:#fef3c7;outline:2px solid #f59e0b}
 li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;min-width:9rem}
-li input{flex:1;min-width:10rem;padding:.3rem .45rem;font:inherit;border:1px solid #d1d5db;border-radius:6px}
+li textarea{flex:1;min-width:min(10rem,100%);box-sizing:border-box;padding:.3rem .45rem;font:inherit;border:1px solid #d1d5db;border-radius:6px;resize:vertical}
 li button{padding:.3rem .6rem;font:inherit}
 .conflict{background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:.4rem .5rem;width:100%;font-size:.85rem}
 .conflict .cur{font-style:italic}
@@ -166,12 +166,20 @@ const FRAME_JS = `(() => {
     if (!res.ok) { const e = new Error(String(res.status)); e.status = res.status; e.body = body; throw e; }
     return body;
   };
+  const setTranslationValue = (field, value) => {
+    field.defaultValue = value;
+    field.value = value;
+  };
+  // A textarea displays CR and CRLF as LF. Do not rewrite existing line
+  // endings when the person saves the visible value without changing it.
+  const readTranslationValue = (field) => field.value === field.defaultValue.replace(/\\r\\n?/g, '\\n')
+    ? field.defaultValue : field.value;
   // Drafts survive trust changes: any text the user typed is kept in memory
   // and restored whenever the editing UI re-renders.
   const captureDrafts = () => {
-    for (const li of root.querySelectorAll('li[data-key-id] input')) {
+    for (const li of root.querySelectorAll('li[data-key-id] textarea')) {
       const keyId = li.closest('li').getAttribute('data-key-id');
-      if (li.value) state.drafts[keyId] = li.value;
+      if (li.value) state.drafts[keyId] = readTranslationValue(li);
     }
   };
   const renderLogin = (msg) => {
@@ -230,12 +238,12 @@ const FRAME_JS = `(() => {
       const draft = state.drafts[key.id];
       const li = document.createElement('li');
       li.dataset.keyId = key.id;
-      li.innerHTML = '<code></code><input aria-label="Translation"><button type="button" class="save">Save</button><span class="muted st"></span>';
+      li.innerHTML = '<code></code><textarea rows="2" aria-label="Translation"></textarea><button type="button" class="save">Save</button><span class="muted st"></span>';
       li.querySelector('code').textContent = key.name;
-      const input = li.querySelector('input');
+      const input = li.querySelector('textarea');
       const save = li.querySelector('.save');
       // Translation data is a control value, never part of its HTML markup.
-      input.value = draft !== undefined ? draft : (t ? t.value : '');
+      setTranslationValue(input, draft !== undefined ? draft : (t ? t.value : ''));
       input.disabled = save.disabled = Boolean(disabled);
       input.addEventListener('input', (ev) => { state.drafts[key.id] = ev.target.value; });
       save.addEventListener('click', () => saveRow(li));
@@ -248,7 +256,8 @@ const FRAME_JS = `(() => {
     if (isEmbedded && !state.parentOrigin) return; // locked: no handshake yet
     const keyId = li.getAttribute('data-key-id');
     const key = state.keys.find((k) => k.id === keyId);
-    const value = li.querySelector('input').value;
+    const input = li.querySelector('textarea');
+    const value = readTranslationValue(input);
     const st = li.querySelector('.st');
     const old = li.querySelector('.conflict');
     if (old) old.remove();
@@ -263,7 +272,9 @@ const FRAME_JS = `(() => {
         body: { locale: state.editLocale, value, expectedVersion: identity.version, ...(identity.rowId ? { expectedRowId: identity.rowId } : {}) },
       });
       state.identities[keyId] = { version: saved.version, rowId: saved.rowId };
-      delete state.drafts[keyId];
+      // A newer edit may have been made while the request was pending.
+      input.defaultValue = saved.value;
+      if (readTranslationValue(input) === saved.value) delete state.drafts[keyId];
       const t = tFor(key);
       if (t) { t.value = saved.value; t.version = saved.version; } else { key.translations = (key.translations || []).concat([{ localeCode: state.editLocale, value: saved.value, version: saved.version }]); }
       st.textContent = 'Saved'; st.className = 'ok st';
@@ -285,7 +296,7 @@ const FRAME_JS = `(() => {
           '<div><button type="button" class="use-latest">Use latest</button> <button type="button" class="overwrite">Overwrite with my text</button></div>';
         box.querySelector('.cur').textContent = current == null ? '(empty)' : current;
         box.querySelector('.use-latest').addEventListener('click', () => {
-          li.querySelector('input').value = current || '';
+          setTranslationValue(input, current || '');
           state.identities[keyId] = { version: currentVersion || 0, rowId: currentRowId || null };
           delete state.drafts[keyId];
           box.remove();
