@@ -96,10 +96,15 @@ describe('Java .properties interchange', () => {
     expect(back.rows).toEqual([['long', 'line one line two']]);
   });
 
-  it('rejects separator-less lines, duplicate keys and bad unicode escapes', () => {
+  it('treats keys without separators as explicit empty values', () => {
+    expect(parseProperties('first\n  \\ leading\n\\#literal\nkey=nonempty')).toEqual({
+      rows:[['first',''],[' leading',''],['#literal',''],['key','nonempty']],rejected:0,
+    });
+  });
+  it('still rejects duplicate keys and bad unicode escapes', () => {
     expect(parseProperties('no separator here is wrong\n').rejected).toBe(0); // whitespace separator: key "no", value "separator here is wrong"
     const back = parseProperties('onlykey\na=1\na=2\nb=\\u12xz\n');
-    expect(back.rows).toEqual([['a', '1']]); // first occurrence stands
-    expect(back.rejected).toBe(3);
+    expect(back.rows).toEqual([['onlykey',''],['a','1']]); // first occurrence stands
+    expect(back.rejected).toBe(2);
   });
 });

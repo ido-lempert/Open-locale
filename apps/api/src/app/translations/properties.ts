@@ -6,7 +6,7 @@
 // PropertyResourceBundle (Java 9+) reads UTF-8 by default, but
 // Properties.load(InputStream) assumes ISO-8859-1 at any Java version -
 // such consumers must decode as UTF-8 explicitly.
-// Lines without a separator are rejected, never silently skipped.
+// A key without a separator has an explicit empty value, like Java's reader.
 
 const NEEDS_KEY_ESCAPE_RE = /([\\=:#!])/g;
 
@@ -78,19 +78,18 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
     const line = rawLine.replace(/^[ \t\f]+/, '');
     if (line === '' || line.startsWith('#') || line.startsWith('!')) continue;
     // First unescaped = or : (or bare whitespace) separates key and value.
-    let sep = -1;
+    let sep = line.length;
     for (let i = 0; i < line.length; i++) {
       if (line[i] === '\\') { i++; continue; }
       if (line[i] === '=' || line[i] === ':') { sep = i; break; }
       if (line[i] === ' ' || line[i] === '\t' || line[i] === '\f') { sep = i; break; }
     }
-    if (sep === -1) { rejected++; continue; }
     const rawKey = line.slice(0, sep);
     let vi = sep;
     if (line[vi] === ' ' || line[vi] === '\t' || line[vi] === '\f') {
       while (vi < line.length && (line[vi] === ' ' || line[vi] === '\t' || line[vi] === '\f')) vi++;
       if (line[vi] === '=' || line[vi] === ':') vi++;
-    } else {
+    } else if (vi < line.length) {
       vi++;
     }
     while (vi < line.length && (line[vi] === ' ' || line[vi] === '\t' || line[vi] === '\f')) vi++;

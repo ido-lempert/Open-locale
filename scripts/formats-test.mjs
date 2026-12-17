@@ -622,10 +622,15 @@ try {
   check('PROPERTIES export escapes newlines, keeps UTF-8 literal', propOut.includes('prop.multi=a\\nb') && propOut.includes('prop.greeting=שלום'), propOut.split('\n').find((l) => l.startsWith('prop.greeting')) ?? '');
   const propRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { properties: propOut } });
   check('PROPERTIES export-import roundtrip stable', propRound.status === 201 && propRound.json.unchangedSkipped >= 4, JSON.stringify(propRound.json));
-  const propBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
-  const propNoSep = await call(`${P}/import/he`, { token: at, method: 'POST', body: { properties: 'prop.noseparator\n\nprop.ok=should not land\n' } });
-  const propAfterNoSep = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
-  check('PROPERTIES separator-less line rejected (400) and leaves keys unchanged', propNoSep.status === 400 && JSON.stringify(propBefore) === JSON.stringify(propAfterNoSep) && propAfterNoSep['prop.ok'] === undefined, String(propNoSep.status));
+  const propNoSepBody = {properties:'prop.greeting\nprop.noseparator\n'};
+  const propNoSepPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:propNoSepBody});
+  const propBeforeNoSep = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const propNoSep = await call(`${P}/import/he`, {token:at, method:'POST', body:propNoSepBody});
+  const propAfterNoSep = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('PROPERTIES key-only entries preview and import as explicit empty values', propNoSepPreview.status === 201 &&
+    propNoSepPreview.json?.translationsUpserted === 2 && propBeforeNoSep['prop.greeting'] === 'שלום' &&
+    propBeforeNoSep['prop.noseparator'] === undefined && propNoSep.status === 201 &&
+    propAfterNoSep['prop.greeting'] === '' && propAfterNoSep['prop.noseparator'] === '');
   const propDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const propDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { properties: 'prop.dup=1\nprop.dup=2\nprop.dupother=also not landing\n' } });
   const propDupAfter = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();

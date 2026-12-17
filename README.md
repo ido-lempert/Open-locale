@@ -4584,3 +4584,8 @@ with the integer variable named `count`.
 A self-closing `<string/>` in a supported `.stringsdict` plural rule is an
 explicit empty value, not a missing form. Use preview if you are unsure which
 saved values an import will clear.
+
+A Java `.properties` line with a key but no separator is an explicit empty
+value, matching `java.util.Properties`. Preview before importing if you are
+unsure which values it will clear. Duplicate keys and malformed escapes still
+reject the file.
