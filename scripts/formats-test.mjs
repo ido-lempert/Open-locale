@@ -1456,6 +1456,26 @@ try {
     wrongZip.json.failedLocales?.some(l => l.locale === 'en' && l.status === 400 && /UTF-8/.test(l.error)) &&
     !wrongZip.json.imported?.length && (await call(`${encodingBase}/export/en?flat=true`, {token:at})).json?.['wrong.encoding'] === undefined);
 
+  const unicodeImportState = async () => JSON.stringify({
+    values:(await call(`${encodingBase}/export/en?flat=true`,{token:at})).json,
+    runs:(await call(`${encodingBase}/imports`,{token:at})).json,
+  });
+  for (const [label, body] of [
+    ['key', {entries:{['unicode.invalid.\uD800']:'value','unicode.sibling':'not written'}}],
+    ['value', {properties:'unicode.invalid=\\uDE00\nunicode.sibling=not written'}],
+    ['plural form', {xml:'<resources><plurals name="unicode.invalid"><item quantity="one">\uD800</item><item quantity="other">valid</item></plurals></resources>'}],
+  ]) {
+    const before = await unicodeImportState();
+    const preview = await call(`${encodingBase}/import/en?dryRun=true`,{token:at, method:'POST', body});
+    const write = await call(`${encodingBase}/import/en`,{token:at, method:'POST', body});
+    const after = await unicodeImportState();
+    check(`unpaired Unicode in an import ${label} fails preview and write before changing state`, preview.status === 400 && write.status === 400 &&
+      String(preview.json?.message).includes('unpaired UTF-16') && String(write.json?.message).includes('unpaired UTF-16') && before === after);
+  }
+  const validPair = await call(`${encodingBase}/import/en`,{token:at,method:'POST',body:{properties:'unicode.paired=\\uD83D\\uDE00'}});
+  check('paired Unicode escapes still store a supplementary character', validPair.status === 201 &&
+    (await call(`${encodingBase}/export/en?flat=true`,{token:at})).json?.['unicode.paired'] === '😀');
+
   const impBundle = await fetch(`${API}${P2}/import-bundle/json`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip });
   const impBundleJson = await impBundle.json();
   const heIn2 = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

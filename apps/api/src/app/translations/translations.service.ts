@@ -905,12 +905,19 @@ export class TranslationsService {
   }
 
   private assertImportText(flat: Record<string, string>, plurals?: Record<string, Record<string, string>>) {
-    // PostgreSQL text/JSONB cannot preserve NUL. Check parsed values as well
-    // as names, including plural forms that differ from the plain other value.
-    const hasNul = (value: string) => value.includes('\u0000');
-    if (Object.entries(flat).some(([name, value]) => hasNul(name) || hasNul(value)) ||
-        (plurals && Object.values(plurals).some(forms => Object.values(forms).some(hasNul)))) {
+    // PostgreSQL UTF-8 storage cannot preserve NUL or isolated UTF-16
+    // surrogates. Check keys and values, including non-other plural forms.
+    const entries = Object.entries(flat);
+    const pluralValues = Object.values(plurals ?? {});
+    const hasText = (predicate: (value: string) => boolean) =>
+      entries.some(([name, value]) => predicate(name) || predicate(value)) ||
+      pluralValues.some(forms => Object.values(forms).some(predicate));
+    if (hasText(value => value.includes('\u0000'))) {
       throw new BadRequestException('Import names and values must not contain NUL characters');
+    }
+    // The Unicode flag recognizes paired surrogates as a single scalar.
+    if (hasText(value => /[\uD800-\uDFFF]/u.test(value))) {
+      throw new BadRequestException('Import names and values must not contain unpaired UTF-16 surrogate code units');
     }
   }
 

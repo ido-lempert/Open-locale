@@ -4589,3 +4589,7 @@ A Java `.properties` line with a key but no separator is an explicit empty
 value, matching `java.util.Properties`. Preview before importing if you are
 unsure which values it will clear. Duplicate keys and malformed escapes still
 reject the file.
+
+Import preview and write reject unpaired UTF-16 surrogate code units in
+parsed names, values and plural forms rather than storing replacement text.
+Valid supplementary characters are preserved.
