@@ -11,11 +11,11 @@
 // beyond the five predefined XML ones and valid numeric character references
 // (e.g. &#65; &#x41;) rejects the entry, including numeric references to
 // characters XML forbids (NUL, lone surrogates, out of range). No external resolution is possible.
-// Whitespace inside <value> is preserved verbatim on import regardless of
-// xml:space, and export always emits xml:space="preserve" so the round trip
-// keeps it.
+// Literal line endings in values follow XML 1.0 normalization. Other
+// whitespace is not trimmed; export uses xml:space="preserve" and refers to
+// carriage returns numerically so they round-trip.
 
-import { decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
+import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
@@ -81,7 +81,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     seen.add(key);
     const value = readXmlTextElement(body, 'value', VALUE_ATTRIBUTES, true);
     if (value == null) { rejected++; continue; }
-    rows.push([key, xmlUnescape(value)]);
+    rows.push([key, decodeXmlElementText(value)]);
   }
   return { rows, rejected };
 }

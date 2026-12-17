@@ -4628,6 +4628,8 @@ Literal CRLF and CR line endings in imported target text become LF. Use
 
 RESX preview and import likewise require one complete `<root>` element. A
 file cut off after a complete-looking `<data>` entry writes nothing.
+Literal CRLF and CR in `<value>` become LF. A reference such as `&#13;`
+keeps the carriage return, and spaces are not trimmed.
 
 Android XML also requires one complete `<resources>` root before it reads
 strings or plurals. `<resources/>` is accepted as an empty file.

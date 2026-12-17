@@ -5,7 +5,7 @@
 // Units without a <target> are untranslated and skipped (not rejected):
 // importing a source-only file must not wipe stored values.
 
-import { decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
+import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
@@ -86,9 +86,7 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
     const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
     if (target === undefined) { skipped++; continue; } // untranslated unit
     if (target === null) { rejected++; continue; }
-    // XML 1.0 folds literal CRLF and CR to LF. Do this before expanding
-    // character references so an explicit &#13; stays a carriage return.
-    rows.push([key, xmlUnescape(target.replace(/\r\n?/g, '\n'))]);
+    rows.push([key, decodeXmlElementText(target)]);
   }
   return { rows, rejected, skipped };
 }

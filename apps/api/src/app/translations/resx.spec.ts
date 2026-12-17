@@ -6,6 +6,11 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(text)).toEqual({ rows: [['k', '  saved  ']], rejected: 0 });
   });
 
+  it('normalizes literal line endings even when xml:space preserves spacing', () => {
+    const text = '<root><data name="k" xml:space="preserve"><value>  a\r\nb\rc&#13;d&#xD;&#10;e  </value></data></root>';
+    expect(parseResx(text)).toEqual({ rows: [['k', '  a\nb\nc\rd\r\ne  ']], rejected: 0 });
+  });
+
   it('ignores XML comments instead of importing disabled resources', () => {
     expect(parseResx('<root><!-- <data name="disabled"><value>phantom</value></data> --><data name="real"><value>ok</value></data></root>')).toEqual({ rows: [['real', 'ok']], rejected: 0 });
   });

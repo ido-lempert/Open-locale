@@ -24,6 +24,11 @@ export function decodeXmlEntities(v: string): string {
   return v.replace(ENTITY_RE, (whole, name, dec, hex) => resolve(name, dec, hex) ?? whole);
 }
 
+/** Decode validated element text, folding literal XML line ends before references. */
+export function decodeXmlElementText(raw: string): string {
+  return decodeXmlEntities(raw.replace(/\r\n?/g, '\n'));
+}
+
 /** True when the text contains an '&' that is not part of a resolvable entity. */
 export function hasUnresolvableEntity(raw: string): boolean {
   return /&/.test(raw.replace(ENTITY_RE, (whole, name, dec, hex) => (resolve(name, dec, hex) === null ? whole : '')));

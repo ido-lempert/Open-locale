@@ -864,6 +864,14 @@ try {
   check('RESX export has resheaders, xml:space and escaped values', resxOut.includes('<root>') && resxOut.includes('<resheader name="resmimetype">') && resxOut.includes('<data name="resx.chars" xml:space="preserve">') && resxOut.includes('<value>A &amp; B &lt;C&gt;</value>'), resxOut.split('\n').find((l) => l.includes('resx.chars')) ?? '');
   const resxRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: resxOut } });
   check('RESX export -> import roundtrips unchanged', resxRound.status === 201 && resxRound.json.translationsUpserted === 0 && resxRound.json.unchangedSkipped >= 2, JSON.stringify(resxRound.json));
+  const multilineResx = (value) => `<root><data name="resx.eol" xml:space="preserve"><value>${value}</value></data></root>`;
+  const resxMixed = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: multilineResx('  a\r\nb\rc&#13;d  ') } });
+  const resxStored = await call(`${P}/export/he?flat=true`, { token: at });
+  check('RESX stores literal line endings as LF and keeps escaped carriage returns and spaces', resxMixed.status === 201 &&
+    resxStored.status === 200 && resxStored.json['resx.eol'] === '  a\nb\nc\rd  ');
+  const resxLf = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { resx: multilineResx('  a\nb\nc&#13;d  ') } });
+  check('RESX LF-only preview finds the mixed-line-ending import unchanged', resxLf.status === 201 &&
+    resxLf.json?.translationsUpserted === 0 && resxLf.json?.unchangedSkipped === 1);
   const resxBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const resxTyped = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.bin" type="System.Drawing.Bitmap, System.Drawing"><value>QkFTRTY0</value></data><data name="resx.ok"><value>must not land</value></data></root>' } });
   const resxAfterTyped = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
