@@ -82,7 +82,9 @@ export function createClient({ url, token, fetchImpl } = {}) {
     const res = await doFetch(`${base}${path}`, {
       redirect: 'error',
       headers: { 'X-Api-Key': token, ...(etag ? { 'If-None-Match': etag } : {}) },
-      ...(onVerified ? { cache: 'no-store' } : {}),
+      // Both OTA modes own their validators. Do not let the browser's HTTP
+      // cache bypass the server or replace a conditional 304 with a body.
+      cache: 'no-store',
     });
     const sha256 = res.headers.get('x-openlocale-bundle-sha256');
     const confirmPublication = () => {

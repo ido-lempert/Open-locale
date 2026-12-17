@@ -9,6 +9,8 @@ const renderSource = readFileSync('libs/sdk/src/render.mjs');
 let browser;
 const transportReads = [];
 const redirectReads = [];
+const cacheFixtureReads = [];
+const cacheFixturePath = '/api/projects/cache-fixture/ota/latest?locale=en';
 let redirectTargetReads = 0;
 const transportBody = JSON.stringify({ version: 1, branch: 'main', translations: { network: 'שלום 😀' } });
 const transportDigest = createHash('sha256').update(transportBody).digest('hex');
@@ -22,6 +24,18 @@ const server = createServer(async (req, res) => {
     redirectReads.push({ path: req.url, token: req.headers['x-api-key'], method: req.method, body });
     res.statusCode = Number(req.url.split('redirect-')[1].split('/')[0]);
     res.setHeader('Location', '/redirect-target'); res.end();
+  }
+  else if (req.url === cacheFixturePath) {
+    const etag = req.headers['if-none-match'];
+    cacheFixtureReads.push(etag);
+    const first = cacheFixtureReads.length === 1;
+    const body = JSON.stringify({ version: first ? 1 : 2, branch: 'main', translations: { network: first ? 'Initial wording' : 'Updated wording' } });
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('X-OpenLocale-Bundle-SHA256', createHash('sha256').update(body).digest('hex'));
+    res.setHeader('ETag', first ? '"fixture-1"' : '"fixture-2"');
+    if (etag === '"fixture-2"') { res.statusCode = 304; res.end(); }
+    else res.end(body);
   }
   else if (req.url?.startsWith('/api/projects/')) {
     transportReads.push({ path: req.url, method: req.method, token: req.headers['x-api-key'], etag: req.headers['if-none-match'] });
@@ -45,7 +59,7 @@ try {
   await page.setRequestInterception(true);
   const unexpected = [];
   page.on('request', req => {
-    const allowed = ['/', '/index.mjs', '/render.mjs', '/favicon.ico', '/api/projects/transport/ota/latest?locale=en', '/api/projects/tampered/ota/latest?locale=en', '/redirect-target',
+    const allowed = ['/', '/index.mjs', '/render.mjs', '/favicon.ico', '/api/projects/transport/ota/latest?locale=en', '/api/projects/tampered/ota/latest?locale=en', '/redirect-target', cacheFixturePath,
       ...[301, 302, 303, 307, 308].flatMap(status => [`/api/projects/redirect-${status}`, `/api/projects/redirect-${status}/ota/latest?locale=en`])];
     if (allowed.some(path => req.url() === origin + path)) req.continue();
     else { unexpected.push(req.url()); req.abort(); }
@@ -109,6 +123,18 @@ try {
     const cachedAgain = await live.ota.latestCached('transport', 'en');
     if (cachedFresh.revalidated || !cachedAgain.revalidated || cachedAgain.bundle.translations.network !== 'שלום 😀') throw new Error('Managed cache failed to revalidate in Chrome');
     results.push('OTA managed cache uses real browser 304');
+    const fixtureUrl = '/api/projects/cache-fixture/ota/latest?locale=en';
+    const seed = await fetch(fixtureUrl, { headers: { 'X-Api-Key': 'test-only' } });
+    if ((await seed.json()).translations.network !== 'Initial wording') throw new Error('Failed browser cache fixture setup');
+    const manualFresh = await live.ota.latest('cache-fixture', 'en');
+    if (manualFresh.bundle.translations.network !== 'Updated wording' || manualFresh.etag !== '"fixture-2"') {
+      throw new Error('Manual OTA pull reused cached HTTP data');
+    }
+    const manualAgain = await live.ota.latest('cache-fixture', 'en', { etag: manualFresh.etag });
+    if (!manualAgain.notModified || 'bundle' in manualAgain || manualAgain.sha256 !== manualFresh.sha256) {
+      throw new Error('Manual OTA pull did not expose the server 304');
+    }
+    results.push('manual OTA bypasses cached HTTP data and returns the server 304');
     const tampered = await live.ota.latest('tampered', 'en').catch(e => e);
     if (!(tampered instanceof OpenLocaleError) || tampered.message !== 'OTA bundle integrity check failed: digest mismatch') throw new Error('Failed native HTTP tamper');
     results.push('HTTP changed bytes rejected');
@@ -125,7 +151,8 @@ try {
     }
     return results;
   });
-  assert.equal(results.length, 33);
+  assert.equal(results.length, 34);
+  assert.deepEqual(cacheFixtureReads, [undefined, undefined, '"fixture-2"']);
   assert.equal(redirectTargetReads, 0, 'Redirect destination must receive no request');
   assert.deepEqual(redirectReads, [301, 302, 303, 307, 308].flatMap(status => [
     { path: `/api/projects/redirect-${status}`, token: 'test-only', method: 'GET', body: '' },
@@ -141,7 +168,7 @@ try {
   ]);
   assert.deepEqual(unexpected, []);
   for (const label of results) console.log(`PASS native browser SDK ${label}`);
-  console.log('SDK browser contract 33 checks passed');
+  console.log('SDK browser contract 34 checks passed');
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

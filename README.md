@@ -4665,3 +4665,7 @@ responses are cached separately.
 When an SDK pull specifies `publicationId`, the API must confirm it in
 `X-OpenLocale-Publication-Id`, including on a 304. Serve the matching API
 version and preserve this header through proxies for pinned pulls.
+
+Both manual and managed SDK OTA pulls bypass the browser HTTP cache, so it
+cannot satisfy a pull without a network request. Manual callers own their
+stored bundle and ETag. Pass that ETag to ask the API for a conditional response.

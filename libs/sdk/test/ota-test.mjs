@@ -19,7 +19,7 @@ function fakePull({ status = 200, body = '', headers = {} } = {}) {
     url: 'https://example.invalid',
     token: 'test-only',
     fetchImpl: async (url, options) => {
-      calls.push({ url: new URL(url), headers: options.headers });
+      calls.push({ url: new URL(url), headers: options.headers, cache: options.cache });
       return new Response(status === 304 ? null : body, { status, headers });
     },
   });
@@ -33,8 +33,9 @@ const signed = data => {
 // 1. A signed fresh bundle resolves with its digest, ETag and parsed bundle.
 {
   const { body, headers } = signed(bundle);
-  const { client } = fakePull({ body, headers: { ...headers, etag: '"v1"' } });
+  const { client, calls } = fakePull({ body, headers: { ...headers, etag: '"v1"' } });
   const result = await client.ota.latest('p', 'en');
+  assert.equal(calls[0].cache, 'no-store');
   assert.equal(result.notModified, false);
   assert.equal(result.etag, '"v1"');
   assert.equal(result.sha256, headers['x-openlocale-bundle-sha256']);
@@ -55,7 +56,7 @@ const signed = data => {
 // 3. Conditional revalidation: If-None-Match is sent, and a 304 resolves to
 // { notModified: true } with the SELECTED response ETag, the digest header
 // passed through for the caller to compare, and no bundle at all. The SDK
-// verifies nothing on a 304 - it never sees the caller's cached bytes.
+// cannot verify the caller's cached body bytes on a 304.
 {
   const { client, calls } = fakePull({
     status: 304,
@@ -63,6 +64,7 @@ const signed = data => {
   });
   const result = await client.ota.latest('p', 'en', { etag: '"v1"' });
   assert.equal(calls[0].headers['If-None-Match'], '"v1"');
+  assert.equal(calls[0].cache, 'no-store');
   assert.equal(result.notModified, true);
   assert.equal(result.etag, '"v2"');
   assert.equal(result.sha256, 'not-even-hex'); // passthrough, caller compares

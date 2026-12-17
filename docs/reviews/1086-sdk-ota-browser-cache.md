@@ -1,0 +1,7 @@
+# 1086: Bypass browser HTTP caching for manual OTA pulls
+
+- Developer: The shared OTA transport now always sets Fetch's `cache: 'no-store'`. Managed mode already did this. The request still sends the caller's ETag when supplied. Other SDK endpoints keep their existing transport behavior.
+- Product: A manual SDK pull no longer serves a previously cached HTTP response. Manual callers still own their stored ETag and bundle, and managed callers still use the opt-in, per-client memory cache. No API or result shape changes.
+- Designer: No UI or screenshot change. Documentation distinguishes the browser HTTP cache from caller-managed storage and tells callers how to ask for a conditional response.
+- Security: A browser HTTP cache hit no longer stands in for a network request for a private OTA pull. This does not control custom fetch adapters, service workers, or upstream caches. Existing server-side authorization and digest, scope and pin checks are unchanged.
+- QA/integration: Local Chromium seeded a cacheable fixture, then the old SDK returned the first response again. With the fix, Chromium fetched the updated body and exposed the server's conditional 304 on the next pull. Exact request count and validators are checked. Chromium (34), SDK runtime (153), strict types and exports, SDK URL (93), real API/PostgreSQL SDK (928) and OTA (182) passed. Full Compose was not run. Coverage status unchanged.
