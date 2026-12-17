@@ -179,7 +179,8 @@ const FRAME_JS = `(() => {
   const captureDrafts = () => {
     for (const li of root.querySelectorAll('li[data-key-id] textarea')) {
       const keyId = li.closest('li').getAttribute('data-key-id');
-      if (li.value) state.drafts[keyId] = readTranslationValue(li);
+      const value = readTranslationValue(li);
+      if (value !== li.defaultValue) state.drafts[keyId] = value;
     }
   };
   const renderLogin = (msg) => {
@@ -223,6 +224,13 @@ const FRAME_JS = `(() => {
     return true;
   };
   const tFor = (k) => (k.translations || []).find((t) => t.localeCode === state.editLocale);
+  // A saved or explicitly adopted server value is the baseline for later
+  // renders, including an intentionally empty value or a missing locale row.
+  const rememberTranslation = (key, value, version, rowId) => {
+    state.identities[key.id] = { version, rowId };
+    const others = (key.translations || []).filter(t => t.localeCode !== state.editLocale);
+    key.translations = value == null ? others : others.concat([{ localeCode: state.editLocale, value, version, rowId }]);
+  };
   const render = () => {
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
     const disabled = state.withdrawn || locked;
@@ -271,12 +279,10 @@ const FRAME_JS = `(() => {
         method: 'PUT',
         body: { locale: state.editLocale, value, expectedVersion: identity.version, ...(identity.rowId ? { expectedRowId: identity.rowId } : {}) },
       });
-      state.identities[keyId] = { version: saved.version, rowId: saved.rowId };
+      rememberTranslation(key, saved.value, saved.version, saved.rowId);
       // A newer edit may have been made while the request was pending.
       input.defaultValue = saved.value;
       if (readTranslationValue(input) === saved.value) delete state.drafts[keyId];
-      const t = tFor(key);
-      if (t) { t.value = saved.value; t.version = saved.version; } else { key.translations = (key.translations || []).concat([{ localeCode: state.editLocale, value: saved.value, version: saved.version }]); }
       st.textContent = 'Saved'; st.className = 'ok st';
     } catch (e) {
       if (e.status === 409) {
@@ -288,16 +294,17 @@ const FRAME_JS = `(() => {
           const fk = fresh.find((x) => x.id === keyId);
           const ft = fk && (fk.translations || []).find((t) => t.localeCode === state.editLocale);
           if (ft) { current = ft.value; currentVersion = ft.version; currentRowId = ft.rowId; }
+          else { current = null; currentVersion = 0; currentRowId = null; }
         } catch { /* keep error-body values */ }
         st.textContent = '';
         const box = document.createElement('div');
         box.className = 'conflict';
         box.innerHTML = '<strong>Conflict:</strong> this translation changed on the server. Current value: <span class="cur"></span>' +
           '<div><button type="button" class="use-latest">Use latest</button> <button type="button" class="overwrite">Overwrite with my text</button></div>';
-        box.querySelector('.cur').textContent = current == null ? '(empty)' : current;
+        box.querySelector('.cur').textContent = current == null || current === '' ? '(empty)' : current;
         box.querySelector('.use-latest').addEventListener('click', () => {
           setTranslationValue(input, current || '');
-          state.identities[keyId] = { version: currentVersion || 0, rowId: currentRowId || null };
+          rememberTranslation(key, current, currentVersion || 0, currentRowId || null);
           delete state.drafts[keyId];
           box.remove();
           st.textContent = 'Loaded latest'; st.className = 'muted st';

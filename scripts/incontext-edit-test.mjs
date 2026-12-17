@@ -332,7 +332,7 @@ try {
   // Recreate the de row back at v1 with a NEW rowId (locale remove/re-add).
   await call(`/projects/${pidB}/locales/de`, { jwt, method: 'DELETE' });
   await call(`/projects/${pidB}/locales`, { jwt, method: 'POST', body: { code: 'de' } });
-  await call(`/projects/${pidB}/keys/${kB.id}/translations`, { jwt, method: 'PUT', body: { locale: 'de', value: 'recreated draft' } });
+  await call(`/projects/${pidB}/keys/${kB.id}/translations`, { jwt, method: 'PUT', body: { locale: 'de', value: '' } });
   const rowB2 = await trB();
   check('frame B target row recreated at the same version, new rowId', rowB2.version === 1 && rowB2.rowId !== rowB1.rowId);
   // The frame still holds {v1, old rowId}: its save must conflict.
@@ -343,14 +343,29 @@ try {
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .save').click());
   await frameB.waitForFunction(() => !!document.querySelector('li[data-key-id] .conflict'), { timeout: 8000 });
   const abaConflict = await frameB.evaluate(() => document.querySelector('li[data-key-id] .conflict').textContent);
-  check('frame ABA conflict shows the recreated current value', abaConflict.includes('recreated draft'), abaConflict.slice(0, 120));
-  check('frame ABA conflict did NOT overwrite the recreated row', (await trB()).value === 'recreated draft');
+  check('frame ABA conflict shows the recreated current value', abaConflict.includes('Current value: (empty)'), abaConflict.slice(0, 120));
+  check('frame ABA conflict did NOT overwrite the recreated row', (await trB()).value === '');
   await page.screenshot({ path: join(SHOTS, 'frame-05-aba.png') });
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .use-latest').click());
-  await frameB.waitForFunction(() => document.querySelector('li[data-key-id] textarea').value === 'recreated draft', { timeout: 5000 });
+  await frameB.waitForFunction(() => document.querySelector('li[data-key-id] textarea').value === '', { timeout: 5000 });
+  await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [] } });
+  await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+  await frameB.waitForSelector('#withdrawn');
+  check('Use latest keeps the empty server value when the frame pauses',
+    await frameB.$eval('li[data-key-id] textarea', field => field.disabled && field.value === ''));
+  await page.screenshot({ path: join(SHOTS, 'frame-05-blank-paused.png') });
+  await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
+  await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+  await frameB.waitForSelector('#withdrawn', { hidden: true });
+  const stillBlank = await trB();
+  check('Use latest keeps the empty server value and writes nothing through re-enable',
+    await frameB.$eval('li[data-key-id] textarea', field => !field.disabled && field.value === '') &&
+    stillBlank.value === '' && stillBlank.rowId === rowB2.rowId && stillBlank.version === rowB2.version);
+  await page.screenshot({ path: join(SHOTS, 'frame-05-blank-restored.png') });
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .save').click());
   await frameB.waitForFunction(() => document.querySelector('li[data-key-id] .st')?.textContent === 'Saved', { timeout: 8000 });
-  check('use-latest adopts the new identity and saves', (await trB()).version === 2 && (await trB()).value === 'recreated draft');
+  const afterLatestSave = await trB();
+  check('use-latest adopts the new identity and saves', afterLatestSave.version === 2 && afterLatestSave.value === '' && afterLatestSave.rowId === rowB2.rowId);
 
   // Origin removal between handshake and save: the save-time revalidation
   // must stop the write and withdraw editing.
@@ -362,7 +377,7 @@ try {
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .save').click());
   await frameB.waitForFunction(() => !!document.getElementById('withdrawn'), { timeout: 8000 });
   const trAfterRemoval = await trB();
-  check('origin removal between handshake and save blocks the write', trAfterRemoval.version === 2 && trAfterRemoval.value === 'recreated draft', JSON.stringify({ v: trAfterRemoval.version, val: trAfterRemoval.value }));
+  check('origin removal between handshake and save blocks the write', trAfterRemoval.version === 2 && trAfterRemoval.value === '', JSON.stringify({ v: trAfterRemoval.version, val: trAfterRemoval.value }));
   await page.screenshot({ path: join(SHOTS, 'frame-06-withdrawn-save.png') });
 
   // ---- Part D: denied host (origin not on the allowlist) ----
