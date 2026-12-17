@@ -104,3 +104,23 @@ const he = publication('שלום', 'he');
   ]);
   console.log('PASS managed version cache is scoped to requested version and publication pin');
 }
+
+{
+  const calls = [];
+  const body = JSON.stringify({ version: 1, branch: 'main', locale: 'en', translations: { hello: 'Hello' }, pluralForms: { hello: { one: '', other: 'Hello' } } });
+  const enriched = { body, headers: { etag: 'W/"v1-en-plurals"', 'x-openlocale-bundle-sha256': createHash('sha256').update(body).digest('hex') } };
+  const client = clientFor(async (url, opts) => {
+    const expected = new URL(url).searchParams.get('includePluralForms') === 'true' ? enriched : en;
+    calls.push(opts.headers['If-None-Match']);
+    return opts.headers['If-None-Match'] ? notModified(expected.headers) : response(expected);
+  });
+  await client.ota.versionCached('p', 1, 'en');
+  const enrichedPull = await client.ota.versionCached('p', 1, 'en', { includePluralForms: true });
+  const enrichedReuse = await client.ota.versionCached('p', 1, 'en', { includePluralForms: true });
+  const flatReuse = await client.ota.versionCached('p', 1, 'en');
+  assert.deepEqual(calls, [undefined, undefined, enriched.headers.etag, en.headers.etag]);
+  assert.equal(enrichedPull.revalidated, false);
+  assert.equal(enrichedReuse.bundle.pluralForms.hello.one, '');
+  assert.equal(flatReuse.bundle.pluralForms, undefined);
+  console.log('PASS OTA cache separates the flat and plural representations of a version');
+}

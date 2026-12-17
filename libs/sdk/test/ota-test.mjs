@@ -170,4 +170,22 @@ for (const [label, version, ok] of [
   pass('OTA version pull sends token, path and query without a JSON body');
 }
 
+{
+  const forms = { greeting: { one: '', other: 'Hello everyone' } };
+  const { client, calls } = fakePull(signed({ ...bundle, pluralForms: forms }));
+  const result = await client.ota.latest('p', 'en', { includePluralForms: true });
+  assert.equal(calls[0].url.searchParams.get('includePluralForms'), 'true');
+  assert.deepEqual(result.bundle.pluralForms, forms);
+  const version = await client.ota.version('p', 1, 'en', { includePluralForms: true });
+  assert.equal(calls[1].url.searchParams.get('includePluralForms'), 'true');
+  assert.deepEqual(version.bundle.pluralForms, forms);
+  for (const invalid of [undefined, [], { greeting: [] }, { greeting: { one: 'No other' } }, { greeting: { other: false } }]) {
+    const broken = fakePull(signed({ ...bundle, pluralForms: invalid }));
+    await assert.rejects(broken.client.ota.latest('p', 'en', { includePluralForms: true }), /invalid plural forms/);
+  }
+  const legacy = fakePull(signed({ ...bundle, pluralForms: null }));
+  assert.equal((await legacy.client.ota.latest('p', 'en', { includePluralForms: true })).bundle.pluralForms, null);
+  pass('OTA plural options reach both reads and require an explicit valid plural map or null');
+}
+
 console.log(`SDK OTA contract ${count} checks passed`);

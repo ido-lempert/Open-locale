@@ -22,7 +22,11 @@ import {
 const client = createClient({ url: 'https://example.invalid', token: 'test-only' } satisfies ClientOptions);
 
 async function cachedPull(): Promise<void> {
-  const result = await client.ota.latestCached('project', 'en', { publicationId: 'pub-1' });
+  const result = await client.ota.latestCached('project', 'en', { publicationId: 'pub-1', includePluralForms: true });
+  const other: string | undefined = result.bundle.pluralForms?.greeting?.other;
+  void other;
+  // @ts-expect-error the SDK accepts a boolean and encodes the query value.
+  client.ota.latest('project', 'en', { includePluralForms: 'true' });
   const revalidated: boolean = result.revalidated;
   const bundle: OtaBundle = result.bundle;
   void revalidated; void bundle;

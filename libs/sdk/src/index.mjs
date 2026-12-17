@@ -8,6 +8,7 @@
 //   const ol = createClient({ url: 'http://localhost:3000', token: process.env.OPENLOCALE_TOKEN });
 //   const projects = await ol.projects.list();
 
+import { isPluralFormMap } from './render.mjs';
 export { createMessageFormatter, formatMessage, formatPluralMessage } from './render.mjs';
 
 export class OpenLocaleError extends Error {
@@ -114,6 +115,13 @@ export function createClient({ url, token, fetchImpl } = {}) {
         !Object.values(bundle.translations).every(value => typeof value === 'string')) {
       throw new OpenLocaleError(res.status, 'OTA bundle has invalid required fields', path);
     }
+    if (scope.includePluralForms === true || Object.hasOwn(bundle, 'pluralForms')) {
+      const forms = bundle.pluralForms;
+      if (forms !== null && (!forms || typeof forms !== 'object' || Array.isArray(forms) ||
+          !Object.values(forms).every(isPluralFormMap))) {
+        throw new OpenLocaleError(res.status, 'OTA bundle has invalid plural forms', path);
+      }
+    }
     if (bundle.branch !== (scope.branch || 'main') ||
         (Object.hasOwn(bundle, 'locale') && bundle.locale !== scope.locale) || (scope.version !== undefined && bundle.version !== Number(scope.version))) {
       throw new OpenLocaleError(res.status, 'OTA bundle does not match requested scope', path);
@@ -137,10 +145,16 @@ export function createClient({ url, token, fetchImpl } = {}) {
     recentBundles.set(path, entry);
     if (recentBundles.size > 8) recentBundles.delete(recentBundles.keys().next().value);
   };
-  const latestPath = (projectId, locale, branch, publicationId) =>
-    `/projects/${pathComponent(projectId)}/ota/latest${branchQuery(branch, { locale, publicationId })}`;
-  const versionPath = (projectId, version, locale, branch, publicationId) =>
-    `/projects/${pathComponent(projectId)}/ota/${pathComponent(version)}/${pathComponent(locale)}${branchQuery(branch, { publicationId })}`;
+  const pluralOption = value => {
+    if (value !== undefined && typeof value !== 'boolean') {
+      throw new OpenLocaleError(0, 'includePluralForms must be a boolean', '');
+    }
+    return value;
+  };
+  const latestPath = (projectId, locale, branch, publicationId, includePluralForms) =>
+    `/projects/${pathComponent(projectId)}/ota/latest${branchQuery(branch, { locale, publicationId, includePluralForms: pluralOption(includePluralForms) })}`;
+  const versionPath = (projectId, version, locale, branch, publicationId, includePluralForms) =>
+    `/projects/${pathComponent(projectId)}/ota/${pathComponent(version)}/${pathComponent(locale)}${branchQuery(branch, { publicationId, includePluralForms: pluralOption(includePluralForms) })}`;
 
   async function readCachedBundle(path, scope) {
     const previous = recentBundles.get(path);
@@ -220,15 +234,15 @@ export function createClient({ url, token, fetchImpl } = {}) {
     },
     ota: {
       /** Latest published bundle for a locale: { notModified, etag, sha256, bundle }. */
-      latest: (projectId, locale, { branch, etag, publicationId } = {}) =>
-        otaPull(latestPath(projectId, locale, branch, publicationId), etag, { branch, locale }),
-      latestCached: async (projectId, locale, { branch, publicationId } = {}) =>
-        cachedPull(latestPath(projectId, locale, branch, publicationId), { branch, locale }),
+      latest: (projectId, locale, { branch, etag, publicationId, includePluralForms } = {}) =>
+        otaPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), etag, { branch, locale, includePluralForms }),
+      latestCached: async (projectId, locale, { branch, publicationId, includePluralForms } = {}) =>
+        cachedPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), { branch, locale, includePluralForms }),
       /** A specific immutable version: { notModified, etag, sha256, bundle }. */
-      version: (projectId, version, locale, { branch, etag, publicationId } = {}) =>
-        otaPull(versionPath(projectId, version, locale, branch, publicationId), etag, { branch, version, locale }),
-      versionCached: async (projectId, version, locale, { branch, publicationId } = {}) =>
-        cachedPull(versionPath(projectId, version, locale, branch, publicationId), { branch, version, locale }),
+      version: (projectId, version, locale, { branch, etag, publicationId, includePluralForms } = {}) =>
+        otaPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), etag, { branch, version, locale, includePluralForms }),
+      versionCached: async (projectId, version, locale, { branch, publicationId, includePluralForms } = {}) =>
+        cachedPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), { branch, version, locale, includePluralForms }),
     },
     io: {
       /** Import a flat entries map into a locale. Set dryRun to preview without writing. */

@@ -4656,3 +4656,8 @@ the flat `translations` map. Forms are captured at publish time. A release
 created before plural forms were captured returns `pluralForms: null`,
 while a newer release with no plural forms returns `{}`. The default flat
 response and its validator are unchanged.
+
+The JavaScript SDK supports this via `{ includePluralForms: true }` on its
+latest and version pulls, including the managed cache methods. Read the
+returned `bundle.pluralForms` before choosing a form. Flat and plural
+responses are cached separately.

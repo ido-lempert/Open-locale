@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { createClient } from '../libs/sdk/src/index.mjs';
+import { createClient, formatPluralMessage } from '../libs/sdk/src/index.mjs';
 
 const PG_PORT = 55465, API_PORT = 3027;
 const API = `http://127.0.0.1:${API_PORT}/api`;
@@ -427,6 +427,17 @@ try {
   check('OTA plural forms are versioned with the publication rather than live translations', secondPluralRelease.status === 201 &&
     newPluralBundle.json?.pluralForms?.['release.count']?.other === '{count} new items' &&
     pinnedPlural.etag === firstPluralBundle.etag && JSON.stringify(pinnedPlural.json?.pluralForms) === JSON.stringify(firstPluralBundle.json.pluralForms));
+  const pluralToken = (await call('/auth/tokens', { jwt, method: 'POST', body: { name: 'ota-plural-sdk', scopes: ['read'] } })).json.token;
+  const sdkWithPlurals = createClient({ url: `http://127.0.0.1:${API_PORT}`, token: pluralToken });
+  const sdkPluralOpts = { publicationId: firstPluralRelease.json.id, includePluralForms: true };
+  const sdkPluralFirst = await sdkWithPlurals.ota.versionCached(pluralProject, 1, 'en', sdkPluralOpts);
+  const sdkPluralReuse = await sdkWithPlurals.ota.versionCached(pluralProject, 1, 'en', sdkPluralOpts);
+  const sdkFlatLatest = await sdkWithPlurals.ota.latestCached(pluralProject, 'en');
+  const sdkPluralLatest = await sdkWithPlurals.ota.latestCached(pluralProject, 'en', { includePluralForms: true });
+  check('SDK pulls and renders verified pinned and latest OTA plural forms without mixing flat cache entries',
+    !sdkPluralFirst.revalidated && sdkPluralReuse.revalidated && !sdkPluralLatest.revalidated && !sdkFlatLatest.bundle.pluralForms &&
+    formatPluralMessage(sdkPluralReuse.bundle.pluralForms['release.count'], 'en', 1) === '' &&
+    formatPluralMessage(sdkPluralLatest.bundle.pluralForms['release.count'], 'en', 4, { count: 4 }) === '4 new items');
   const legacyDb = new PrismaClient({ datasources: { db: { url } } });
   try {
     // Simulate a pre-migration row without captured forms on disposable data.

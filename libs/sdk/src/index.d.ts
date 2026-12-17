@@ -87,10 +87,16 @@ export interface ImportSummary {
  * query parameter. `publicationId` pins an immutable publication; empty pins
  * are sent and rejected.
  */
-export interface OtaOptions extends BranchOpts { etag?: string; publicationId?: string; }
-export interface OtaBundle { version: number; branch: string; translations: Record<string, string>; }
+export interface OtaOptions extends OtaCachedOptions { etag?: string; }
+export interface OtaBundle {
+  version: number;
+  branch: string;
+  translations: Record<string, string>;
+  /** Opt-in published forms. Null means the older publication did not capture them. */
+  pluralForms?: Record<string, Record<string, string>> | null;
+}
 /** Bundle pull options with SDK-managed revalidation. */
-export interface OtaCachedOptions extends BranchOpts { publicationId?: string; }
+export interface OtaCachedOptions extends BranchOpts { publicationId?: string; includePluralForms?: boolean; }
 export type OtaCachedPull = { revalidated: boolean; etag: string | null; sha256: string; bundle: OtaBundle };
 /**
  * Selected response ETag is null when absent. A 304 has no bundle: the SDK

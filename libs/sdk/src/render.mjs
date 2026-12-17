@@ -99,14 +99,18 @@ export const formatMessage = (translations, key, params) =>
   createMessageFormatter(translations).format(key, params);
 
 const PLURAL_CATEGORIES = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
+const objectMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const hasOtherForm = forms => objectMap(forms) && Object.hasOwn(forms, 'other') && typeof forms.other === 'string';
+export const isPluralFormMap = forms => hasOtherForm(forms) &&
+  Object.entries(forms).every(([category, value]) => PLURAL_CATEGORIES.has(category) && typeof value === 'string');
 
 // Select one stored cardinal form. This deliberately does not interpret ICU
 // selectors: the service returns a map that already separates the forms.
 export function formatPluralMessage(forms, locale, count, params) {
-  if (!forms || typeof forms !== 'object' || Array.isArray(forms) || !Object.hasOwn(forms, 'other') || typeof forms.other !== 'string') {
+  if (!hasOtherForm(forms)) {
     throw new OpenLocaleError(0, 'formatPluralMessage requires an other form with a string value', '');
   }
-  if (!Object.entries(forms).every(([category, value]) => PLURAL_CATEGORIES.has(category) && typeof value === 'string')) {
+  if (!isPluralFormMap(forms)) {
     throw new OpenLocaleError(0, 'formatPluralMessage expects one string per plural category', '');
   }
   if (!Number.isFinite(count)) throw new OpenLocaleError(0, 'formatPluralMessage requires a finite number as count', '');
