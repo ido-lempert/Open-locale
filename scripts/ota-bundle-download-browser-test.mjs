@@ -85,6 +85,20 @@ try {
     check('opt-in download retains the complete locale forms and pinned identity', pluralFile.publicationId === pluralPub.id &&
       pluralFile.bundle.translations['cart.items'] === 'Items' && pluralFile.bundle.pluralForms['cart.items'].one === '' && pluralFile.bundle.pluralForms['cart.items'].other === '{count} items');
     rmSync(file);
+    const readsBeforeLocalSearch = reads;
+    await page.type('[name=bundleSearch]', '{COUNT}');
+    check('search finds literal text present only in a captured plural form without fetching', reads === readsBeforeLocalSearch &&
+      await page.$eval('[name=bundleMatches]', e => e.textContent.includes('1 of 1') && e.textContent.includes('loaded plural forms')) &&
+      await page.$eval('[name=bundlePluralForms]', e => e.textContent.includes('{count} items')));
+    await page.$eval('[name=bundleSearch]', e => e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-search-published-form-mobile.png'});
+    await page.click('[name=includeBundlePluralForms]');
+    await page.waitForFunction(() => document.querySelector('[name=bundleMatches]')?.textContent.includes('0 of 1'));
+    check('turning off forms keeps the query but no longer matches plural text',
+      await page.$eval('[name=bundleSearch]', e => e.value === '{COUNT}') && !(await page.$('[name=bundlePluralForms]')));
+    await page.click('[name=clearBundleSearch]');
+    await page.click('[name=includeBundlePluralForms]');
+    await page.waitForSelector('[name=bundlePluralForms]');
     await prisma.$executeRaw`UPDATE ota_publications SET plural_payload = NULL WHERE id = ${pluralPub.id}::uuid`;
     await page.click('[name=refreshBundle]');
     await page.waitForFunction(() => document.querySelector('[name=bundlePluralScope]')?.textContent.includes('did not capture'));

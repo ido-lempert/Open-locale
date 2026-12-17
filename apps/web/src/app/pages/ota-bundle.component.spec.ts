@@ -33,6 +33,15 @@ describe('departed retained-bundle pagination',()=>{
 
 
 describe('opt-in retained plural forms',()=>{
+ it('matches literal plural text only when loaded and keeps the value filter flat',()=>{
+   const c=make({});c.bundle.set({...bundle({key:'base value',empty:''}),pluralForms:{key:{one:'',other:'Plural [ITEM]'}}});
+   c.rows.set([['key','base value'],['empty','']]);c.search('[item]');
+   expect(c.filteredRows()).toEqual([]);
+   c.includePluralForms.set(true);
+   expect(c.filteredRows()).toEqual([['key','base value']]);
+   c.setValueFilter('empty');expect(c.filteredRows()).toEqual([]);
+   c.setValueFilter('');c.search('.*');expect(c.filteredRows()).toEqual([]);
+ });
  it('keeps pinned scope, validates forms and never exposes a partial malformed bundle', async()=>{
    const published=bundle({key:'base value'}),api={getOtaBundle:jest.fn()
      .mockResolvedValueOnce({...published,pluralForms:{key:{one:'',other:'many'}}})

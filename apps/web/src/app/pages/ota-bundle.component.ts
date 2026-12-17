@@ -25,7 +25,7 @@ import { ApiService, OtaBundle } from '../api.service';
    @if(error()){<p role="alert" class="error">Bundle unavailable. Project membership and a retained publication are required. No translation values are shown. Try refreshing.</p>}
    @if(bundle();as b){
      @if(includePluralForms()){
-       <p class="muted" name="bundlePluralScope">{{b.pluralForms===null?'This publication did not capture plural forms. The flat translations are still available.':'Showing published plural forms where available. Search and value filters use the flat values only. The download includes all loaded forms.'}}</p>
+       <p class="muted" name="bundlePluralScope">{{b.pluralForms===null?'This publication did not capture plural forms. The flat translations are still available.':'Showing published plural forms where available. Search includes these forms. The value filter still uses flat values only. The download includes all loaded forms.'}}</p>
      }
      <p class="bundle-scope muted">Project: {{b.project}}; published <time name="bundlePublishedTime" [attr.datetime]="validPublishedTime(b.publishedAt)?b.publishedAt:null">{{timeLabel(b.publishedAt)}}</time>. {{rows().length}} translation values. Showing {{visibleRows().length}} on page {{page()+1}} of {{pageCount()}}.</p>
      <label>Published value <select name="bundleValueFilter" [ngModel]="valueFilter()" (ngModelChange)="setValueFilter($event)"><option value="">all values</option><option value="empty">empty values</option><option value="nonempty">non-empty values</option></select></label>
@@ -33,7 +33,7 @@ import { ApiService, OtaBundle } from '../api.service';
      <p class="muted" name="bundleValueScope">Empty means exactly an empty string in this retained locale. Whitespace is non-empty. Nonstring values are not classified as empty or non-empty; all values and the raw download retain them. This filter does not find missing keys, run QA, read live editor values or confirm client delivery.</p>
      <label>Find in published keys or values <input type="search" name="bundleSearch" maxlength="200" [ngModel]="query()" (ngModelChange)="search($event)" /></label>
      <button type="button" name="clearBundleSearch" [disabled]="!query()" (click)="search('')">Clear search</button>
-     <p class="muted" role="status" name="bundleMatches">{{filteredRows().length}} of {{rows().length}} values match. Search is a literal, case-insensitive substring in this downloaded locale only and combines with the value filter.</p>
+     <p class="muted" role="status" name="bundleMatches">{{filteredRows().length}} of {{rows().length}} values match. Search is a literal, case-insensitive substring {{searchesPluralForms()?'in published keys, flat values, and loaded plural forms':'in published keys and flat values'}} for this locale only and combines with the value filter.</p>
      <nav class="bundle-pages" aria-label="Bundle pages"><button type="button" name="previousBundlePage" [disabled]="page()===0" (click)="changePage(-1)">Previous</button><span>{{page()+1}} / {{pageCount()}}</span><button type="button" name="nextBundlePage" [disabled]="page()+1>=pageCount()" (click)="changePage(1)">Next</button></nav>
      <ul class="bundle-list" aria-live="polite">
        @for(row of visibleRows();track row[0]){
@@ -56,9 +56,19 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  resetLocalView(){if(this.destroyed)return;this.query.set('');this.valueFilter.set('');this.page.set(0);}
  includePluralForms=signal(false);
  query=signal('');valueFilter=signal<''|'empty'|'nonempty'>('');downloadNotice=signal('');
- filteredRows=computed(()=>{const query=this.query().toLowerCase(),filter=this.valueFilter();if(!query&&!filter)return this.rows();return this.rows().filter(([key,value])=>(!query||key.toLowerCase().includes(query)||(typeof value==='string'&&value.toLowerCase().includes(query)))&&(!filter||(filter==='empty'?value==='':typeof value==='string'&&value!=='')));});
+ searchesPluralForms=computed(()=>this.includePluralForms() && !!this.bundle()?.pluralForms);
+ filteredRows=computed(()=>{
+   const query=this.query().toLowerCase(),filter=this.valueFilter(),forms=this.searchesPluralForms()?this.bundle()?.pluralForms:null;
+   if(!query&&!filter)return this.rows();
+   return this.rows().filter(([key,value])=>{
+     const matchesFilter=!filter||(filter==='empty'?value==='':typeof value==='string'&&value!=='');
+     if(!matchesFilter)return false;
+     if(!query||key.toLowerCase().includes(query)||(typeof value==='string'&&value.toLowerCase().includes(query)))return true;
+     return !!forms&&Object.prototype.hasOwnProperty.call(forms,key)&&Object.values(forms[key]).some(text=>text.toLowerCase().includes(query));
+   });
+ });
  setValueFilter(value:string){if(this.destroyed||!['','empty','nonempty'].includes(value))return;this.valueFilter.set(value as ''|'empty'|'nonempty');this.page.set(0);}
- emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';return this.query()?'No published keys or values match this search.':'No translation values in this published locale.';}
+ emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';return this.query()?(this.searchesPluralForms()?'No published keys, flat values, or plural forms match this search.':'No published keys or values match this search.'):'No translation values in this published locale.';}
  private generation=0;private destroyed=false;private sub?:Subscription;
  constructor(private readonly route:ActivatedRoute,private readonly api:ApiService,@Inject(LOCALE_ID) private readonly displayLocale='en-US'){}
  validPublishedTime(value:unknown):value is string{return typeof value==='string'&&!!value.trim()&&Number.isFinite(Date.parse(value));}
