@@ -73,7 +73,10 @@ export function createMessageFormatter(translations) {
         }
         return String(value);
       }
-      const number = typeof value === 'number' ? value : Number(value);
+      // Keep numeric strings for callers with text inputs, without silently
+      // changing a boolean or a blank string into a number.
+      const number = typeof value === 'number' ? value :
+        typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
       if (!Number.isFinite(number)) {
         throw new OpenLocaleError(0, `formatMessage: value for ${whole} in ${key} must be numeric`, '');
       }

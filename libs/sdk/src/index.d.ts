@@ -149,6 +149,7 @@ export interface MessageFormatter {
  * NOT ICU MessageFormat: only ICU/simple `{name}` placeholders and printf
  * `%s`/`%d`/`%i`/`%f` tokens (with optional `%1$s` position) are resolved.
  * `%%` emits a literal percent and consumes no parameter.
+ * `%d`, `%i` and `%f` require a finite number or a nonblank numeric string.
  * Full ICU select/plural syntax is rejected, never evaluated.
  */
 export declare function createMessageFormatter(translations: Record<string, string>): MessageFormatter;

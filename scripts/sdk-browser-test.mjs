@@ -90,6 +90,12 @@ try {
     results.push('literal insertion');
     if (formatter.format('printf', { 1: 'file', 2: 42 }) !== 'Saved file in 42 ms') throw new Error('Failed printf render');
     results.push('printf render');
+    if (formatter.format('printf', { 1: 'file', 2: '42' }) !== 'Saved file in 42 ms') throw new Error('Failed numeric string render');
+    for (const value of [false, ' ', Infinity]) {
+      const invalidNumber = (() => { try { formatter.format('printf', { 1: 'file', 2: value }); } catch (e) { return e; } })();
+      if (!(invalidNumber instanceof OpenLocaleError) || !invalidNumber.message.endsWith('must be numeric')) throw new Error('Nonnumeric printf input was rendered');
+    }
+    results.push('printf numeric slots require finite numbers or numeric strings');
     const escaped = createMessageFormatter({ percent: 'Saved %d%% and %%s' });
     if (escaped.format('percent', { 1: 42 }) !== 'Saved 42% and %s') throw new Error('Failed printf percent escape');
     results.push('printf percent escape');
@@ -151,7 +157,7 @@ try {
     }
     return results;
   });
-  assert.equal(results.length, 34);
+  assert.equal(results.length, 35);
   assert.deepEqual(cacheFixtureReads, [undefined, undefined, '"fixture-2"']);
   assert.equal(redirectTargetReads, 0, 'Redirect destination must receive no request');
   assert.deepEqual(redirectReads, [301, 302, 303, 307, 308].flatMap(status => [
@@ -168,7 +174,7 @@ try {
   ]);
   assert.deepEqual(unexpected, []);
   for (const label of results) console.log(`PASS native browser SDK ${label}`);
-  console.log('SDK browser contract 34 checks passed');
+  console.log('SDK browser contract 35 checks passed');
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

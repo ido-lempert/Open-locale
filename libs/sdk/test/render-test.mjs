@@ -73,6 +73,27 @@ const messages = {
   pass('printf conversions preserve documented numeric behavior');
 }
 
+// Numeric slots accept finite numbers and nonblank numeric strings, not
+// arbitrary values that JavaScript happens to coerce to a number.
+{
+  const formatter = createMessageFormatter({ integer: '%d', positional: '%1$i', fraction: '%f', printable: '%s' });
+  assert.equal(formatter.format('integer', { 1: ' 4.9 ' }), '4');
+  assert.equal(formatter.format('fraction', { 1: '-0.25' }), '-0.25');
+  assert.equal(formatter.format('printable', { 1: false }), 'false');
+  for (const [key, token] of [['integer', '%d'], ['positional', '%1$i'], ['fraction', '%f']]) {
+    for (const value of [false, true, '', ' \t', null, [], [4], 1n, Symbol('value'), Infinity, NaN, '1e999']) {
+      assert.throws(() => formatter.format(key, { 1: value }), {
+        name: 'OpenLocaleError', message: `formatMessage: value for ${token} in ${key} must be numeric`,
+      });
+    }
+  }
+  let coerced = false;
+  const object = { valueOf() { coerced = true; return 5; } };
+  assert.throws(() => formatter.format('integer', { 1: object }), /must be numeric/);
+  assert.equal(coerced, false);
+  pass('printf numeric slots reject nonnumeric types without coercing objects');
+}
+
 // 4. Map validation: createMessageFormatter never accepts a bundle-shaped
 // object, arrays, or non-string values as a message map.
 for (const [label, value] of [
