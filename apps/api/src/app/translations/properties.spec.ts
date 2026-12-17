@@ -28,6 +28,13 @@ describe('Java .properties interchange', () => {
     }
   });
 
+  it('handles a trailing continuation marker at EOF like the Java reader', () => {
+    for (const count of [1, 2, 3, 4]) {
+      const input = 'key=value' + '\\'.repeat(count);
+      expect(parseProperties(input)).toEqual({rows:[['key','value' + '\\'.repeat(Math.floor(count / 2))]],rejected:0});
+      expect(parseProperties(input + '\n')).toEqual(parseProperties(input));
+    }
+  });
   it('ignores entry indentation while preserving escaped leading key spaces', () => {
     expect(parseProperties('  one=value\n\ttwo: other\n  \\ leading=literal\n')).toEqual({ rows: [['one', 'value'], ['two', 'other'], [' leading', 'literal']], rejected: 0 });
   });

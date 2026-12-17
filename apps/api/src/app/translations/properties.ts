@@ -65,7 +65,11 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
   const seen = new Set<string>();
   // Join continuation lines (odd number of trailing backslashes).
   const logical: string[] = [];
-  for (const line of text.split(/\r\n|\r|\n/)) {
+  const naturalLines = text.split(/\r\n|\r|\n/);
+  // Java ends the final natural line at EOF even without a newline. A
+  // pending continuation there appends empty text, not a literal slash.
+  if (!/[\r\n]$/.test(text)) naturalLines.push('');
+  for (const line of naturalLines) {
     const trailingSlashes = logical.length > 0 ? logical[logical.length - 1].match(/\\+$/)?.[0].length ?? 0 : 0;
     if (trailingSlashes % 2 === 1) {
       logical[logical.length - 1] = logical[logical.length - 1].slice(0, -1) + line.replace(/^[ \t\f]+/, '');

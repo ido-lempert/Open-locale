@@ -631,6 +631,13 @@ try {
     propNoSepPreview.json?.translationsUpserted === 2 && propBeforeNoSep['prop.greeting'] === 'שלום' &&
     propBeforeNoSep['prop.noseparator'] === undefined && propNoSep.status === 201 &&
     propAfterNoSep['prop.greeting'] === '' && propAfterNoSep['prop.noseparator'] === '');
+  const finalContinuation = {properties:'prop.end=file end'+'\\'};
+  const finalPreview = await call(`${P}/import/he?dryRun=true`, {token:at,method:'POST',body:finalContinuation});
+  const finalBefore = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const finalWrite = await call(`${P}/import/he`, {token:at,method:'POST',body:finalContinuation});
+  check('PROPERTIES trailing continuation at EOF previews and imports without a literal slash', finalPreview.status === 201 &&
+    finalPreview.json?.keysCreated === 1 && finalBefore['prop.end'] === undefined && finalWrite.status === 201 &&
+    (await call(`${P}/export/he?flat=true`,{token:at})).json?.['prop.end'] === 'file end');
   const propDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const propDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { properties: 'prop.dup=1\nprop.dup=2\nprop.dupother=also not landing\n' } });
   const propDupAfter = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
