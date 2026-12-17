@@ -294,6 +294,22 @@ try {
     paddedAndroidXml.includes(String.raw`<string name="android.padding">"  spaced  \"value\"  "</string>`) &&
     paddedAndroidRoundtrip.status === 201 && paddedAndroidRoundtrip.json?.translationsUpserted === 0 &&
     paddedAndroidValues['android.padding'] === paddedAndroid);
+  const multilineAndroid = (text, plural) => '<resources>' +
+    `<string name="android.eol">"${text}"</string>` +
+    `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;
+  const androidMultilineImport = await call(`${P}/import/he`, { token: at, method: 'POST', body: {
+    xml: multilineAndroid('  a\r\nb\rc&#13;d\\n  ', 'a\rb&#xD;c'),
+  } });
+  const androidMultilineKeys = (await call(`${P}/keys`, { token: at })).json;
+  const androidMultilineValue = (name) => androidMultilineKeys.find(k => k.name === name)?.translations.find(t => t.localeCode === 'he');
+  check('Android stores normalized literal line endings and keeps numeric references and escapes in strings and plurals',
+    androidMultilineImport.status === 201 && androidMultilineValue('android.eol')?.value === '  a\nb\nc\rd\n  ' &&
+    androidMultilineValue('android.eol_plural')?.pluralForms?.other === 'a\nb\rc');
+  const androidMultilinePreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: {
+    xml: multilineAndroid('  a\nb\nc&#13;d\\n  ', 'a\nb&#xD;c'),
+  } });
+  check('Android LF preview finds both mixed-line-ending values unchanged', androidMultilinePreview.status === 201 &&
+    androidMultilinePreview.json?.translationsUpserted === 0 && androidMultilinePreview.json?.unchangedSkipped === 2);
   const noRootXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<xliff version="1.2"><file><body><trans-unit id="android.noroot"><source>s</source><target>t</target></trans-unit></body></file></xliff>' } });
   check('Android import without a <resources> root rejected (400)', noRootXml.status === 400, String(noRootXml.status));
   const truncatedAndroid = { xml: '<resources><string name="android.incomplete">Do not save</string>' };

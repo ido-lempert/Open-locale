@@ -9,7 +9,7 @@
 
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
-import { decodeXmlEntities, escapeXmlAttribute, escapeXmlText } from './xml-entities';
+import { decodeXmlElementText, decodeXmlEntities, escapeXmlAttribute, escapeXmlText } from './xml-entities';
 
 // Canonical CLDR category order for deterministic output.
 const CLDR_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
@@ -42,7 +42,7 @@ const xmlUnescape = decodeXmlEntities;
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
 const unescapeValue = (v: string) => {
-  const decoded = xmlUnescape(v);
+  const decoded = decodeXmlElementText(v);
   // A single full-value quote pair is Android syntax, not literal text.
   // Do not peel escaped quotes or try to parse mixed quoted segments.
   const s = /^"((?:\\[\s\S]|[^"\\])*)"$/.exec(decoded)?.[1] ?? decoded;

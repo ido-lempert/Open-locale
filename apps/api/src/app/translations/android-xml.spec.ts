@@ -22,6 +22,13 @@ describe('Android plain string syntax', () => {
     expect(parseAndroidXml(xml).rows).toEqual(rows);
     expect(parseAndroidXml('<resources><string name="k">&quot;  exact  &quot;</string></resources>').rows).toEqual([['k', '  exact  ']]);
   });
+  it('normalizes literal XML line endings before interpreting Android escapes', () => {
+    const raw = '<resources><string name="k">"  a\r\nb\rc&#13;d\\nlast  "</string>' +
+      '<plurals name="count"><item quantity="other">"a\rb&#xD;c"</item></plurals></resources>';
+    const parsed = parseAndroidXml(raw);
+    expect(parsed).toEqual({ rows: [['k', '  a\nb\nc\rd\nlast  ']], plurals: [['count', { other: 'a\nb\rc' }]], rejected: 0 });
+    expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
+  });
   it('exports carriage returns as references within quoted XML values', () => {
     const rows: [string, string][] = [['mixed', 'first\r\nsecond\rthird']];
     const plurals: [string, Record<string, string>][] = [['count', {other:'one\rtwo'}]];
