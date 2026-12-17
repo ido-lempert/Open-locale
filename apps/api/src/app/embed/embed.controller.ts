@@ -87,48 +87,80 @@ input,button{font:inherit}
 // from that iframe's contentWindow AND that exact origin, and no credential
 // ever appears in a message (the frame protocol sends none).
 const HOST_JS = `(() => {
+  const active = new WeakMap();
+  const markOwners = new Set();
+  let markerStyle = null;
+  const syncMarkers = () => {
+    if (!markOwners.size) { if (markerStyle) markerStyle.remove(); markerStyle = null; return; }
+    if (!markerStyle || !markerStyle.isConnected) {
+      markerStyle = document.createElement('style');
+      markerStyle.id = 'ol-host-marks';
+      markerStyle.textContent = '[data-ol-key]{outline:2px dashed #2563eb;outline-offset:2px;cursor:pointer}';
+      document.head.appendChild(markerStyle);
+    }
+  };
   const init = ({ iframe, markKeys: markOnInit }) => {
     if (!iframe || !iframe.contentWindow) throw new Error('OpenLocaleEmbed.init: an iframe element is required');
+    const existing = active.get(iframe);
+    if (existing) {
+      if (typeof markOnInit === 'boolean') existing.markKeys(markOnInit);
+      return existing;
+    }
     const target = new URL(iframe.src, location.href).origin;
     let ready = false;
-    const send = (msg) => iframe.contentWindow.postMessage(Object.assign({ source: 'open-locale-host' }, msg), target);
-    window.addEventListener('message', (event) => {
+    let disposed = false;
+    let timer = null;
+    const send = (msg) => {
+      if (!disposed && iframe.contentWindow) iframe.contentWindow.postMessage(Object.assign({ source: 'open-locale-host' }, msg), target);
+    };
+    const stopPings = () => { if (timer !== null) clearInterval(timer); timer = null; };
+    const onMessage = (event) => {
       if (event.source !== iframe.contentWindow) return;
       if (event.origin !== target) return;
       const d = event.data;
       if (typeof d !== 'object' || d === null || d.source !== 'open-locale-embed' || typeof d.type !== 'string') return;
-      if (d.type === 'ol:pong') ready = true;
+      if (d.type === 'ol:pong') { ready = true; stopPings(); }
       window.dispatchEvent(new CustomEvent('ol:embed', { detail: d }));
-    });
-    // Bounded handshake: 10 pings at 500ms, restarted on every iframe load.
-    const startPings = () => {
-      let n = 0;
-      const t = setInterval(() => { if (ready || ++n > 10) clearInterval(t); else send({ type: 'ol:ping' }); }, 500);
     };
-    iframe.addEventListener('load', () => { ready = false; startPings(); });
-    startPings(); // init may run after the iframe already loaded
-    document.addEventListener('click', (ev) => {
+    // Bounded handshake: 10 pings at 500ms, with at most one loop per iframe.
+    const startPings = () => {
+      stopPings();
+      ready = false;
+      let n = 0;
+      timer = setInterval(() => { if (ready || ++n > 10) stopPings(); else send({ type: 'ol:ping' }); }, 500);
+    };
+    const onClick = (ev) => {
       const el = ev.target && ev.target.closest ? ev.target.closest('[data-ol-key]') : null;
       const key = el && el.getAttribute('data-ol-key');
       if (key && key.length <= 500) send({ type: 'ol:highlight', key });
-    }, true);
-    // Visual key discovery on the host page: outline every element carrying a
-    // data-ol-key attribute so editors can see which page text is editable.
-    // Purely presentational: it never reads or sends text, and never writes.
-    const MARK_ID = 'ol-host-marks';
-    const markKeys = (on) => {
-      const existing = document.getElementById(MARK_ID);
-      if (!on) { if (existing) existing.remove(); return 0; }
-      if (!existing) {
-        const st = document.createElement('style');
-        st.id = MARK_ID;
-        st.textContent = '[data-ol-key]{outline:2px dashed #2563eb;outline-offset:2px;cursor:pointer}';
-        document.head.appendChild(st);
-      }
-      return document.querySelectorAll('[data-ol-key]').length;
     };
+    // Multiple independent iframes can request the same presentational style.
+    const markKeys = (on) => {
+      if (disposed) return 0;
+      if (on) markOwners.add(iframe); else markOwners.delete(iframe);
+      syncMarkers();
+      return on ? document.querySelectorAll('[data-ol-key]').length : 0;
+    };
+    const destroy = () => {
+      if (disposed) return;
+      disposed = true;
+      ready = false;
+      stopPings();
+      window.removeEventListener('message', onMessage);
+      iframe.removeEventListener('load', startPings);
+      document.removeEventListener('click', onClick, true);
+      active.delete(iframe);
+      markOwners.delete(iframe);
+      syncMarkers();
+    };
+    const handle = { send, isReady: () => ready, markKeys, destroy };
+    active.set(iframe, handle);
+    window.addEventListener('message', onMessage);
+    iframe.addEventListener('load', startPings);
+    document.addEventListener('click', onClick, true);
+    startPings(); // init may run after the iframe already loaded
     if (markOnInit === true) markKeys(true);
-    return { send, isReady: () => ready, markKeys };
+    return handle;
   };
   window.OpenLocaleEmbed = { init };
 })();

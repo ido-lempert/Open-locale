@@ -4623,3 +4623,9 @@ strings or plurals. `<resources/>` is accepted as an empty file.
 The in-context frame can filter the current branch by key name. Filtering
 does not save or discard drafts. Selecting a key on the host page clears
 the filter if it would hide that key.
+
+If a host mounts and unmounts the in-context editor, call `handle.destroy()`
+on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing
+the frame. This stops the SDK listeners and releases that handle's outlines.
+Calling `init` again for the same mounted frame returns its existing handle.
+Destroy and re-initialize the handle when changing the frame's destination.

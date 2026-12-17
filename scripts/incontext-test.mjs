@@ -5,7 +5,7 @@
 // Run: node scripts/incontext-test.mjs   (requires: nx build api)
 import { execFileSync, spawn } from 'node:child_process';
 import EmbeddedPostgres from 'embedded-postgres';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
@@ -15,6 +15,8 @@ const API = `http://127.0.0.1:${API_PORT}/api`;
 const EMBED_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 const HOST1 = `http://127.0.0.1:${HOST_PORT}`;
 const root = process.cwd();
+const shots = process.env.SHOT_DIR;
+if (shots) mkdirSync(shots, { recursive: true });
 let failures = 0;
 // Fail-closed exit: a silent exit before the success path (for example a
 // startup await that never settles with an empty event loop) leaves this at 1.
@@ -296,6 +298,56 @@ try {
   });
   await new Promise((r) => setTimeout(r, 800));
   check('host.js ignores forged messages (wrong origin/source)', (await page.evaluate(() => window.__embedEvents.length)) === beforeForged);
+
+  const destroyAvailable = await page.evaluate(() => typeof window.__handle.destroy === 'function');
+  check('host SDK supports cleanup when the embed is unmounted', destroyAvailable);
+  if (destroyAvailable) {
+    const same = await page.evaluate(() => OpenLocaleEmbed.init({ iframe: document.getElementById('ol') }) === window.__handle);
+    check('reinitializing the same iframe keeps a single listener handle', same);
+    await page.evaluate(() => window.__handle.markKeys(true));
+    if (shots) await page.screenshot({ path: join(shots, 'host-sdk-marked.png') });
+    let detachedReads = 0;
+    const countReads = request => { if (request.url() === API + '/projects/' + pid) detachedReads++; };
+    page.on('request', countReads);
+    const detached = await page.evaluate(() => {
+      const handle = window.__handle;
+      handle.markKeys(true);
+      handle.destroy();
+      handle.destroy();
+      window.__embedEvents.length = 0;
+      // A disposed handle must not send or return messages.
+      handle.send({ type: 'ol:ping' });
+      return { ready: handle.isReady(), outline: getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle };
+    });
+    await page.click('span[data-ol-key]');
+    await new Promise(resolve => setTimeout(resolve, 850));
+    check('destroy removes owned outlines and stops clicks and replies',
+      !detached.ready && detached.outline !== 'dashed' && detachedReads === 0 && await page.evaluate(() => window.__embedEvents.length === 0));
+    page.off('request', countReads);
+    if (shots) await page.screenshot({ path: join(shots, 'host-sdk-disposed.png') });
+    await page.evaluate(() => {
+      window.__handle = OpenLocaleEmbed.init({ iframe: document.getElementById('ol'), markKeys: true });
+    });
+    await page.waitForFunction(() => window.__handle.isReady(), { timeout: 8000 });
+    await page.click('span[data-ol-key]');
+    await page.waitForFunction(() => window.__embedEvents.some(e => e.type === 'ol:highlighted'), { timeout: 8000 });
+    await new Promise(resolve => setTimeout(resolve, 350));
+    check('mounting a new SDK handle reconnects and sends one highlight per click', await page.evaluate(() =>
+      window.__embedEvents.filter(e => e.type === 'ol:highlighted' && e.found).length === 1 &&
+      getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle === 'dashed'));
+    check('destroy removes outlines only after the last active handle stops marking', await page.evaluate(() => {
+      const other = document.createElement('iframe');
+      other.src = document.getElementById('ol').src;
+      document.body.appendChild(other);
+      const handle = OpenLocaleEmbed.init({ iframe: other, markKeys: true });
+      window.__handle.destroy();
+      const el = document.querySelector('span[data-ol-key]');
+      const kept = getComputedStyle(el).outlineStyle === 'dashed';
+      handle.destroy();
+      other.remove();
+      return kept && getComputedStyle(el).outlineStyle !== 'dashed';
+    }));
+  }
 
   // Revocation: remove all origins; a fresh load must be blocked by CSP.
   await call(`/projects/${pid}`, { jwt, method: 'PATCH', body: { embedOrigins: [] } });
