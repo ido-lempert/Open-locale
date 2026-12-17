@@ -234,6 +234,30 @@ try {
   page.off('response', recordBranch);
   // Preserve the rest of the suite when the negative control clears the session.
   if (!branchState.sessionKept) await badBranchFrame.evaluate(t => localStorage.setItem('ol_embed_token', t), jwt);
+  for (const [query, repeated] of [
+    ['?locale=en&locale=he', ['locale']],
+    ['?branch=main&branch=main', ['branch']],
+    ['?branch=&branch=main&locale=he&locale=he', ['branch', 'locale']],
+  ]) {
+    const ambiguousReads = [];
+    const recordAmbiguous = req => { if (req.url().startsWith(`${API}/projects/${pid}/keys`)) ambiguousReads.push(req.method()); };
+    page.on('request', recordAmbiguous);
+    await page.goto(`${HOST1}/?fq=${encodeURIComponent(query)}`, { waitUntil: 'networkidle0' });
+    const ambiguousFrame = page.frames().find(f => f.url().includes(`/embed/projects/${pid}`));
+    await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+    await page.waitForNetworkIdle({ idleTime: 600 });
+    const ambiguousState = await ambiguousFrame.evaluate(() => ({
+      warning: document.querySelector('[role="alert"]')?.textContent,
+      controls: document.querySelectorAll('textarea, .save').length,
+      sessionKept: !!localStorage.getItem('ol_embed_token'),
+    }));
+    check(`repeated iframe ${repeated.join(' and ')} rejected before key reads and handshake`, ambiguousReads.length === 0 &&
+      ambiguousState.warning?.includes('iframe URL') && repeated.every(part => ambiguousState.warning.includes(`"${part}"`)) &&
+      ambiguousState.controls === 0 && ambiguousState.sessionKept &&
+      await page.evaluate(() => !window.__received.some(p => p.data?.type === 'ol:pong')));
+    if (repeated.length === 2) await page.screenshot({ path: join(SHOTS, 'frame-repeated-scope.png') });
+    page.off('request', recordAmbiguous);
+  }
   await page.goto(`${HOST1}/`, { waitUntil: 'networkidle0' });
   let frame;
   for (let i = 0; i < 40 && !frame; i++) { frame = page.frames().find((f) => f.url().includes('/embed/projects/')); if (!frame) await new Promise((r) => setTimeout(r, 250)); }

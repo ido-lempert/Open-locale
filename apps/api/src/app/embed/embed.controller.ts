@@ -467,6 +467,12 @@ const FRAME_JS = `(() => {
   const load = async () => {
     try {
       const project = await api('/projects/' + projectId);
+      const repeated = ['branch', 'locale'].filter(name => qs.getAll(name).length > 1);
+      if (repeated.length) {
+        const names = repeated.map(name => '"' + name + '"').join(' and ');
+        renderScopeError('The iframe URL repeats ' + names + '. Keep one value for each setting and reload the page.');
+        return;
+      }
       const locale = state.editLocale || project.baseLocale;
       if (!project.locales?.some(item => item.code === locale)) {
         // Never show a blank or fallback editor for a misconfigured locale.
