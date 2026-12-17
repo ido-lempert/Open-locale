@@ -55,6 +55,22 @@ describe('Android plural syntax', () => {
   });
 });
 
+describe('Android resource document boundaries', () => {
+  it('requires a complete resources element before extracting strings or plurals', () => {
+    const item = '<string name="label">text</string>';
+    for (const xml of [`<resources>${item}`, `<other><resources>${item}</resources></other>`,
+      `<resources>${item}</resources>${item}`, `<resources/>${item}`, `<resources>${item}<string-array/></resources>`]) {
+      expect(parseAndroidXml(xml).rejected).toBe(1);
+    }
+    expect(parseAndroidXml(`<resources>${item}`).rows).toEqual([]);
+    for (const xml of ['<resources/>', '<resources />', '<resources></resources>']) {
+      expect(parseAndroidXml(xml)).toEqual({rows:[], plurals:[], rejected:0});
+    }
+    expect(parseAndroidXml(`\uFEFF<?xml version="1.0"?>\n<resources xmlns:tools="http://schemas.android.com/tools">${item}</resources>`))
+      .toEqual({rows:[['label','text']], plurals:[], rejected:0});
+  });
+});
+
 describe('Android XML comments', () => {
   it('does not parse disabled resources or a commented root', () => {
     expect(parseAndroidXml('<resources><!-- <string name="ghost">bad</string> --><string name="live">good</string></resources>')).toEqual({ rows: [['live', 'good']], plurals: [], rejected: 0 });

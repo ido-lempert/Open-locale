@@ -296,6 +296,21 @@ try {
     paddedAndroidValues['android.padding'] === paddedAndroid);
   const noRootXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<xliff version="1.2"><file><body><trans-unit id="android.noroot"><source>s</source><target>t</target></trans-unit></body></file></xliff>' } });
   check('Android import without a <resources> root rejected (400)', noRootXml.status === 400, String(noRootXml.status));
+  const truncatedAndroid = { xml: '<resources><string name="android.incomplete">Do not save</string>' };
+  const beforeTruncatedAndroid = await call(`${P}/export/he?flat=true`, { token: at });
+  const beforeTruncatedAndroidRuns = await call(`${P}/imports`, { token: at });
+  const previewTruncatedAndroid = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: truncatedAndroid });
+  const importTruncatedAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body: truncatedAndroid });
+  const afterTruncatedAndroid = await call(`${P}/export/he?flat=true`, { token: at });
+  const afterTruncatedAndroidRuns = await call(`${P}/imports`, { token: at });
+  check('truncated Android resources return 400 in preview and import and leave keys and history intact',
+    previewTruncatedAndroid.status === 400 && importTruncatedAndroid.status === 400 &&
+    JSON.stringify(afterTruncatedAndroid.json) === JSON.stringify(beforeTruncatedAndroid.json) &&
+    beforeTruncatedAndroidRuns.status === 200 && afterTruncatedAndroidRuns.status === 200 &&
+    JSON.stringify(afterTruncatedAndroidRuns.json) === JSON.stringify(beforeTruncatedAndroidRuns.json));
+  const emptyRootAndroid = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xml: '<resources/>' } });
+  check('Android preview accepts a self-closing resources root with no strings', emptyRootAndroid.status === 201 &&
+    emptyRootAndroid.json?.dryRun === true && emptyRootAndroid.json?.keysCreated === 0 && emptyRootAndroid.json?.translationsUpserted === 0);
   const nested = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<resources><string name="x">a <b>bold</b></string></resources>' } });
   check('nested markup rejected (400)', nested.status === 400, String(nested.status));
   // Atomicity: a mixed import (one valid <string> plus an unsupported

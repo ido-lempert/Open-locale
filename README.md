@@ -4616,3 +4616,6 @@ complete. The supported format is still a plain-text subset of XLIFF 1.2.
 
 RESX preview and import likewise require one complete `<root>` element. A
 file cut off after a complete-looking `<data>` entry writes nothing.
+
+Android XML also requires one complete `<resources>` root before it reads
+strings or plurals. `<resources/>` is accepted as an empty file.

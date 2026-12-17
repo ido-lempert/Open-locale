@@ -8,6 +8,7 @@
 // newlines written as the two-character sequence \n.
 
 import { readXmlAttributes } from './xml-attributes';
+import { readXmlDocumentEnvelope } from './xml-document-envelope';
 import { decodeXmlEntities, escapeXmlAttribute, escapeXmlText } from './xml-entities';
 
 // Canonical CLDR category order for deterministic output.
@@ -75,11 +76,10 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   });
   if (text.includes('<!--') || text.includes('-->')) rejected++;
 
-  if (!/<resources[\s>]/.test(text)) {
-    // No <resources> root: not an Android strings document. Reject instead
-    // of silently importing zero keys (wrong-format file pick).
-    return { rows, plurals, rejected: 1 };
-  }
+  if (rejected || /<!DOCTYPE|<!ENTITY/i.test(text)) return { rows, plurals, rejected: rejected || 1 };
+  const document = readXmlDocumentEnvelope(text, 'resources', true);
+  if (!document) return { rows, plurals, rejected: 1 };
+  text = document.body;
   // Only named plain strings are supported. A self-closing named tag has
   // the same explicit empty value as <string name="..."></string>.
   const re = /<string(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/string[ \t\r\n]*>)/g;
@@ -126,11 +126,7 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   }
   const attemptedPlurals = (text.match(/<plurals(?=[ \t\r\n/>]|$)/g) ?? []).length;
   rejected += Math.max(0, attemptedPlurals - pluralsMatched);
-  // Unsupported constructs must never be silently dropped: string arrays and
-  // DOCTYPE/entity declarations are counted so the caller rejects the import
-  // instead of reporting a false full success.
-  for (const pat of [/<string-array[\s>]/g, /<!DOCTYPE/gi, /<!ENTITY/gi]) {
-    rejected += (text.match(pat) ?? []).length;
-  }
+  // String arrays are outside this subset and must not be silently dropped.
+  rejected += (text.match(/<string-array[ \t\r\n/>]/g) ?? []).length;
   return { rows, plurals, rejected };
 }
