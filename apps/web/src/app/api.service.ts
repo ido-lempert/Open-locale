@@ -362,8 +362,16 @@ export class ApiService {
   pretranslate(projectId: string, providerId: string, locale: string, branch?: string) {
     return this.request<MtPretranslateResult>(`/projects/${projectId}/mt/pretranslate`, { method: 'POST', body: JSON.stringify({ providerId, locale, ...(branch ? { branch } : {}) }) });
   }
-  getOtaBundle(projectId:string,branch:string,version:string,locale:string,publicationId?:string,includePluralForms=false) {
-    return this.request<OtaBundle>(`/projects/${encodeURIComponent(projectId)}/ota/${encodeURIComponent(version)}/${encodeURIComponent(locale)}?branch=${encodeURIComponent(branch)}${publicationId!==undefined?`&publicationId=${encodeURIComponent(publicationId)}`:''}${includePluralForms?'&includePluralForms=true':''}`);
+  async getOtaBundle(projectId:string,branch:string,version:string,locale:string,publicationId?:string,includePluralForms=false) {
+    const bundle=await this.request<OtaBundle>(`/projects/${encodeURIComponent(projectId)}/ota/${encodeURIComponent(version)}/${encodeURIComponent(locale)}?branch=${encodeURIComponent(branch)}${publicationId!==undefined?`&publicationId=${encodeURIComponent(publicationId)}`:''}${includePluralForms?'&includePluralForms=true':''}`);
+    // A successful HTTP status alone does not establish that the received
+    // bundle matches the branch, numbered release, and locale in the link.
+    if(!bundle||bundle.branch!==(branch||'main')||bundle.locale!==locale||bundle.version!==Number(version)||
+       !Number.isSafeInteger(bundle.version)||bundle.version<1||bundle.version>2147483647||
+       !bundle.translations||typeof bundle.translations!=='object'||Array.isArray(bundle.translations)){
+      throw new Error('OTA response did not match the requested bundle');
+    }
+    return bundle;
   }
   listOtaPublications(projectId: string) {
     return this.request<OtaPublicationInfo[]>(`/projects/${projectId}/ota`);
