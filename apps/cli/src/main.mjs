@@ -152,8 +152,14 @@ function readTranslationFile(file) {
   catch { fail('translation file could not be read; check that it is accessible and try again'); }
 }
 
-const hasCounts = row => ['translationsUpserted', 'keysCreated', 'unchangedSkipped', 'failed']
-  .every(key => Number.isSafeInteger(row?.[key]) && row[key] >= 0);
+const isCount = value => Number.isSafeInteger(value) && value >= 0;
+const hasCounts = (row, format) => ['translationsUpserted', 'keysCreated', 'unchangedSkipped', 'failed']
+  .every(key => isCount(row?.[key])) &&
+  (format !== 'xliff' || row.untranslatedSkipped === undefined || isCount(row.untranslatedSkipped));
+const sourceOnlyNote = (row, format, dryRun = false) => {
+  const count = format === 'xliff' ? row.untranslatedSkipped : undefined;
+  return count ? `, ${count} ${count === 1 ? 'unit' : 'units'} without a target ${dryRun ? 'would be' : count === 1 ? 'was' : 'were'} skipped` : '';
+};
 const incompleteReceipt = () => fail('API returned an incomplete import receipt; check whether the import applied before retrying');
 
 async function push() {
@@ -179,12 +185,12 @@ async function push() {
     if (fileInfo.size > 40 * 1024 * 1024) fail('bundle exceeds the 40 MiB upload limit; choose a smaller ZIP');
     console.error('note: bundle import accepts store-only zips from `pull --all` (compressed zips are rejected); each locale imports independently - skipped entries and failed locales are reported, not rolled back.');
     const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readTranslationFile(file), zip: true });
-    if (!Array.isArray(result.imported) || !result.imported.every(r => hasCounts(r) && typeof r.locale === 'string') ||
+    if (!Array.isArray(result.imported) || !result.imported.every(r => hasCounts(r, format) && typeof r.locale === 'string') ||
         !Array.isArray(result.skipped) || !result.skipped.every(r => typeof r?.name === 'string' && typeof r.reason === 'string') ||
         !Array.isArray(result.failedLocales) || !result.failedLocales.every(r => typeof r?.locale === 'string' && Number.isInteger(r.status))) {
       incompleteReceipt();
     }
-    for (const r of result.imported) console.log(`${scrub(r.locale)}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed`);
+    for (const r of result.imported) console.log(`${scrub(r.locale)}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed${sourceOnlyNote(r, format)}`);
     const skipNote = failOnSkipped ? 'not imported' : 'not imported; exit stays 0 for skips alone';
     for (const x of result.skipped) console.error(`skipped entry ${scrub(x.name)} (${skipNote}): ${scrub(x.reason)}`);
     for (const x of result.failedLocales) console.error(`${scrub(x.locale)} failed (${x.status}): ${scrub(x.error)}`);
@@ -236,7 +242,7 @@ async function push() {
   if (dryRun && (result.dryRun !== true || Object.hasOwn(result, 'importId'))) {
     fail('could not confirm an import preview; check current saved translations before retrying');
   }
-  if (!hasCounts(result) || !['COMPLETED', 'PARTIAL', 'FAILED'].includes(result.status) ||
+  if (!hasCounts(result, ext) || !['COMPLETED', 'PARTIAL', 'FAILED'].includes(result.status) ||
       (!dryRun && (result.dryRun === true || typeof result.importId !== 'string' || !result.importId.trim())) ||
       (dryRun && result.failures !== undefined && !Array.isArray(result.failures))) {
     if (dryRun) fail('API returned an incomplete import preview; check the server URL and connection');
@@ -246,12 +252,12 @@ async function push() {
   if (hasFailures) process.exitCode = 1;
   if (dryRun) {
     console.log(`dry run ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
-      `${result.unchangedSkipped} unchanged, ${result.failed} failed (preview only - nothing written; counts are a point-in-time snapshot)`);
+      `${result.unchangedSkipped} unchanged, ${result.failed} failed${sourceOnlyNote(result, ext, true)} (preview only - nothing written; counts are a point-in-time snapshot)`);
     for (const f of result.failures ?? []) console.error(`would fail: ${scrub(f)}`);
     return;
   }
   console.log(`import ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
-    `${result.unchangedSkipped} unchanged, ${result.failed} failed (run ${scrub(result.importId)})`);
+    `${result.unchangedSkipped} unchanged, ${result.failed} failed${sourceOnlyNote(result, ext)} (run ${scrub(result.importId)})`);
   if (result.error) console.error(`warning: ${scrub(result.error)}`);
 }
 

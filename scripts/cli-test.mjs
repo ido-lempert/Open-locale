@@ -65,6 +65,33 @@ try {
   const viaApi = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
   check('pushed values visible via API export', viaApi.json?.['app.title'] === 'כותרת');
 
+  // Source-only XLIFF units must not erase a saved translation or look like failures.
+  const xlfDoc = body => `<xliff version="1.2"><file><body>${body}</body></file></xliff>`;
+  const sourceOnly = id => `<trans-unit id="${id}"><source>Only source</source></trans-unit>`;
+  const targeted = '<trans-unit id="xliff.cli"><source>Source</source><target>Saved by CLI</target></trans-unit>';
+  const xlf = xlfDoc(sourceOnly('app.title') + targeted);
+  writeFileSync(join(workDir, 'he.xlf'), xlf);
+  const xliffPreview = cli(['push', 'he.xlf', '--locale', 'he', '--dry-run'], workDir);
+  const beforeXliff = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
+  check('real XLIFF CLI preview reports skipped units and writes nothing', xliffPreview.status === 0 &&
+    xliffPreview.out.includes('1 unit without a target would be skipped') && beforeXliff.json?.['xliff.cli'] === undefined);
+  const xliffPush = cli(['push', 'he.xlf', '--locale', 'he'], workDir);
+  const afterXliff = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
+  check('real XLIFF CLI import reports skips and preserves saved source-only text', xliffPush.status === 0 &&
+    xliffPush.out.includes('1 unit without a target was skipped') && afterXliff.json?.['app.title'] === 'כותרת' && afterXliff.json?.['xliff.cli'] === 'Saved by CLI');
+  const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
+  const { buildZip } = await import('data:text/javascript;base64,' + Buffer.from(zipSource).toString('base64'));
+  writeFileSync(join(workDir, 'xliff.zip'), buildZip([
+    { name: 'en.xlf', data: Buffer.from(xlfDoc(sourceOnly('app.title') + targeted)) },
+    { name: 'he.xlf', data: Buffer.from(xlfDoc(sourceOnly('app.title') + sourceOnly('xliff.cli'))) },
+  ]));
+  const xliffZip = cli(['push', 'xliff.zip', '--format', 'xliff', '--fail-on-skipped'], workDir);
+  const afterXliffBundle = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
+  const afterXliffBundleEn = await call(`/projects/${proj.json.id}/export/en?flat=true`, { jwt });
+  check('real XLIFF CLI ZIP shows per-locale counts without tripping fail-on-skipped', xliffZip.status === 0 &&
+    /^en: .*1 unit without a target was skipped$/m.test(xliffZip.out) && /^he: .*2 units without a target were skipped$/m.test(xliffZip.out) &&
+    afterXliffBundle.json?.['app.title'] === 'כותרת' && afterXliffBundleEn.json?.['xliff.cli'] === 'Saved by CLI');
+
   // keys
   const keys = cli(['keys'], workDir);
   check('cli keys lists pushed keys', keys.status === 0 && keys.out.includes('app.title') && keys.out.includes('app.sub'));
