@@ -39,6 +39,16 @@ describe('XLIFF 1.2 interchange', () => {
     for (const comment of ['<!-- unfinished', '<!-- bad -- body -->', '<!-- bad --->', '-->']) expect(parseXliff(`<xliff>${real}${comment}</xliff>`).rejected).toBeGreaterThan(0);
   });
 
+  it('confirms explicitly declared file target language against the import locale', () => {
+    const document = (attrs: string) => `<xliff><file${attrs}><body><trans-unit id="k"><source>s</source><target>T</target></trans-unit></body></file></xliff>`;
+    const good = { rows: [['k', 'T']], rejected: 0, skipped: 0 };
+    expect(parseXliff(document(" target-language = 'PT&#45;br'"), 'pt-BR')).toEqual(good);
+    expect(parseXliff(document(' source-language="en"'), 'pt-BR')).toEqual(good);
+    expect(parseXliff(document(' target-language="pt"'), 'pt-BR')).toEqual({ rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: true });
+    expect(parseXliff(document(' target-language=""'), 'pt-BR')).toEqual({ rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: true });
+    expect(parseXliff(document(' target-language="pt-BR" target-language="fr"'), 'pt-BR').rejected).toBe(1);
+  });
+
   it('exports units with XML-escaped source and target', () => {
     const out = toXliff([['app.title', 'A & B <C>', 'say "hi"']], 'en', 'he');
     expect(out).toContain('<xliff version="1.2"');

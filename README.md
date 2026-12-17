@@ -4625,6 +4625,9 @@ before its closing tag does not apply even the translation units that appear
 complete. The supported format is still a plain-text subset of XLIFF 1.2.
 Literal CRLF and CR line endings in imported target text become LF. Use
 `&#13;` to keep an explicit carriage return; XLIFF exports already do this.
+If the XLIFF file declares `target-language`, it must match the import locale
+(case-insensitively). This also applies to the locale selected by each ZIP
+entry's filename. Files without a declaration still use the import locale.
 
 RESX preview and import likewise require one complete `<root>` element. A
 file cut off after a complete-looking `<data>` entry writes nothing.

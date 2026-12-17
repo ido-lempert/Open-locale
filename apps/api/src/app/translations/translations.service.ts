@@ -676,7 +676,7 @@ export class TranslationsService {
   // Single parse dispatch for every import format. The write path and the
   // dry-run preview share it, so both see identical parsing and identical
   // 400 rejections, in the same order (parse errors before grant checks).
-  private parseImport(dto: ImportJsonDto): { entries: Record<string, unknown>; untranslatedSkipped: number; plurals?: Record<string, Record<string, string>> } {
+  private parseImport(dto: ImportJsonDto, locale?: string): { entries: Record<string, unknown>; untranslatedSkipped: number; plurals?: Record<string, Record<string, string>> } {
     if (dto.pot != null) {
       const { rows, pluralEntries, rejected } = parsePo(dto.pot);
       const total = rejected + pluralEntries.length;
@@ -686,7 +686,10 @@ export class TranslationsService {
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.xliff != null) {
-      const { rows, rejected, skipped } = parseXliff(dto.xliff);
+      const { rows, rejected, skipped, targetLanguageMismatch } = parseXliff(dto.xliff, locale);
+      if (targetLanguageMismatch) {
+        throw new BadRequestException('XLIFF file target-language does not match the import locale');
+      }
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, at most one file section and unique unit ids. Other declared versions or namespaces, group nesting, inline markup and alt-trans/seg-source are not supported`);
       }
@@ -861,7 +864,7 @@ export class TranslationsService {
   }
 
   async importXliff(userId: string, projectId: string, locale: string, xliff: string, branch?: string) {
-    const { entries, untranslatedSkipped } = this.parseImport({ xliff });
+    const { entries, untranslatedSkipped } = this.parseImport({ xliff }, locale);
     const res = await this.importJson(userId, projectId, locale, entries, branch);
     return { ...res, untranslatedSkipped };
   }
@@ -926,7 +929,7 @@ export class TranslationsService {
       ? { entries: this.parseYamlEntries(dto, locale), untranslatedSkipped: 0 }
       : dto.po != null
         ? this.parsePoEntries(dto.po, locale)
-        : this.parseImport(dto);
+        : this.parseImport(dto, locale);
     await this.projects.assertLocaleWrite(userId, projectId, [locale]);
     const b = await this.branches.branchFor(projectId, branch);
     const project = await this.projects.getFor(userId, projectId);

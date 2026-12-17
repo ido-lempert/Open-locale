@@ -38,7 +38,9 @@ const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifi
 // Unsupported constructs that must never be dropped silently.
 const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|x|bpt|ept|ph|it|sub|prop|note|context-group|count-group)\b/;
 
-export function parseXliff(text: string): { rows: [string, string][]; rejected: number; skipped: number } {
+export function parseXliff(text: string, expectedTargetLanguage?: string): {
+  rows: [string, string][]; rejected: number; skipped: number; targetLanguageMismatch?: true;
+} {
   const rows: [string, string][] = [];
   let rejected = 0;
   let skipped = 0;
@@ -66,7 +68,20 @@ export function parseXliff(text: string): { rows: [string, string][]; rejected: 
   // The route has only one target locale and the flat store has no file
   // identity. Do not silently merge units across distinct file sections.
   const files = text.matchAll(/<file(?=[ \t\r\n/>]|$)/g);
-  if (!files.next().done && !files.next().done) return { rows, rejected: 1, skipped: 0 };
+  const file = files.next().value;
+  if (file) {
+    if (!files.next().done) return { rows, rejected: 1, skipped: 0 };
+    const opening = /<file([^<>]*)>/y;
+    opening.lastIndex = file.index;
+    const tail = opening.exec(text)?.[1];
+    const attrs = tail === undefined ? null : readXmlAttributes(tail.endsWith('/') ? tail.slice(0, -1) : tail);
+    if (!attrs) return { rows, rejected: 1, skipped: 0 };
+    const targetLanguage = attrs.get('target-language');
+    if (targetLanguage !== undefined && expectedTargetLanguage !== undefined &&
+        xmlUnescape(targetLanguage).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
+      return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: true };
+    }
+  }
   if (/<group[\s>]/.test(text)) {
     // Nested group structure anywhere in the file is unsupported.
     return { rows, rejected: 1, skipped: 0 };

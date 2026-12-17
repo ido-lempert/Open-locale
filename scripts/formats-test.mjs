@@ -1421,6 +1421,21 @@ try {
     wrongImport.status === 400 && String(wrongImport.json.message).includes('XLIFF 1.2') && JSON.stringify(beforeWrong) === JSON.stringify(afterWrong) &&
     Array.isArray(runsBeforeWrong) && runsBeforeWrong.length > 0 && JSON.stringify(runsBeforeWrong) === JSON.stringify(runsAfterWrong));
 
+  const wrongLanguage = { xliff: '<xliff version="1.2"><file target-language="he"><body>' +
+    '<trans-unit id="real"><source>s</source><target>Do not overwrite</target></trans-unit></body></file></xliff>' };
+  const wrongLangBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const wrongLangRuns = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
+  const wrongLangPreview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: wrongLanguage });
+  const wrongLangImport = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: wrongLanguage });
+  const wrongLangAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
+  const wrongLangRunsAfter = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
+  check('XLIFF declared target-language mismatch rejects preview and import without saved changes or history',
+    [wrongLangPreview, wrongLangImport].every(r => r.status === 400 && r.json?.message?.includes('target-language does not match')) &&
+    JSON.stringify(wrongLangBefore) === JSON.stringify(wrongLangAfter) && JSON.stringify(wrongLangRuns) === JSON.stringify(wrongLangRunsAfter));
+  const caseLanguage = { xliff: wrongLanguage.xliff.replace('target-language="he"', 'target-language="EN"').replace('Do not overwrite', 'ok') };
+  const caseLangPreview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: caseLanguage });
+  check('XLIFF target-language match ignores case', caseLangPreview.status === 201 && caseLangPreview.json?.unchangedSkipped === 1);
+
   const twoFiles = { xliff: `<xliff version="1.2"><file target-language="en"><body><trans-unit id="real"><source>s</source><target>other text</target></trans-unit></body></file><file target-language="fr"><body><trans-unit id="other-file"><source>s</source><target>Bonjour</target></trans-unit></body></file></xliff>` };
   const beforeTwoFiles = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const previewTwoFiles = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: twoFiles });
@@ -1485,6 +1500,22 @@ try {
 
   const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
   const { buildZip: buildFixtureZip } = await import('data:text/javascript;base64,'+Buffer.from(zipSource).toString('base64'));
+  const zipXliffLocale = (key, value) => `<xliff><file target-language="he"><body><trans-unit id="${key}"><source>s</source><target>${value}</target></trans-unit></body></file></xliff>`;
+  const localeXliffZip = buildFixtureZip([
+    { name: 'en.xlf', data: Buffer.from(zipXliffLocale('xliff.zip_wrong_language', 'Do not save')) },
+    { name: 'he.xlf', data: Buffer.from(zipXliffLocale('xliff.zip_right_language', 'Save')) },
+  ]);
+  const localeXliffZipResponse = await fetch(`${API}${P2}/import-bundle/xliff`, { method: 'POST', headers: {
+    'Content-Type': 'application/zip', Authorization: `Bearer ${at}`,
+  }, body: localeXliffZip });
+  const localeXliffReceipt = await localeXliffZipResponse.json();
+  const enAfterXliffZip = (await call(`${P2}/export/en?flat=true`, { token: at })).json;
+  const heAfterXliffZip = (await call(`${P2}/export/he?flat=true`, { token: at })).json;
+  check('XLIFF ZIP checks target-language per filename-selected locale and still accepts its matching neighbor',
+    localeXliffZipResponse.status === 201 && localeXliffReceipt.failedLocales?.length === 1 &&
+    localeXliffReceipt.failedLocales[0].locale === 'en' && localeXliffReceipt.failedLocales[0].status === 400 &&
+    localeXliffReceipt.imported?.length === 1 && localeXliffReceipt.imported[0].locale === 'he' &&
+    !Object.hasOwn(enAfterXliffZip, 'xliff.zip_wrong_language') && heAfterXliffZip['xliff.zip_right_language'] === 'Save');
   const encodingProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Encoding fixture', slug: 'encoding-fixture', locales: ['en', 'he'] } })).json;
   const encodingBase = `/projects/${encodingProject.id}`;
   for (const [label, invalid] of [['invalid', Buffer.from([0xff])], ['truncated', Buffer.from([0xe2,0x82])], ['overlong', Buffer.from([0xc0,0xaf])]]) {
