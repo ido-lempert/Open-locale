@@ -4629,3 +4629,6 @@ on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing
 the frame. This stops the SDK listeners and releases that handle's outlines.
 Calling `init` again for the same mounted frame returns its existing handle.
 Destroy and re-initialize the handle when changing the frame's destination.
+
+The in-context frame also shows the number of unsaved keys. Choose
+`Only unsaved` to narrow the list to the drafts in this frame.

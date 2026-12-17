@@ -64,6 +64,8 @@ const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;
 ul{list-style:none;padding:0;margin:0}
 .key-filter{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem;margin:.5rem 0}
 .key-filter input{padding:.25rem .4rem;min-width:min(10rem,100%);max-width:100%;box-sizing:border-box;border:1px solid #d1d5db;border-radius:6px}
+.key-filter button{padding:.25rem .4rem;border-radius:6px;border:1px solid #d1d5db;background:#fff;color:inherit}
+.key-filter button[aria-pressed=true]{border-color:#1d4ed8;background:#dbeafe}
 li[hidden]{display:none}
 li{display:flex;gap:.5rem;padding:.35rem .4rem;border-radius:6px;align-items:center;flex-wrap:wrap}
 li.hl{background:#fef3c7;outline:2px solid #f59e0b}
@@ -190,6 +192,7 @@ const FRAME_JS = `(() => {
     // closed until the handshake happens.
     parentOrigin: null,
     keyFilter: '',
+    draftsOnly: false,
     saving: new Set(),
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
@@ -282,12 +285,28 @@ const FRAME_JS = `(() => {
     if (!status) return;
     const query = state.keyFilter.trim().toLowerCase();
     let visible = 0;
+    let focusHidden = false;
     for (const row of rows) {
-      row.hidden = !row.querySelector('code').textContent.toLowerCase().includes(query);
-      if (!row.hidden) visible++;
+      const matchesName = row.querySelector('code').textContent.toLowerCase().includes(query);
+      const matchesDraft = !state.draftsOnly || Object.hasOwn(state.drafts, row.dataset.keyId);
+      const hide = !matchesName || !matchesDraft;
+      if (hide && row.contains(document.activeElement)) focusHidden = true;
+      row.hidden = hide;
+      if (!hide) visible++;
     }
-    const count = visible === 0 ? 'No matching keys' : visible + ' of ' + rows.length + ' keys';
-    status.textContent = note ? note + ' ' + count : count;
+    const empty = state.draftsOnly ? (query ? 'No matching unsaved keys' : 'No unsaved changes') : 'No matching keys';
+    const count = visible === 0 ? empty : visible + ' of ' + rows.length + ' keys';
+    const label = note ? note + ' ' + count : count;
+    if (status.textContent !== label) status.textContent = label;
+    if (focusHidden) document.getElementById('draft-filter').focus({ preventScroll: true });
+  };
+  const refreshDraftFilter = () => {
+    const button = document.getElementById('draft-filter');
+    if (!button) return;
+    const text = 'Only unsaved (' + Object.keys(state.drafts).length + ')';
+    if (button.textContent !== text) button.textContent = text;
+    button.setAttribute('aria-pressed', String(state.draftsOnly));
+    if (state.draftsOnly) filterKeys();
   };
   const render = () => {
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
@@ -299,6 +318,7 @@ const FRAME_JS = `(() => {
       '<p class="muted" id="conn">Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.</p>' +
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">Find a key</label>' +
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
+        '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
         '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const rows = document.createDocumentFragment();
@@ -321,6 +341,7 @@ const FRAME_JS = `(() => {
       status.textContent = state.saving.has(key.id) ? 'Saving...' : dirty ? 'Unsaved changes' : '';
       input.addEventListener('input', () => {
         const changed = trackDraft(key.id, input);
+        refreshDraftFilter();
         if (state.saving.has(key.id) || li.querySelector('.conflict') || status.classList.contains('error')) return;
         const label = changed ? 'Unsaved changes' : '';
         if (status.textContent !== label) status.textContent = label;
@@ -335,7 +356,15 @@ const FRAME_JS = `(() => {
       filter.value = state.keyFilter;
       filter.disabled = locked;
       filter.addEventListener('input', () => { state.keyFilter = filter.value; filterKeys(); });
-      filterKeys();
+      const drafts = document.getElementById('draft-filter');
+      drafts.disabled = locked;
+      drafts.addEventListener('click', () => {
+        state.draftsOnly = !state.draftsOnly;
+        refreshDraftFilter();
+        if (!state.draftsOnly) filterKeys();
+      });
+      refreshDraftFilter();
+      if (!state.draftsOnly) filterKeys();
     }
   };
   const saveRow = async (li, forceIdentity) => {
@@ -371,6 +400,7 @@ const FRAME_JS = `(() => {
         const newer = trackDraft(keyId, currentInput);
         currentStatus.textContent = newer ? 'Earlier text saved. Newer edits are not saved.' : 'Saved';
         currentStatus.className = newer ? 'muted st' : 'ok st';
+        refreshDraftFilter();
       }
     } catch (e) {
       if (e.status === 409) {
@@ -394,6 +424,7 @@ const FRAME_JS = `(() => {
           setTranslationValue(input, current || '');
           rememberTranslation(key, current, currentVersion || 0, currentRowId || null);
           delete state.drafts[keyId];
+          refreshDraftFilter();
           box.remove();
           st.textContent = 'Loaded latest'; st.className = 'muted st';
         });
@@ -471,7 +502,9 @@ const FRAME_JS = `(() => {
       if (li) {
         if (li.hidden) {
           state.keyFilter = '';
+          state.draftsOnly = false;
           document.getElementById('key-filter').value = '';
+          refreshDraftFilter();
           filterKeys('Filter cleared to show the selected key.');
         }
         for (const highlighted of root.querySelectorAll('li.hl')) highlighted.classList.remove('hl');

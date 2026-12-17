@@ -306,6 +306,23 @@ try {
   check('editing after a save replaces Saved with Unsaved changes',
     await frame.$eval(pendingRow + ' .st', status => status.textContent === 'Unsaved changes'));
   await page.screenshot({ path: join(SHOTS, 'frame-02-post-save-draft.png') });
+  const hasDraftFilter = !!await frame.$('#draft-filter');
+  check('the frame can filter to unsaved keys', hasDraftFilter);
+  if (hasDraftFilter) {
+    const savedRow = rowSel(k1.id);
+    await frame.$eval('#draft-filter', button => button.click());
+    check('the unsaved filter shows the edited key and hides the saved key',
+      await frame.$eval('#draft-filter', button => button.getAttribute('aria-pressed') === 'true' && button.textContent.includes('(1)')) &&
+      await frame.$eval(pendingRow, row => !row.hidden) && await frame.$eval(savedRow, row => row.hidden));
+    await page.screenshot({ path: join(SHOTS, 'frame-unsaved-filter.png') });
+    await setPendingText(beforePostSaveEdits.value);
+    check('reverting the last draft updates the unsaved-only list',
+      await frame.$eval('#key-filter-status', status => status.textContent.includes('No unsaved changes')) &&
+      await frame.$eval('#draft-filter', button => button.textContent.includes('(0)')) &&
+      await frame.$eval(pendingRow, row => row.hidden));
+    await frame.$eval('#draft-filter', button => button.click());
+  }
+
   await setPendingText(beforePostSaveEdits.value);
   check('restoring the saved text clears the unsaved label without another write',
     await frame.$eval(pendingRow + ' .st', status => !status.textContent) &&
