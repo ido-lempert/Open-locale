@@ -77,10 +77,11 @@ export function createClient({ url, token, fetchImpl } = {}) {
   // authenticity signature: an attacker able to replace both body and header
   // (or a compromised server) defeats it. Authenticity comes from TLS plus
   // the read-scope token, not from this digest.
-  async function otaPull(path, etag, scope) {
+  async function otaPull(path, etag, scope, onVerified) {
     const res = await doFetch(`${base}${path}`, {
       redirect: 'error',
       headers: { 'X-Api-Key': token, ...(etag ? { 'If-None-Match': etag } : {}) },
+      ...(onVerified ? { cache: 'no-store' } : {}),
     });
     const sha256 = res.headers.get('x-openlocale-bundle-sha256');
     if (res.status === 304) return { notModified: true, etag: res.headers.get('etag'), sha256 };
@@ -117,6 +118,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
         (Object.hasOwn(bundle, 'locale') && bundle.locale !== scope.locale) || (scope.version !== undefined && bundle.version !== Number(scope.version))) {
       throw new OpenLocaleError(res.status, 'OTA bundle does not match requested scope', path);
     }
+    onVerified?.(text);
     return { notModified: false, etag: res.headers.get('etag'), sha256, bundle };
   }
 
@@ -127,6 +129,54 @@ export function createClient({ url, token, fetchImpl } = {}) {
     const qs = params.toString();
     return qs ? `?${qs}` : '';
   };
+
+  const recentBundles = new Map();
+  const pendingBundles = new Map();
+  const rememberBundle = (path, entry) => {
+    recentBundles.delete(path);
+    recentBundles.set(path, entry);
+    if (recentBundles.size > 8) recentBundles.delete(recentBundles.keys().next().value);
+  };
+  const latestPath = (projectId, locale, branch, publicationId) =>
+    `/projects/${pathComponent(projectId)}/ota/latest${branchQuery(branch, { locale, publicationId })}`;
+
+  async function readLatestCached(path, scope) {
+    const previous = recentBundles.get(path);
+    let text;
+    const fetchVerified = etag => otaPull(path, etag, scope, verifiedText => { text = verifiedText; });
+    try {
+      let result = await fetchVerified(previous?.etag);
+      if (result.notModified && previous && result.etag === previous.etag && result.sha256 === previous.sha256) {
+        rememberBundle(path, previous);
+        return { ...previous, revalidated: true };
+      }
+      if (result.notModified && previous) result = await fetchVerified(undefined);
+      if (result.notModified) throw new OpenLocaleError(304, 'OTA cached bundle could not be confirmed', path);
+      recentBundles.delete(path);
+      const entry = { etag: result.etag, sha256: result.sha256, text };
+      // Retain a small set of validated snapshots, not arbitrary validators or
+      // large bodies. The next call still revalidates access with the server.
+      if (text.length <= 1_000_000 && /^(?:W\/)?"[!#-~]+"$/.test(entry.etag ?? '')) {
+        rememberBundle(path, entry);
+      }
+      return { ...entry, revalidated: false };
+    } catch (error) {
+      recentBundles.delete(path);
+      throw error;
+    }
+  }
+
+  async function latestCached(projectId, locale, { branch, publicationId } = {}) {
+    const path = latestPath(projectId, locale, branch, publicationId);
+    let pending = pendingBundles.get(path);
+    if (!pending) {
+      pending = readLatestCached(path, { branch, locale }).finally(() => pendingBundles.delete(path));
+      pendingBundles.set(path, pending);
+    }
+    const { text, ...result } = await pending;
+    // Each caller gets a new parsed object, even when it shared an HTTP request.
+    return { ...result, bundle: JSON.parse(text) };
+  }
 
   return {
     request,
@@ -170,7 +220,8 @@ export function createClient({ url, token, fetchImpl } = {}) {
     ota: {
       /** Latest published bundle for a locale: { notModified, etag, sha256, bundle }. */
       latest: (projectId, locale, { branch, etag, publicationId } = {}) =>
-        otaPull(`/projects/${pathComponent(projectId)}/ota/latest${branchQuery(branch, { locale, publicationId })}`, etag, { branch, locale }),
+        otaPull(latestPath(projectId, locale, branch, publicationId), etag, { branch, locale }),
+      latestCached,
       /** A specific immutable version: { notModified, etag, sha256, bundle }. */
       version: (projectId, version, locale, { branch, etag, publicationId } = {}) =>
         otaPull(`/projects/${pathComponent(projectId)}/ota/${pathComponent(version)}/${pathComponent(locale)}${branchQuery(branch, { publicationId })}`, etag, { branch, version, locale }),

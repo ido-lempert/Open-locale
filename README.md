@@ -4632,3 +4632,9 @@ Destroy and re-initialize the handle when changing the frame's destination.
 
 The in-context frame also shows the number of unsaved keys. Choose
 `Only unsaved` to narrow the list to the drafts in this frame.
+
+SDK `client.ota.latestCached(projectId, locale, options)` manages a bounded,
+per-client in-memory cache for the latest OTA bundle. Every call revalidates
+with the server. The helper reuses a verified bundle only when both the ETag
+and SHA-256 match; HTTP errors never serve an older bundle. Use `ota.latest`
+if you want to manage validators and cache storage yourself.

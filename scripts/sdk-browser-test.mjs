@@ -98,6 +98,11 @@ try {
     const revalidated = await live.ota.latest('transport', 'en', { etag: fresh.etag });
     if (!revalidated.notModified || revalidated.etag !== fresh.etag || revalidated.sha256 !== fresh.sha256 || 'bundle' in revalidated) throw new Error('Failed native HTTP304');
     results.push('HTTP conditional304');
+    const cachedFresh = await live.ota.latestCached('transport', 'en');
+    cachedFresh.bundle.translations.network = 'Changed by caller';
+    const cachedAgain = await live.ota.latestCached('transport', 'en');
+    if (cachedFresh.revalidated || !cachedAgain.revalidated || cachedAgain.bundle.translations.network !== 'שלום 😀') throw new Error('Managed cache failed to revalidate in Chrome');
+    results.push('OTA managed cache uses real browser 304');
     const tampered = await live.ota.latest('tampered', 'en').catch(e => e);
     if (!(tampered instanceof OpenLocaleError) || tampered.message !== 'OTA bundle integrity check failed: digest mismatch') throw new Error('Failed native HTTP tamper');
     results.push('HTTP changed bytes rejected');
@@ -114,7 +119,7 @@ try {
     }
     return results;
   });
-  assert.equal(results.length, 30);
+  assert.equal(results.length, 31);
   assert.equal(redirectTargetReads, 0, 'Redirect destination must receive no request');
   assert.deepEqual(redirectReads, [301, 302, 303, 307, 308].flatMap(status => [
     { path: `/api/projects/redirect-${status}`, token: 'test-only', method: 'GET', body: '' },
@@ -124,11 +129,13 @@ try {
   assert.deepEqual(transportReads, [
     { path: '/api/projects/transport/ota/latest?locale=en', method: 'GET', token: 'test-only', etag: undefined },
     { path: '/api/projects/transport/ota/latest?locale=en', method: 'GET', token: 'test-only', etag: '"transport-v1"' },
+    { path: '/api/projects/transport/ota/latest?locale=en', method: 'GET', token: 'test-only', etag: undefined },
+    { path: '/api/projects/transport/ota/latest?locale=en', method: 'GET', token: 'test-only', etag: '"transport-v1"' },
     { path: '/api/projects/tampered/ota/latest?locale=en', method: 'GET', token: 'test-only', etag: undefined },
   ]);
   assert.deepEqual(unexpected, []);
   for (const label of results) console.log(`PASS native browser SDK ${label}`);
-  console.log('SDK browser contract 30 checks passed');
+  console.log('SDK browser contract 31 checks passed');
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

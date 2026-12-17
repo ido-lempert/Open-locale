@@ -20,6 +20,15 @@ import {
 
 const client = createClient({ url: 'https://example.invalid', token: 'test-only' } satisfies ClientOptions);
 
+async function cachedPull(): Promise<void> {
+  const result = await client.ota.latestCached('project', 'en', { publicationId: 'pub-1' });
+  const revalidated: boolean = result.revalidated;
+  const bundle: OtaBundle = result.bundle;
+  void revalidated; void bundle;
+  // @ts-expect-error the helper manages the validator itself.
+  client.ota.latestCached('project', 'en', { etag: 'custom' });
+}
+
 async function otaNarrowing(): Promise<void> {
   const result: OtaPull = await client.ota.latest('project', 'en');
   if (result.notModified) {

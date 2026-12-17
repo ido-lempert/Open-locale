@@ -89,6 +89,9 @@ export interface ImportSummary {
  */
 export interface OtaOptions extends BranchOpts { etag?: string; publicationId?: string; }
 export interface OtaBundle { version: number; branch: string; translations: Record<string, string>; }
+/** Latest pull options with SDK-managed revalidation. */
+export interface OtaCachedOptions extends BranchOpts { publicationId?: string; }
+export type OtaCachedPull = { revalidated: boolean; etag: string | null; sha256: string; bundle: OtaBundle };
 /**
  * Selected response ETag is null when absent. A 304 has no bundle: the SDK
  * verifies nothing on a 304 (it never sees the caller's cached bytes) and
@@ -117,6 +120,8 @@ export interface OpenLocaleClient {
   };
   ota: {
     latest: (projectId: string, locale: string, opts?: OtaOptions) => Promise<OtaPull>;
+    /** Revalidate the latest bundle before use. Bounded in-memory cache per client; never falls back on errors. */
+    latestCached: (projectId: string, locale: string, opts?: OtaCachedOptions) => Promise<OtaCachedPull>;
     version: (projectId: string, version: number, locale: string, opts?: OtaOptions) => Promise<OtaPull>;
   };
   io: {

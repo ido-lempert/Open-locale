@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { createClient } from '../libs/sdk/src/index.mjs';
 
 const PG_PORT = 55465, API_PORT = 3027;
 const API = `http://127.0.0.1:${API_PORT}/api`;
@@ -190,6 +191,11 @@ try {
   const rtok = (await call('/auth/tokens', { jwt, method: 'POST', body: { name: 'sdk', scopes: ['read'] } })).json.token;
   const lt = await call(`/projects/${pid}/ota/latest?locale=en`, { token: rtok });
   check('read token pulls bundle', lt.status === 200 && lt.json.translations['app.title'] === 'Title');
+  const cachedClient = createClient({ url: `http://127.0.0.1:${API_PORT}`, token: rtok });
+  const firstCachedSdkPull = await cachedClient.ota.latestCached(pid, 'he');
+  const reusedSdkPull = await cachedClient.ota.latestCached(pid, 'he');
+  check('SDK cache reuses a matching real 304 for its own verified bundle', !firstCachedSdkPull.revalidated &&
+    reusedSdkPull.revalidated && reusedSdkPull.bundle.version === 1 && reusedSdkPull.bundle.translations['app.title'] === 'כותרת');
   const other = (await call('/auth/signup', { method: 'POST', body: { email: `otao${Date.now()}@t.dev`, password: 'pass1234', displayName: 'out' } })).json;
   check('non-member cannot pull (404/403)', [403, 404].includes((await call(`/projects/${pid}/ota/latest?locale=en`, { jwt: other.accessToken })).status));
 
@@ -201,6 +207,9 @@ try {
   check('v1 bundle immutable after v2', v1.json.translations['app.title'] === 'כותרת' && v1.json.version === 1);
   const l2 = await call(`/projects/${pid}/ota/latest?locale=he`, { jwt });
   check('latest is v2 with new value', l2.json.version === 2 && l2.json.translations['app.title'] === 'כותרת חדשה');
+  const freshSdkPull = await cachedClient.ota.latestCached(pid, 'he');
+  check('SDK cache returns a fresh verified version after publish', !freshSdkPull.revalidated &&
+    freshSdkPull.bundle.version === 2 && freshSdkPull.bundle.translations['app.title'] === 'כותרת חדשה');
   check('old ETag no longer matches after v2', (await call(`/projects/${pid}/ota/latest?locale=he`, { jwt, headers: { 'If-None-Match': l1.etag } })).status === 200);
   check('unknown version 404', (await call(`/projects/${pid}/ota/99/he`, { jwt })).status === 404);
   check('unknown locale 404', (await call(`/projects/${pid}/ota/latest?locale=fr`, { jwt })).status === 404);
@@ -274,6 +283,8 @@ try {
   check('removed member with valid ETag gets 403/404, not 304', [403, 404].includes(afterRemoval.status), `got ${afterRemoval.status}`);
   const sdkTokRow = (await call('/auth/tokens', { jwt })).json.find((x) => x.name === 'sdk');
   await call(`/auth/tokens/${sdkTokRow.id}`, { jwt, method: 'DELETE' });
+  const deniedSdkPull = await cachedClient.ota.latestCached(pid, 'he').catch(error => error);
+  check('SDK cached mode never returns old data after real token revocation', deniedSdkPull.status === 401 && !deniedSdkPull.bundle);
   const afterRevoke = await call(`/projects/${pid}/ota/latest?locale=he`, { token: rtok, headers: { 'If-None-Match': lt.etag } });
   check('revoked token with valid ETag gets 401, not 304', afterRevoke.status === 401, `got ${afterRevoke.status}`);
   for (const [label, validator] of [['wildcard', '*'], ['list', `"other", ${memberFirst.etag}`]]) {
