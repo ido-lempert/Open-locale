@@ -4649,3 +4649,10 @@ if you want to manage validators and cache storage yourself.
 `client.ota.versionCached(projectId, version, locale, options)` does the same
 for a numbered version. Pass the publication ID if you need to pin the exact
 publication, since a recreated branch can reuse a version number.
+
+Both authenticated OTA pull endpoints accept `includePluralForms=true`.
+The opt-in response adds `pluralForms` for the selected locale, alongside
+the flat `translations` map. Forms are captured at publish time. A release
+created before plural forms were captured returns `pluralForms: null`,
+while a newer release with no plural forms returns `{}`. The default flat
+response and its validator are unchanged.

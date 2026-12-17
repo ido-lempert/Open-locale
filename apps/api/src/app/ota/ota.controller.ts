@@ -39,9 +39,10 @@ export class OtaController {
     @CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string,
     @Query('locale') locale: unknown, @Query('branch') branch: unknown,
     @Query('publicationId') publicationId: unknown,
+    @Query('includePluralForms') includePluralForms: unknown,
     @Req() req: { headers: Record<string, string | undefined> }, @Res({ passthrough: true }) res: Response,
   ) {
-    return this.respond(this.ota, user, projectId, { locale, branch, publicationId }, req, res);
+    return this.respond(this.ota, user, projectId, { locale, branch, publicationId, includePluralForms }, req, res);
   }
 
   @Get(':version/:locale')
@@ -51,18 +52,19 @@ export class OtaController {
     @Param('version', ParseIntPipe) version: number, @Param('locale') locale: string,
     @Query('branch') branch: unknown,
     @Query('publicationId') publicationId: unknown,
+    @Query('includePluralForms') includePluralForms: unknown,
     @Req() req: { headers: Record<string, string | undefined> }, @Res({ passthrough: true }) res: Response,
   ) {
     // Prisma Int is a signed 32-bit value, not every JavaScript integer.
     if (!Number.isSafeInteger(version) || version < -2147483648 || version > 2147483647) {
       throw new BadRequestException('OTA version is outside the supported integer range');
     }
-    return this.respond(this.ota, user, projectId, { locale, branch, version, publicationId }, req, res);
+    return this.respond(this.ota, user, projectId, { locale, branch, version, publicationId, includePluralForms }, req, res);
   }
 
   private async respond(
     ota: OtaService, user: AuthPrincipal, projectId: string,
-    opts: { locale?: unknown; branch?: unknown; version?: number; publicationId?: unknown },
+    opts: { locale?: unknown; branch?: unknown; version?: number; publicationId?: unknown; includePluralForms?: unknown },
     req: { headers: Record<string, string | undefined> }, res: Response,
   ) {
     if (!opts.locale) throw new NotFoundException('locale query parameter is required');

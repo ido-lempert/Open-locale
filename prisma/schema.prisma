@@ -452,6 +452,7 @@ model OtaPublication {
   branchId    String   @db.Uuid
   version     Int
   payload     Json
+  pluralPayload Json?  @map("plural_payload")
   createdById String?  @db.Uuid
   createdAt   DateTime @default(now())
 

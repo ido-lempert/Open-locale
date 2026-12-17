@@ -47,9 +47,13 @@ export class OtaService {
       const keys = await tx.key.findMany({ where: { branchId: branch.id }, include: { translations: true } });
       // Flat key names are data, including __proto__ and constructor.
       const payload: Record<string, Record<string, string>> = Object.create(null);
+      const pluralPayload: Record<string, Record<string, Record<string, string>>> = Object.create(null);
       for (const k of keys) {
         for (const t of k.translations) {
           (payload[t.localeCode] ??= Object.create(null))[k.name] = t.value;
+          if (k.isPlural && t.pluralForms && typeof t.pluralForms === 'object' && !Array.isArray(t.pluralForms)) {
+            (pluralPayload[t.localeCode] ??= Object.create(null))[k.name] = t.pluralForms as Record<string, string>;
+          }
         }
       }
       const row = await tx.otaPublication.create({
@@ -62,7 +66,7 @@ export class OtaService {
       // Prisma's JSON argument serializer drops __proto__ even on null-prototype
       // objects. Serialize once and bind as text to jsonb, within this same
       // transaction, so every valid flat key survives storage unchanged.
-      await tx.$executeRaw`UPDATE ota_publications SET payload = ${JSON.stringify(payload)}::jsonb WHERE id = ${row.id}::uuid`;
+      await tx.$executeRaw`UPDATE ota_publications SET payload = ${JSON.stringify(payload)}::jsonb, plural_payload = ${JSON.stringify(pluralPayload)}::jsonb WHERE id = ${row.id}::uuid`;
       row.payload = payload;
       await this.activity.record(tx, {
         projectId, actorId: userId, action: 'ota.published',
@@ -80,14 +84,14 @@ export class OtaService {
     await this.projects.getFor(userId, projectId);
     const rows = await this.prisma.otaPublication.findMany({
       where: { projectId }, orderBy: [{ branchId: 'asc' }, { version: 'desc' }],
-      include: { branch: { select: { name: true } } },
+      select: { id: true, version: true, createdAt: true, payload: true, branch: { select: { name: true } } },
     });
     return rows.map((r) => this.meta(r));
   }
 
   // Returns the bundle plus its caching validators. Callers translate a null
   // row into 404 and handle If-None-Match against etag.
-  async bundle(userId: string, projectId: string, opts: { branch?: unknown; locale: unknown; version?: number; publicationId?: unknown }) {
+  async bundle(userId: string, projectId: string, opts: { branch?: unknown; locale: unknown; version?: number; publicationId?: unknown; includePluralForms?: unknown }) {
     await this.projects.getFor(userId, projectId);
     const project = await this.projects.getFor(userId, projectId);
     if (opts.branch !== undefined && typeof opts.branch !== 'string') {
@@ -99,19 +103,24 @@ export class OtaService {
     if (opts.publicationId !== undefined && typeof opts.publicationId !== 'string') {
       throw new BadRequestException('publicationId must be a single string');
     }
+    if (opts.includePluralForms !== undefined && opts.includePluralForms !== 'true' && opts.includePluralForms !== 'false') {
+      throw new BadRequestException('includePluralForms must be a single true or false');
+    }
+    const includePluralForms = opts.includePluralForms === 'true';
     const locale = opts.locale;
     if (!project.locales.some((l) => l.code === opts.locale)) {
       throw new NotFoundException(`Locale ${opts.locale} is not part of this project`);
     }
     const branch = await this.branches.branchFor(projectId, typeof opts.branch === 'string' ? opts.branch : DEFAULT_BRANCH);
+    const select = { id: true, version: true, createdAt: true, payload: true, pluralPayload: includePluralForms, branch: { select: { name: true } } } as const;
     const row = opts.version !== undefined
       ? await this.prisma.otaPublication.findUnique({
           where: { projectId_branchId_version: { projectId, branchId: branch.id, version: opts.version } },
-          include: { branch: { select: { name: true } } },
+          select,
         })
       : await this.prisma.otaPublication.findFirst({
           where: { projectId, branchId: branch.id }, orderBy: { version: 'desc' },
-          include: { branch: { select: { name: true } } },
+          select,
         });
     if (!row || (opts.publicationId !== undefined && row.id !== opts.publicationId)) throw new NotFoundException('OTA publication unavailable');
     const payload = row.payload as Record<string, Record<string, string>>;
@@ -120,10 +129,12 @@ export class OtaService {
     // delete/recreate, must never share an ETag. projectId + branchId +
     // version + a content hash of this locale's payload achieves that.
     const hash = createHash('sha256').update(JSON.stringify(payload[locale] ?? {})).digest('hex').slice(0, 12);
+    const pluralPayload = row.pluralPayload as Record<string, Record<string, Record<string, string>>> | null;
     const body = {
       project: project.slug, branch: row.branch.name, locale: opts.locale,
       version: row.version, publishedAt: row.createdAt,
       translations: payload[locale] ?? {},
+      ...(includePluralForms ? { pluralForms: pluralPayload === null ? null : (pluralPayload[locale] ?? {}) } : {}),
     };
     // Full-content integrity digest over the EXACT bytes served: the
     // controller serializes with JSON.stringify (Nest default), which is the
@@ -132,7 +143,7 @@ export class OtaService {
     // (which only needs to distinguish versions, not prove integrity).
     const sha256 = createHash('sha256').update(JSON.stringify(body)).digest('hex');
     return {
-      etag: `W/"ota-${projectId}-${branch.id}-v${row.version}-${opts.locale}-${hash}"`,
+      etag: `W/"ota-${projectId}-${branch.id}-v${row.version}-${opts.locale}-${hash}${includePluralForms ? `-plurals-${sha256.slice(0, 12)}` : ''}"`,
       sha256,
       body,
     };

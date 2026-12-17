@@ -22,6 +22,7 @@ const pub = (summary: string, tag: string, body = false) => {
 const BUNDLE_FORMATS = ['json', 'csv', 'android', 'ios', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
 const bundleFormat = { name: 'format', in: 'path', required: true, description: 'Bundle format; unknown values reject 400.', schema: { type: 'string', enum: BUNDLE_FORMATS } };
 const branchParam = { name: 'branch', in: 'query', required: false, description: 'Single branch name; empty or absent uses main.', schema: { type: 'string' } };
+const otaPluralParam = { name: 'includePluralForms', in: 'query', required: false, description: 'Include published plural forms for this locale. Older publications without captured plural forms return null. Defaults to false.', schema: { type: 'boolean', default: false } };
 const XML_ENTITIES = ' Numeric character references (&#65; / &#x41;) are decoded when they name a legal XML 1.0 character within the supported lexical subset, and are decoded in a single pass. XLIFF and RESX reject entries with unresolvable references; Android XML keeps unresolvable references as literal text.';
 
 export const OPENAPI = {
@@ -172,10 +173,10 @@ export const OPENAPI = {
       post: p('Publish an immutable OTA bundle for a branch (admin, session only)', 'ota', true),
     },
     '/api/projects/{projectId}/ota/latest': {
-      get: p('Pull the latest OTA bundle for a locale/branch (ETag, 304 on If-None-Match; authenticated, never public)', 'ota'),
+      get: { ...p('Pull the latest OTA bundle for a locale/branch (ETag, 304 on If-None-Match; authenticated, never public)', 'ota'), parameters: [otaPluralParam] },
     },
     '/api/projects/{projectId}/ota/{version}/{locale}': {
-      get: p('Pull a specific OTA bundle version for a locale (immutable)', 'ota'),
+      get: { ...p('Pull a specific OTA bundle version for a locale (immutable)', 'ota'), parameters: [otaPluralParam] },
     },
     '/api/projects/{projectId}/reports/progress': {
       get: p('Translation progress per locale for a branch: translated/untranslated counts, percent, and per-status breakdown (read scope)', 'reports'),

@@ -394,6 +394,51 @@ try {
   const oldPinned = await call(`/projects/${specialPid}/ota/1/en?publicationId=${specialPub.json.id}`, { jwt });
   check('successful next retry leaves previous pinned body and validator immutable', oldPinned.status === 200 && oldPinned.etag === priorBundle.etag && JSON.stringify(oldPinned.json) === JSON.stringify(priorBundle.json));
 
+  const pluralProject = (await call('/projects', { jwt, method: 'POST', body: { name: 'OTA plurals', slug: `ota-plurals-${Date.now()}`, baseLocale: 'en', locales: ['en', 'he'] } })).json.id;
+  const pluralBase = `/projects/${pluralProject}`;
+  const pluralKey = (await call(`${pluralBase}/keys`, { jwt, method: 'POST', body: { name: 'release.count', isPlural: true } })).json.id;
+  const firstPluralSave = await call(`${pluralBase}/keys/${pluralKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'items', pluralForms: { one: '', other: '{count} items' } } });
+  if (firstPluralSave.status !== 200) throw new Error('Failed to seed OTA plural form fixture');
+  const firstPluralRelease = await call(`${pluralBase}/ota/publish`, { jwt, method: 'POST', body: {} });
+  const pluralPath = `${pluralBase}/ota/latest?locale=en&includePluralForms=true`;
+  const firstPluralBundle = await call(pluralPath, { jwt });
+  check('OTA opt-in serves the published plural map, including explicit empty forms', firstPluralRelease.status === 201 && firstPluralBundle.status === 200 &&
+    firstPluralBundle.json?.pluralForms?.['release.count']?.one === '' && firstPluralBundle.json?.pluralForms?.['release.count']?.other === '{count} items');
+  const existingFlat = await call(`${pluralBase}/ota/latest?locale=en`, { jwt });
+  const explicitFlat = await call(`${pluralBase}/ota/latest?locale=en&includePluralForms=false`, { jwt });
+  const crossed = await call(pluralPath, { jwt, headers: { 'If-None-Match': existingFlat.etag } });
+  const matching = await call(pluralPath, { jwt, headers: { 'If-None-Match': firstPluralBundle.etag } });
+  const rawPlural = await fetch(`${API}${pluralPath}`, { headers: { Authorization: `Bearer ${jwt}` } });
+  check('OTA plural and legacy flat representations have separate validators', !Object.hasOwn(existingFlat.json, 'pluralForms') &&
+    explicitFlat.etag === existingFlat.etag && existingFlat.etag !== firstPluralBundle.etag && crossed.status === 200 &&
+    matching.status === 304 && matching.sha256 === firstPluralBundle.sha256);
+  check('OTA plural digest matches exact served bytes', firstPluralBundle.sha256 === createHash('sha256').update(await rawPlural.text()).digest('hex'));
+  const otherLocalePlural = await call(`${pluralBase}/ota/latest?locale=he&includePluralForms=true`, { jwt });
+  check('OTA plural opt-in never returns forms from another locale', otherLocalePlural.status === 200 && Object.keys(otherLocalePlural.json?.pluralForms ?? { missing: true }).length === 0);
+  const badPluralOption = await call(`${pluralPath}&includePluralForms=false`, { jwt });
+  const unknownPluralOption = await call(`${pluralBase}/ota/latest?locale=en&includePluralForms=maybe`, { jwt });
+  const forbiddenPlural = await call(pluralPath, { jwt: other.accessToken });
+  check('OTA plural option rejects ambiguous flags and keeps the existing read boundary',
+    badPluralOption.status === 400 && unknownPluralOption.status === 400 && [403, 404].includes(forbiddenPlural.status) && forbiddenPlural.sha256 === null);
+  await call(`${pluralBase}/keys/${pluralKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'items', pluralForms: { one: 'One item', other: '{count} new items' } } });
+  const secondPluralRelease = await call(`${pluralBase}/ota/publish`, { jwt, method: 'POST', body: {} });
+  const newPluralBundle = await call(pluralPath, { jwt });
+  const pinnedPlural = await call(`${pluralBase}/ota/1/en?includePluralForms=true&publicationId=${firstPluralRelease.json.id}`, { jwt });
+  check('OTA plural forms are versioned with the publication rather than live translations', secondPluralRelease.status === 201 &&
+    newPluralBundle.json?.pluralForms?.['release.count']?.other === '{count} new items' &&
+    pinnedPlural.etag === firstPluralBundle.etag && JSON.stringify(pinnedPlural.json?.pluralForms) === JSON.stringify(firstPluralBundle.json.pluralForms));
+  const legacyDb = new PrismaClient({ datasources: { db: { url } } });
+  try {
+    // Simulate a pre-migration row without captured forms on disposable data.
+    await legacyDb.$executeRaw`UPDATE ota_publications SET plural_payload = NULL WHERE id = ${firstPluralRelease.json.id}::uuid`;
+    const legacyPlural = await call(`${pluralBase}/ota/1/en?includePluralForms=true`, { jwt });
+    const legacyFlat = await call(`${pluralBase}/ota/1/en`, { jwt });
+    check('OTA reports uncaptured legacy plural fields as null without changing flat bundles', legacyPlural.status === 200 &&
+      legacyPlural.json?.pluralForms === null && legacyFlat.etag === existingFlat.etag && !Object.hasOwn(legacyFlat.json, 'pluralForms'));
+  } finally {
+    await legacyDb.$disconnect();
+  }
+
   // Pruning: 26 publishes on feat keep only the latest 25.
   for (let i = 0; i < 25; i++) {
     await call(`/projects/${pid}/ota/publish`, { jwt, method: 'POST', body: { branch: 'feat' } });
