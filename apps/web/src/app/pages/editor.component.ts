@@ -1564,19 +1564,26 @@ export class EditorComponent implements OnInit, OnDestroy {
         throw new Error('Unconfirmed write receipt');
       }
       this.error.set('');
+      const noTarget = fmt === 'xliff' ? res.untranslatedSkipped : undefined;
+      if (noTarget !== undefined && (!Number.isSafeInteger(noTarget) || noTarget < 0)) throw new Error('Malformed XLIFF import receipt');
+      const skippedNote = noTarget
+        ? ` ${noTarget} ${noTarget === 1 ? 'unit' : 'units'} without a target ${dryRun ? 'would be' : noTarget === 1 ? 'was' : 'were'} skipped.`
+        : '';
       const scopeLabel = `${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}`;
-      const applied = `${res.keysCreated} ${res.keysCreated === 1 ? 'key' : 'keys'} created, ${res.translationsUpserted} ${res.translationsUpserted === 1 ? 'translation' : 'translations'} updated, ${res.unchangedSkipped} unchanged`;
-      const receipt = res.failed
+      const keyCount = `${res.keysCreated} ${res.keysCreated === 1 ? 'key' : 'keys'}`;
+      const translationCount = `${res.translationsUpserted} ${res.translationsUpserted === 1 ? 'translation' : 'translations'}`;
+      const applied = `${keyCount} created, ${translationCount} updated, ${res.unchangedSkipped} unchanged`;
+      const receipt = (res.failed
         ? `${res.translationsUpserted + res.unchangedSkipped > 0 ? 'Import completed with' : 'Import failed:'} ${res.failed} failed ${res.failed === 1 ? 'key' : 'keys'}. ${applied} (${scopeLabel}).${res.error ? ` ${res.error}` : ''}`
-        : `Imported ${res.keysCreated} keys, ${res.translationsUpserted} translations (${scopeLabel}).`;
+        : `Imported ${keyCount}, ${translationCount} (${scopeLabel}).`) + skippedNote;
       this.importWarningNotice.set(!dryRun && res.failed ? receipt : '');
       this.notice.set(dryRun
-        ? `Preview only - nothing imported: would create ${res.keysCreated} keys, update ${res.translationsUpserted} translations, ${res.unchangedSkipped} unchanged${res.failed ? `, ${res.failed} would fail: ${(res.failures ?? []).join('; ')}` : ''} (${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}).`
+        ? `Preview only - nothing imported: would create ${keyCount}, update ${translationCount}, ${res.unchangedSkipped} unchanged${res.failed ? `, ${res.failed} would fail: ${(res.failures ?? []).join('; ')}` : ''} (${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}).${skippedNote}`
         : receipt);
       if (!dryRun) {
         if (!this.canBulkReview() || this.bulkReviewPending()) {
           this.prepareSaveReload();
-          const retainedReceipt = `${res.failed ? receipt : `Import confirmed on branch "${scope.branch}" in ${scope.locale}.`} Local values were kept. Copy retained values and reload current server values before more changes.`;
+          const retainedReceipt = `${res.failed ? receipt : `Import confirmed on branch "${scope.branch}" in ${scope.locale}.${skippedNote}`} Local values were kept. Copy retained values and reload current server values before more changes.`;
           if (res.failed) this.importWarningNotice.set(retainedReceipt);
           this.notice.set(retainedReceipt);
         } else await this.reload();

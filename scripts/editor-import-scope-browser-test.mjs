@@ -38,7 +38,7 @@ try {
   await call(`${P}/import/en`,{entries:{alpha:'Original'}},token);await page.goto(`${WEB}${P}`,{waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');
   await call(`${P}/import/en`,{arb:JSON.stringify({plural:'{count, plural, one {one original} other {many stable}}'})},token);
   await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="alpha in en"]');
-  const previewCases=[['pot','preview.pot','msgid "alpha"\nmsgstr ""\n\nmsgid "fresh.preview"\nmsgstr ""\n','would create 1 keys, update 1 translations, 1 unchanged'],['arb','preview.arb',JSON.stringify({plural:'{count, plural, one {one edited} other {many stable}}'}),'would create 0 keys, update 1 translations, 0 unchanged']];
+  const previewCases=[['pot','preview.pot','msgid "alpha"\nmsgstr ""\n\nmsgid "fresh.preview"\nmsgstr ""\n','would create 1 key, update 1 translation, 1 unchanged'],['arb','preview.arb',JSON.stringify({plural:'{count, plural, one {one edited} other {many stable}}'}),'would create 0 keys, update 1 translation, 0 unchanged']];
   for(const [format,filename,text,notice] of previewCases){
     await page.select('[name=ioFormat]',format);
     const before=JSON.stringify(await call(`${P}/keys`,null,token)),runs=(await call(`${P}/imports`,null,token)).length;
@@ -52,7 +52,7 @@ try {
   const beforeInvalid=JSON.stringify(await call(`${P}/keys`,null,token)),invalidRuns=(await call(`${P}/imports`,null,token)).length;
   await page.evaluate(()=>{const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();data.items.add(new File(['<resources><plurals name="invalid.preview"><item quantity="one">one only</item></plurals><string name="fresh.valid">valid</string></resources>'],'invalid.xml',{type:'text/xml'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));});
   await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.notice')?.textContent.includes('Preview only'));
-  check('actual invalid XML preview shows partial counters and required-other guidance',await page.$eval('.notice',e=>e.textContent.includes('would create 1 keys, update 1 translations, 0 unchanged, 1 would fail:')&&e.textContent.includes('invalid.preview')&&e.textContent.includes('requires an "other" item')));
+  check('actual invalid XML preview shows partial counters and required-other guidance',await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged, 1 would fail:')&&e.textContent.includes('invalid.preview')&&e.textContent.includes('requires an "other" item')));
   check('actual invalid XML preview creates no valid or invalid key or import run',JSON.stringify(await call(`${P}/keys`,null,token))===beforeInvalid&&(await call(`${P}/imports`,null,token)).length===invalidRuns);
 
   await page.select('[name=ioFormat]', 'xliff');
@@ -80,8 +80,32 @@ try {
   await pickXliff(`<xliff version="1.2"><file><body><trans-unit id="alpha"><source>Original</source><target state="translated">Replacement</target></trans-unit></body></file></xliff>`);
   await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('XLIFF 1.2'));
   check('corrected single-section 1.2 preview shows one proposed update without changing the stored text', await page.$eval('.notice', e =>
-    e.textContent.includes('would create 0 keys, update 1 translations, 0 unchanged')) && !(await page.$('.error')) &&
+    e.textContent.includes('would create 0 keys, update 1 translation, 0 unchanged')) && !(await page.$('.error')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore);
+
+  const xlfSkipText = '<xliff version="1.2"><file><body><trans-unit id="alpha"><source>Only source</source></trans-unit>' +
+    '<trans-unit id="xliff.saved"><source>Source</source><target>Applied translation</target></trans-unit></body></file></xliff>';
+  const beforeSkipped = JSON.stringify(await call(`${P}/keys`,null,token));
+  await pickXliff(xlfSkipText);
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('1 unit without a target would be skipped'));
+  check('XLIFF preview explains the unit without a target without changing saved keys',
+    await page.$eval('.notice',e=>e.textContent.includes('0 unchanged')) && JSON.stringify(await call(`${P}/keys`,null,token)) === beforeSkipped);
+  await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-xliff-untranslated-preview.png'});
+  await page.setViewport({width:390,height:844});
+  await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-xliff-untranslated-preview-mobile.png'});
+  await page.setViewport({width:1280,height:900});
+  await page.evaluate(text => {
+    const input=document.querySelector('[name=importFile]'),data=new DataTransfer();
+    data.items.add(new File([text],'skipped.xlf',{type:'text/xml'})); input.files=data.files;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  }, xlfSkipText);
+  await page.waitForSelector('[aria-label="xliff.saved in en"]');
+  const afterXliffSkip = await call(`${P}/export/en?flat=true`,null,token);
+  check('XLIFF import receipt distinguishes a skipped unit from the saved translation',
+    await page.$eval('.notice',e=>e.textContent.includes('1 unit without a target was skipped')&&!e.classList.contains('import-warning')) &&
+    afterXliffSkip.alpha === 'Original' && afterXliffSkip['xliff.saved'] === 'Applied translation');
 
   await page.select('[name=ioFormat]', 'ios');
   const iosValue = 'שלום 😀';
@@ -98,7 +122,7 @@ try {
   await iosFile('previewFile', false);
   await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('iOS strings'));
   check('UTF-16BE iOS preview shows one real proposed update and does not write',
-    await page.$eval('.notice', e=> e.textContent.includes('would create 1 keys, update 1 translations')) &&
+    await page.$eval('.notice', e=> e.textContent.includes('would create 1 key, update 1 translation')) &&
     JSON.stringify(await call(`${P}/keys`,null,token)) === iosBefore);
   await page.$eval('.notice', e=>e.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-ios-utf16-preview.png'});
@@ -187,7 +211,7 @@ try {
   });
   await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('nothing imported'));
   check('genuine preview after the guard still shows real counters without changing keys', await page.$eval('.notice', e =>
-    e.textContent.includes('would create 1 keys, update 1 translations, 0 unchanged')) && !(await page.$('.error')) &&
+    e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged')) && !(await page.$('.error')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === keysBeforeMalformed);
   let held,imports=0,reads=0;await page.setRequestInterception(true);page.on('request',req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import/`)){imports++;held=req;return;}if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();});
   const pick=async(delayed)=>page.evaluate(delayed=>{const input=document.querySelector('[name=importFile]');const data=new DataTransfer();const file=new File(['{"scoped":"value"}'],'scope.json',{type:'application/json'});if(delayed)file.arrayBuffer=()=>new Promise(resolve=>{window.releaseImportRead=()=>resolve(new TextEncoder().encode('{"scoped":"value"}').buffer);});data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},delayed);

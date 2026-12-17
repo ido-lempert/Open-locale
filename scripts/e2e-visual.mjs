@@ -1082,7 +1082,7 @@ try {
   writeFileSync(previewJsonFile, JSON.stringify({ 'preview.key': 'preview value ✓' }) + '\n');
   const previewInput = await page.$('input[name=previewFile]');
   await previewInput.uploadFile(previewJsonFile);
-  const previewNotice = await page.waitForFunction(() => (document.body.textContent || '').includes('Preview only - nothing imported: would create 1 keys'), { timeout: 10000 }).then(() => true).catch(() => false);
+  const previewNotice = await page.waitForFunction(() => (document.body.textContent || '').includes('Preview only - nothing imported: would create 1 key'), { timeout: 10000 }).then(() => true).catch(() => false);
   const previewAbsent = await page.evaluate(() => ![...document.querySelectorAll('.grid td.key')].some((el) => el.textContent.includes('preview.key')));
   check('preview import shows would-be counts and writes nothing', previewNotice && previewAbsent, `notice=${previewNotice} absent=${previewAbsent}`);
   await shot('editor-42-import-preview.png');

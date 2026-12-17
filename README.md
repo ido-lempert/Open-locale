@@ -4597,3 +4597,6 @@ Valid supplementary characters are preserved.
 A trailing Java `.properties` continuation marker at EOF is consumed even
 if the file has no final newline, matching the Java reader. Doubled
 backslashes still represent a literal backslash.
+
+The web editor shows XLIFF units without a target separately in single-file
+preview and import receipts. These skipped units do not clear saved text.
