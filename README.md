@@ -4651,6 +4651,8 @@ translation field or sent to the host. Use **Refresh source text** to
 check for updates without replacing target drafts or saving anything.
 Source and target text follow their own writing direction, so a Hebrew
 target can read right-to-left while neighboring English controls stay left-to-right.
+Select a row's **Source** label to collapse or reopen its source text.
+Refreshing the source does not reopen a collapsed row.
 
 The in-context frame can filter the current branch by key name. Filtering
 does not save or discard drafts. Selecting a key on the host page clears

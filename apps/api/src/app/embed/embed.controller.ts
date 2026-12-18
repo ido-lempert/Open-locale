@@ -75,6 +75,8 @@ li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;min-width:9rem}
 li textarea{flex:1;min-width:min(10rem,100%);box-sizing:border-box;padding:.3rem .45rem;font:inherit;border:1px solid #d1d5db;border-radius:6px;resize:vertical}
 li button{padding:.3rem .6rem;font:inherit}
 li .source-preview{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:.25rem .45rem;border-inline-start:2px solid #d1d5db;background:#f9fafb}
+li .source-preview summary{cursor:pointer;font-weight:600}
+li .source-preview:not([open]) .source-value{display:none}
 li .source-value{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 li .st{flex-basis:100%}
 li .st:empty{display:none}
@@ -201,6 +203,7 @@ const FRAME_JS = `(() => {
     keyFilter: '',
     draftsOnly: false,
     missingOnly: false,
+    foldedSources: new Set(),
     saving: new Set(),
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
@@ -422,9 +425,15 @@ const FRAME_JS = `(() => {
       li.innerHTML = '<code></code><textarea rows="2" dir="auto"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
       li.querySelector('code').textContent = key.name;
       if (showSource) {
-        const preview = document.createElement('div');
+        const preview = document.createElement('details');
         preview.className = 'source-preview';
-        const label = document.createElement('strong');
+        preview.open = !state.foldedSources.has(key.id);
+        preview.addEventListener('toggle', () => {
+          if (!preview.isConnected) return;
+          if (preview.open) state.foldedSources.delete(key.id);
+          else state.foldedSources.add(key.id);
+        });
+        const label = document.createElement('summary');
         label.className = 'muted';
         label.textContent = 'Source (' + state.project.baseLocale + ')';
         const value = document.createElement('div');

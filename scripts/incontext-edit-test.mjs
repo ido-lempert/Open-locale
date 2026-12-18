@@ -667,6 +667,18 @@ try {
     await missingFrame.$eval(`${emptySourceRow} .source-value`, el => el.textContent === 'Saved source is empty.') &&
     await missingFrame.$eval(`${emptySourceRow} textarea`, el => el.value === ''));
   await page.screenshot({ path: join(SHOTS, 'frame-source-context.png') });
+  const sourceSummary = `${sourceRow} .source-preview summary`;
+  const hasSourceDisclosure = !!await missingFrame.$(sourceSummary);
+  check('source context can be collapsed per row with the keyboard', hasSourceDisclosure &&
+    await missingFrame.$eval(`${sourceRow} .source-preview`, el => el.open));
+  if (hasSourceDisclosure) {
+    await missingFrame.focus(sourceSummary);
+    await page.keyboard.press('Enter');
+    check('collapsing a source leaves the adjacent source and target field available',
+      await missingFrame.$eval(`${sourceRow} .source-preview`, el => !el.open && el.querySelector('.source-value').getBoundingClientRect().height === 0) &&
+      await missingFrame.$eval(`${emptySourceRow} .source-preview`, el => el.open) &&
+      await missingFrame.$eval(`${sourceRow} textarea`, el => !el.disabled && el.value === ''));
+  }
   const hasRefreshSource = !!await missingFrame.$('#refresh-source');
   check('non-base frame offers a read-only source refresh', hasRefreshSource);
   if (hasRefreshSource) {
@@ -687,6 +699,16 @@ try {
       await missingFrame.$eval(`${sourceRow} textarea`, el => el.value === 'Unsaved target' && el.defaultValue === '') &&
       await missingFrame.$eval(`${sourceRow} .st`, el => el.textContent === 'Unsaved changes') &&
       await missingFrame.$eval('#source-refresh-status', el => el.textContent.includes('Source text refreshed')));
+    if (hasSourceDisclosure) {
+      check('refreshing source keeps a closed preview closed and preserves the target draft',
+        await missingFrame.$eval(`${sourceRow} .source-preview`, el => !el.open) &&
+        await missingFrame.$eval(`${sourceRow} textarea`, el => el.value === 'Unsaved target'));
+      await page.screenshot({ path: join(SHOTS, 'frame-source-collapsed.png') });
+      await missingFrame.focus(sourceSummary);
+      await page.keyboard.press('Space');
+      check('reopening the disclosure shows the refreshed source',
+        await missingFrame.$eval(`${sourceRow} .source-preview`, (el, expected) => el.open && el.querySelector('.source-value').textContent === expected, refreshedSourceText));
+    }
     await page.screenshot({ path: join(SHOTS, 'frame-source-refreshed.png') });
     const rtlDraft = 'שלום וברוכים הבאים (Open-locale)';
     const targetInput = `${sourceRow} textarea`;
