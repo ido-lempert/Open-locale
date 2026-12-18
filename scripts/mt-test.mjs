@@ -313,6 +313,16 @@ try {
   const invalidSkipConfig = await call(`/projects/${pid}/mt/providers/${skipGlossary.id}`, {jwt, method:'PATCH', body:{config:{skipUnmatched:'true'}}});
   check('glossary skip flag must be a boolean and cannot replace its saved configuration', invalidSkipConfig.status === 400 &&
     (await call(`/projects/${pid}/mt/providers`, {jwt})).json.find(provider => provider.id === skipGlossary.id)?.config?.skipUnmatched === true);
+  const blankGlossaryConfig = {skipUnmatched:true,glossary:{he:{'Add another item':' \t\n '}}};
+  const blankProvider = await call(`/projects/${pid}/mt/providers`, {jwt, method:'POST', body:{
+    name:'Blank glossary target fixture', type:'glossary', config:blankGlossaryConfig,
+  }});
+  const blankUpdate = await call(`/projects/${pid}/mt/providers/${skipGlossary.id}`, {jwt, method:'PATCH', body:{config:blankGlossaryConfig}});
+  const afterBlankConfig = (await call(`/projects/${pid}/mt/providers`, {jwt})).json;
+  check('blank glossary targets are rejected during creation and update without changing saved providers',
+    blankProvider.status === 400 && blankUpdate.status === 400 &&
+    !afterBlankConfig.some(provider => provider.name === 'Blank glossary target fixture') &&
+    afterBlankConfig.find(provider => provider.id === skipGlossary.id)?.config?.glossary?.he?.['Save now'] === 'שמור עכשיו');
   const legacyGlossaryKey = (await call(`/projects/${pid}/keys`, {jwt, method:'POST', body:{name:'glossary.legacy-conflict'}})).json.id;
   await call(`/projects/${pid}/keys/${legacyGlossaryKey}/translations`, {jwt, method:'PUT', body:{locale:'en',value:'Save'}});
   const legacyDb = new PrismaClient({datasources:{db:{url}}});
@@ -322,6 +332,12 @@ try {
       providerId:configured.json.id, locale:'he', keyIds:[legacyGlossaryKey],
     }});
     check('legacy conflicting glossary config fails before writing any target row', legacyRun.status === 400 && !await fetchHe(legacyGlossaryKey));
+    await legacyDb.mtProvider.update({where:{id:skipGlossary.id},data:{config:blankGlossaryConfig}});
+    const blankLegacyRun = await call(`/projects/${pid}/mt/pretranslate`, {jwt, method:'POST', body:{
+      providerId:skipGlossary.id, locale:'he', keyIds:[skipKeys[1]],
+    }});
+    check('legacy blank glossary target fails before writing a translation or history', blankLegacyRun.status === 400 &&
+      !await fetchHe(skipKeys[1]) && await legacyDb.translationHistory.count({where:{keyId:skipKeys[1],localeCode:'he'}}) === 0);
   } finally { await legacyDb.$disconnect(); }
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at

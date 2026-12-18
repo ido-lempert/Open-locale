@@ -5,7 +5,7 @@ import { TasksService } from '../tasks/tasks.service';
 import { ProjectsService } from '../projects/projects.service';
 import { ActivityService } from '../activity/activity.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import { driverFor, hasConflictingGlossarySources, hasGlossaryMatches } from './mt.providers';
+import { driverFor, hasBlankGlossaryTargets, hasConflictingGlossarySources, hasGlossaryMatches } from './mt.providers';
 import { CreateMtProviderDto, PretranslateDto, UpdateMtProviderDto, MT_BATCH_CAP } from './dto';
 
 @Injectable()
@@ -22,6 +22,9 @@ export class MtService {
     if (type !== 'glossary') return;
     if (config?.skipUnmatched !== undefined && typeof config.skipUnmatched !== 'boolean') {
       throw new BadRequestException('Glossary skipUnmatched must be true or false');
+    }
+    if (hasBlankGlossaryTargets(config, locale)) {
+      throw new BadRequestException('Glossary translations cannot be blank. Enter a translation or remove the glossary entry.');
     }
     if (hasConflictingGlossarySources(config, locale)) {
       throw new BadRequestException('Glossary sources that match after case, outer whitespace and canonical Unicode normalization must have the same translation within a target locale');

@@ -101,6 +101,18 @@ export function hasConflictingGlossarySources(config: Record<string, unknown>, l
   return locales.some(code => Object.prototype.hasOwnProperty.call(all, code) && glossaryEntries(all[code]) === null);
 }
 
+export function hasBlankGlossaryTargets(config: Record<string, unknown>, locale?: string): boolean {
+  const all = glossaryMap(config);
+  if (!all) return false;
+  const locales = locale === undefined ? Object.keys(all) : [locale];
+  return locales.some(code => {
+    if (!Object.prototype.hasOwnProperty.call(all, code)) return false;
+    const entries = all[code];
+    return !!entries && typeof entries === 'object' && !Array.isArray(entries) &&
+      Object.values(entries).some(target => typeof target === 'string' && target.trim() === '');
+  });
+}
+
 function glossaryForLocale(config: Record<string, unknown>, locale: string) {
   const all = glossaryMap(config);
   return all && Object.prototype.hasOwnProperty.call(all, locale) ? glossaryEntries(all[locale]) : null;

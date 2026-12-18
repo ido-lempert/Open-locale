@@ -4513,7 +4513,8 @@ nothing until the settings are fixed.
 Set `config.skipUnmatched: true` on an offline glossary provider through
 the API to fill only configured matches. Unmatched targets stay unchanged
 and the completed run reports how many it skipped. Omit the flag to keep
-the existing source-copy fallback.
+the existing source-copy fallback. Glossary translations cannot be empty or
+whitespace-only. To remove a match, remove that glossary entry.
 
 ### Import text files from the JavaScript SDK
 

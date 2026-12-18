@@ -1,4 +1,4 @@
-import { driverFor, hasConflictingGlossarySources } from './mt.providers';
+import { driverFor, hasBlankGlossaryTargets, hasConflictingGlossarySources } from './mt.providers';
 
 describe('pseudo driver scoring', () => {
   const driver = driverFor('pseudo')!;
@@ -71,6 +71,16 @@ describe('glossary driver (offline)', () => {
     expect(hasConflictingGlossarySources(ambiguous, 'fr')).toBe(false);
     expect(await driver.translate(['Save'], 'en', 'he', ambiguous)).toEqual(['Save']);
     expect(await driver.translate(['Save'], 'en', 'fr', ambiguous)).toEqual(['Enregistrer']);
+  });
+
+  it('validates blank glossary targets without trimming nonblank translations', async () => {
+    const configured = {glossary:{he:{Save:'שמור', Empty:'', Space:' \t\n\u00a0'}, fr:{Save:'  Enregistrer  '}}};
+    expect(hasBlankGlossaryTargets(configured)).toBe(true);
+    expect(hasBlankGlossaryTargets({glossary:{he:{Empty:''}}})).toBe(true);
+    expect(hasBlankGlossaryTargets({glossary:{he:{Space:' \t\n\u00a0'}}})).toBe(true);
+    expect(hasBlankGlossaryTargets(configured, 'fr')).toBe(false);
+    expect(hasBlankGlossaryTargets(configured, 'toString')).toBe(false);
+    expect(await driver.translate(['Save'], 'en', 'fr', configured)).toEqual(['  Enregistrer  ']);
   });
 
   it('ignores malformed or prototype-polluting config', async () => {
