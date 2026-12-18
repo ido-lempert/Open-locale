@@ -4805,7 +4805,8 @@ never serve an older bundle. Use `ota.latest`
 if you want to manage validators and cache storage yourself.
 
 `client.ota.versionCached(projectId, version, locale, options)` does the same
-for a numbered version. Pass the publication ID if you need to pin the exact
+for a numbered version. Both numbered SDK pulls require a positive 32-bit
+integer, not a numeric string. Pass the publication ID if you need to pin the exact
 publication, since a recreated branch can reuse a version number. Each SDK
 OTA receipt exposes `publicationId` from the server, or `null` when absent.
 Pass the ID from a latest receipt with its `bundle.version` to pin a later

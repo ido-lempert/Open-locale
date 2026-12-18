@@ -43,6 +43,8 @@ async function cachedPull(): Promise<void> {
   void pinned;
   // @ts-expect-error a version must be supplied as a number.
   client.ota.versionCached('project', '1', 'en');
+  // @ts-expect-error numbered manual pulls also require a number.
+  client.ota.version('project', '1', 'en');
   // @ts-expect-error the helper manages the validator itself.
   client.ota.latestCached('project', 'en', { etag: 'custom' });
 }

@@ -154,6 +154,8 @@ export function createClient({ url, token, fetchImpl } = {}) {
   // authenticity signature: an attacker able to replace both body and header
   // (or a compromised server) defeats it. Authenticity comes from TLS plus
   // the read-scope token, not from this digest.
+  const validOtaVersion = value => Number.isInteger(value) && value >= 1 && value <= 2147483647;
+
   async function otaPull(path, etag, scope, onVerified) {
     const res = await doFetch(`${base}${path}`, {
       redirect: 'error',
@@ -197,7 +199,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
       throw new OpenLocaleError(res.status, 'OTA bundle is not valid JSON', path);
     }
     if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle) ||
-        !Number.isSafeInteger(bundle.version) || bundle.version < 1 || bundle.version > 2147483647 ||
+        !validOtaVersion(bundle.version) ||
         typeof bundle.branch !== 'string' || !bundle.translations ||
         typeof bundle.translations !== 'object' || Array.isArray(bundle.translations) ||
         !Object.values(bundle.translations).every(value => typeof value === 'string')) {
@@ -211,7 +213,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
       }
     }
     if (bundle.branch !== (scope.branch || 'main') ||
-        (Object.hasOwn(bundle, 'locale') && bundle.locale !== scope.locale) || (scope.version !== undefined && bundle.version !== Number(scope.version))) {
+        (Object.hasOwn(bundle, 'locale') && bundle.locale !== scope.locale) || (scope.version !== undefined && bundle.version !== scope.version)) {
       throw new OpenLocaleError(res.status, 'OTA bundle does not match requested scope', path);
     }
     onVerified?.(text);
@@ -266,8 +268,13 @@ export function createClient({ url, token, fetchImpl } = {}) {
   };
   const latestPath = (projectId, locale, branch, publicationId, includePluralForms) =>
     `/projects/${pathComponent(projectId)}/ota/latest${branchQuery(branch, { locale, publicationId, includePluralForms: pluralOption(includePluralForms) })}`;
-  const versionPath = (projectId, version, locale, branch, publicationId, includePluralForms) =>
-    `/projects/${pathComponent(projectId)}/ota/${pathComponent(version)}/${pathComponent(locale)}${branchQuery(branch, { publicationId, includePluralForms: pluralOption(includePluralForms) })}`;
+  const versionPath = (projectId, version, locale, branch, publicationId, includePluralForms) => {
+    const path = `/projects/${pathComponent(projectId)}/ota`;
+    if (!validOtaVersion(version)) {
+      throw new OpenLocaleError(0, 'OTA version must be a positive 32-bit integer', path);
+    }
+    return `${path}/${version}/${pathComponent(locale)}${branchQuery(branch, { publicationId, includePluralForms: pluralOption(includePluralForms) })}`;
+  };
 
   async function readCachedBundle(path, scope) {
     const previous = recentBundles.get(path);
@@ -437,13 +444,13 @@ export function createClient({ url, token, fetchImpl } = {}) {
       },
     },
     ota: {
-      /** Latest published bundle for a locale: { notModified, etag, sha256, bundle }. */
+      /** Latest published bundle for a locale. */
       latest: (projectId, locale, { branch, etag, publicationId, includePluralForms } = {}) =>
         otaPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), etag, { branch, locale, publicationId, includePluralForms }),
       latestCached: async (projectId, locale, { branch, publicationId, includePluralForms } = {}) =>
         cachedPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), { branch, locale, publicationId, includePluralForms }),
-      /** A specific immutable version: { notModified, etag, sha256, bundle }. */
-      version: (projectId, version, locale, { branch, etag, publicationId, includePluralForms } = {}) =>
+      /** A specific immutable version. */
+      version: async (projectId, version, locale, { branch, etag, publicationId, includePluralForms } = {}) =>
         otaPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), etag, { branch, version, locale, publicationId, includePluralForms }),
       versionCached: async (projectId, version, locale, { branch, publicationId, includePluralForms } = {}) =>
         cachedPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), { branch, version, locale, publicationId, includePluralForms }),

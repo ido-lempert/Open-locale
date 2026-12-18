@@ -204,4 +204,26 @@ for (const [label, version, ok] of [
   pass('pinned OTA 200 and 304 require a matching publication response header');
 }
 
+{
+  const { client, calls } = fakePull(signed(bundle));
+  const invalidVersions = [undefined, null, '1', true, NaN, Infinity, 0, -1, 1.5, 2147483648, { toString() { return '1'; } }];
+  for (const method of ['version', 'versionCached']) {
+    for (const version of invalidVersions) {
+      await assert.rejects(client.ota[method]('p', version, 'en'), error =>
+        error instanceof OpenLocaleError && error.status === 0 && error.path === '/projects/p/ota' &&
+        /positive 32-bit integer/.test(error.message));
+      assert.equal(calls.length, 0, 'invalid version must not send a fetch');
+    }
+  }
+  pass('both OTA version methods reject invalid inputs before making a request');
+}
+{
+  const version = 2147483647;
+  const { client, calls } = fakePull(signed({ ...bundle, version }));
+  assert.equal((await client.ota.version('p', version, 'en')).bundle.version, version);
+  assert.equal((await client.ota.versionCached('p', version, 'en')).bundle.version, version);
+  assert(calls.every(call => call.url.pathname.endsWith('/ota/2147483647/en')));
+  pass('both OTA version methods accept the highest supported integer');
+}
+
 console.log(`SDK OTA contract ${count} checks passed`);

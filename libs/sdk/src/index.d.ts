@@ -198,8 +198,9 @@ export interface OpenLocaleClient {
     latest: (projectId: string, locale: string, opts?: OtaOptions) => Promise<OtaPull>;
     /** Revalidate the latest bundle before use. Bounded in-memory cache per client; never falls back on errors. */
     latestCached: (projectId: string, locale: string, opts?: OtaCachedOptions) => Promise<OtaCachedPull>;
+    /** Version must be a positive 32-bit integer. */
     version: (projectId: string, version: number, locale: string, opts?: OtaOptions) => Promise<OtaPull>;
-    /** Revalidate a specific version. Optionally pin a publication ID to distinguish a recreated branch. */
+    /** Revalidate a positive 32-bit version. Optionally pin a publication ID to distinguish a recreated branch. */
     versionCached: (projectId: string, version: number, locale: string, opts?: OtaCachedOptions) => Promise<OtaCachedPull>;
   };
   tm: {
