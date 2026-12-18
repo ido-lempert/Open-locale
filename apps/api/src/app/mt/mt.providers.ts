@@ -95,9 +95,9 @@ const glossaryDriver: MtDriver = {
     return texts.map((t) => g.get(t.trim().toLowerCase()) ?? t);
   },
   score(source, translated) {
-    // A pass-through (no glossary hit) is not scored. Only the structural
-    // token check applies to hits, same as the pseudo driver.
-    if (source === translated) return preservedTokens(source).length === 0 ? null : 100;
+    // An unchanged result can be a pass-through or an identical glossary
+    // value. Neither is scored. Copying placeholders is not translation.
+    if (source === translated) return null;
     return pseudoScore(source, translated);
   },
 };

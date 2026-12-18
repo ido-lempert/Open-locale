@@ -4497,6 +4497,13 @@ API37/370, formats, SDK910, permissions, tokens, docs138 pass.
 Visible per-capability table with the PARTIAL and MISSING rows named:
 [docs/COVERAGE.md](docs/COVERAGE.md). 22 FULL / 7 PARTIAL / 1 MISSING. No UI change.
 
+### Offline glossary scores
+
+The glossary provider copies the source text when no match is configured.
+Unchanged results are not scored, even if they contain placeholders. Scores
+on changed glossary results measure token preservation, not translation
+quality. This does not recalculate scores on already saved translations.
+
 ### Import text files from the JavaScript SDK
 
 Use `client.io.importText(projectId, locale, 'xliff', fileText, { branch, dryRun: true })`

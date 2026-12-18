@@ -248,7 +248,7 @@ try {
   } });
   check('admin creates a glossary provider', configured.status === 201 && configured.json?.type === 'glossary');
   const glossaryKeys = [];
-  for (const [name, value] of [['glossary.match', ' SAVE '], ['glossary.miss', 'Keep this source']]) {
+  for (const [name, value] of [['glossary.match', ' SAVE '], ['glossary.miss', 'Keep {name} and %d messages']]) {
     const { json: key } = await call(`/projects/${pid}/keys`, { jwt, method: 'POST', body: { name } });
     glossaryKeys.push(key.id);
     await call(`/projects/${pid}/keys/${key.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value } });
@@ -261,7 +261,9 @@ try {
   const hit = await fetchHe(glossaryKeys[0]);
   const miss = await fetchHe(glossaryKeys[1]);
   check('glossary match persists configured wording', hit?.value === 'שמור');
-  check('glossary miss persists unchanged source text', miss?.value === 'Keep this source');
+  check('glossary miss persists unchanged source text', miss?.value === 'Keep {name} and %d messages');
+  check('glossary misses with placeholders do not inflate structural score counts', miss?.mtScore === null && hit?.mtScore === 100 &&
+    glossaryRun.json?.scored === 1 && glossaryRun.json?.scoreAvg === 100);
   check('both glossary writes are unverified and carry provider provenance', [hit, miss].every(t => t?.status === 'UNVERIFIED' && t?.mtProvider === 'Offline glossary fixture'));
   const preserved = await fetchHe(k4.id);
   check('glossary run leaves the existing human row unchanged', preserved.value === t4.value && preserved.version === t4.version);

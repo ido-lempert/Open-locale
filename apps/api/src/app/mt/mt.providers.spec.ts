@@ -41,6 +41,17 @@ describe('glossary driver (offline)', () => {
     expect(driver.score!('Unknown text', out)).toBeNull();
   });
 
+  it('does not score unchanged text just because it contains placeholders', async () => {
+    const input = 'Unknown {name} has %d items';
+    const [miss] = await driver.translate([input], 'en', 'he', config);
+    const [unchangedHit] = await driver.translate([input], 'en', 'he', {glossary:{he:{[input]:input}}});
+    expect(miss).toBe(input);
+    expect(unchangedHit).toBe(input);
+    expect(driver.score!(input, miss)).toBeNull();
+    expect(driver.score!(input, unchangedHit)).toBeNull();
+    expect(driver.score!('Hello {name}', 'שלום {name}')).toBe(100);
+  });
+
   it('scores a hit that drops a placeholder lower', async () => {
     const [out] = await driver.translate(['Hi {name}'], 'en', 'he', config);
     expect(driver.score!('Hi {name}', out)).toBe(80);
