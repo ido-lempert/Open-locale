@@ -4685,6 +4685,13 @@ editing and keeps unsaved drafts in the frame. After the locale is restored,
 choose **Check locale again** to resume. Checking never saves a draft.
 You can select and copy unsaved text from a paused draft without editing it.
 
+For a host toolbar or an accessible native button separate from the marked
+page text, use `handle.highlightKey('hero.subtitle')` once the frame is ready.
+The method returns `true` when it sends the request, not when the key is found.
+To confirm a match, listen for the `ol:embed` event whose detail has type
+`ol:highlighted`, the requested `key`, and `found: true`. Do not also put
+`data-ol-key` on a button that calls the method, or its click sends twice.
+
 If a host mounts and unmounts the in-context editor, call `handle.destroy()`
 on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing
 the frame. This stops the SDK listeners and releases that handle's outlines.

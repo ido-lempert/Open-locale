@@ -1,0 +1,7 @@
+# 1119: Locate a translation from a host toolbar
+
+- Developer: Add handle.highlightKey(key) to the served host SDK and reuse it for declaratively tagged clicks. The method validates the key, returns whether it sent the existing highlight request, and is disabled after handle destruction. A found result is still reported separately by the frame.
+- Product: Host developers can wire a named native button or toolbar to locate a known key without marking up the page copy or assembling protocol messages. Avoid adding a declarative marker to that same button so it does not dispatch twice.
+- Designer: Inspected the Chrome screenshot. The host button keeps focus after Enter and the corresponding subtitle row is highlighted in the frame. The only visible host control is the fixture's native button; the SDK adds no new DOM markup.
+- Security: Keep the same target origin, strict frame-side allowlist and read-only highlight protocol. Invalid names are rejected locally, no new message type exists, and no translation text or credentials are sent to the host by this method.
+- QA/integration: The baseline failed the new method-existence check. Uncached API build, 51 real protocol checks, and 121 editor checks passed, including exactly one keyboard highlight, retained focus, invalid input with no frame request, and disposal. Declared-key scope, full Compose runtime, deployment and coverage unchanged.

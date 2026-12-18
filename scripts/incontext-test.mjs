@@ -72,12 +72,16 @@ window.addEventListener('message', (e) => {
 // click-to-locate, replies arrive as CustomEvent('ol:embed').
 const sdkPage = (pid) => `<!doctype html><html><body>
 <span data-ol-key="hero.title">Hero title on the page</span>
+<p><button id="locate-subtitle" type="button">Find the subtitle in the editor</button></p>
 <iframe id="ol" src="${EMBED_ORIGIN}/embed/projects/${pid}" width="520" height="600"></iframe>
 <script src="${EMBED_ORIGIN}/embed/host.js"></script>
 <script>
 window.__embedEvents = [];
 window.addEventListener('ol:embed', (e) => window.__embedEvents.push(e.detail));
 window.addEventListener('load', () => { window.__handle = OpenLocaleEmbed.init({ iframe: document.getElementById('ol') }); });
+document.getElementById('locate-subtitle').addEventListener('click', () => {
+  window.__locateSent = window.__handle.highlightKey?.('hero.subtitle');
+});
 </script></body></html>`;
 const nestedPage = (pid) => `<!doctype html><html><body>
 <iframe id="ol" src="${EMBED_ORIGIN}/embed/projects/${pid}" width="520" height="600"></iframe>
@@ -267,6 +271,26 @@ try {
     () => (window.__embedEvents || []).some((d) => d && d.type === 'ol:highlighted' && d.key === 'hero.title' && d.found === true),
     { timeout: 10000 }, ).then(() => true).catch(() => false);
   check('click on a data-ol-key element highlights in the frame (found=true)', sdkHl);
+  const hasHighlightKey = await page.evaluate(() => typeof window.__handle.highlightKey === 'function');
+  check('host SDK offers an explicit highlightKey action for a custom control', hasHighlightKey);
+  if (hasHighlightKey) {
+    await page.focus('#locate-subtitle');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__embedEvents.some(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle'), { timeout: 8000 });
+    const sdkFrame = page.frames().find(f => f.url().includes(`/embed/projects/${pid}`));
+    check('keyboard activation of a host button locates one key without changing host focus',
+      await page.$eval('#locate-subtitle', el => document.activeElement === el && !el.hasAttribute('data-ol-key') &&
+        window.__locateSent === true && window.__embedEvents.filter(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle' && e.found).length === 1) &&
+      await sdkFrame.$eval('li.hl code', el => el.textContent === 'hero.subtitle'));
+    if (shots) await page.screenshot({ path: join(shots, 'host-sdk-highlight-key.png') });
+    let invalidReads = 0;
+    const watchInvalid = request => { if (request.url() === API + '/projects/' + pid) invalidReads++; };
+    page.on('request', watchInvalid);
+    const rejected = await page.evaluate(() => [undefined, 42, '', 'a'.repeat(501)].every(key => window.__handle.highlightKey(key) === false));
+    await new Promise(resolve => setTimeout(resolve, 350));
+    page.off('request', watchInvalid);
+    check('highlightKey rejects invalid names before contacting the frame', rejected && invalidReads === 0);
+  }
   const before = await page.evaluate(() => getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle);
   const marked = await page.evaluate(() => ({ n: window.__handle.markKeys(true), style: getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle }));
   const unmarked = await page.evaluate(() => { window.__handle.markKeys(false); return getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle; });
@@ -317,12 +341,13 @@ try {
       window.__embedEvents.length = 0;
       // A disposed handle must not send or return messages.
       handle.send({ type: 'ol:ping' });
-      return { ready: handle.isReady(), outline: getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle };
+      return { ready: handle.isReady(), outline: getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle,
+        highlightRejected: handle.highlightKey?.('hero.subtitle') !== true };
     });
     await page.click('span[data-ol-key]');
     await new Promise(resolve => setTimeout(resolve, 850));
     check('destroy removes owned outlines and stops clicks and replies',
-      !detached.ready && detached.outline !== 'dashed' && detachedReads === 0 && await page.evaluate(() => window.__embedEvents.length === 0));
+      !detached.ready && detached.highlightRejected && detached.outline !== 'dashed' && detachedReads === 0 && await page.evaluate(() => window.__embedEvents.length === 0));
     page.off('request', countReads);
     if (shots) await page.screenshot({ path: join(shots, 'host-sdk-disposed.png') });
     await page.evaluate(() => {
