@@ -4800,12 +4800,16 @@ frame turns off **Only missing** on success so the newer draft stays visible.
 SDK `client.ota.latestCached(projectId, locale, options)` manages a bounded,
 per-client in-memory cache for the latest OTA bundle. Every call revalidates
 with the server. The helper reuses a verified bundle only when both the ETag
-and SHA-256 match; HTTP errors never serve an older bundle. Use `ota.latest`
+and SHA-256 match and the reported publication ID is unchanged; HTTP errors
+never serve an older bundle. Use `ota.latest`
 if you want to manage validators and cache storage yourself.
 
 `client.ota.versionCached(projectId, version, locale, options)` does the same
 for a numbered version. Pass the publication ID if you need to pin the exact
-publication, since a recreated branch can reuse a version number.
+publication, since a recreated branch can reuse a version number. Each SDK
+OTA receipt exposes `publicationId` from the server, or `null` when absent.
+Pass the ID from a latest receipt with its `bundle.version` to pin a later
+version pull.
 
 Both authenticated OTA pull endpoints accept `includePluralForms=true`.
 The opt-in response adds `pluralForms` for the selected locale, alongside

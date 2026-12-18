@@ -50,6 +50,7 @@ const signed = data => {
   const { client } = fakePull({ body, headers });
   const result = await client.ota.latest('p', 'en');
   assert.equal(result.etag, null);
+  assert.equal(result.publicationId, null);
   pass('OTA fresh bundle without ETag resolves etag null');
 }
 
@@ -76,6 +77,7 @@ const signed = data => {
   const result = await client.ota.latest('p', 'en');
   assert.equal(result.etag, null);
   assert.equal(result.sha256, null);
+  assert.equal(result.publicationId, null);
   pass('OTA 304 without headers resolves etag and digest null');
 }
 

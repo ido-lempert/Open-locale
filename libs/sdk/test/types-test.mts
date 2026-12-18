@@ -31,6 +31,8 @@ const client = createClient({ url: 'https://example.invalid', token: 'test-only'
 async function cachedPull(): Promise<void> {
   const result = await client.ota.latestCached('project', 'en', { publicationId: 'pub-1', includePluralForms: true });
   const other: string | undefined = result.bundle.pluralForms?.greeting?.other;
+  const publicationId: string | null = result.publicationId;
+  if (publicationId) void client.ota.versionCached('project', result.bundle.version, 'en', { publicationId });
   void other;
   // @ts-expect-error the SDK accepts a boolean and encodes the query value.
   client.ota.latest('project', 'en', { includePluralForms: 'true' });
@@ -57,7 +59,8 @@ async function otaNarrowing(): Promise<void> {
   if (result.notModified) {
     const etag: string | null = result.etag;
     const sha: string | null = result.sha256;
-    void etag; void sha;
+    const publicationId: string | null = result.publicationId;
+    void etag; void sha; void publicationId;
     // @ts-expect-error a 304 carries no bundle to read.
     result.bundle.version;
   } else {
@@ -72,9 +75,9 @@ async function otaNarrowing(): Promise<void> {
 }
 
 // @ts-expect-error a fresh result without a bundle is not a valid OtaPull.
-const noBundle: OtaPull = { notModified: false, etag: null, sha256: 'x' };
+const noBundle: OtaPull = { notModified: false, etag: null, sha256: 'x', publicationId: null };
 // @ts-expect-error a 304 result cannot carry a bundle.
-const cachedBundle: OtaPull = { notModified: true, etag: null, sha256: null, bundle: { version: 1, branch: 'main', translations: {} } };
+const cachedBundle: OtaPull = { notModified: true, etag: null, sha256: null, publicationId: null, bundle: { version: 1, branch: 'main', translations: {} } };
 void noBundle; void cachedBundle;
 
 function queryOptions(): void {

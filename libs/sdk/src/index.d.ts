@@ -156,16 +156,18 @@ export interface OtaBundle {
 }
 /** Bundle pull options with SDK-managed revalidation. */
 export interface OtaCachedOptions extends BranchOpts { publicationId?: string; includePluralForms?: boolean; }
-export type OtaCachedPull = { revalidated: boolean; etag: string | null; sha256: string; bundle: OtaBundle };
+/** Publication ID is null when the server does not expose it. */
+export type OtaCachedPull = { revalidated: boolean; etag: string | null; sha256: string; publicationId: string | null; bundle: OtaBundle };
 /**
  * Selected response ETag is null when absent. A 304 has no bundle: the SDK
  * confirms any requested publication ID but cannot verify body bytes on a 304.
  * It returns the response digest header so the caller can compare it against
  * the copy it holds. A fresh pull always carries a verified digest and bundle.
+ * Publication ID comes from the response header, or is null when absent.
  */
 export type OtaPull =
-  | { notModified: true; etag: string | null; sha256: string | null; bundle?: never }
-  | { notModified: false; etag: string | null; sha256: string; bundle: OtaBundle };
+  | { notModified: true; etag: string | null; sha256: string | null; publicationId: string | null; bundle?: never }
+  | { notModified: false; etag: string | null; sha256: string; publicationId: string | null; bundle: OtaBundle };
 export interface OpenLocaleClient {
   request: (path: string, opts?: RequestOptions) => Promise<any>;
   projects: {

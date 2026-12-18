@@ -51,6 +51,22 @@ const he = publication('שלום', 'he');
   console.log('PASS mismatched 304 makes one unconditional refresh');
 }
 {
+  const ids = ['first-publication', 'second-publication', 'second-publication'];
+  const validators = [];
+  const client = clientFor(async (_url, opts) => {
+    validators.push(opts.headers['If-None-Match']);
+    const headers = { ...en.headers, 'x-openlocale-publication-id': ids[validators.length - 1] };
+    return validators.length === 2 ? notModified(headers) : response({ ...en, headers });
+  });
+  const first = await client.ota.latestCached('p', 'en');
+  const refreshed = await client.ota.latestCached('p', 'en');
+  assert.deepEqual(validators, [undefined, en.headers.etag, undefined], 'changed publication ID forces an unconditioned pull');
+  assert.equal(first.publicationId, 'first-publication');
+  assert.equal(refreshed.publicationId, 'second-publication');
+  assert.equal(refreshed.revalidated, false);
+  console.log('PASS conflicting publication identity on 304 refreshes instead of reusing bytes');
+}
+{
   let status = 200, calls = 0;
   const client = clientFor(async () => {
     calls++;

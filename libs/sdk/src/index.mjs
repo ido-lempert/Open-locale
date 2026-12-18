@@ -163,14 +163,15 @@ export function createClient({ url, token, fetchImpl } = {}) {
       cache: 'no-store',
     });
     const sha256 = res.headers.get('x-openlocale-bundle-sha256');
+    const publicationId = res.headers.get('x-openlocale-publication-id') || null;
     const confirmPublication = () => {
-      if (scope.publicationId != null && res.headers.get('x-openlocale-publication-id') !== scope.publicationId) {
+      if (scope.publicationId != null && publicationId !== scope.publicationId) {
         throw new OpenLocaleError(res.status, 'OTA response did not confirm the requested publication', path);
       }
     };
     if (res.status === 304) {
       confirmPublication();
-      return { notModified: true, etag: res.headers.get('etag'), sha256 };
+      return { notModified: true, etag: res.headers.get('etag'), sha256, publicationId };
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (!res.ok) {
@@ -214,7 +215,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
       throw new OpenLocaleError(res.status, 'OTA bundle does not match requested scope', path);
     }
     onVerified?.(text);
-    return { notModified: false, etag: res.headers.get('etag'), sha256, bundle };
+    return { notModified: false, etag: res.headers.get('etag'), sha256, publicationId, bundle };
   }
 
   const branchQuery = (branch, extra = {}) => {
@@ -274,14 +275,14 @@ export function createClient({ url, token, fetchImpl } = {}) {
     const fetchVerified = etag => otaPull(path, etag, scope, verifiedText => { text = verifiedText; });
     try {
       let result = await fetchVerified(previous?.etag);
-      if (result.notModified && previous && result.etag === previous.etag && result.sha256 === previous.sha256) {
+      if (result.notModified && previous && result.etag === previous.etag && result.sha256 === previous.sha256 && result.publicationId === previous.publicationId) {
         rememberBundle(path, previous);
         return { ...previous, revalidated: true };
       }
       if (result.notModified && previous) result = await fetchVerified(undefined);
       if (result.notModified) throw new OpenLocaleError(304, 'OTA cached bundle could not be confirmed', path);
       recentBundles.delete(path);
-      const entry = { etag: result.etag, sha256: result.sha256, text };
+      const entry = { etag: result.etag, sha256: result.sha256, publicationId: result.publicationId, text };
       // Retain a small set of validated snapshots, not arbitrary validators or
       // large bodies. The next call still revalidates access with the server.
       if (text.length <= 1_000_000 && /^(?:W\/)?"[!#-~]+"$/.test(entry.etag ?? '')) {

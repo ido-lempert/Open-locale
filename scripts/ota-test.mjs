@@ -212,6 +212,8 @@ try {
   const reusedSdkPull = await cachedClient.ota.latestCached(pid, 'he');
   check('SDK cache reuses a matching real 304 for its own verified bundle', !firstCachedSdkPull.revalidated &&
     reusedSdkPull.revalidated && reusedSdkPull.bundle.version === 1 && reusedSdkPull.bundle.translations['app.title'] === 'כותרת');
+  check('SDK unpinned latest exposes the same publication ID on fresh and revalidated receipts',
+    firstCachedSdkPull.publicationId === p1.id && reusedSdkPull.publicationId === p1.id);
   const other = (await call('/auth/signup', { method: 'POST', body: { email: `otao${Date.now()}@t.dev`, password: 'pass1234', displayName: 'out' } })).json;
   check('non-member cannot pull (404/403)', [403, 404].includes((await call(`/projects/${pid}/ota/latest?locale=en`, { jwt: other.accessToken })).status));
 

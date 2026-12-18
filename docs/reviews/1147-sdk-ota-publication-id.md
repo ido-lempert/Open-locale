@@ -1,0 +1,7 @@
+# 1147: Return the publication ID on SDK OTA pulls
+
+- Developer: Read the ID from the selected response, not the requested pin. Both manual and cached pulls report it on fresh and revalidated results; servers that do not expose the header return null. A managed cache hit now needs agreement on publication ID as well as ETag and digest. On a changed ID, refresh the body once instead of reusing it.
+- Product: Apps can discover the ID on an ordinary latest pull and pin that exact publication on a subsequent numbered pull. This distinguishes a recreated branch that reuses a version number. Missing IDs still work for unpinned reads; explicit pins still require a matching header.
+- Designer: SDK result and README example workflow only; no visual changes. The declared type is nullable so callers handle a server that does not expose the ID.
+- Security: The ID is a receipt from the authenticated HTTPS/API response, not a signature. No API, token, server-cache or worker changes. Existing scope and digest checks remain, and cache errors still do not return older data.
+- QA/integration: The previous SDK failed the new changed-ID cache probe by reusing without a refresh. Passed 178 SDK checks, strict SDK and root type checks, package export checks, and 184 local PostgreSQL/API checks including real cross-origin Chrome. Chrome reads the ID from an unpinned latest pull, uses it for the next version pull, and verifies consistent IDs on the manual and managed 200/304 pairs. No CDN, native SDK, Compose or coverage change.

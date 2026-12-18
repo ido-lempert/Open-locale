@@ -39,7 +39,8 @@ export async function verifyPinnedSdkCors({ origin, apiOrigin, token, project, p
   try {
     const page = await browser.newPage();
     const endpoint = `${apiOrigin}/api/projects/${project}/ota/1/en?publicationId=${pin}`;
-    const allowed = new Set([origin + '/', origin + '/index.mjs', origin + '/render.mjs', origin + '/favicon.ico', endpoint]);
+    const unpinned = `${apiOrigin}/api/projects/${project}/ota/latest?locale=en`;
+    const allowed = new Set([origin + '/', origin + '/index.mjs', origin + '/render.mjs', origin + '/favicon.ico', endpoint, unpinned]);
     const seen = [];
     await page.setRequestInterception(true);
     page.on('request', req => allowed.has(req.url()) ? req.continue() : req.abort());
@@ -50,21 +51,24 @@ export async function verifyPinnedSdkCors({ origin, apiOrigin, token, project, p
     const result = await page.evaluate(async ({ apiOrigin, token, project, pin }) => {
       const { createClient } = await import('/index.mjs');
       const client = createClient({ url: apiOrigin, token });
-      const pinOption = { publicationId: pin };
+      const discovered = await client.ota.latest(project, 'en');
+      if (!discovered.publicationId) throw new Error('Latest pull did not expose a publication ID');
+      const pinOption = { publicationId: discovered.publicationId };
       const first = await client.ota.version(project, 1, 'en', pinOption);
       const second = await client.ota.version(project, 1, 'en', { ...pinOption, etag: first.etag });
       const initial = await client.ota.versionCached(project, 1, 'en', pinOption);
       const revalidated = await client.ota.versionCached(project, 1, 'en', pinOption);
       return {
         crossOrigin: apiOrigin !== location.origin,
-        manual: !first.notModified && second.notModified && !('bundle' in second) &&
+        discovered: discovered.publicationId === pin && discovered.bundle.version === 1,
+        manual: first.publicationId === pin && second.publicationId === pin && !first.notModified && second.notModified && !('bundle' in second) &&
           first.bundle.translations['app.title'] === 'Title' && first.etag !== null && first.etag === second.etag &&
           /^[a-f0-9]{64}$/.test(first.sha256) && first.sha256 === second.sha256,
-        managed: !initial.revalidated && revalidated.revalidated && revalidated.sha256 === first.sha256 &&
+        managed: initial.publicationId === pin && revalidated.publicationId === pin && !initial.revalidated && revalidated.revalidated && revalidated.sha256 === first.sha256 &&
           revalidated.bundle.translations['app.title'] === 'Title',
       };
     }, { apiOrigin, token, project, pin });
-    assert.deepEqual(result, { crossOrigin: true, manual: true, managed: true });
+    assert.deepEqual(result, { crossOrigin: true, discovered: true, manual: true, managed: true });
     assert.deepEqual(seen, [200, 304, 200, 304]);
   } finally {
     await browser.close();
