@@ -83,7 +83,7 @@ li .row-footer{display:flex;flex-basis:100%;flex-wrap:wrap;align-items:center;ga
 li .row-footer:has(.st:empty):has(.discard[hidden]){display:none}
 li .st:empty{display:none}
 .conflict{background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:.4rem .5rem;width:100%;font-size:.85rem}
-.conflict .cur{font-style:italic}
+.conflict .cur{margin:.25rem 0 .45rem;padding:.25rem .4rem;background:#fff;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 form{display:flex;flex-direction:column;gap:.6rem;max-width:260px;margin-top:.5rem}
 .signin-field{display:flex;flex-direction:column;gap:.18rem}
 .signin-field label{font-size:.9rem;font-weight:600}
@@ -689,9 +689,9 @@ const FRAME_JS = `(() => {
         st.textContent = '';
         const box = document.createElement('div');
         box.className = 'conflict';
-        box.innerHTML = '<strong>Conflict:</strong> this translation changed on the server. Current value: <span class="cur"></span>' +
+        box.innerHTML = '<strong>Conflict:</strong> this translation changed on the server. Current value:<div class="cur" dir="auto"></div>' +
           '<div><button type="button" class="use-latest">Use latest</button> <button type="button" class="overwrite">Overwrite with my text</button></div>';
-        box.querySelector('.cur').textContent = current == null || current === '' ? '(empty)' : current;
+        box.querySelector('.cur').textContent = current == null ? '(no text available)' : current === '' ? '(saved empty)' : current;
         box.querySelector('.use-latest').addEventListener('click', () => {
           setTranslationValue(input, current || '');
           rememberTranslation(key, current, currentVersion || 0, currentRowId || null);

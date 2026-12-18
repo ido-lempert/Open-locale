@@ -4659,6 +4659,9 @@ any unsaved drafts before reloading.
 For a missing target with source text, **Use source as draft** fills the
 local draft. It does not replace any saved translation or existing draft,
 and does not write until you choose **Save**.
+When a save conflicts with a server edit, the current server text keeps its
+line breaks and writing direction in a separate preview. A saved empty
+translation has its own label. The draft stays in the target field.
 
 The in-context frame can filter the current branch by key name. When editing
 another locale, search also matches the loaded source text, even when its

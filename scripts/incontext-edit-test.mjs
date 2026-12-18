@@ -454,17 +454,27 @@ try {
 
   // Conflict: server moves on after the frame loaded (frame holds version 4;
   // write v5 directly via API), then the frame saves -> conflict UI.
-  await call(`/projects/${pid}/keys/${k1.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Server moved', expectedVersion: savedT.version } });
+  const serverConflictText = 'שלום וברוכים הבאים\n  Server moved to <line two> & friends';
+  await call(`/projects/${pid}/keys/${k1.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: serverConflictText, expectedVersion: savedT.version } });
   await frame.evaluate((sel) => {
     const input = document.querySelector(sel + ' textarea');
     input.value = 'My conflicting text';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   }, rowSel(k1.id));
   await frame.evaluate((sel) => document.querySelector(sel + ' .save').click(), rowSel(k1.id));
   await frame.waitForFunction((sel) => !!document.querySelector(sel + ' .conflict'), { timeout: 8000 }, rowSel(k1.id));
   const conflictText = await frame.evaluate((sel) => document.querySelector(sel + ' .conflict').textContent, rowSel(k1.id));
   check('conflict UI shows the true current server value', conflictText.includes('Server moved'), conflictText.slice(0, 120));
+  check('conflict preview preserves the server line breaks and writing direction without changing the draft',
+    await frame.$eval(rowSel(k1.id), (row, expected) => {
+      const preview = row.querySelector('.conflict .cur');
+      const style = getComputedStyle(preview);
+      return preview.textContent === expected && preview.children.length === 0 && style.whiteSpace === 'pre-wrap' &&
+        style.direction === 'rtl' && getComputedStyle(row.querySelector('.overwrite')).direction === 'ltr' &&
+        row.querySelector('textarea').value === 'My conflicting text';
+    }, serverConflictText));
   const stillServer = (await call(`/projects/${pid}/keys?branch=main`, { jwt })).json.find((k) => k.id === k1.id);
-  check('conflicted save did NOT overwrite the server value', stillServer.translations.find((t) => t.localeCode === 'en').value === 'Server moved');
+  check('conflicted save did NOT overwrite the server value', stillServer.translations.find((t) => t.localeCode === 'en').value === serverConflictText);
   await page.screenshot({ path: join(SHOTS, 'frame-03-conflict.png') });
   await frame.evaluate((sel) => document.querySelector(sel + ' .overwrite').click(), rowSel(k1.id));
   await frame.waitForFunction((sel) => document.querySelector(sel + ' .st')?.textContent === 'Saved', { timeout: 8000 }, rowSel(k1.id));
@@ -563,11 +573,13 @@ try {
   await frameB.evaluate(() => {
     const input = document.querySelector('li[data-key-id] textarea');
     input.value = 'stale frame write';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .save').click());
   await frameB.waitForFunction(() => !!document.querySelector('li[data-key-id] .conflict'), { timeout: 8000 });
   const abaConflict = await frameB.evaluate(() => document.querySelector('li[data-key-id] .conflict').textContent);
-  check('frame ABA conflict shows the recreated current value', abaConflict.includes('Current value: (empty)'), abaConflict.slice(0, 120));
+  check('frame ABA conflict identifies the recreated value as saved empty', abaConflict.includes('Current value:') &&
+    await frameB.$eval('.conflict .cur', el => el.textContent === '(saved empty)'), abaConflict.slice(0, 120));
   check('frame ABA conflict did NOT overwrite the recreated row', (await trB()).value === '');
   await page.screenshot({ path: join(SHOTS, 'frame-05-aba.png') });
   await frameB.evaluate(() => document.querySelector('li[data-key-id] .use-latest').click());
