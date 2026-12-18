@@ -806,6 +806,35 @@ try {
       await missingFrame.$eval('#missing-filter', b => b.getAttribute('aria-pressed') === 'false') &&
       await missingFrame.$eval('#draft-filter', b => b.getAttribute('aria-pressed') === 'false') &&
       await missingFrame.$eval('li.hl textarea', el => el.value === ''));
+    const reset = await missingFrame.$('#clear-filters');
+    check('clear filters is offered on demand', Boolean(reset) && await reset.evaluate(el => el.hidden));
+    if (reset) {
+      const savedEmptyInput = 'li.hl textarea';
+      const trackFilterRequest = request => filterRequests.push(request.url());
+      const filterRequests = [];
+      page.on('request', trackFilterRequest);
+      await missingFrame.type(savedEmptyInput, 'Keep this local draft');
+      await missingFrame.click('#missing-filter');
+      await missingFrame.click('#draft-filter');
+      await missingFrame.type('#key-filter', 'no such key');
+      check('clear filters appears alongside a combined search with no matching keys',
+        await visible() === '' && await reset.evaluate(el => !el.hidden && !el.disabled));
+      await page.screenshot({ path: join(SHOTS, 'frame-clear-filters-before.png') });
+      await reset.focus();
+      await page.keyboard.press('Enter');
+      check('one keyboard action clears all filters, restores focus and preserves the draft without a request',
+        await visible() === 'page.missing,page.saved_empty' &&
+        await missingFrame.$eval('#key-filter', el => el.value === '' && document.activeElement === el) &&
+        await missingFrame.$eval('#missing-filter', el => el.getAttribute('aria-pressed') === 'false') &&
+        await missingFrame.$eval('#draft-filter', el => el.getAttribute('aria-pressed') === 'false' && el.textContent.includes('(1)')) &&
+        await missingFrame.$eval('#key-filter-status', el => el.textContent === 'Filters cleared. 2 of 2 keys') &&
+        await reset.evaluate(el => el.hidden) &&
+        await missingFrame.$eval(savedEmptyInput, el => el.value === 'Keep this local draft' && el.defaultValue === '') &&
+        filterRequests.length === 0);
+      await page.screenshot({ path: join(SHOTS, 'frame-clear-filters-after.png') });
+      page.off('request', trackFilterRequest);
+      await missingFrame.$eval(savedEmptyInput, el => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    }
     await missingFrame.click('#missing-filter');
     await missingFrame.type(`li[data-key-id="${missingKey}"] textarea`, 'Saved in Hebrew');
     await missingFrame.focus(`li[data-key-id="${missingKey}"] .save`);

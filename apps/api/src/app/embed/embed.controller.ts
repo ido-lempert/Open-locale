@@ -309,6 +309,11 @@ const FRAME_JS = `(() => {
     const status = document.getElementById('key-filter-status');
     if (!status) return;
     const query = state.keyFilter.trim().toLowerCase();
+    const reset = document.getElementById('clear-filters');
+    const resetHidden = !(query || state.draftsOnly || state.missingOnly);
+    const resetHadFocus = document.activeElement === reset;
+    reset.hidden = resetHidden;
+    if (resetHidden && resetHadFocus) document.getElementById('key-filter').focus({ preventScroll: true });
     let visible = 0;
     let focusHidden = false;
     for (const row of rows) {
@@ -398,6 +403,7 @@ const FRAME_JS = `(() => {
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
         '<button id="missing-filter" type="button" aria-pressed="false">Only missing</button>' +
+        '<button id="clear-filters" type="button" hidden>Clear filters</button>' +
         '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
       (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
         '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
@@ -576,6 +582,13 @@ const FRAME_JS = `(() => {
       filter.value = state.keyFilter;
       filter.disabled = locked;
       filter.addEventListener('input', () => { state.keyFilter = filter.value; filterKeys(); });
+      const reset = document.getElementById('clear-filters');
+      reset.disabled = locked;
+      reset.addEventListener('click', () => {
+        if (!reset.isConnected || reset.disabled || reset.hidden) return;
+        clearKeyFilters('Filters cleared.');
+        filter.focus({ preventScroll: true });
+      });
       const drafts = document.getElementById('draft-filter');
       drafts.disabled = locked;
       drafts.addEventListener('click', () => {

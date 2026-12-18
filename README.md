@@ -4686,6 +4686,7 @@ restores the last loaded or saved value for that row without writing anything.
 is not a save and does not survive reloading the page.
 Choose **Only missing** to see keys with no saved translation in the edit
 locale. A saved empty string is not missing. The filters can be combined.
+Use **Clear filters** to reset search and both toggles without changing drafts.
 If you keep editing a missing translation while a save is running, the
 frame turns off **Only missing** on success so the newer draft stays visible.
 
