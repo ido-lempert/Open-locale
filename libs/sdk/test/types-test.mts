@@ -92,7 +92,7 @@ function queryOptions(): void {
   // @ts-expect-error row identity alone cannot guard a write.
   client.translations.put('project', 'key', 'en', 'items', { expectedRowId: 'row' });
   // @ts-expect-error unknown query options are rejected.
-  client.keys.list('project', { branch: 'main', locale: 'en' });
+  client.keys.list('project', { branch: 'main', cursor: 'next' });
 }
 
 function requestSurface(): void {
@@ -108,6 +108,10 @@ function requestSurface(): void {
   void summary.then(row => row.importId?.toUpperCase());
   // @ts-expect-error audit history is project-wide, not a branch option
   client.io.listImportRuns('project', { branch: 'preview' });
+  const filters: KeysListOptions = {branch:'preview', locale:'he', tag:'release', status:'REVIEWED', valueSearch:'שלום', valueMatch:'exact'};
+  void client.keys.list('project', filters);
+  // @ts-expect-error the saved-value search mode is contains or exact
+  client.keys.list('project', { valueMatch: 'fuzzy' });
   const preview: Promise<ImportSummary> = client.io.importText('project', 'en', 'xliff', '<xliff></xliff>', { branch: 'preview', dryRun: true });
   void preview;
   // @ts-expect-error JSON imports go through importEntries

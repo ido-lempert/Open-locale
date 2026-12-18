@@ -196,4 +196,17 @@ await assert.rejects(async () => client.io.listImportRuns('..'), {name:'OpenLoca
 assert.equal(seen, recentRunRequest);
 pass('import history is a read-only project-wide request with an encoded project ID');
 
+await client.keys.list('p', {branch:'feature', search:'key.', tag:'launch', status:'READY FOR QA', locale:'he', valueSearch:nasty, valueMatch:'exact'});
+assert.deepEqual(query(), [['branch','feature'], ['search','key.'], ['tag','launch'], ['status','READY FOR QA'],
+  ['locale','he'], ['valueSearch',nasty], ['valueMatch','exact']], 'key query keeps all saved-value filters');
+assert.equal(seen.url.hash, '');
+pass('key query sends literal saved-value, status, tag and locale filters');
+const lastFilteredKeyRequest = seen;
+for (const options of [{valueSearch:'text'}, {status:'REVIEWED'}, {valueMatch:'exact',locale:'he'},
+  {valueSearch:'',locale:'he'}, {tag:''}, {status:'',locale:'en'}, {valueSearch:'text',valueMatch:'fuzzy',locale:'en'}]) {
+  await assert.rejects(async () => client.keys.list('p', options), {name:'OpenLocaleError',status:0});
+  assert.equal(seen, lastFilteredKeyRequest);
+}
+pass('incomplete key filters cannot silently turn into a broader request');
+
 console.log(`SDK query contract ${count} checks passed`);

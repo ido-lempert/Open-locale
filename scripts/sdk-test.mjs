@@ -905,6 +905,21 @@ try {
   const unknownRunProject = await observer.io.listImportRuns('00000000-0000-4000-8000-000000000000').catch(e => e);
   check('SDK import history preserves a server rejection instead of returning an empty list',
     unknownRunProject instanceof OpenLocaleError && unknownRunProject.status === 404);
+  const sdkSearchRow = (await ol.keys.list(proj.id, {branch:'sdk-branch', search:textKey}))[0];
+  const sdkSearchStatus = sdkSearchRow.translations.find(row => row.localeCode === 'he').status;
+  const tagResult = await call(`/projects/${proj.id}/keys/${sdkSearchRow.id}/tags`, {token:a.accessToken, method:'PATCH', body:{tags:['sdk-checkpoint']}});
+  const sdkMatchFilters = {branch:'sdk-branch', tag:'sdk-checkpoint', locale:'he', status:sdkSearchStatus, valueSearch:'שלום'};
+  const sdkMatchRows = await ol.keys.list(proj.id, sdkMatchFilters);
+  check('SDK saved-value filters combine branch, locale, tag and status on the real API', tagResult.status === 200 &&
+    sdkMatchRows.length === 1 && sdkMatchRows[0].id === sdkSearchRow.id &&
+    (await ol.keys.list(proj.id, {...sdkMatchFilters, locale:'en'})).length === 0 &&
+    (await ol.keys.list(proj.id, {...sdkMatchFilters, branch:'main'})).length === 0 &&
+    (await ol.keys.list(proj.id, {...sdkMatchFilters, tag:'unrelated'})).length === 0 &&
+    (await ol.keys.list(proj.id, {...sdkMatchFilters, status:sdkSearchStatus === 'REVIEWED' ? 'UNVERIFIED' : 'REVIEWED'})).length === 0);
+  check('SDK exact saved value matches full text but not a substring',
+    (await ol.keys.list(proj.id, {...sdkMatchFilters, valueMatch:'exact'})).length === 0 &&
+    (await ol.keys.list(proj.id, {...sdkMatchFilters, valueMatch:'exact', valueSearch:'שלום & ברוכים הבאים'}))
+      .some(row => row.id === sdkSearchRow.id));
 
   const injectedLocale = 'he?branch=sdk-branch#';
   for (const [label, run] of [

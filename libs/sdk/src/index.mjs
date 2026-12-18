@@ -216,8 +216,23 @@ export function createClient({ url, token, fetchImpl } = {}) {
       get: (projectId) => request(`/projects/${pathComponent(projectId)}`),
     },
     keys: {
-      list: (projectId, { search, branch } = {}) =>
-        request(`/projects/${pathComponent(projectId)}/keys${branchQuery(branch, { search })}`),
+      list: (projectId, { search, branch, tag, status, locale, valueSearch, valueMatch } = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/keys`;
+        // The API ignores an empty filter or a status without a locale. Do
+        // not silently broaden a request that supplied those constraints.
+        if ((tag !== undefined && (typeof tag !== 'string' || !tag.trim())) ||
+            (status !== undefined && (typeof status !== 'string' || !status.trim())) ||
+            (valueSearch !== undefined && (typeof valueSearch !== 'string' || valueSearch.length === 0))) {
+          throw new OpenLocaleError(0, 'tag, status and valueSearch must be non-empty strings when specified', path);
+        }
+        if ((status !== undefined || valueSearch !== undefined) && (typeof locale !== 'string' || !locale.trim())) {
+          throw new OpenLocaleError(0, 'status and valueSearch filters require a locale', path);
+        }
+        if (valueMatch !== undefined && (valueSearch === undefined || (valueMatch !== 'contains' && valueMatch !== 'exact'))) {
+          throw new OpenLocaleError(0, 'valueMatch must be contains or exact and requires valueSearch', path);
+        }
+        return request(`${path}${branchQuery(branch, { search, tag, status, locale, valueSearch, valueMatch })}`);
+      },
       create: (projectId, name, { description, branch, isPlural } = {}) =>
         request(`/projects/${pathComponent(projectId)}/keys${branchQuery(branch)}`, { method: 'POST', body: { name, description, branch, isPlural } }),
     },

@@ -12,7 +12,19 @@ export declare class OpenLocaleError extends Error {
   constructor(status: number, message: string, path: string);
 }
 export interface BranchOpts { branch?: string; }
-export interface KeysListOptions extends BranchOpts { search?: string; }
+export interface KeysListOptions extends BranchOpts {
+  /** Filter by key name. */
+  search?: string;
+  tag?: string;
+  /** Status of the saved translation in locale; requires locale. */
+  status?: string;
+  /** Locale for the saved status and value filters, not a projection of result rows. */
+  locale?: string;
+  /** Search saved base values in locale; requires locale. */
+  valueSearch?: string;
+  /** Defaults to contains; requires valueSearch when specified. */
+  valueMatch?: 'contains' | 'exact';
+}
 export interface KeyCreateOptions extends BranchOpts { description?: string; isPlural?: boolean; }
 export type TranslationPutOptions = BranchOpts & {
   /** Locale-specific forms for a plural key, including `other`. Omit to preserve stored forms. */

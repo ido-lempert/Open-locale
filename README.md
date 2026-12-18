@@ -4509,6 +4509,12 @@ to read up to 50 recent project-wide runs, newest first. Match the `importId`
 returned by a write with the `id` in the list. Previews do not create runs,
 and the history is not filtered by branch.
 
+`client.keys.list(projectId, { branch, search, tag, locale, status, valueSearch, valueMatch })`
+can combine key-name, key-tag, and saved-translation filters. Provide `locale`
+with `status` or `valueSearch`. `valueSearch` matches saved base values, not
+drafts or separate plural forms; `valueMatch` defaults to `contains` and can
+be `exact`. Matching rows still include their loaded translations.
+
 ### In-context host key markers
 Host script can outline data-ol-key elements (markKeys) so editors see what is
 editable; presentational only. Coverage row 26 stays PARTIAL (no automatic
