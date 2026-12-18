@@ -4503,6 +4503,10 @@ The glossary provider copies the source text when no match is configured.
 Unchanged results are not scored, even if they contain placeholders. Scores
 on changed glossary results measure token preservation, not translation
 quality. This does not recalculate scores on already saved translations.
+Sources that differ only by case or outer whitespace must use the same
+translation within a target locale. Conflicting glossary settings are
+rejected; a run using older conflicting settings for that locale writes
+nothing until the settings are fixed.
 
 ### Import text files from the JavaScript SDK
 

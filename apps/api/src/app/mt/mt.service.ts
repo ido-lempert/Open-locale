@@ -5,7 +5,7 @@ import { TasksService } from '../tasks/tasks.service';
 import { ProjectsService } from '../projects/projects.service';
 import { ActivityService } from '../activity/activity.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import { driverFor } from './mt.providers';
+import { driverFor, hasConflictingGlossarySources } from './mt.providers';
 import { CreateMtProviderDto, PretranslateDto, UpdateMtProviderDto, MT_BATCH_CAP } from './dto';
 
 @Injectable()
@@ -18,6 +18,12 @@ export class MtService {
     private readonly tasks: TasksService,
   ) {}
 
+  private assertGlossarySources(type: string, config: Record<string, unknown>, locale?: string) {
+    if (type === 'glossary' && hasConflictingGlossarySources(config, locale)) {
+      throw new BadRequestException('Glossary sources that differ only by case or outer whitespace must have the same translation within a target locale');
+    }
+  }
+
   async listProviders(userId: string, projectId: string) {
     await this.projects.getFor(userId, projectId);
     return this.prisma.mtProvider.findMany({ where: { projectId }, orderBy: { createdAt: 'asc' } });
@@ -25,6 +31,7 @@ export class MtService {
 
   async createProvider(userId: string, projectId: string, dto: CreateMtProviderDto) {
     await this.projects.requireAdmin(userId, projectId);
+    this.assertGlossarySources(dto.type, dto.config ?? {});
     try {
       return await this.prisma.mtProvider.create({
         data: { projectId, name: dto.name, type: dto.type, config: (dto.config ?? {}) as Prisma.InputJsonValue, enabled: dto.enabled ?? true },
@@ -41,6 +48,7 @@ export class MtService {
     await this.projects.requireAdmin(userId, projectId);
     const provider = await this.prisma.mtProvider.findFirst({ where: { id: providerId, projectId } });
     if (!provider) throw new NotFoundException('Provider not found');
+    if (dto.config !== undefined) this.assertGlossarySources(provider.type, dto.config);
     try {
       return await this.prisma.mtProvider.update({
         where: { id: provider.id },
@@ -85,6 +93,8 @@ export class MtService {
     if (!provider.enabled) throw new BadRequestException(`Provider '${provider.name}' is disabled`);
     const driver = driverFor(provider.type);
     if (!driver) throw new BadRequestException(`Provider type '${provider.type}' has no installed driver`);
+    const providerConfig = (provider.config ?? {}) as Record<string, unknown>;
+    this.assertGlossarySources(provider.type, providerConfig, dto.locale);
 
     const branchName = dto.branch ?? 'main';
     const branch = await this.prisma.branch.findFirst({ where: { projectId, name: branchName } });
@@ -114,7 +124,7 @@ export class MtService {
     }
 
     const translated = work.length
-      ? await driver.translate(work.map((w) => w.source), sourceLocale, dto.locale, (provider.config ?? {}) as Record<string, unknown>)
+      ? await driver.translate(work.map((w) => w.source), sourceLocale, dto.locale, providerConfig)
       : [];
     // Provider confidence per pair; null when the driver does not score.
     const scores: (number | null)[] = work.map((w, i) => (driver.score ? driver.score(w.source, translated[i]) : null));

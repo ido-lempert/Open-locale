@@ -4,6 +4,7 @@
 // Run: node scripts/mt-test.mjs (requires: nx build api)
 import { execFileSync, spawn } from 'node:child_process';
 import EmbeddedPostgres from 'embedded-postgres';
+import { PrismaClient } from '@prisma/client';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -242,11 +243,22 @@ try {
   check('plural key is skipped, not half-filled', pluralRun.json.translated === 0 && pluralRun.json.skippedPlural === 1, JSON.stringify(pluralRun.json));
   const tPlural = (await call(`/projects/${pid}/keys?branch=main`, { jwt })).json.find((k) => k.id === kpl.id).translations.find((t) => t.localeCode === 'he');
   check('skipped plural row has no value, forms or provenance', !tPlural || (tPlural.value === '' && !tPlural.pluralForms && (tPlural.mtScore === null || tPlural.mtScore === undefined)), JSON.stringify(tPlural));
+  const ambiguousGlossaryConfig = {glossary:{he:{Save:'Option one',' SAVE ':'Option two'}}};
+  const ambiguousGlossary = await call(`/projects/${pid}/mt/providers`, {jwt, method:'POST', body:{
+    name:'Ambiguous offline glossary fixture', type:'glossary', config:ambiguousGlossaryConfig,
+  }});
+  const providersAfterAmbiguous = await call(`/projects/${pid}/mt/providers`, {jwt});
+  check('glossary rejects conflicting sources that normalize to the same lookup key before saving',
+    ambiguousGlossary.status === 400 && !providersAfterAmbiguous.json.some(provider => provider.name === 'Ambiguous offline glossary fixture'));
   // Offline glossary fills use configured values and keep unmatched source text.
   const configured = await call(`/projects/${pid}/mt/providers`, { jwt, method: 'POST', body: {
-    name: 'Offline glossary fixture', type: 'glossary', config: { glossary: { he: { Save: 'שמור' } } },
+    name: 'Offline glossary fixture', type: 'glossary', config: { glossary: { he: { Save: 'שמור', ' SAVE ': 'שמור' } } },
   } });
   check('admin creates a glossary provider', configured.status === 201 && configured.json?.type === 'glossary');
+  const rejectedGlossaryChange = await call(`/projects/${pid}/mt/providers/${configured.json.id}`, {jwt, method:'PATCH', body:{config:ambiguousGlossaryConfig}});
+  const afterGlossaryChange = await call(`/projects/${pid}/mt/providers`, {jwt});
+  check('conflicting glossary update is rejected without replacing the saved config', rejectedGlossaryChange.status === 400 &&
+    afterGlossaryChange.json.find(provider => provider.id === configured.json.id)?.config?.glossary?.he?.Save === 'שמור');
   const glossaryKeys = [];
   for (const [name, value] of [['glossary.match', ' SAVE '], ['glossary.miss', 'Keep {name} and %d messages']]) {
     const { json: key } = await call(`/projects/${pid}/keys`, { jwt, method: 'POST', body: { name } });
@@ -269,6 +281,16 @@ try {
   check('glossary run leaves the existing human row unchanged', preserved.value === t4.value && preserved.version === t4.version);
   const repeated = await runGlossary();
   check('re-running the glossary does not change filled rows', repeated.json?.translated === 0 && repeated.json?.skippedExisting === 3);
+  const legacyGlossaryKey = (await call(`/projects/${pid}/keys`, {jwt, method:'POST', body:{name:'glossary.legacy-conflict'}})).json.id;
+  await call(`/projects/${pid}/keys/${legacyGlossaryKey}/translations`, {jwt, method:'PUT', body:{locale:'en',value:'Save'}});
+  const legacyDb = new PrismaClient({datasources:{db:{url}}});
+  try {
+    await legacyDb.mtProvider.update({where:{id:configured.json.id},data:{config:ambiguousGlossaryConfig}});
+    const legacyRun = await call(`/projects/${pid}/mt/pretranslate`, {jwt, method:'POST', body:{
+      providerId:configured.json.id, locale:'he', keyIds:[legacyGlossaryKey],
+    }});
+    check('legacy conflicting glossary config fails before writing any target row', legacyRun.status === 400 && !await fetchHe(legacyGlossaryKey));
+  } finally { await legacyDb.$disconnect(); }
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

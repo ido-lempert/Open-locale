@@ -72,27 +72,40 @@ const pseudoDriver: MtDriver = {
 
 // Offline glossary / translation-memory driver. Config shape:
 //   { glossary: { "<target locale>": { "<source text>": "<translation>" } } }
-// Lookup is exact after trim and case-fold. A miss returns the source text
-// unchanged (never invented) and score() reports null for it, so callers can
-// tell a real hit from a pass-through. No network, no keys.
-function glossaryFor(config: Record<string, unknown>, targetLocale: string): Map<string, string> {
-  const out = new Map<string, string>();
+// Lookup is exact after trim and case-fold. An unchanged result is not
+// scored. No network, no keys.
+const glossaryKey = (text: string): string => text.trim().toLowerCase();
+
+function glossaryMap(config: Record<string, unknown>): Record<string, unknown> | null {
   const all = config?.glossary;
-  if (!all || typeof all !== 'object' || Array.isArray(all)) return out;
-  if (!Object.prototype.hasOwnProperty.call(all, targetLocale)) return out;
-  const entries = (all as Record<string, unknown>)[targetLocale];
+  return all && typeof all === 'object' && !Array.isArray(all) ? all as Record<string, unknown> : null;
+}
+
+function glossaryEntries(entries: unknown): Map<string, string> | null {
+  const out = new Map<string, string>();
   if (!entries || typeof entries !== 'object' || Array.isArray(entries)) return out;
-  for (const [k, v] of Object.entries(entries as Record<string, unknown>)) {
-    if (typeof v === 'string') out.set(k.trim().toLowerCase(), v);
+  for (const [source, target] of Object.entries(entries)) {
+    if (typeof target !== 'string') continue;
+    const key = glossaryKey(source);
+    if (out.has(key) && out.get(key) !== target) return null;
+    out.set(key, target);
   }
   return out;
+}
+
+export function hasConflictingGlossarySources(config: Record<string, unknown>, locale?: string): boolean {
+  const all = glossaryMap(config);
+  if (!all) return false;
+  const locales = locale === undefined ? Object.keys(all) : [locale];
+  return locales.some(code => Object.prototype.hasOwnProperty.call(all, code) && glossaryEntries(all[code]) === null);
 }
 
 const glossaryDriver: MtDriver = {
   type: 'glossary',
   async translate(texts, _sourceLocale, targetLocale, config) {
-    const g = glossaryFor(config, targetLocale);
-    return texts.map((t) => g.get(t.trim().toLowerCase()) ?? t);
+    const all = glossaryMap(config);
+    const g = all && Object.prototype.hasOwnProperty.call(all, targetLocale) ? glossaryEntries(all[targetLocale]) : null;
+    return texts.map(t => g?.get(glossaryKey(t)) ?? t);
   },
   score(source, translated) {
     // An unchanged result can be a pass-through or an identical glossary

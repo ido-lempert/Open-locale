@@ -1,4 +1,4 @@
-import { driverFor } from './mt.providers';
+import { driverFor, hasConflictingGlossarySources } from './mt.providers';
 
 describe('pseudo driver scoring', () => {
   const driver = driverFor('pseudo')!;
@@ -55,6 +55,15 @@ describe('glossary driver (offline)', () => {
   it('scores a hit that drops a placeholder lower', async () => {
     const [out] = await driver.translate(['Hi {name}'], 'en', 'he', config);
     expect(driver.score!('Hi {name}', out)).toBe(80);
+  });
+
+  it('treats differently translated aliases as conflicting only within their target locale', async () => {
+    const ambiguous = {glossary:{he:{Save:'one',' SAVE ':'two'}, fr:{Save:'Enregistrer',' SAVE ':'Enregistrer'}}};
+    expect(hasConflictingGlossarySources(ambiguous)).toBe(true);
+    expect(hasConflictingGlossarySources(ambiguous, 'he')).toBe(true);
+    expect(hasConflictingGlossarySources(ambiguous, 'fr')).toBe(false);
+    expect(await driver.translate(['Save'], 'en', 'he', ambiguous)).toEqual(['Save']);
+    expect(await driver.translate(['Save'], 'en', 'fr', ambiguous)).toEqual(['Enregistrer']);
   });
 
   it('ignores malformed or prototype-polluting config', async () => {
