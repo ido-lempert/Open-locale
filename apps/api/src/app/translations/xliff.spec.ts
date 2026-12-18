@@ -207,6 +207,17 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff('<xliff><file target-language="he"/></xliff>', 'he')).toEqual({ rows: [], rejected: 0, skipped: 0 });
   });
 
+  it('requires any body wrapper to close and contain all translation units', () => {
+    const unit = '<trans-unit id="k"><source>s</source><target>T</target></trans-unit>';
+    for (const body of [`<body>${unit}`, `${unit}</body>`, `<body>${unit}</body></body>`,
+      `<body>${unit}</body>${unit}`, `<header>${unit}</header><body/>`, `<body>${unit}<body/></body>`]) {
+      expect(parseXliff(`<xliff><file>${body}</file></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    expect(parseXliff(`<xliff><file><header/><body>${unit}</body \t></file></xliff>`))
+      .toEqual({ rows: [['k', 'T']], rejected: 0, skipped: 0 });
+    expect(parseXliff(`<xliff><file>${unit}</file></xliff>`)).toEqual({ rows: [['k', 'T']], rejected: 0, skipped: 0 });
+  });
+
   it('requires one complete XLIFF root before reading translation units', () => {
     const unit = '<trans-unit id="k"><source>s</source><target>t</target></trans-unit>';
     for (const text of [`<xliff>${unit}`, `<xliff>${unit}</xliff>trailing text`,

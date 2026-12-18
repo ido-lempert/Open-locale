@@ -39,6 +39,27 @@ const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifi
 // Unsupported constructs that must never be dropped silently.
 const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|x|bpt|ept|ph|it|sub|prop|note|context-group|count-group)\b/;
 
+// A legacy unit list may omit wrappers. When present, a wrapper must be
+// unique and complete and may not leave translation units outside it.
+function unwrapUnitContainer(text: string, tag: 'file' | 'body') {
+  const name = String.raw`<${tag}(?=[ \t\r\n/>]|$)`;
+  const starts = text.matchAll(new RegExp(name, 'g'));
+  const first = starts.next().value;
+  if (!starts.next().done) return null;
+  const boundaries = trackXmlRecordBoundaries(text, tag);
+  if (!first) return boundaries.allConsumed() ? { text, attrs: null } : null;
+  const match = new RegExp(String.raw`${name}([^<>]*?)(?:\/>|>([\s\S]*?)<\/${tag}[ \t\r\n]*>)`, 'y');
+  match.lastIndex = first.index;
+  const wrapper = match.exec(text);
+  if (!wrapper) return null;
+  boundaries.consume(wrapper[2] !== undefined);
+  if (!boundaries.allConsumed() ||
+      !trackXmlRecordBoundaries(text.slice(0, wrapper.index), 'trans-unit').allConsumed() ||
+      !trackXmlRecordBoundaries(text.slice(match.lastIndex), 'trans-unit').allConsumed()) return null;
+  const attrs = readXmlAttributes(wrapper[1]);
+  return attrs ? { text: wrapper[2] ?? '', attrs } : null;
+}
+
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
   rows: [string, string][]; rejected: number; skipped: number; targetLanguageMismatch?: 'file' | 'target';
 } {
@@ -70,31 +91,16 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     // Nested group structure anywhere in the file is unsupported.
     return { rows, rejected: 1, skipped: 0 };
   }
-  // The flat store cannot associate units with different file sections.
-  // When a file wrapper is present, require it to close and contain all units.
-  const fileStarts = text.matchAll(/<file(?=[ \t\r\n/>]|$)/g);
-  const firstFile = fileStarts.next().value;
-  if (!fileStarts.next().done) return { rows, rejected: 1, skipped: 0 };
-  const fileBoundaries = trackXmlRecordBoundaries(text, 'file');
-  const filePattern = /<file(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/file[ \t\r\n]*>)/y;
-  filePattern.lastIndex = firstFile?.index ?? 0;
-  const file = firstFile ? filePattern.exec(text) : null;
-  if (file) fileBoundaries.consume(file[2] !== undefined);
-  if (!fileBoundaries.allConsumed()) return { rows, rejected: 1, skipped: 0 };
-  if (file) {
-    const before = text.slice(0, file.index);
-    const after = text.slice(file.index + file[0].length);
-    if (!trackXmlRecordBoundaries(before, 'trans-unit').allConsumed() ||
-        !trackXmlRecordBoundaries(after, 'trans-unit').allConsumed()) return { rows, rejected: 1, skipped: 0 };
-    const attrs = readXmlAttributes(file[1]);
-    if (!attrs) return { rows, rejected: 1, skipped: 0 };
-    const targetLanguage = attrs.get('target-language');
-    if (targetLanguage !== undefined && expectedTargetLanguage !== undefined &&
-        xmlUnescape(targetLanguage).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
-      return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: 'file' };
-    }
-    text = file[2] ?? '';
+  const file = unwrapUnitContainer(text, 'file');
+  if (!file) return { rows, rejected: 1, skipped: 0 };
+  const targetLanguage = file.attrs?.get('target-language');
+  if (targetLanguage !== undefined && expectedTargetLanguage !== undefined &&
+      xmlUnescape(targetLanguage).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
+    return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: 'file' };
   }
+  const unitBody = unwrapUnitContainer(file.text, 'body');
+  if (!unitBody) return { rows, rejected: 1, skipped: 0 };
+  text = unitBody.text;
   const boundaries = trackXmlRecordBoundaries(text, 'trans-unit');
   const seen = new Set<string>();
   for (const m of text.matchAll(UNIT_RE)) {

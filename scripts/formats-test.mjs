@@ -667,6 +667,14 @@ try {
   const xlFileWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:xlUnclosedFile});
   check('XLIFF with an unclosed file wrapper rejects preview and import without saved changes',
     xlFilePreview.status === 400 && xlFileWrite.status === 400 && JSON.stringify(await emptySourceExport()) === JSON.stringify(xlBeforeFile));
+  const xlOutsideBody = {xliff:'<xliff version="1.2"><file target-language="he">' +
+    '<body><trans-unit id="xliff.eol"><source>Source</source><target>Do not replace</target></trans-unit></body>' +
+    '<trans-unit id="xliff.outside-body"><source>Source</source><target>Do not create</target></trans-unit></file></xliff>'};
+  const xlBeforeBody = await emptySourceExport();
+  const xlBodyPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:xlOutsideBody});
+  const xlBodyWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:xlOutsideBody});
+  check('XLIFF with a translation unit outside its body rejects preview and import without saved changes',
+    xlBodyPreview.status === 400 && xlBodyWrite.status === 400 && JSON.stringify(await emptySourceExport()) === JSON.stringify(xlBeforeBody));
   const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlGroup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><group id="g"><trans-unit id="xliff.grouped"><source>s</source><target>should not land</target></trans-unit></group></body></file></xliff>' } });
   const xlAfterGroup = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
