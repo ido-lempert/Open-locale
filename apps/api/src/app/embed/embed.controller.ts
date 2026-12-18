@@ -83,6 +83,7 @@ li .row-footer{display:flex;flex-basis:100%;flex-wrap:wrap;align-items:center;ga
 li .row-footer:has(.st:empty):has(.discard[hidden]){display:none}
 li .st:empty{display:none}
 .conflict{background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:.4rem .5rem;width:100%;font-size:.85rem}
+.conflict-title{margin:0 0 .15rem;font:inherit;font-weight:700}
 .conflict .cur{margin:.25rem 0 .45rem;padding:.25rem .4rem;background:#fff;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 form{display:flex;flex-direction:column;gap:.6rem;max-width:260px;margin-top:.5rem}
 .signin-field{display:flex;flex-direction:column;gap:.18rem}
@@ -689,7 +690,8 @@ const FRAME_JS = `(() => {
         st.textContent = '';
         const box = document.createElement('div');
         box.className = 'conflict';
-        box.innerHTML = '<strong>Conflict:</strong> this translation changed on the server. Current value:<div class="cur" dir="auto"></div>' +
+        box.innerHTML = '<h2 class="conflict-title" tabindex="-1">Translation conflict</h2>' +
+          '<div>This translation changed on the server. Current value:</div><div class="cur" dir="auto"></div>' +
           '<div><button type="button" class="use-latest">Use latest</button> <button type="button" class="overwrite">Overwrite with my text</button></div>';
         box.querySelector('.cur').textContent = current == null ? '(no text available)' : current === '' ? '(saved empty)' : current;
         const useLatest = box.querySelector('.use-latest');
@@ -711,6 +713,12 @@ const FRAME_JS = `(() => {
         // again before any write is attempted.
         box.querySelector('.overwrite').addEventListener('click', () => { saveRow(li, { version: currentVersion || 0, rowId: currentRowId || null }); });
         li.appendChild(box);
+        // Disabling a focused Save can leave focus on the body. Announce the
+        // result at the row, but never take focus back from another control.
+        if (saveHadFocus && li.isConnected && !li.hidden && !state.withdrawn && document.hasFocus() &&
+            (document.activeElement === document.body || document.activeElement === saveButton)) {
+          box.querySelector('.conflict-title').focus();
+        }
       } else if (e.status === 403) {
         st.textContent = 'No write access for ' + state.editLocale; st.className = 'error st';
       } else {

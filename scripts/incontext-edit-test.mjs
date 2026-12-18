@@ -461,7 +461,8 @@ try {
     input.value = 'My conflicting text';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, rowSel(k1.id));
-  await frame.evaluate((sel) => document.querySelector(sel + ' .save').click(), rowSel(k1.id));
+  await frame.focus(rowSel(k1.id) + ' .save');
+  await page.keyboard.press('Enter');
   await frame.waitForFunction((sel) => !!document.querySelector(sel + ' .conflict'), { timeout: 8000 }, rowSel(k1.id));
   const conflictText = await frame.evaluate((sel) => document.querySelector(sel + ' .conflict').textContent, rowSel(k1.id));
   check('conflict UI shows the true current server value', conflictText.includes('Server moved'), conflictText.slice(0, 120));
@@ -475,7 +476,11 @@ try {
     }, serverConflictText));
   const stillServer = (await call(`/projects/${pid}/keys?branch=main`, { jwt })).json.find((k) => k.id === k1.id);
   check('conflicted save did NOT overwrite the server value', stillServer.translations.find((t) => t.localeCode === 'en').value === serverConflictText);
+  const focusedConflict = await frame.$eval(rowSel(k1.id), row => document.activeElement === row.querySelector('.conflict-title'));
   await page.screenshot({ path: join(SHOTS, 'frame-03-conflict.png') });
+  await page.keyboard.press('Tab');
+  check('keyboard save focuses the conflict summary, then Tab reaches the first choice', focusedConflict &&
+    await frame.$eval(rowSel(k1.id), row => document.activeElement === row.querySelector('.use-latest')));
   await frame.evaluate((sel) => document.querySelector(sel + ' .overwrite').click(), rowSel(k1.id));
   await frame.waitForFunction((sel) => document.querySelector(sel + ' .st')?.textContent === 'Saved', { timeout: 8000 }, rowSel(k1.id));
   const resolved = (await call(`/projects/${pid}/keys?branch=main`, { jwt })).json.find((k) => k.id === k1.id);
@@ -575,9 +580,16 @@ try {
     input.value = 'stale frame write';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await frameB.evaluate(() => document.querySelector('li[data-key-id] .save').click());
+  await frameB.evaluate(() => {
+    const save = document.querySelector('li[data-key-id] .save');
+    save.focus();
+    save.click();
+    document.querySelector('#key-filter').focus();
+  });
   await frameB.waitForFunction(() => !!document.querySelector('li[data-key-id] .conflict'), { timeout: 8000 });
   const abaConflict = await frameB.evaluate(() => document.querySelector('li[data-key-id] .conflict').textContent);
+  check('a delayed conflict does not move focus back after the translator moves on',
+    await frameB.$eval('#key-filter', el => document.activeElement === el));
   check('frame ABA conflict identifies the recreated value as saved empty', abaConflict.includes('Current value:') &&
     await frameB.$eval('.conflict .cur', el => el.textContent === '(saved empty)'), abaConflict.slice(0, 120));
   check('frame ABA conflict did NOT overwrite the recreated row', (await trB()).value === '');
