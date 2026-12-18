@@ -33,6 +33,13 @@ export interface KeyComment {
   mentions: { commentId: string; userId: string; user: { id: string; displayName: string; email: string } }[];
 }
 export interface KeyCommentOptions { /** Includes key-wide comments as well as this locale. */ locale?: string; }
+export type ScreenshotMimeType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+export interface KeyScreenshot {
+  id: string; filename: string; mimeType: ScreenshotMimeType; byteSize: number; createdAt: string;
+  uploader: { displayName: string; email: string } | null;
+}
+export interface ScreenshotDownload { mimeType: ScreenshotMimeType; bytes: Uint8Array; }
+
 
 export type TranslationPutOptions = BranchOpts & {
   /** Locale-specific forms for a plural key, including `other`. Omit to preserve stored forms. */
@@ -159,6 +166,10 @@ export interface OpenLocaleClient {
     list: (projectId: string, opts?: KeysListOptions) => Promise<ProjectKeyListRow[]>;
     /** Up to 200 comments in creation order, including any one-level replies. */
     listComments: (projectId: string, keyId: string, opts?: KeyCommentOptions) => Promise<KeyComment[]>;
+    /** Read the screenshot list without fetching any image bodies. */
+    listScreenshots: (projectId: string, keyId: string) => Promise<KeyScreenshot[]>;
+    /** Download the original image bytes and media type. */
+    downloadScreenshot: (projectId: string, keyId: string, screenshotId: string) => Promise<ScreenshotDownload>;
     create: (projectId: string, name: string, opts?: KeyCreateOptions) => Promise<ProjectKey>;
   };
   translations: {

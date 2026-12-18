@@ -389,4 +389,26 @@ for (const locale of ['', '  ', null, 42]) {
 }
 pass('SDK comment reads encode scope and never silently broaden an invalid locale filter');
 
+assert.equal(typeof client.keys.listScreenshots, 'function', 'SDK exposes key screenshot reads');
+await client.keys.listScreenshots('p/a','key#1');
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/keys/key%231/screenshots');
+assert.equal(seen.options.method, 'GET');
+assert.equal(seen.options.body, undefined);
+const pngSignature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 73, 69, 78, 68, 0, 0, 0, 0);
+let shotResponse = {body:pngSignature, type:'image/png', length:'20'};
+const screenshotClient = createClient({url:'https://example.invalid', token:'test-only', fetchImpl:async (url, options) => {
+  seen = {url:new URL(url), options};
+  return new Response(shotResponse.body, {headers:{'content-type':shotResponse.type, 'content-length':shotResponse.length}});
+}});
+assert.deepEqual(await screenshotClient.keys.downloadScreenshot('p/a','key#1','file/a'), {mimeType:'image/png', bytes:pngSignature});
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/keys/key%231/screenshots/file%2Fa');
+assert.equal(seen.options.method, 'GET');
+assert.equal(seen.options.body, undefined);
+for (const response of [{body:'invalid',type:'text/html',length:'7'}, {body:'not PNG',type:'image/png',length:'7'},
+  {body:pngSignature,type:'image/png',length:'21'}]) {
+  shotResponse = response;
+  await assert.rejects(() => screenshotClient.keys.downloadScreenshot('p','key','shot'), {name:'OpenLocaleError',status:200});
+}
+pass('SDK screenshot reads preserve scope and reject unsupported, mislabeled or incomplete image responses');
+
 console.log(`SDK query contract ${count} checks passed`);

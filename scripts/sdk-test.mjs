@@ -250,6 +250,20 @@ try {
   const sdkMissingCommentKey = await sdkCommentReader.keys.listComments(proj.id, '00000000-0000-4000-8000-000000000000').catch(e => e);
   check('SDK comment list preserves an unknown key error instead of showing an empty thread',
     sdkMissingCommentKey instanceof OpenLocaleError && sdkMissingCommentKey.status === 404);
+  const sdkShotBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
+  const sdkShotForm = new FormData();
+  sdkShotForm.append('file', new Blob([sdkShotBytes], {type:'image/png'}), 'sdk-context.png');
+  const sdkShotUpload = await fetch(`${API}/projects/${proj.id}/keys/${key.id}/screenshots`, {
+    method:'POST', headers:{Authorization:`Bearer ${a.accessToken}`}, body:sdkShotForm,
+  });
+  const sdkShot = await sdkShotUpload.json();
+  const sdkShots = await sdkCommentReader.keys.listScreenshots(proj.id, key.id);
+  const sdkImage = await sdkCommentReader.keys.downloadScreenshot(proj.id, key.id, sdkShot.id);
+  check('read-scoped SDK lists screenshot metadata and downloads the exact stored image bytes', sdkShotUpload.status === 201 &&
+    sdkShots.some(row => row.id === sdkShot.id && row.filename === 'sdk-context.png' && row.byteSize === sdkShotBytes.length && !('data' in row)) &&
+    sdkImage.mimeType === 'image/png' && Buffer.from(sdkImage.bytes).equals(sdkShotBytes));
+  const sdkWrongShot = await sdkCommentReader.keys.downloadScreenshot(proj.id, '00000000-0000-4000-8000-000000000000', sdkShot.id).catch(e => e);
+  check('SDK screenshot download cannot return an image for the wrong key', sdkWrongShot instanceof OpenLocaleError && sdkWrongShot.status === 404);
 
   for (const [label, method, suffix, body] of [
     ['update', 'PATCH', '', { name: 'must-not-save' }], ['delete', 'DELETE', '', undefined],

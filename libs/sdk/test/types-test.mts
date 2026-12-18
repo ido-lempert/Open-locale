@@ -14,6 +14,8 @@ import {
   type ImportSummary,
   type ImportRun,
   type KeyComment,
+  type KeyScreenshot,
+  type ScreenshotDownload,
   type BundleImportSummary,
   type TranslationMemorySuggestions,
   type KeysListOptions,
@@ -106,6 +108,10 @@ function requestSurface(): void {
   void bad;
   const comments: Promise<KeyComment[]> = client.keys.listComments('project', 'key', {locale:'he'});
   void comments.then(rows => rows[0]?.parentId);
+  const shots: Promise<KeyScreenshot[]> = client.keys.listScreenshots('project', 'key');
+  const picture: Promise<ScreenshotDownload> = client.keys.downloadScreenshot('project', 'key', 'shot');
+  void shots;
+  void picture.then(file => file.bytes[0]);
   // @ts-expect-error the key selects its branch; comment reads do not take branch options
   client.keys.listComments('project', 'key', {branch:'preview'});
   const summary: Promise<ImportSummary> = client.io.importEntries('project', 'en', { key: 'value' });

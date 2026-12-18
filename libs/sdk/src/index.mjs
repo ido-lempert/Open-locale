@@ -65,6 +65,23 @@ function hasBundleEnvelope(bytes) {
     u32(0) === 0x04034b50 && u32(directoryOffset) === 0x02014b50;
 }
 
+const SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
+const SCREENSHOT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+// Consistent with the API's cheap format checks; does not decode the image.
+function hasScreenshotEnvelope(bytes, mimeType) {
+  const at = (offset, ...signature) => offset >= 0 && signature.every((byte, i) => bytes[offset + i] === byte);
+  const end = bytes.length;
+  if (mimeType === 'image/png') {
+    return end >= 20 && at(0, 137, 80, 78, 71, 13, 10, 26, 10) && at(end - 8, 73, 69, 78, 68);
+  }
+  if (mimeType === 'image/jpeg') return end >= 5 && at(0, 255, 216, 255) && at(end - 2, 255, 217);
+  if (mimeType === 'image/gif') return end >= 14 && at(0, 71, 73, 70, 56) && (bytes[4] === 55 || bytes[4] === 57) && bytes[5] === 97 && bytes[end - 1] === 59;
+  if (mimeType === 'image/webp') return end >= 12 && at(0, 82, 73, 70, 70) && at(8, 87, 69, 66, 80) &&
+    new DataView(bytes.buffer, bytes.byteOffset, end).getUint32(4, true) + 8 === end;
+  return false;
+}
+
 const IMPORT_COUNTERS = ['keysCreated', 'translationsUpserted', 'unchangedSkipped', 'failed'];
 const IMPORT_TERMINAL_STATES = new Set(['COMPLETED', 'PARTIAL', 'FAILED']);
 const BUNDLE_IMPORT_UNCONFIRMED = 'Bundle import outcome could not be confirmed. Check import history before retrying.';
@@ -318,6 +335,28 @@ export function createClient({ url, token, fetchImpl } = {}) {
           throw new OpenLocaleError(0, 'Comment locale must be a non-empty string when specified', path);
         }
         return request(`${path}${branchQuery(undefined, { locale })}`);
+      },
+      /** Read screenshot metadata without retrieving image bytes. */
+      listScreenshots: (projectId, keyId) =>
+        request(`/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/screenshots`),
+      /** Download one screenshot as image bytes. Does not render or decode it. */
+      downloadScreenshot: async (projectId, keyId, screenshotId) => {
+        const path = `/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/screenshots/${pathComponent(screenshotId)}`;
+        const res = await requestDownload(path);
+        const mimeType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+        if (!SCREENSHOT_TYPES.has(mimeType)) throw new OpenLocaleError(res.status, 'Screenshot endpoint did not return a supported image type', path);
+        const header = res.headers.get('content-length');
+        const length = header === null ? undefined : Number(header);
+        if (length !== undefined && (!Number.isSafeInteger(length) || length <= 0 || length > SCREENSHOT_MAX_BYTES)) {
+          throw new OpenLocaleError(res.status, 'Screenshot response has an invalid length', path);
+        }
+        let bytes;
+        try { bytes = new Uint8Array(await res.arrayBuffer()); }
+        catch { throw new OpenLocaleError(res.status, 'Screenshot download did not complete', path); }
+        if (bytes.length > SCREENSHOT_MAX_BYTES || (length !== undefined && bytes.length !== length) || !hasScreenshotEnvelope(bytes, mimeType)) {
+          throw new OpenLocaleError(res.status, 'Screenshot response does not match the declared image type or length', path);
+        }
+        return { mimeType, bytes };
       },
       create: (projectId, name, { description, branch, isPlural } = {}) =>
         request(`/projects/${pathComponent(projectId)}/keys${branchQuery(branch)}`, { method: 'POST', body: { name, description, branch, isPlural } }),

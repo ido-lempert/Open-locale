@@ -4522,6 +4522,11 @@ key-wide comments and comments in the chosen locale, including replies.
 Omit `locale` to read across all locales for that key. The API returns up
 to 200 comments in creation order; the key ID already selects its branch.
 
+Use `client.keys.listScreenshots(projectId, keyId)` for screenshot metadata
+and `client.keys.downloadScreenshot(projectId, keyId, screenshotId)` for the
+media type and original bytes. The SDK checks image type, signature and size
+without decoding or rendering the image.
+
 Use `client.tm.suggest(projectId, locale, sourceText)` to read up to five
 saved translation-memory matches for a target locale, or
 `client.tm.exportTmx(projectId, locale)` to download the memory as TMX text.
