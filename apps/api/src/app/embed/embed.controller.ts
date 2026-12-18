@@ -446,7 +446,7 @@ const FRAME_JS = `(() => {
         if (!refreshSource.isConnected || state.withdrawn) return;
         const byId = new Map(keys.map(key => [key.id, key]));
         if (state.keys.some(key => byId.get(key.id)?.name !== key.name)) {
-          status.textContent = 'The branch keys changed. Showing the previous source text.';
+          status.textContent = 'Loaded keys changed. Showing the previous source text. Copy any unsaved drafts before reloading.';
           return;
         }
         const previews = new Map([...root.querySelectorAll('li[data-key-id]')].map(row =>
@@ -462,7 +462,9 @@ const FRAME_JS = `(() => {
           }
         }
         if (state.keyFilter.trim()) filterKeys();
-        status.textContent = 'Source text refreshed. No translations were saved.';
+        status.textContent = byId.size > state.keys.length
+          ? 'New keys are available. Refreshed source for loaded keys only. Copy any unsaved drafts before reloading.'
+          : 'Source text refreshed. No translations were saved.';
       } catch {
         if (refreshSource.isConnected) status.textContent = 'Could not refresh source text. Showing the previous source text.';
       } finally {

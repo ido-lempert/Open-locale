@@ -909,6 +909,36 @@ try {
       await newerFrame.$eval('#key-filter', el => el.value === 'newer') &&
       await newerFrame.$eval('#key-filter-status', el => el.textContent.includes('keep your newer draft visible')));
     await page.screenshot({ path: join(SHOTS, 'frame-missing-newer-draft.png') });
+    const refreshStatus = '#source-refresh-status';
+    let branchRefreshReads = 0, branchRefreshWrites = 0;
+    const recordBranchRefresh = req => {
+      if (!req.url().startsWith(`${API}/projects/${missingProject}/keys`)) return;
+      if (req.method() === 'GET') branchRefreshReads++;
+      else branchRefreshWrites++;
+    };
+    page.on('request', recordBranchRefresh);
+    const added = await call(`/projects/${missingProject}/keys`, { jwt, method: 'POST', body: { name: 'page.added_elsewhere' } });
+    const addedSource = await call(`/projects/${missingProject}/keys/${newerKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'New source for the loaded key' } });
+    await newerFrame.click('#refresh-source');
+    await page.waitForNetworkIdle({ idleTime: 600 });
+    check('source refresh reports new keys without hiding, replacing or saving the current draft',
+      added.status === 201 && addedSource.status === 200 && branchRefreshReads === 1 && branchRefreshWrites === 0 &&
+      await newerFrame.$eval(refreshStatus, el => el.textContent.includes('New keys are available') && el.textContent.includes('Copy any unsaved drafts before reloading')) &&
+      await newerFrame.$eval(newerRow, row => !row.hidden && row.querySelector('.source-value').textContent === 'New source for the loaded key' &&
+        row.querySelector('textarea').value === 'First draft plus newer edits' && row.querySelector('textarea').defaultValue === 'First draft') &&
+      !await newerFrame.$(`li[data-key-id="${added.json.id}"]`) && await newerFrame.$eval('#key-filter', el => el.value === 'newer'));
+    await page.screenshot({ path: join(SHOTS, 'frame-refresh-branch-addition.png') });
+    const removed = await call(`/projects/${missingProject}/keys/${emptyKey}`, { jwt, method: 'DELETE' });
+    const changedSource = await call(`/projects/${missingProject}/keys/${newerKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Source after the removal' } });
+    await newerFrame.click('#refresh-source');
+    await page.waitForNetworkIdle({ idleTime: 600 });
+    check('source refresh retains the previous snapshot and draft when a loaded key was removed',
+      removed.status === 200 && changedSource.status === 200 && branchRefreshReads === 2 && branchRefreshWrites === 0 &&
+      await newerFrame.$eval(refreshStatus, el => el.textContent.includes('Showing the previous source text')) &&
+      await newerFrame.$eval(newerRow, row => row.querySelector('.source-value').textContent === 'New source for the loaded key' &&
+        row.querySelector('textarea').value === 'First draft plus newer edits' && row.querySelector('textarea').defaultValue === 'First draft') &&
+      await newerFrame.$eval(`li[data-key-id="${emptyKey}"] code`, el => el.textContent === 'page.saved_empty'));
+    page.off('request', recordBranchRefresh);
   }
 
   // ---- Part D: denied host (origin not on the allowlist) ----

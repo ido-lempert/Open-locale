@@ -4652,7 +4652,10 @@ check for updates without replacing target drafts or saving anything.
 Source and target text follow their own writing direction, so a Hebrew
 target can read right-to-left while neighboring English controls stay left-to-right.
 Select a row's **Source** label to collapse or reopen its source text.
-Refreshing the source does not reopen a collapsed row.
+Refreshing the source does not reopen a collapsed row. If keys were added,
+refresh updates the loaded source and tells you to reload for new keys. If a
+loaded key changed or was removed, the frame keeps the previous source. Copy
+any unsaved drafts before reloading.
 For a missing target with source text, **Use source as draft** fills the
 local draft. It does not replace any saved translation or existing draft,
 and does not write until you choose **Save**.
