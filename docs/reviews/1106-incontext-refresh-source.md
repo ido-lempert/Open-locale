@@ -1,0 +1,7 @@
+# 1106: Refresh base-language text without touching target drafts
+
+- Developer: In a non-base editor, the new control rechecks project scope and reads keys from the current branch. It updates only the saved base-locale text on matching loaded keys. It does not change target baselines, drafts, filters, or key identities. If a loaded key no longer matches, it retains previous previews and reports the branch change.
+- Product: A translator can read new source wording without closing the editor or losing their target draft. The receipt says the refresh did not save translations. This is not a reload or rebase of the branch editor.
+- Designer: Inspected the real Chrome screenshot. The refresh control, receipt, multiline source, and unsaved target appear separately within the frame. The control is not offered when editing the base locale or while editing is paused.
+- Security: The action reuses project and origin checks and the authenticated branch read. The response only updates the current attached control's frame, uses plain text, and never adds source text to host messages or makes any write.
+- QA/integration: The new test first failed on the old frame. After the fix, Chrome read the new source from the real API and preserved the target and its original baseline with one branch key read and no PUT. Uncached API build, 93 real Chrome/API/PostgreSQL editing checks and 48 protocol checks passed. Full Compose, deployment and coverage status unchanged.

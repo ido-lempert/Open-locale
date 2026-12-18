@@ -667,6 +667,30 @@ try {
     await missingFrame.$eval(`${emptySourceRow} .source-value`, el => el.textContent === 'Saved source is empty.') &&
     await missingFrame.$eval(`${emptySourceRow} textarea`, el => el.value === ''));
   await page.screenshot({ path: join(SHOTS, 'frame-source-context.png') });
+  const hasRefreshSource = !!await missingFrame.$('#refresh-source');
+  check('non-base frame offers a read-only source refresh', hasRefreshSource);
+  if (hasRefreshSource) {
+    const refreshedSourceText = 'Updated source wording\nStill read-only';
+    await call(`/projects/${missingProject}/keys/${missingKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: refreshedSourceText } });
+    await missingFrame.type(`${sourceRow} textarea`, 'Unsaved target');
+    let sourceWrites = 0, sourceKeyReads = 0;
+    const recordSourceRefresh = req => {
+      if (!req.url().startsWith(`${API}/projects/${missingProject}/`)) return;
+      if (req.method() === 'PUT') sourceWrites++;
+      if (req.method() === 'GET' && req.url().includes('/keys?')) sourceKeyReads++;
+    };
+    page.on('request', recordSourceRefresh);
+    await missingFrame.click('#refresh-source');
+    await page.waitForNetworkIdle({ idleTime: 600 });
+    check('refresh source replaces only base text and keeps the target draft and baseline', sourceKeyReads === 1 && sourceWrites === 0 &&
+      await missingFrame.$eval(`${sourceRow} .source-value`, (el, expected) => el.textContent === expected, refreshedSourceText) &&
+      await missingFrame.$eval(`${sourceRow} textarea`, el => el.value === 'Unsaved target' && el.defaultValue === '') &&
+      await missingFrame.$eval(`${sourceRow} .st`, el => el.textContent === 'Unsaved changes') &&
+      await missingFrame.$eval('#source-refresh-status', el => el.textContent.includes('Source text refreshed')));
+    await page.screenshot({ path: join(SHOTS, 'frame-source-refreshed.png') });
+    page.off('request', recordSourceRefresh);
+    await missingFrame.$eval(`${sourceRow} textarea`, el => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  }
   const hasMissingFilter = !!await missingFrame.$('#missing-filter');
   check('in-context editor offers a missing-translation filter', hasMissingFilter);
   if (hasMissingFilter) {

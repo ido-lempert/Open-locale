@@ -4647,7 +4647,8 @@ Write `\\uXXXX` to store the literal backslash sequence.
 
 When editing a non-base locale, the unlocked frame shows saved base-language
 text beside each translation. It is read-only and is not copied into the
-translation field or sent to the host.
+translation field or sent to the host. Use **Refresh source text** to
+check for updates without replacing target drafts or saving anything.
 
 The in-context frame can filter the current branch by key name. Filtering
 does not save or discard drafts. Selecting a key on the host page clears

@@ -60,7 +60,7 @@ const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;
 .muted{color:#6b7280;font-size:.85rem}
 .error{color:#b91c1c}
 .scope-error{overflow-wrap:anywhere}
-.locale-retry{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem}
+.locale-retry,.source-refresh{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem}
 .ok{color:#15803d}
 .bar{display:flex;gap:.5rem;align-items:baseline;border-bottom:1px solid #e5e7eb;padding-bottom:.35rem;margin-bottom:.5rem}
 ul{list-style:none;padding:0;margin:0}
@@ -329,9 +329,15 @@ const FRAME_JS = `(() => {
     button.setAttribute('aria-pressed', String(state.draftsOnly));
     if (state.draftsOnly || state.missingOnly) filterKeys();
   };
+  const sourceFor = key => (key.translations || []).find(row => row.localeCode === state.project.baseLocale);
+  const displaySource = (element, source) => {
+    element.classList.toggle('muted', !source || source.value === '');
+    element.textContent = !source ? 'No saved source text.' : source.value === '' ? 'Saved source is empty.' : source.value;
+  };
   const render = () => {
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
     const disabled = state.withdrawn || locked;
+    const showSource = !disabled && state.editLocale !== state.project.baseLocale;
     const localePaused = state.withdrawn === localePauseMessage();
     const connectionText = state.parentOrigin && !state.withdrawn ? 'Connected to host ' + state.parentOrigin :
       'Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.';
@@ -343,6 +349,8 @@ const FRAME_JS = `(() => {
         '<div class="ok" role="status" id="locale-recovery-status"></div>') +
       (locked ? '<p class="error" id="locked">Editing is locked until the host page connects over the allowlisted-origin handshake.</p>' : '') +
       (localePaused ? '' : '<p class="muted" id="conn">' + esc(connectionText) + '</p>') +
+      (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
+        '<div class="muted" role="status" id="source-refresh-status"></div></div>' : '') +
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">Find a key</label>' +
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
@@ -369,6 +377,37 @@ const FRAME_JS = `(() => {
         if (checkLocale.isConnected) checkLocale.disabled = false;
       }
     });
+    const refreshSource = document.getElementById('refresh-source');
+    if (refreshSource) refreshSource.addEventListener('click', async () => {
+      if (!refreshSource.isConnected || refreshSource.disabled || state.withdrawn) return;
+      const status = document.getElementById('source-refresh-status');
+      refreshSource.disabled = true;
+      status.textContent = 'Refreshing source text…';
+      try {
+        if (!(await revalidate()) || !refreshSource.isConnected) return;
+        const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
+        if (!refreshSource.isConnected || state.withdrawn) return;
+        const byId = new Map(keys.map(key => [key.id, key]));
+        if (state.keys.some(key => byId.get(key.id)?.name !== key.name)) {
+          status.textContent = 'The branch keys changed. Showing the previous source text.';
+          return;
+        }
+        const previews = new Map([...root.querySelectorAll('li[data-key-id]')].map(row =>
+          [row.dataset.keyId, row.querySelector('.source-value')]));
+        for (const key of state.keys) {
+          const source = sourceFor(byId.get(key.id));
+          const other = (key.translations || []).filter(row => row.localeCode !== state.project.baseLocale);
+          key.translations = source ? other.concat([source]) : other;
+          const element = previews.get(key.id);
+          if (element) displaySource(element, source);
+        }
+        status.textContent = 'Source text refreshed. No translations were saved.';
+      } catch {
+        if (refreshSource.isConnected) status.textContent = 'Could not refresh source text. Showing the previous source text.';
+      } finally {
+        if (refreshSource.isConnected) refreshSource.disabled = false;
+      }
+    });
     const rows = document.createDocumentFragment();
     for (const key of state.keys) {
       const t = tFor(key);
@@ -378,8 +417,7 @@ const FRAME_JS = `(() => {
       li.dataset.missing = String(!t);
       li.innerHTML = '<code></code><textarea rows="2"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
       li.querySelector('code').textContent = key.name;
-      if (!disabled && state.editLocale !== state.project.baseLocale) {
-        const source = (key.translations || []).find(row => row.localeCode === state.project.baseLocale);
+      if (showSource) {
         const preview = document.createElement('div');
         preview.className = 'source-preview';
         const label = document.createElement('strong');
@@ -387,8 +425,7 @@ const FRAME_JS = `(() => {
         label.textContent = 'Source (' + state.project.baseLocale + ')';
         const value = document.createElement('div');
         value.className = 'source-value';
-        if (!source || source.value === '') value.classList.add('muted');
-        value.textContent = !source ? 'No saved source text.' : source.value === '' ? 'Saved source is empty.' : source.value;
+        displaySource(value, sourceFor(key));
         preview.append(label, value);
         li.prepend(preview);
       }
