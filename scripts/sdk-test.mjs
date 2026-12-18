@@ -235,13 +235,20 @@ try {
   check('comment delete absent valid commentId404', absentComment instanceof OpenLocaleError && absentComment.status === 404);
   const commentsAfterInvalid = await ol.request(commentPath);
   check('invalid comment writes preserve original only', commentsAfterInvalid.length === 1 && commentsAfterInvalid[0].id === commentProbe.id && commentsAfterInvalid[0].body === 'preserve-comment');
-  const sdkHeComment = await ol.request(commentPath, {method:'POST', body:{body:'Hebrew review note',locale:'he'}});
-  const sdkEnComment = await ol.request(commentPath, {method:'POST', body:{body:'English review note',locale:'en'}});
-  const sdkHeReply = await ol.request(commentPath, {method:'POST', body:{body:'Hebrew review reply',locale:'he',parentId:sdkHeComment.id}});
+  const sdkHeComment = await ol.keys.addComment(proj.id, key.id, 'Hebrew review note', {locale:'he'});
+  const sdkEnComment = await ol.keys.addComment(proj.id, key.id, 'English review note', {locale:'en'});
+  const sdkHeReply = await ol.keys.addComment(proj.id, key.id, '  Hebrew review reply  ', {locale:'he',parentId:sdkHeComment.id});
   const sdkCommentReaderToken = (await call('/auth/tokens', {token:a.accessToken, method:'POST', body:{name:'sdk-comment-reader',scopes:['read']}})).json.token;
   const sdkCommentReader = createClient({url:`http://127.0.0.1:${API_PORT}`,token:sdkCommentReaderToken});
   const sdkAllComments = await sdkCommentReader.keys.listComments(proj.id, key.id);
   const sdkHeComments = await sdkCommentReader.keys.listComments(proj.id, key.id, {locale:'he'});
+  const invalidSdkReply = await ol.keys.addComment(proj.id, key.id, 'No nested replies', {locale:'he',parentId:sdkHeReply.id}).catch(e => e);
+  const noWriteSdkComment = await sdkCommentReader.keys.addComment(proj.id, key.id, 'Read scope cannot post').catch(e => e);
+  check('SDK adds a locale reply with exact text and keeps server scope and threading rules',
+    sdkHeReply.body === '  Hebrew review reply  ' && sdkHeReply.localeCode === 'he' && sdkHeReply.parentId === sdkHeComment.id &&
+    invalidSdkReply instanceof OpenLocaleError && invalidSdkReply.status === 400 &&
+    noWriteSdkComment instanceof OpenLocaleError && noWriteSdkComment.status === 403 &&
+    (await sdkCommentReader.keys.listComments(proj.id, key.id)).length === sdkAllComments.length);
   check('read-scoped SDK comment list keeps key-wide notes and locale replies without other locales',
     sdkAllComments.length === 4 && sdkAllComments.some(row => row.id === sdkEnComment.id) &&
     sdkHeComments.length === 3 && sdkHeComments.some(row => row.id === commentProbe.id && row.localeCode === null) &&

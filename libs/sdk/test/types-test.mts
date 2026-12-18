@@ -108,6 +108,10 @@ function requestSurface(): void {
   void bad;
   const comments: Promise<KeyComment[]> = client.keys.listComments('project', 'key', {locale:'he'});
   void comments.then(rows => rows[0]?.parentId);
+  const reply: Promise<KeyComment> = client.keys.addComment('project', 'key', 'A review note', {locale:'he', parentId:'comment'});
+  void reply;
+  // @ts-expect-error a given key ID, not a branch option, scopes a comment
+  client.keys.addComment('project', 'key', 'Review note', {branch:'other'});
   const shots: Promise<KeyScreenshot[]> = client.keys.listScreenshots('project', 'key');
   const picture: Promise<ScreenshotDownload> = client.keys.downloadScreenshot('project', 'key', 'shot');
   void shots;

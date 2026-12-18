@@ -4521,6 +4521,10 @@ be `exact`. Matching rows still include their loaded translations.
 key-wide comments and comments in the chosen locale, including replies.
 Omit `locale` to read across all locales for that key. The API returns up
 to 200 comments in creation order; the key ID already selects its branch.
+Use `client.keys.addComment(projectId, keyId, text, { locale, parentId })`
+to post a localized note or a reply to a top-level comment. Omit `locale`
+only if the note should be key-wide. If the receipt is unreadable, check
+key comments before retrying; the SDK does not repeat the post.
 
 Use `client.keys.listScreenshots(projectId, keyId)` for screenshot metadata
 and `client.keys.downloadScreenshot(projectId, keyId, screenshotId)` for the

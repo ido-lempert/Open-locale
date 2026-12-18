@@ -336,6 +336,27 @@ export function createClient({ url, token, fetchImpl } = {}) {
         }
         return request(`${path}${branchQuery(undefined, { locale })}`);
       },
+      /** Add a key-wide or locale-specific comment, or reply to a top-level comment. */
+      addComment: async (projectId, keyId, body, options = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/comments`;
+        if (Object.hasOwn(options, 'branch')) throw new OpenLocaleError(0, 'The key ID determines the comment branch', path);
+        const { locale, parentId } = options;
+        if (!nonemptyString(body) || body.length > 4000 || [...body].length > 2000) {
+          throw new OpenLocaleError(0, 'Comment body must be non-blank and at most 2000 characters', path);
+        }
+        if (locale !== undefined && !nonemptyString(locale)) throw new OpenLocaleError(0, 'Comment locale must be non-empty when specified', path);
+        if (parentId !== undefined && !nonemptyString(parentId)) throw new OpenLocaleError(0, 'Parent comment ID must be non-empty when specified', path);
+        const unconfirmed = 'Comment outcome could not be confirmed. Check the key comments before retrying.';
+        let res;
+        try { res = await send(path, 'POST', 'application/json', JSON.stringify({ body, locale, parentId })); }
+        catch { throw new OpenLocaleError(0, unconfirmed, path); }
+        const comment = await readJsonResponse(res, path);
+        if (!nonemptyString(comment?.id) || comment.keyId !== keyId || comment.body !== body ||
+            comment.localeCode !== (locale ?? null) || comment.parentId !== (parentId ?? null)) {
+          throw new OpenLocaleError(res.status, unconfirmed, path);
+        }
+        return comment;
+      },
       /** Read screenshot metadata without retrieving image bytes. */
       listScreenshots: (projectId, keyId) =>
         request(`/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/screenshots`),

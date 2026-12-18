@@ -411,4 +411,28 @@ for (const response of [{body:'invalid',type:'text/html',length:'7'}, {body:'not
 }
 pass('SDK screenshot reads preserve scope and reject unsupported, mislabeled or incomplete image responses');
 
+assert.equal(typeof client.keys.addComment, 'function', 'SDK exposes scoped comment and reply creation');
+let commentPosts = 0;
+let commentReceipt = {id:'comment-id', keyId:'key#1', body:'  Review text  ', localeCode:'he', parentId:'parent-id'};
+const commentClient = createClient({url:'https://example.invalid', token:'test-only', fetchImpl:async (url, options) => {
+  commentPosts++;
+  seen = {url:new URL(url), options};
+  return new Response(JSON.stringify(commentReceipt), {status:201});
+}});
+const commentOptions = {locale:'he',parentId:'parent-id'};
+const postedComment = await commentClient.keys.addComment('p/a','key#1','  Review text  ',commentOptions);
+assert.deepEqual(postedComment, commentReceipt);
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/keys/key%231/comments');
+assert.equal(seen.options.method, 'POST');
+assert.deepEqual(JSON.parse(seen.options.body), {body:'  Review text  ',...commentOptions});
+for (const args of [[' ', {}], ['x'.repeat(2001),{}], ['Note',{locale:''}], ['Note',{parentId:''}], ['Note',{branch:'other'}]]) {
+  await assert.rejects(() => commentClient.keys.addComment('p','k',...args), {name:'OpenLocaleError',status:0});
+}
+assert.equal(commentPosts, 1);
+commentReceipt = {...commentReceipt, localeCode:null};
+await assert.rejects(() => commentClient.keys.addComment('p/a','key#1','  Review text  ',commentOptions),
+  {name:'OpenLocaleError',status:201,message:/outcome could not be confirmed/i});
+assert.equal(commentPosts, 2);
+pass('SDK comment creation preserves text and reply scope and does not retry an unconfirmed write');
+
 console.log(`SDK query contract ${count} checks passed`);
