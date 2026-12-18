@@ -4531,6 +4531,8 @@ need a lossless interchange file, not for opening in a spreadsheet.
 store-only ZIP (`Uint8Array`) and imports entries by locale filename. It
 writes immediately and has no dry run. Check `imported`, `skipped` and
 `failedLocales` in the result: one locale can succeed while another fails.
+If the SDK cannot confirm the receipt, it reports an unknown outcome and
+does not retry. Check import history before sending the archive again.
 Use `importText` or `importEntries` with `dryRun: true` to preview a
 single locale before writing.
 

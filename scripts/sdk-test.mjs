@@ -943,6 +943,20 @@ try {
     JSON.stringify(importedBundle.imported.map(run => run.locale).sort()) === '["en","he"]' &&
     (await ol.translations.get(bundleTarget.id, 'he', {branch:'zip-import-target'}))[textKey] === 'שלום & ברוכים הבאים' &&
     !(textKey in await ol.translations.get(bundleTarget.id, 'he')));
+  const beforeUnreadableReceipt = await observer.io.listImportRuns(bundleTarget.id);
+  let unreadablePosts = 0;
+  const unreadableReceiptClient = createClient({url:`http://127.0.0.1:${API_PORT}`,token:tok.token,fetchImpl:async (url, init) => {
+    unreadablePosts++;
+    const response = await fetch(url, init);
+    if (!response.ok) return response;
+    await response.arrayBuffer();
+    return new Response('{}', {status:response.status});
+  }});
+  const unreadableReceipt = await unreadableReceiptClient.io.importBundle(bundleTarget.id, 'json', branchArchive, {branch:'zip-import-target'}).catch(error => error);
+  const afterUnreadableReceipt = await observer.io.listImportRuns(bundleTarget.id);
+  check('SDK rejects a bad ZIP receipt after a real write, without retrying automatically',
+    unreadableReceipt instanceof OpenLocaleError && unreadableReceipt.status === 201 && /history before retrying/.test(unreadableReceipt.message) &&
+    unreadablePosts === 1 && afterUnreadableReceipt.length === beforeUnreadableReceipt.length + 2);
   const afterTextRuns = await observer.io.listImportRuns(proj.id);
   const matchingRun = afterTextRuns.find(run => run.id === textWrite.importId);
   check('SDK import history links a real import receipt to its persisted status and counters', afterTextRuns.length === beforeTextRuns.length + 1 &&

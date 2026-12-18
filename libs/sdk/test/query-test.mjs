@@ -15,7 +15,10 @@ const client = createClient({
   token: 'test-only',
   fetchImpl: async (url, options) => {
     seen = { url: new URL(url), options };
-    return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const response = seen.url.pathname.includes('/import-bundle/') ? {
+      format: 'json', branch: seen.url.searchParams.get('branch') ?? 'main', imported: [], skipped: [], failedLocales: [],
+    } : {};
+    return new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } });
   },
 });
 
@@ -269,5 +272,40 @@ for (const [format, bytes, options] of [['json',emptyZip,{dryRun:true}], ['json'
   assert.equal(seen, lastBinaryImport);
 }
 pass('bundle import sends binary ZIP bytes and refuses preview or invalid scope before posting');
+
+let bundleReceipt = '<html>unexpected response</html>';
+let receiptPosts = 0;
+const receiptClient = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async (_url, options) => {
+  assert.equal(options.method, 'POST');
+  receiptPosts++;
+  return new Response(bundleReceipt, {status:201});
+}});
+await assert.rejects(() => receiptClient.io.importBundle('p', 'json', emptyZip),
+  {name:'OpenLocaleError',status:201,message:/outcome could not be confirmed.*history before retrying/i});
+assert.equal(receiptPosts, 1);
+pass('invalid ZIP import receipt rejects as unconfirmed without repeating the POST');
+const completeBundleReceipt = {format:'json', branch:'main', imported:[{locale:'en', importId:'import-1', status:'COMPLETED',
+  keysCreated:1, translationsUpserted:1, unchangedSkipped:0, failed:0}], skipped:[{name:'notes.txt',reason:'not a locale file'}],
+  failedLocales:[{locale:'he', status:400, error:'invalid locale file'}]};
+for (const changed of [{branch:'other'}, {format:'csv'}, {failedLocales:[null]}, {skipped:[{name:'notes.txt'}]},
+  {imported:[{...completeBundleReceipt.imported[0], status:'RUNNING'}]},
+  {imported:[{...completeBundleReceipt.imported[0], translationsUpserted:-1}]}]) {
+  bundleReceipt = JSON.stringify({...completeBundleReceipt,...changed});
+  await assert.rejects(() => receiptClient.io.importBundle('p', 'json', emptyZip),
+    {name:'OpenLocaleError',status:201,message:/outcome could not be confirmed/i});
+}
+bundleReceipt = JSON.stringify(completeBundleReceipt);
+assert.deepEqual(await receiptClient.io.importBundle('p', 'json', emptyZip), completeBundleReceipt);
+assert.equal(receiptPosts, 8);
+pass('ZIP import rejects scope and receipt mismatches but preserves valid per-locale outcomes');
+let lostPosts = 0;
+const lostClient = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async () => {
+  lostPosts++;
+  throw new TypeError('connection closed');
+}});
+await assert.rejects(() => lostClient.io.importBundle('p', 'json', emptyZip),
+  {name:'OpenLocaleError',status:0,message:/history before retrying/i});
+assert.equal(lostPosts, 1);
+pass('ZIP import reports an uncertain transport outcome without retrying');
 
 console.log(`SDK query contract ${count} checks passed`);

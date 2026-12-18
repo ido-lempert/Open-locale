@@ -65,6 +65,21 @@ function hasBundleEnvelope(bytes) {
     u32(0) === 0x04034b50 && u32(directoryOffset) === 0x02014b50;
 }
 
+const IMPORT_COUNTERS = ['keysCreated', 'translationsUpserted', 'unchangedSkipped', 'failed'];
+const IMPORT_TERMINAL_STATES = new Set(['COMPLETED', 'PARTIAL', 'FAILED']);
+const BUNDLE_IMPORT_UNCONFIRMED = 'Bundle import outcome could not be confirmed. Check import history before retrying.';
+const nonemptyString = value => typeof value === 'string' && !!value.trim();
+
+function isBundleImportReceipt(receipt, format, branch) {
+  return receipt?.format === format && receipt.branch === branch &&
+    Array.isArray(receipt.imported) && receipt.imported.every(row => row && nonemptyString(row.locale) &&
+      nonemptyString(row.importId) && IMPORT_TERMINAL_STATES.has(row.status) &&
+      IMPORT_COUNTERS.every(field => Number.isSafeInteger(row[field]) && row[field] >= 0)) &&
+    Array.isArray(receipt.skipped) && receipt.skipped.every(row => row && nonemptyString(row.name) && nonemptyString(row.reason)) &&
+    Array.isArray(receipt.failedLocales) && receipt.failedLocales.every(row => row && nonemptyString(row.locale) &&
+      Number.isInteger(row.status) && row.status >= 400 && row.status <= 599 && nonemptyString(row.error));
+}
+
 export function createClient({ url, token, fetchImpl } = {}) {
   if (!url) throw new OpenLocaleError(0, 'createClient: url is required', '');
   if (!token) throw new OpenLocaleError(0, 'createClient: token is required', '');
@@ -348,7 +363,14 @@ export function createClient({ url, token, fetchImpl } = {}) {
           throw new OpenLocaleError(0, 'Bundle import requires a ZIP byte array within the 32 MiB archive limit', path);
         }
         const scopedPath = `${path}${branchQuery(branch)}`;
-        return readJsonResponse(await send(scopedPath, 'POST', 'application/zip', archive), scopedPath);
+        let res;
+        try { res = await send(scopedPath, 'POST', 'application/zip', archive); }
+        catch { throw new OpenLocaleError(0, BUNDLE_IMPORT_UNCONFIRMED, scopedPath); }
+        const receipt = await readJsonResponse(res, scopedPath);
+        if (!isBundleImportReceipt(receipt, format, branch ?? 'main')) {
+          throw new OpenLocaleError(res.status, BUNDLE_IMPORT_UNCONFIRMED, scopedPath);
+        }
+        return receipt;
       },
       /** Download an all-locale store-only ZIP as bytes, without extracting entries. */
       exportBundle: async (projectId, format, { branch, mode } = {}) => {
