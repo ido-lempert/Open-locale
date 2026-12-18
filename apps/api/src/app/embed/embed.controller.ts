@@ -318,9 +318,11 @@ const FRAME_JS = `(() => {
     let focusHidden = false;
     for (const row of rows) {
       const matchesName = row.querySelector('code').textContent.toLowerCase().includes(query);
+      const source = matchesName ? null : row.querySelector('.source-value[data-has-text="true"]');
+      const matchesText = matchesName || (source && source.textContent.toLowerCase().includes(query));
       const matchesDraft = !state.draftsOnly || Object.hasOwn(state.drafts, row.dataset.keyId);
       const matchesMissing = !state.missingOnly || row.dataset.missing === 'true';
-      const hide = !matchesName || !matchesDraft || !matchesMissing;
+      const hide = !matchesText || !matchesDraft || !matchesMissing;
       if (hide && row.contains(document.activeElement)) focusHidden = true;
       row.hidden = hide;
       if (!hide) visible++;
@@ -331,7 +333,10 @@ const FRAME_JS = `(() => {
     const count = visible === 0 ? empty : visible + ' of ' + rows.length + ' keys';
     const label = note ? note + ' ' + count : count;
     if (status.textContent !== label) status.textContent = label;
-    if (focusHidden) document.getElementById(state.missingOnly ? 'missing-filter' : 'draft-filter').focus({ preventScroll: true });
+    if (focusHidden) {
+      const fallback = state.missingOnly ? 'missing-filter' : state.draftsOnly ? 'draft-filter' : 'key-filter';
+      document.getElementById(fallback).focus({ preventScroll: true });
+    }
   };
   const refreshDraftFilter = () => {
     const button = document.getElementById('draft-filter');
@@ -399,7 +404,8 @@ const FRAME_JS = `(() => {
       (localePaused ? '' : '<p class="muted" id="conn">' + esc(connectionText) + '</p>') +
       (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
         '<div class="muted" role="status" id="source-refresh-status"></div></div>' : '') +
-      (state.keys.length ? '<div class="key-filter"><label for="key-filter">Find a key</label>' +
+      (state.keys.length ? '<div class="key-filter"><label for="key-filter">' +
+        (showSource ? 'Find a key or source text' : 'Find a key') + '</label>' +
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
         '<button id="missing-filter" type="button" aria-pressed="false">Only missing</button>' +
@@ -455,6 +461,7 @@ const FRAME_JS = `(() => {
             refreshDraftActions(row);
           }
         }
+        if (state.keyFilter.trim()) filterKeys();
         status.textContent = 'Source text refreshed. No translations were saved.';
       } catch {
         if (refreshSource.isConnected) status.textContent = 'Could not refresh source text. Showing the previous source text.';

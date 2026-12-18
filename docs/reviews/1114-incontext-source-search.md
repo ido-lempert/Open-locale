@@ -1,0 +1,7 @@
+# 1114: Find in-context keys by source wording
+
+- Developer: Reused the frame's row filter and only inspect loaded, nonempty source previews when a key name does not match. Source refresh reapplies an active text filter in place, including when a match just disappeared. Existing missing and unsaved predicates still apply.
+- Product: Translators can start with familiar page wording instead of knowing an internal key. Search is case-insensitive, works with collapsed source previews and leaves the current query and target draft intact during source refresh. Base-locale search remains key-only.
+- Designer: Inspected the final Chrome screenshot showing the descriptive label, full example query and count, the matching source and unchanged unsaved target. The search field is the focus fallback if a source-only match disappears while its row was focused.
+- Security: Matches only text already available to the frame, never placeholders or target drafts. Search does not fetch, save, expand access, or send text to the host. A manual refresh still uses the existing revalidation and read path.
+- QA/integration: The old build failed the source-match check. The uncached API build passed 115 Chrome/API/PostgreSQL editing checks and 48 protocol checks, including collapsed text match, placeholder and target exclusion, stale-match removal after refresh, and the new text matching without another read or a save. No full Compose runtime or deployment verification and no coverage-count change.

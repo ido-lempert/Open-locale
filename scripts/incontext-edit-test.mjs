@@ -759,6 +759,20 @@ try {
       if (req.method() === 'GET' && req.url().includes('/keys?')) sourceKeyReads++;
     };
     page.on('request', recordSourceRefresh);
+    const sourceQuery = async query => missingFrame.$eval('#key-filter', (el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, query);
+    const visibleSourceRows = async () => missingFrame.$$eval('li[data-key-id]:not([hidden]) code', rows => rows.map(row => row.textContent).join(','));
+    await sourceQuery('SAVED SOURCE IS EMPTY');
+    check('source search does not match the empty preview placeholder', await visibleSourceRows() === '');
+    await sourceQuery('UNSAVED TARGET');
+    check('source search does not match unsaved target text', await visibleSourceRows() === '');
+    await sourceQuery('  SECOND LINE  ');
+    const sourceSearchAvailable = await missingFrame.$eval('label[for="key-filter"]', el => el.textContent.includes('source text'));
+    check('case-insensitive source search matches loaded wording even when the preview is closed',
+      sourceSearchAvailable && await visibleSourceRows() === 'page.missing' &&
+      await missingFrame.$eval(`${sourceRow} .source-preview`, el => !el.open) && sourceKeyReads === 0 && sourceWrites === 0);
     await missingFrame.click('#refresh-source');
     await page.waitForNetworkIdle({ idleTime: 600 });
     check('refresh source replaces only base text and keeps the target draft and baseline', sourceKeyReads === 1 && sourceWrites === 0 &&
@@ -766,6 +780,15 @@ try {
       await missingFrame.$eval(`${sourceRow} textarea`, el => el.value === 'Unsaved target' && el.defaultValue === '') &&
       await missingFrame.$eval(`${sourceRow} .st`, el => el.textContent === 'Unsaved changes') &&
       await missingFrame.$eval('#source-refresh-status', el => el.textContent.includes('Source text refreshed')));
+    if (sourceSearchAvailable) {
+      check('refreshing source immediately removes the obsolete search match', await visibleSourceRows() === '' &&
+        await missingFrame.$eval('#key-filter', el => el.value === '  SECOND LINE  '));
+      await sourceQuery('UPDATED SOURCE WORDING');
+      check('refreshed source wording is searchable without another read or target write',
+        await visibleSourceRows() === 'page.missing' && sourceKeyReads === 1 && sourceWrites === 0 &&
+        await missingFrame.$eval(`${sourceRow} textarea`, el => el.value === 'Unsaved target' && el.defaultValue === ''));
+    }
+    await sourceQuery('');
     if (hasSourceDisclosure) {
       check('refreshing source keeps a closed preview closed and preserves the target draft',
         await missingFrame.$eval(`${sourceRow} .source-preview`, el => !el.open) &&
@@ -777,6 +800,12 @@ try {
         await missingFrame.$eval(`${sourceRow} .source-preview`, (el, expected) => el.open && el.querySelector('.source-value').textContent === expected, refreshedSourceText));
     }
     await page.screenshot({ path: join(SHOTS, 'frame-source-refreshed.png') });
+    if (sourceSearchAvailable) {
+      await sourceQuery('source wording');
+      await missingFrame.focus('#key-filter');
+      await page.screenshot({ path: join(SHOTS, 'frame-source-search.png') });
+      await sourceQuery('');
+    }
     const rtlDraft = 'שלום וברוכים הבאים (Open-locale)';
     const targetInput = `${sourceRow} textarea`;
     const wasLtr = await missingFrame.$eval(targetInput, el => getComputedStyle(el).direction === 'ltr');

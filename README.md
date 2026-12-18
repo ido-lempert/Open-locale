@@ -4657,9 +4657,11 @@ For a missing target with source text, **Use source as draft** fills the
 local draft. It does not replace any saved translation or existing draft,
 and does not write until you choose **Save**.
 
-The in-context frame can filter the current branch by key name. Filtering
-does not save or discard drafts. Selecting a key on the host page clears
-the filter if it would hide that key.
+The in-context frame can filter the current branch by key name. When editing
+another locale, search also matches the loaded source text, even when its
+preview is collapsed. Refreshing the source also refreshes the search results.
+Filtering does not save or discard drafts. Selecting a key on the host page
+clears the filter if it would hide that key.
 
 If the iframe URL names a locale that is not part of the project, the
 in-context frame displays a configuration error instead of showing blank
