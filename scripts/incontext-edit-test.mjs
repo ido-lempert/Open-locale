@@ -708,6 +708,32 @@ try {
     await missingFrame.$eval(`${emptySourceRow} .source-value`, el => el.textContent === 'Saved source is empty.') &&
     await missingFrame.$eval(`${emptySourceRow} textarea`, el => el.value === ''));
   await page.screenshot({ path: join(SHOTS, 'frame-source-context.png') });
+  const useSource = `${sourceRow} .use-source`;
+  const canUseSource = !!await missingFrame.$(useSource);
+  check('use source is offered for a missing target, not for a saved empty target', canUseSource &&
+    await missingFrame.$eval(useSource, el => !el.hidden) &&
+    await missingFrame.$eval(emptySourceRow, row => row.querySelector('.use-source')?.hidden === true));
+  if (canUseSource) {
+    const beforeSourceDraft = (await call(`/projects/${missingProject}/keys`, { jwt })).json;
+    let sourceDraftRequests = 0;
+    const recordSourceDraft = req => { if (req.url().startsWith(`${API}/projects/${missingProject}`)) sourceDraftRequests++; };
+    page.on('request', recordSourceDraft);
+    await missingFrame.click(useSource);
+    check('using source fills only the local draft with literal text and leaves the target baseline blank',
+      await missingFrame.$eval(`${sourceRow} textarea`, (el, expected) => el.value === expected && el.defaultValue === '', sourceText) &&
+      await missingFrame.$eval(`${sourceRow} .st`, el => el.textContent.includes('Source copied') && el.textContent.includes('Not saved')) &&
+      await missingFrame.$eval(useSource, el => el.hidden) &&
+      await missingFrame.$eval('#draft-filter', el => el.textContent === 'Only unsaved (1)') && sourceDraftRequests === 0 &&
+      JSON.stringify((await call(`/projects/${missingProject}/keys`, { jwt })).json) === JSON.stringify(beforeSourceDraft));
+    await page.screenshot({ path: join(SHOTS, 'frame-use-source-as-draft.png') });
+    await missingFrame.click(`${sourceRow} .discard`);
+    await missingFrame.type(`${sourceRow} textarea`, 'Keep this target');
+    await missingFrame.$eval(useSource, el => el.click());
+    check('use source cannot overwrite a draft after the translator starts typing',
+      await missingFrame.$eval(`${sourceRow} textarea`, el => el.value === 'Keep this target') && sourceDraftRequests === 0);
+    await missingFrame.click(`${sourceRow} .discard`);
+    page.off('request', recordSourceDraft);
+  }
   const sourceSummary = `${sourceRow} .source-preview summary`;
   const hasSourceDisclosure = !!await missingFrame.$(sourceSummary);
   check('source context can be collapsed per row with the keyboard', hasSourceDisclosure &&

@@ -4653,6 +4653,9 @@ Source and target text follow their own writing direction, so a Hebrew
 target can read right-to-left while neighboring English controls stay left-to-right.
 Select a row's **Source** label to collapse or reopen its source text.
 Refreshing the source does not reopen a collapsed row.
+For a missing target with source text, **Use source as draft** fills the
+local draft. It does not replace any saved translation or existing draft,
+and does not write until you choose **Save**.
 
 The in-context frame can filter the current branch by key name. Filtering
 does not save or discard drafts. Selecting a key on the host page clears
