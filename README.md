@@ -4623,7 +4623,9 @@ a target still does not overwrite saved text.
 
 XLIFF preview and import require a complete `<xliff>` root and complete, flat
 translation units. A file with an unclosed unit is rejected even if the root
-closes and earlier units appear complete. The supported format is still a plain-text subset of XLIFF 1.2.
+closes and earlier units appear complete. If a `<file>` wrapper is present,
+it must close and contain all translation units. Legacy files with unwrapped
+units remain supported. The supported format is still a plain-text subset of XLIFF 1.2.
 Literal CRLF and CR line endings in imported target text become LF. Use
 `&#13;` to keep an explicit carriage return; XLIFF exports already do this.
 If the XLIFF file declares `target-language`, it must match the import locale

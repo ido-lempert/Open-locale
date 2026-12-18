@@ -66,26 +66,34 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       (namespace && xmlUnescape(namespace) !== XLIFF_12_NAMESPACE)) {
     return { rows, rejected: 1, skipped: 0 };
   }
-  // The route has only one target locale and the flat store has no file
-  // identity. Do not silently merge units across distinct file sections.
-  const files = text.matchAll(/<file(?=[ \t\r\n/>]|$)/g);
-  const file = files.next().value;
+  if (/<group[\s>]/.test(text)) {
+    // Nested group structure anywhere in the file is unsupported.
+    return { rows, rejected: 1, skipped: 0 };
+  }
+  // The flat store cannot associate units with different file sections.
+  // When a file wrapper is present, require it to close and contain all units.
+  const fileStarts = text.matchAll(/<file(?=[ \t\r\n/>]|$)/g);
+  const firstFile = fileStarts.next().value;
+  if (!fileStarts.next().done) return { rows, rejected: 1, skipped: 0 };
+  const fileBoundaries = trackXmlRecordBoundaries(text, 'file');
+  const filePattern = /<file(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/file[ \t\r\n]*>)/y;
+  filePattern.lastIndex = firstFile?.index ?? 0;
+  const file = firstFile ? filePattern.exec(text) : null;
+  if (file) fileBoundaries.consume(file[2] !== undefined);
+  if (!fileBoundaries.allConsumed()) return { rows, rejected: 1, skipped: 0 };
   if (file) {
-    if (!files.next().done) return { rows, rejected: 1, skipped: 0 };
-    const opening = /<file([^<>]*)>/y;
-    opening.lastIndex = file.index;
-    const tail = opening.exec(text)?.[1];
-    const attrs = tail === undefined ? null : readXmlAttributes(tail.endsWith('/') ? tail.slice(0, -1) : tail);
+    const before = text.slice(0, file.index);
+    const after = text.slice(file.index + file[0].length);
+    if (!trackXmlRecordBoundaries(before, 'trans-unit').allConsumed() ||
+        !trackXmlRecordBoundaries(after, 'trans-unit').allConsumed()) return { rows, rejected: 1, skipped: 0 };
+    const attrs = readXmlAttributes(file[1]);
     if (!attrs) return { rows, rejected: 1, skipped: 0 };
     const targetLanguage = attrs.get('target-language');
     if (targetLanguage !== undefined && expectedTargetLanguage !== undefined &&
         xmlUnescape(targetLanguage).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
       return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: 'file' };
     }
-  }
-  if (/<group[\s>]/.test(text)) {
-    // Nested group structure anywhere in the file is unsupported.
-    return { rows, rejected: 1, skipped: 0 };
+    text = file[2] ?? '';
   }
   const boundaries = trackXmlRecordBoundaries(text, 'trans-unit');
   const seen = new Set<string>();

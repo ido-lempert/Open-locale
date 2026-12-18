@@ -660,6 +660,13 @@ try {
   check('XLIFF with a complete root but unclosed unit fails preview and import without changing saved values',
     previewIncompleteUnit.status === 400 && importIncompleteUnit.status === 400 &&
     JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeIncompleteUnit));
+  const xlUnclosedFile = {xliff:'<xliff version="1.2"><file target-language="he"><body>' +
+    '<trans-unit id="xliff.eol"><source>Source</source><target>Do not replace</target></trans-unit></body></xliff>'};
+  const xlBeforeFile = await emptySourceExport();
+  const xlFilePreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:xlUnclosedFile});
+  const xlFileWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:xlUnclosedFile});
+  check('XLIFF with an unclosed file wrapper rejects preview and import without saved changes',
+    xlFilePreview.status === 400 && xlFileWrite.status === 400 && JSON.stringify(await emptySourceExport()) === JSON.stringify(xlBeforeFile));
   const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlGroup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><group id="g"><trans-unit id="xliff.grouped"><source>s</source><target>should not land</target></trans-unit></group></body></file></xliff>' } });
   const xlAfterGroup = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
