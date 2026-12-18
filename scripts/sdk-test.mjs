@@ -885,13 +885,26 @@ try {
   const textKey = 'sdk.text.xliff';
   const textXliff = `<xliff version="1.2"><file target-language="he"><body><trans-unit id="${textKey}">` +
     '<source>A greeting</source><target>שלום &amp; ברוכים הבאים</target></trans-unit></body></file></xliff>';
+  const observerToken = (await call('/auth/tokens', {token:a.accessToken, method:'POST', body:{name:'sdk-import-observer', scopes:['read']}})).json.token;
+  const observer = createClient({url:`http://127.0.0.1:${API_PORT}`, token:observerToken});
+  const beforeTextRuns = await observer.io.listImportRuns(proj.id);
   const textPreview = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch', dryRun:true});
   check('SDK importText previews the text file on the selected branch without writing', textPreview.dryRun === true &&
     textPreview.translationsUpserted === 1 && !(textKey in await ol.translations.get(proj.id, 'he', {branch:'sdk-branch'})));
+  check('SDK import history with a read-scoped token confirms a preview creates no run', textPreview.importId === undefined &&
+    JSON.stringify(await observer.io.listImportRuns(proj.id)) === JSON.stringify(beforeTextRuns));
   const textWrite = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch'});
   check('SDK importText saves decoded text only on the target branch and locale', textWrite.status === 'COMPLETED' &&
     (await ol.translations.get(proj.id, 'he', {branch:'sdk-branch'}))[textKey] === 'שלום & ברוכים הבאים' &&
     !(textKey in await ol.translations.get(proj.id, 'he')) && !(textKey in await ol.translations.get(proj.id, 'en', {branch:'sdk-branch'})));
+  const afterTextRuns = await observer.io.listImportRuns(proj.id);
+  const matchingRun = afterTextRuns.find(run => run.id === textWrite.importId);
+  check('SDK import history links a real import receipt to its persisted status and counters', afterTextRuns.length === beforeTextRuns.length + 1 &&
+    matchingRun?.projectId === proj.id && matchingRun?.localeCode === 'he' && matchingRun?.status === textWrite.status &&
+    matchingRun?.translationsUpserted === textWrite.translationsUpserted && matchingRun?.actor?.displayName === 'Alice A');
+  const unknownRunProject = await observer.io.listImportRuns('00000000-0000-4000-8000-000000000000').catch(e => e);
+  check('SDK import history preserves a server rejection instead of returning an empty list',
+    unknownRunProject instanceof OpenLocaleError && unknownRunProject.status === 404);
 
   const injectedLocale = 'he?branch=sdk-branch#';
   for (const [label, run] of [

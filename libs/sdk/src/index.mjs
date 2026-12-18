@@ -261,6 +261,8 @@ export function createClient({ url, token, fetchImpl } = {}) {
         cachedPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), { branch, version, locale, publicationId, includePluralForms }),
     },
     io: {
+      /** Up to 50 recent project-wide import runs, newest first. Previews do not create runs. */
+      listImportRuns: projectId => request(`/projects/${pathComponent(projectId)}/imports`),
       /** Import a flat entries map into a locale. Set dryRun to preview without writing. */
       importEntries: (projectId, locale, entries, { branch, dryRun } = {}) =>
         request(`/projects/${pathComponent(projectId)}/import/${pathComponent(locale)}${branchQuery(branch, { dryRun: dryRun ? 'true' : null })}`, { method: 'POST', body: { entries } }),

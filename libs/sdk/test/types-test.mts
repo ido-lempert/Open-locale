@@ -12,6 +12,7 @@ import {
   type ClientOptions,
   type ImportOptions,
   type ImportSummary,
+  type ImportRun,
   type KeysListOptions,
   type OtaBundle,
   type OtaOptions,
@@ -102,6 +103,11 @@ function requestSurface(): void {
   void bad;
   const summary: Promise<ImportSummary> = client.io.importEntries('project', 'en', { key: 'value' });
   void summary;
+  const runs: Promise<ImportRun[]> = client.io.listImportRuns('project');
+  void runs.then(rows => rows[0]?.actor?.displayName);
+  void summary.then(row => row.importId?.toUpperCase());
+  // @ts-expect-error audit history is project-wide, not a branch option
+  client.io.listImportRuns('project', { branch: 'preview' });
   const preview: Promise<ImportSummary> = client.io.importText('project', 'en', 'xliff', '<xliff></xliff>', { branch: 'preview', dryRun: true });
   void preview;
   // @ts-expect-error JSON imports go through importEntries

@@ -185,4 +185,15 @@ await client.io.importText('p', 'he', 'csv', 'key,value\nkey,text', {dryRun:fals
 assert.equal(seen.url.search, '');
 pass('importText sends explicit false as a normal import without a preview flag');
 
+assert.equal(typeof client.io.listImportRuns, 'function', 'SDK exposes the recent import history read');
+await client.io.listImportRuns('p/a');
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/imports');
+assert.equal(seen.url.search, '');
+assert.equal(seen.options.method, 'GET');
+assert.equal(seen.options.body, undefined);
+const recentRunRequest = seen;
+await assert.rejects(async () => client.io.listImportRuns('..'), {name:'OpenLocaleError',status:0});
+assert.equal(seen, recentRunRequest);
+pass('import history is a read-only project-wide request with an encoded project ID');
+
 console.log(`SDK query contract ${count} checks passed`);

@@ -79,9 +79,19 @@ export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 export type TextImportFormat = 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'resx' | 'properties' | 'arb' | 'yaml';
 /** Escape hatch for endpoints without a named helper. `raw` returns the Response. */
 export interface RequestOptions { method?: string; body?: unknown; raw?: boolean; }
+export type ImportRunStatus = 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED';
 export interface ImportSummary {
   locale: string; keysCreated: number; translationsUpserted: number;
   unchangedSkipped: number; failed: number; failures?: string[]; dryRun?: boolean;
+  status?: Exclude<ImportRunStatus, 'RUNNING'>; error?: string; untranslatedSkipped?: number;
+  /** Persisted run ID; absent from a preview. */
+  importId?: string;
+}
+export interface ImportRun {
+  id: string; projectId: string; localeCode: string; actorId: string | null;
+  status: ImportRunStatus; keysCreated: number; translationsUpserted: number;
+  unchangedSkipped: number; failed: number; error: string | null;
+  createdAt: string; updatedAt: string; actor: { displayName: string; email: string } | null;
 }
 /**
  * `etag` revalidates a previous pull: sent as If-None-Match, never as a
@@ -134,6 +144,8 @@ export interface OpenLocaleClient {
     versionCached: (projectId: string, version: number, locale: string, opts?: OtaCachedOptions) => Promise<OtaCachedPull>;
   };
   io: {
+    /** Up to 50 recent project-wide import runs, newest first. Previews do not create runs. */
+    listImportRuns: (projectId: string) => Promise<ImportRun[]>;
     importEntries: (projectId: string, locale: string, entries: Record<string, unknown>, opts?: ImportOptions) => Promise<ImportSummary>;
     /** Import already-decoded file text. Use importEntries for JSON. */
     importText: (projectId: string, locale: string, format: TextImportFormat, text: string, opts?: ImportOptions) => Promise<ImportSummary>;

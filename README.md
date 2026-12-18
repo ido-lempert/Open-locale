@@ -4504,7 +4504,10 @@ to preview already-decoded text from a supported format. Call again without
 `dryRun` to import. The locale and branch are passed to the existing import
 API. Formats: CSV, Android XML (`android`), iOS `.strings` (`ios`),
 `.stringsdict`, PO, POT, XLIFF, RESX, Java properties, ARB and YAML. Use
-`client.io.importEntries` for JSON objects.
+`client.io.importEntries` for JSON objects. Use `client.io.listImportRuns(projectId)`
+to read up to 50 recent project-wide runs, newest first. Match the `importId`
+returned by a write with the `id` in the list. Previews do not create runs,
+and the history is not filtered by branch.
 
 ### In-context host key markers
 Host script can outline data-ol-key elements (markKeys) so editors see what is
