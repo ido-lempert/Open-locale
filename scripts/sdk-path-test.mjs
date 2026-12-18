@@ -4,7 +4,11 @@ import { createClient, OpenLocaleError } from '../libs/sdk/src/index.mjs';
 let request, count = 0;
 const client = createClient({ url: 'https://example.invalid', token: 'test-only', fetchImpl: async (url, options) => {
   request = { url: new URL(url), options }; count++;
-  return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const importLocale = /\/import\/([^/]+)$/.exec(request.url.pathname)?.[1];
+  const payload = importLocale ? {locale:decodeURIComponent(importLocale), status:'COMPLETED',
+    keysCreated:0, translationsUpserted:0, unchangedSkipped:0, failed:0,
+    ...(request.url.searchParams.has('dryRun') ? {dryRun:true} : {importId:'saved-run'})} : {};
+  return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } });
 } });
 const value = 'literal/segment?branch=other#fragment%2e';
 const encoded = encodeURIComponent(value);

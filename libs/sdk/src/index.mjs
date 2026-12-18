@@ -68,8 +68,6 @@ function hasBundleEnvelope(bytes) {
 const IMPORT_COUNTERS = ['keysCreated', 'translationsUpserted', 'unchangedSkipped', 'failed'];
 const IMPORT_TERMINAL_STATES = new Set(['COMPLETED', 'PARTIAL', 'FAILED']);
 const BUNDLE_IMPORT_UNCONFIRMED = 'Bundle import outcome could not be confirmed. Check import history before retrying.';
-const TEXT_IMPORT_UNCONFIRMED = 'Text import outcome could not be confirmed. Check import history before retrying.';
-const TEXT_PREVIEW_UNCONFIRMED = 'Text import preview could not be confirmed. No preview counts are available.';
 const nonemptyString = value => typeof value === 'string' && !!value.trim();
 
 function isImportSummary(receipt) {
@@ -202,6 +200,31 @@ export function createClient({ url, token, fetchImpl } = {}) {
     const qs = params.toString();
     return qs ? `?${qs}` : '';
   };
+
+  async function singleLocaleImport(path, locale, payload, branch, dryRun, label) {
+    if (!nonemptyString(locale)) throw new OpenLocaleError(0, `${label} import requires a locale`, path);
+    if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new OpenLocaleError(0, 'dryRun must be a boolean', path);
+    if (branch !== undefined && !nonemptyString(branch)) {
+      throw new OpenLocaleError(0, `${label} import branch must be a non-empty string when specified`, path);
+    }
+    let body;
+    try { body = JSON.stringify(payload); }
+    catch { throw new OpenLocaleError(0, `${label} import payload must be JSON serializable`, path); }
+    const preview = dryRun === true;
+    const scopedPath = `${path}${branchQuery(branch, { dryRun: preview ? 'true' : null })}`;
+    const unconfirmed = preview ? `${label} import preview could not be confirmed. No preview counts are available.`
+      : `${label} import outcome could not be confirmed. Check import history before retrying.`;
+    let res;
+    try { res = await send(scopedPath, 'POST', 'application/json', body); }
+    catch { throw new OpenLocaleError(0, unconfirmed, scopedPath); }
+    const receipt = await readJsonResponse(res, scopedPath);
+    const validMode = preview ? receipt?.dryRun === true && receipt.importId === undefined
+      : (receipt?.dryRun === undefined || receipt.dryRun === false) && nonemptyString(receipt?.importId);
+    if (!isImportSummary(receipt) || receipt.locale !== locale || !validMode) {
+      throw new OpenLocaleError(res.status, unconfirmed, scopedPath);
+    }
+    return receipt;
+  }
 
   const recentBundles = new Map();
   const pendingBundles = new Map();
@@ -338,34 +361,22 @@ export function createClient({ url, token, fetchImpl } = {}) {
     io: {
       /** Up to 50 recent project-wide import runs, newest first. Previews do not create runs. */
       listImportRuns: projectId => request(`/projects/${pathComponent(projectId)}/imports`),
-      /** Import a flat entries map into a locale. Set dryRun to preview without writing. */
-      importEntries: (projectId, locale, entries, { branch, dryRun } = {}) =>
-        request(`/projects/${pathComponent(projectId)}/import/${pathComponent(locale)}${branchQuery(branch, { dryRun: dryRun ? 'true' : null })}`, { method: 'POST', body: { entries } }),
+      /** Import a JSON object into a locale. Set dryRun to preview without writing. */
+      importEntries: async (projectId, locale, entries, { branch, dryRun } = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/import/${pathComponent(locale)}`;
+        if (!entries || typeof entries !== 'object' || Array.isArray(entries)) {
+          throw new OpenLocaleError(0, 'JSON import entries must be an object', path);
+        }
+        return singleLocaleImport(path, locale, { entries }, branch, dryRun, 'JSON');
+      },
       /** Import decoded file text using the same branch and dry-run behavior as importEntries. */
       importText: async (projectId, locale, format, text, { branch, dryRun } = {}) => {
-        if (!nonemptyString(locale)) throw new OpenLocaleError(0, 'Text import requires a locale', '');
         const path = `/projects/${pathComponent(projectId)}/import/${pathComponent(locale)}`;
         if (typeof format !== 'string' || !Object.hasOwn(TEXT_IMPORT_FIELDS, format)) {
           throw new OpenLocaleError(0, 'Unsupported text import format; use importEntries for JSON', path);
         }
         if (typeof text !== 'string') throw new OpenLocaleError(0, 'Import text must be a string', path);
-        if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new OpenLocaleError(0, 'dryRun must be a boolean', path);
-        if (branch !== undefined && !nonemptyString(branch)) {
-          throw new OpenLocaleError(0, 'Text import branch must be a non-empty string when specified', path);
-        }
-        const preview = dryRun === true;
-        const scopedPath = `${path}${branchQuery(branch, { dryRun: preview ? 'true' : null })}`;
-        const unconfirmed = preview ? TEXT_PREVIEW_UNCONFIRMED : TEXT_IMPORT_UNCONFIRMED;
-        let res;
-        try { res = await send(scopedPath, 'POST', 'application/json', JSON.stringify({ [TEXT_IMPORT_FIELDS[format]]: text })); }
-        catch { throw new OpenLocaleError(0, unconfirmed, scopedPath); }
-        const receipt = await readJsonResponse(res, scopedPath);
-        const validMode = preview ? receipt?.dryRun === true && receipt.importId === undefined
-          : (receipt?.dryRun === undefined || receipt.dryRun === false) && nonemptyString(receipt?.importId);
-        if (!isImportSummary(receipt) || receipt.locale !== locale || !validMode) {
-          throw new OpenLocaleError(res.status, unconfirmed, scopedPath);
-        }
-        return receipt;
+        return singleLocaleImport(path, locale, { [TEXT_IMPORT_FIELDS[format]]: text }, branch, dryRun, 'Text');
       },
       /** Import an existing store-only ZIP by locale filename. This writes; there is no ZIP preview. */
       importBundle: async (projectId, format, archive, options = {}) => {

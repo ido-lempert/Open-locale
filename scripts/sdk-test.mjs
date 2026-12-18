@@ -836,6 +836,21 @@ try {
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });
   const heAfterDry = await ol.translations.get(proj.id, 'he');
   check('io.importEntries dryRun previews without writing', dry.dryRun === true && heAfterDry['sdk.third'] === undefined, JSON.stringify(dry));
+  let jsonReceiptPosts = 0;
+  const brokenJsonReceipt = createClient({url:`http://127.0.0.1:${API_PORT}`,token:tok.token,fetchImpl:async (url, init) => {
+    jsonReceiptPosts++;
+    const response = await fetch(url, init);
+    if (!response.ok) return response;
+    await response.arrayBuffer();
+    return new Response('{}', {status:response.status});
+  }});
+  const beforeJsonReceiptRuns = await ol.io.listImportRuns(proj.id);
+  const unconfirmedJson = await brokenJsonReceipt.io.importEntries(proj.id, 'he', {'sdk.uncertain-json':'Saved once'}).catch(error => error);
+  const afterJsonReceiptRuns = await ol.io.listImportRuns(proj.id);
+  check('SDK JSON import reports uncertainty once while the committed run and value remain readable',
+    unconfirmedJson instanceof OpenLocaleError && unconfirmedJson.status === 201 && /history before retrying/.test(unconfirmedJson.message) &&
+    jsonReceiptPosts === 1 && afterJsonReceiptRuns.length === beforeJsonReceiptRuns.length + 1 &&
+    (await ol.translations.get(proj.id, 'he'))['sdk.uncertain-json'] === 'Saved once');
 
   const po = await ol.io.exportText(proj.id, 'he', 'po');
   check('io.exportText returns the format body', po.includes('msgid "sdk.greeting"') && po.includes('msgstr "שלום מה-SDK"'), po.split('\n').find((l) => l.includes('sdk.greeting')) ?? '');

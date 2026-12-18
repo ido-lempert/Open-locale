@@ -4507,8 +4507,8 @@ API. Formats: CSV, Android XML (`android`), iOS `.strings` (`ios`),
 `client.io.importEntries` for JSON objects. Use `client.io.listImportRuns(projectId)`
 to read up to 50 recent project-wide runs, newest first. Match the `importId`
 returned by a write with the `id` in the list. Previews do not create runs,
-and the history is not filtered by branch. If a text import receipt is
-unreadable, the SDK reports an unknown outcome rather than retrying the
+and the history is not filtered by branch. If a JSON or text import receipt
+is unreadable, the SDK reports an unknown outcome rather than retrying the
 write. Check import history before trying again.
 
 `client.keys.list(projectId, { branch, search, tag, locale, status, valueSearch, valueMatch })`

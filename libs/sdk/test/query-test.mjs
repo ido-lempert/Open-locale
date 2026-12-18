@@ -345,4 +345,22 @@ assert.deepEqual(await textReceiptClient.io.importText('p', 'he', 'csv', 'key,va
 assert.equal(textReceiptPosts, 8);
 pass('text receipts distinguish previews from writes and preserve partial outcomes');
 
+let jsonReceiptPosts = 0;
+const jsonReceiptClient = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async (_url, options) => {
+  assert.equal(options.method, 'POST');
+  jsonReceiptPosts++;
+  return new Response('{}', {status:201});
+}});
+await assert.rejects(() => jsonReceiptClient.io.importEntries('p', 'he', { key:'value' }),
+  {name:'OpenLocaleError',status:201,message:/outcome could not be confirmed.*history before retrying/i});
+assert.equal(jsonReceiptPosts, 1);
+pass('JSON import rejects a malformed receipt as unconfirmed without retrying');
+const cyclicEntries = {};
+cyclicEntries.self = cyclicEntries;
+for (const [entries, options] of [[{}, {dryRun:'false'}], [{}, {branch:''}], [[], {}], [cyclicEntries, {}]]) {
+  await assert.rejects(() => jsonReceiptClient.io.importEntries('p', 'he', entries, options), {name:'OpenLocaleError',status:0});
+}
+assert.equal(jsonReceiptPosts, 1);
+pass('JSON import rejects an invalid branch, dry-run option or unserializable payload before sending');
+
 console.log(`SDK query contract ${count} checks passed`);
