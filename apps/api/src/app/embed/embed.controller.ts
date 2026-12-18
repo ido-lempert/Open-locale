@@ -78,7 +78,8 @@ li .source-preview{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:.25re
 li .source-preview summary{cursor:pointer;font-weight:600}
 li .source-preview:not([open]) .source-value{display:none}
 li .source-value{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
-li .st{flex-basis:100%}
+li .row-footer{display:flex;flex-basis:100%;flex-wrap:wrap;align-items:center;gap:.35rem .6rem}
+li .row-footer:has(.st:empty):has(.discard[hidden]){display:none}
 li .st:empty{display:none}
 .conflict{background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:.4rem .5rem;width:100%;font-size:.85rem}
 .conflict .cur{font-style:italic}
@@ -332,6 +333,9 @@ const FRAME_JS = `(() => {
     button.setAttribute('aria-pressed', String(state.draftsOnly));
     if (state.draftsOnly || state.missingOnly) filterKeys();
   };
+  const canDiscard = row => row.isConnected && !state.withdrawn && (!isEmbedded || state.parentOrigin) &&
+    !state.saving.has(row.dataset.keyId) && !row.querySelector('.conflict') && Object.hasOwn(state.drafts, row.dataset.keyId);
+  const refreshDiscard = row => { row.querySelector('.discard').hidden = !canDiscard(row); };
   const sourceFor = key => (key.translations || []).find(row => row.localeCode === state.project.baseLocale);
   const displaySource = (element, source) => {
     const hasText = Boolean(source && source.value !== '');
@@ -422,7 +426,7 @@ const FRAME_JS = `(() => {
       const li = document.createElement('li');
       li.dataset.keyId = key.id;
       li.dataset.missing = String(!t);
-      li.innerHTML = '<code></code><textarea rows="2" dir="auto"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
+      li.innerHTML = '<code></code><textarea rows="2" dir="auto"></textarea><button type="button" class="save">Save</button><div class="row-footer"><span class="muted st" role="status"></span><button type="button" class="discard" hidden>Discard draft</button></div>';
       li.querySelector('code').textContent = key.name;
       if (showSource) {
         const preview = document.createElement('details');
@@ -447,6 +451,8 @@ const FRAME_JS = `(() => {
       const rowLabel = key.name + ' (' + state.editLocale + ')';
       input.setAttribute('aria-label', 'Translation for ' + rowLabel);
       save.setAttribute('aria-label', 'Save ' + rowLabel);
+      const discard = li.querySelector('.discard');
+      discard.setAttribute('aria-label', 'Discard draft for ' + rowLabel);
       const status = li.querySelector('.st');
       // Keep the confirmed baseline separate from a draft rendered into the field.
       setTranslationValue(input, t ? t.value : '');
@@ -460,16 +466,29 @@ const FRAME_JS = `(() => {
       status.textContent = state.saving.has(key.id) ? 'Saving...' : dirty ? 'Unsaved changes' : '';
       input.addEventListener('input', () => {
         const changed = trackDraft(key.id, input);
+        refreshDiscard(li);
         refreshDraftFilter();
         if (state.saving.has(key.id) || li.querySelector('.conflict') || status.classList.contains('error')) return;
         const label = changed ? 'Unsaved changes' : '';
         if (status.textContent !== label) status.textContent = label;
         status.className = 'muted st';
       });
+      discard.addEventListener('click', () => {
+        if (!canDiscard(li)) return;
+        setTranslationValue(input, input.defaultValue);
+        trackDraft(key.id, input);
+        refreshDiscard(li);
+        refreshDraftFilter();
+        status.textContent = 'Draft discarded';
+        status.className = 'muted st';
+        if (li.hidden) document.getElementById('draft-filter')?.focus({ preventScroll: true });
+        else input.focus({ preventScroll: true });
+      });
       save.addEventListener('click', () => saveRow(li));
       rows.appendChild(li);
     }
     root.querySelector('ul').appendChild(rows);
+    for (const row of root.querySelectorAll('li[data-key-id]')) refreshDiscard(row);
     const filter = document.getElementById('key-filter');
     if (filter) {
       filter.value = state.keyFilter;
@@ -506,6 +525,7 @@ const FRAME_JS = `(() => {
     const st = li.querySelector('.st');
     state.saving.add(keyId);
     li.querySelector('.save').disabled = true;
+    refreshDiscard(li);
     st.textContent = 'Saving...'; st.className = 'muted st';
     const old = li.querySelector('.conflict');
     if (old) old.remove();
@@ -564,6 +584,7 @@ const FRAME_JS = `(() => {
           delete state.drafts[keyId];
           refreshDraftFilter();
           box.remove();
+          refreshDiscard(li);
           st.textContent = 'Loaded latest'; st.className = 'muted st';
         });
         // Overwrite re-runs saveRow, which revalidates trust and permissions
@@ -581,6 +602,7 @@ const FRAME_JS = `(() => {
       if (current) {
         const currentInput = current.querySelector('textarea');
         current.querySelector('.save').disabled = currentInput.disabled || currentInput.readOnly;
+        refreshDiscard(current);
         const status = current.querySelector('.st');
         if (status.textContent === 'Saving...') status.textContent = state.withdrawn
           ? (Object.hasOwn(state.drafts, keyId) ? 'Unsaved changes' : '') : 'Check the latest value before saving again.';

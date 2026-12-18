@@ -324,6 +324,24 @@ try {
   check('the frame displays the full saved translation with an embedded line break',
     await frame.$eval(k1sel + ' textarea', (input, expected) => input.value === expected, quotedTranslation.replace('\r\n', '\n')));
   await page.screenshot({ path: join(SHOTS, 'frame-01-editor.png') });
+  const beforeDiscard = await vOf(k1.id, 'en');
+  const draftFieldWidth = await frame.$eval(k1sel + ' textarea', el => el.getBoundingClientRect().width);
+  await frame.$eval(k1sel + ' textarea', field => { field.value = 'Temporary draft'; field.dispatchEvent(new Event('input', { bubbles: true })); });
+  const discardControl = await frame.$(k1sel + ' .discard');
+  check('the selected dirty row offers an explicit discard action', !!discardControl &&
+    await frame.$eval(k1sel + ' textarea', (el, width) => el.getBoundingClientRect().width === width, draftFieldWidth) &&
+    await frame.$eval(k1sel + ' .discard', button => !button.hidden && button.getAttribute('aria-label')?.includes('hero.title (en)')));
+  if (discardControl) {
+    await page.screenshot({ path: join(SHOTS, 'frame-discard-draft.png') });
+    await frame.click(k1sel + ' .discard');
+    check('discard restores the exact saved baseline without writing a translation',
+      await frame.$eval(k1sel + ' textarea', (el, text) => el.value === text.replace('\r\n', '\n') && el.defaultValue === text, quotedTranslation) &&
+      await frame.$eval(k1sel + ' .st', el => el.textContent === 'Draft discarded') &&
+      await frame.$eval('#draft-filter', el => el.textContent === 'Only unsaved (0)') &&
+      JSON.stringify(await vOf(k1.id, 'en')) === JSON.stringify(beforeDiscard));
+  } else {
+    await frame.$eval(k1sel + ' textarea', (el, text) => { el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); }, quotedTranslation);
+  }
   await frame.$eval(k1sel + ' .save', button => button.click());
   await frame.waitForFunction(sel => document.querySelector(sel + ' .st')?.textContent === 'Saved', { timeout: 8000 }, k1sel);
   const uneditedSave = await vOf(k1.id, 'en');
