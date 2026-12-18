@@ -74,6 +74,8 @@ li.hl{background:#fef3c7;outline:2px solid #f59e0b}
 li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;min-width:9rem}
 li textarea{flex:1;min-width:min(10rem,100%);box-sizing:border-box;padding:.3rem .45rem;font:inherit;border:1px solid #d1d5db;border-radius:6px;resize:vertical}
 li button{padding:.3rem .6rem;font:inherit}
+li .source-preview{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:.25rem .45rem;border-inline-start:2px solid #d1d5db;background:#f9fafb}
+li .source-value{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 li .st{flex-basis:100%}
 li .st:empty{display:none}
 .conflict{background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:.4rem .5rem;width:100%;font-size:.85rem}
@@ -376,6 +378,20 @@ const FRAME_JS = `(() => {
       li.dataset.missing = String(!t);
       li.innerHTML = '<code></code><textarea rows="2"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
       li.querySelector('code').textContent = key.name;
+      if (!disabled && state.editLocale !== state.project.baseLocale) {
+        const source = (key.translations || []).find(row => row.localeCode === state.project.baseLocale);
+        const preview = document.createElement('div');
+        preview.className = 'source-preview';
+        const label = document.createElement('strong');
+        label.className = 'muted';
+        label.textContent = 'Source (' + state.project.baseLocale + ')';
+        const value = document.createElement('div');
+        value.className = 'source-value';
+        if (!source || source.value === '') value.classList.add('muted');
+        value.textContent = !source ? 'No saved source text.' : source.value === '' ? 'Saved source is empty.' : source.value;
+        preview.append(label, value);
+        li.prepend(preview);
+      }
       const input = li.querySelector('textarea');
       const save = li.querySelector('.save');
       const rowLabel = key.name + ' (' + state.editLocale + ')';

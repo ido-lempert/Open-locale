@@ -647,10 +647,26 @@ try {
   const emptyKey = (await call(`/projects/${missingProject}/keys`, { jwt, method: 'POST', body: { name: 'page.saved_empty' } })).json.id;
   await call(`/projects/${missingProject}/keys/${emptyKey}/translations`, { jwt, method: 'PUT', body: { locale: 'he', value: '' } });
   await call(`/projects/${missingProject}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
+  const sourceText = 'Welcome to <the studio> & friends\nSecond line';
+  await call(`/projects/${missingProject}/keys/${missingKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: sourceText } });
+  await call(`/projects/${missingProject}/keys/${emptyKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: '' } });
   await page.goto(`${HOST1}/?pid=${missingProject}&fq=${encodeURIComponent('?locale=he')}`, { waitUntil: 'networkidle0' });
   const missingFrame = page.frames().find(f => f.url().includes(`/embed/projects/${missingProject}`));
+  const lockedSourceHidden = !await missingFrame.$('.source-preview');
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await missingFrame.waitForFunction(() => document.querySelector('.save') && !document.querySelector('.save').disabled, { timeout: 8000 });
+  const sourceRow = `li[data-key-id="${missingKey}"]`;
+  const emptySourceRow = `li[data-key-id="${emptyKey}"]`;
+  check('non-base editor shows literal multiline base text only in the unlocked frame', lockedSourceHidden &&
+    !!await missingFrame.$(`${sourceRow} .source-preview`) &&
+    await missingFrame.$eval(`${sourceRow} .source-preview`, (el, expected) => el.textContent.includes('Source (en)') &&
+      el.querySelector('.source-value').textContent === expected && el.querySelector('.source-value').children.length === 0, sourceText) &&
+    await missingFrame.$eval(`${sourceRow} textarea`, el => el.value === '') &&
+    await page.evaluate(text => !JSON.stringify(window.__received).includes(text.split('\n')[0]), sourceText));
+  check('explicit empty base text is shown as empty without filling the edit field', !!await missingFrame.$(`${emptySourceRow} .source-preview`) &&
+    await missingFrame.$eval(`${emptySourceRow} .source-value`, el => el.textContent === 'Saved source is empty.') &&
+    await missingFrame.$eval(`${emptySourceRow} textarea`, el => el.value === ''));
+  await page.screenshot({ path: join(SHOTS, 'frame-source-context.png') });
   const hasMissingFilter = !!await missingFrame.$('#missing-filter');
   check('in-context editor offers a missing-translation filter', hasMissingFilter);
   if (hasMissingFilter) {
@@ -672,7 +688,7 @@ try {
     await missingFrame.type(`li[data-key-id="${missingKey}"] textarea`, 'Saved in Hebrew');
     await missingFrame.click(`li[data-key-id="${missingKey}"] .save`);
     await missingFrame.waitForFunction(() => document.querySelector('#key-filter-status')?.textContent === 'No missing translations', { timeout: 8000 });
-    const localeValues = (await call(`/projects/${missingProject}/keys`, { jwt })).json.flatMap(k => k.translations);
+    const localeValues = (await call(`/projects/${missingProject}/keys`, { jwt })).json.flatMap(k => k.translations).filter(t => t.localeCode === 'he');
     check('saving creates the missing locale row, removing it from the filter without touching the saved empty value',
       await visible() === '' && localeValues.length === 2 && localeValues.some(t => t.localeCode === 'he' && t.value === 'Saved in Hebrew') &&
       localeValues.some(t => t.localeCode === 'he' && t.value === ''));

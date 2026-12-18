@@ -4645,6 +4645,10 @@ allowed in XML. Malformed escapes and surrogate codes reject the import. To
 enter an emoji, write it directly rather than as a pair of surrogate escapes.
 Write `\\uXXXX` to store the literal backslash sequence.
 
+When editing a non-base locale, the unlocked frame shows saved base-language
+text beside each translation. It is read-only and is not copied into the
+translation field or sent to the host.
+
 The in-context frame can filter the current branch by key name. Filtering
 does not save or discard drafts. Selecting a key on the host page clears
 the filter if it would hide that key.
