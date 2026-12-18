@@ -573,7 +573,9 @@ const FRAME_JS = `(() => {
     const st = li.querySelector('.st');
     clearUndoDiscard(keyId);
     state.saving.add(keyId);
-    li.querySelector('.save').disabled = true;
+    const saveButton = li.querySelector('.save');
+    const saveHadFocus = document.activeElement === saveButton;
+    saveButton.disabled = true;
     refreshDiscard(li);
     st.textContent = 'Saving...'; st.className = 'muted st';
     const old = li.querySelector('.conflict');
@@ -605,8 +607,16 @@ const FRAME_JS = `(() => {
           state.missingOnly = false;
           document.getElementById('missing-filter').setAttribute('aria-pressed', 'false');
         }
+        const wasVisible = !current.hidden;
         refreshDraftFilter();
         if (keepNewerVisible) filterKeys('Only missing was turned off to keep your newer draft visible.');
+        // Disabling the focused Save button may move focus to the document
+        // body. Restore a useful focus point only if this save hid its row,
+        // not when someone has already moved on to another control.
+        if (saveHadFocus && current === li && wasVisible && current.hidden && document.hasFocus() &&
+            document.activeElement === document.body) {
+          document.getElementById(state.missingOnly ? 'missing-filter' : 'draft-filter')?.focus({ preventScroll: true });
+        }
       }
     } catch (e) {
       if (e.status === 409) {

@@ -782,12 +782,16 @@ try {
       await missingFrame.$eval('li.hl textarea', el => el.value === ''));
     await missingFrame.click('#missing-filter');
     await missingFrame.type(`li[data-key-id="${missingKey}"] textarea`, 'Saved in Hebrew');
-    await missingFrame.click(`li[data-key-id="${missingKey}"] .save`);
+    await missingFrame.focus(`li[data-key-id="${missingKey}"] .save`);
+    await page.keyboard.press('Enter');
     await missingFrame.waitForFunction(() => document.querySelector('#key-filter-status')?.textContent === 'No missing translations', { timeout: 8000 });
     const localeValues = (await call(`/projects/${missingProject}/keys`, { jwt })).json.flatMap(k => k.translations).filter(t => t.localeCode === 'he');
     check('saving creates the missing locale row, removing it from the filter without touching the saved empty value',
       await visible() === '' && localeValues.length === 2 && localeValues.some(t => t.localeCode === 'he' && t.value === 'Saved in Hebrew') &&
       localeValues.some(t => t.localeCode === 'he' && t.value === ''));
+    check('keyboard focus returns to the missing filter after the last visible row is saved',
+      await missingFrame.$eval('#missing-filter', el => document.activeElement === el));
+    await page.screenshot({ path: join(SHOTS, 'frame-missing-save-focus.png') });
     const newerKey = (await call(`/projects/${missingProject}/keys`, { jwt, method: 'POST', body: { name: 'page.newer' } })).json.id;
     await page.goto(`${HOST1}/?pid=${missingProject}&fq=${encodeURIComponent('?locale=he')}`, { waitUntil: 'networkidle0' });
     const newerFrame = page.frames().find(f => f.url().includes(`/embed/projects/${missingProject}`));
@@ -815,7 +819,7 @@ try {
     await page.setRequestInterception(false);
     const savedEarlier = (await call(`/projects/${missingProject}/keys`, { jwt })).json.find(k => k.id === newerKey)?.translations[0];
     check('missing filter keeps newer draft visible when its earlier save succeeds', savedEarlier?.value === 'First draft' &&
-      await newerFrame.$eval(newerRow, row => !row.hidden && row.querySelector('textarea').value === 'First draft plus newer edits' && row.querySelector('.st').textContent.includes('Newer edits are not saved')) &&
+      await newerFrame.$eval(newerRow, row => !row.hidden && row.querySelector('textarea').value === 'First draft plus newer edits' && row.querySelector('.st').textContent.includes('Newer edits are not saved') && document.activeElement === row.querySelector('textarea')) &&
       await newerFrame.$eval('#missing-filter', b => b.getAttribute('aria-pressed') === 'false') &&
       await newerFrame.$eval('#draft-filter', b => b.getAttribute('aria-pressed') === 'true') &&
       await newerFrame.$eval('#key-filter', el => el.value === 'newer') &&
