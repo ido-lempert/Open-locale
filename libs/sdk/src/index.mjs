@@ -83,6 +83,12 @@ function isBundleImportReceipt(receipt, format, branch) {
       Number.isInteger(row.status) && row.status >= 400 && row.status <= 599 && nonemptyString(row.error));
 }
 
+function checkCsvExportMode(format, mode, path) {
+  if (mode !== undefined && (format !== 'csv' || (mode !== 'raw' && mode !== 'safe'))) {
+    throw new OpenLocaleError(0, 'An export mode of safe or raw is only supported for CSV', path);
+  }
+}
+
 export function createClient({ url, token, fetchImpl } = {}) {
   if (!url) throw new OpenLocaleError(0, 'createClient: url is required', '');
   if (!token) throw new OpenLocaleError(0, 'createClient: token is required', '');
@@ -409,9 +415,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
         if (typeof format !== 'string' || (format !== 'json' && !Object.hasOwn(TEXT_IMPORT_FIELDS, format))) {
           throw new OpenLocaleError(0, 'Unsupported bundle export format', path);
         }
-        if (mode !== undefined && (format !== 'csv' || (mode !== 'raw' && mode !== 'safe'))) {
-          throw new OpenLocaleError(0, 'A bundle export mode of safe or raw is only supported for CSV', path);
-        }
+        checkCsvExportMode(format, mode, path);
         const res = await requestDownload(`${path}${branchQuery(branch, { mode })}`);
         const contentType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
         if (contentType !== 'application/zip') throw new OpenLocaleError(res.status, 'Bundle export did not return a ZIP response', path);
@@ -422,8 +426,11 @@ export function createClient({ url, token, fetchImpl } = {}) {
         return bytes;
       },
       /** Export a locale in any supported interchange format. */
-      exportText: (projectId, locale, format, { branch } = {}) =>
-        requestText(`/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}/${pathComponent(format)}${branchQuery(branch)}`),
+      exportText: async (projectId, locale, format, { branch, mode } = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}/${pathComponent(format)}`;
+        checkCsvExportMode(format, mode, path);
+        return requestText(`${path}${branchQuery(branch, { mode })}`);
+      },
     },
   };
 }

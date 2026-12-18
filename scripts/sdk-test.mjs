@@ -1008,6 +1008,15 @@ try {
     (await ol.keys.list(proj.id, {...sdkMatchFilters, valueMatch:'exact'})).length === 0 &&
     (await ol.keys.list(proj.id, {...sdkMatchFilters, valueMatch:'exact', valueSearch:'שלום & ברוכים הבאים'}))
       .some(row => row.id === sdkSearchRow.id));
+  const csvModeKey = 'sdk.csv.mode';
+  await ol.io.importEntries(proj.id, 'he', {[csvModeKey]:'+Sample label'}, {branch:'sdk-branch'});
+  const csvSafe = await observer.io.exportText(proj.id, 'he', 'csv', {branch:'sdk-branch'});
+  const csvExplicitSafe = await observer.io.exportText(proj.id, 'he', 'csv', {branch:'sdk-branch', mode:'safe'});
+  const csvRaw = await observer.io.exportText(proj.id, 'he', 'csv', {branch:'sdk-branch', mode:'raw'});
+  const csvMain = await observer.io.exportText(proj.id, 'he', 'csv', {mode:'raw'});
+  check('SDK single-locale CSV default stays spreadsheet-safe; raw keeps the literal only on the chosen branch',
+    csvSafe === csvExplicitSafe && csvSafe.includes(`${csvModeKey},'+Sample label\r\n`) &&
+    csvRaw.includes(`${csvModeKey},+Sample label\r\n`) && !csvMain.includes(csvModeKey));
 
   const injectedLocale = 'he?branch=sdk-branch#';
   for (const [label, run] of [

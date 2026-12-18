@@ -4527,7 +4527,9 @@ translation.
 ZIP with one file per project locale, including the base locale. The SDK
 checks the ZIP envelope, not individual entries or checksums. CSV defaults
 to spreadsheet-safe output. Use `{ mode: 'raw' }` with CSV only when you
-need a lossless interchange file, not for opening in a spreadsheet.
+need a lossless interchange file, not for opening in a spreadsheet. The
+same CSV mode is available for one locale through
+`client.io.exportText(projectId, locale, 'csv', { branch, mode: 'raw' })`.
 
 `client.io.importBundle(projectId, 'json', zipBytes, { branch })` uploads a
 store-only ZIP (`Uint8Array`) and imports entries by locale filename. It

@@ -363,4 +363,14 @@ for (const [entries, options] of [[{}, {dryRun:'false'}], [{}, {branch:''}], [[]
 assert.equal(jsonReceiptPosts, 1);
 pass('JSON import rejects an invalid branch, dry-run option or unserializable payload before sending');
 
+await client.io.exportText('p/a', 'he', 'csv', {branch:'release branch', mode:'raw'});
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/export/he/csv');
+assert.deepEqual(query(), [['branch','release branch'], ['mode','raw']], 'single-locale CSV export sends the explicitly selected mode');
+const lastCsvExport = seen;
+for (const [format, mode] of [['po','raw'], ['csv','unknown'], ['csv',null]]) {
+  await assert.rejects(() => client.io.exportText('p', 'he', format, {mode}), {name:'OpenLocaleError',status:0});
+  assert.equal(seen, lastCsvExport);
+}
+pass('CSV export sends explicit mode only for CSV and rejects invalid modes locally');
+
 console.log(`SDK query contract ${count} checks passed`);

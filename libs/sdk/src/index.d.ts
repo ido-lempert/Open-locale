@@ -92,6 +92,7 @@ export interface TranslationMemorySuggestions { suggestions: TranslationMemorySu
 export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 export type TextImportFormat = 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'resx' | 'properties' | 'arb' | 'yaml';
 export type BundleExportFormat = 'json' | TextImportFormat;
+export interface TextExportOptions extends BranchOpts { /** CSV only; defaults to spreadsheet-safe output. */ mode?: 'safe' | 'raw'; }
 export interface BundleExportOptions extends BranchOpts { /** CSV only; defaults to spreadsheet-safe output. */ mode?: 'safe' | 'raw'; }
 export interface BundleImportOptions extends BranchOpts { /** ZIP imports write immediately and have no dry run. */ dryRun?: never; }
 export interface BundleImportSummary {
@@ -181,7 +182,7 @@ export interface OpenLocaleClient {
     importBundle: (projectId: string, format: BundleExportFormat, archive: Uint8Array, opts?: BundleImportOptions) => Promise<BundleImportSummary>;
     /** Download all locales in a store-only ZIP. Checks the archive envelope, not entry CRCs. */
     exportBundle: (projectId: string, format: BundleExportFormat, opts?: BundleExportOptions) => Promise<Uint8Array>;
-    exportText: (projectId: string, locale: string, format: string, opts?: BranchOpts) => Promise<string>;
+    exportText: (projectId: string, locale: string, format: string, opts?: TextExportOptions) => Promise<string>;
   };
 }
 export interface MessageFormatter {

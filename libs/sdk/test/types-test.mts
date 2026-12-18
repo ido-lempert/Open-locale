@@ -137,6 +137,10 @@ function requestSurface(): void {
   client.io.exportBundle('project', 'zip');
   const text: Promise<string> = client.io.exportText('project', 'en', 'po');
   void text;
+  const rawCsv: Promise<string> = client.io.exportText('project', 'he', 'csv', {branch:'preview', mode:'raw'});
+  void rawCsv;
+  // @ts-expect-error CSV export mode is safe or raw
+  client.io.exportText('project', 'he', 'csv', { mode:'plain' });
 }
 
 function errorShape(error: OpenLocaleError): void {
