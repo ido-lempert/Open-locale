@@ -455,6 +455,7 @@ const FRAME_JS = `(() => {
       rememberTranslation(key, saved.value, saved.version, saved.rowId);
       const current = liveRow();
       if (current) {
+        const wasMissing = current.dataset.missing === 'true';
         current.dataset.missing = 'false';
         const currentInput = current.querySelector('textarea');
         const currentStatus = current.querySelector('.st');
@@ -462,7 +463,15 @@ const FRAME_JS = `(() => {
         const newer = trackDraft(keyId, currentInput);
         currentStatus.textContent = newer ? 'Earlier text saved. Newer edits are not saved.' : 'Saved';
         currentStatus.className = newer ? 'muted st' : 'ok st';
+        // When a slow save fills a missing row, do not hide the text the
+        // editor typed while it was in flight. Preserve their other filters.
+        const keepNewerVisible = newer && wasMissing && state.missingOnly && !current.hidden;
+        if (keepNewerVisible) {
+          state.missingOnly = false;
+          document.getElementById('missing-filter').setAttribute('aria-pressed', 'false');
+        }
         refreshDraftFilter();
+        if (keepNewerVisible) filterKeys('Only missing was turned off to keep your newer draft visible.');
       }
     } catch (e) {
       if (e.status === 409) {

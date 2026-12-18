@@ -4671,6 +4671,8 @@ The in-context frame also shows the number of unsaved keys. Choose
 `Only unsaved` to narrow the list to the drafts in this frame.
 Choose **Only missing** to see keys with no saved translation in the edit
 locale. A saved empty string is not missing. The filters can be combined.
+If you keep editing a missing translation while a save is running, the
+frame turns off **Only missing** on success so the newer draft stays visible.
 
 SDK `client.ota.latestCached(projectId, locale, options)` manages a bounded,
 per-client in-memory cache for the latest OTA bundle. Every call revalidates

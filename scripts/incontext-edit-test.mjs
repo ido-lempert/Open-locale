@@ -676,6 +676,39 @@ try {
     check('saving creates the missing locale row, removing it from the filter without touching the saved empty value',
       await visible() === '' && localeValues.length === 2 && localeValues.some(t => t.localeCode === 'he' && t.value === 'Saved in Hebrew') &&
       localeValues.some(t => t.localeCode === 'he' && t.value === ''));
+    const newerKey = (await call(`/projects/${missingProject}/keys`, { jwt, method: 'POST', body: { name: 'page.newer' } })).json.id;
+    await page.goto(`${HOST1}/?pid=${missingProject}&fq=${encodeURIComponent('?locale=he')}`, { waitUntil: 'networkidle0' });
+    const newerFrame = page.frames().find(f => f.url().includes(`/embed/projects/${missingProject}`));
+    const newerRow = `li[data-key-id="${newerKey}"]`;
+    await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+    await newerFrame.waitForFunction(sel => !!document.querySelector(sel + ' .save') && !document.querySelector(sel + ' .save').disabled, { timeout: 8000 }, newerRow);
+    await newerFrame.click('#missing-filter');
+    await newerFrame.type(`${newerRow} textarea`, 'First draft');
+    await newerFrame.click('#draft-filter');
+    await newerFrame.type('#key-filter', 'newer');
+    let heldMissingWrite;
+    const holdMissingWrite = req => {
+      if (req.method() === 'PUT' && req.url() === `${API}/projects/${missingProject}/keys/${newerKey}/translations`) { heldMissingWrite = req; return; }
+      req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request', holdMissingWrite);
+    await newerFrame.click(`${newerRow} .save`);
+    for (let n = 0; n < 60 && !heldMissingWrite; n++) await new Promise(r => setTimeout(r, 25));
+    if (!heldMissingWrite) throw new Error('Missing-translation save did not start');
+    await newerFrame.type(`${newerRow} textarea`, ' plus newer edits');
+    await heldMissingWrite.continue();
+    await page.waitForNetworkIdle({ idleTime: 600 });
+    page.off('request', holdMissingWrite);
+    await page.setRequestInterception(false);
+    const savedEarlier = (await call(`/projects/${missingProject}/keys`, { jwt })).json.find(k => k.id === newerKey)?.translations[0];
+    check('missing filter keeps newer draft visible when its earlier save succeeds', savedEarlier?.value === 'First draft' &&
+      await newerFrame.$eval(newerRow, row => !row.hidden && row.querySelector('textarea').value === 'First draft plus newer edits' && row.querySelector('.st').textContent.includes('Newer edits are not saved')) &&
+      await newerFrame.$eval('#missing-filter', b => b.getAttribute('aria-pressed') === 'false') &&
+      await newerFrame.$eval('#draft-filter', b => b.getAttribute('aria-pressed') === 'true') &&
+      await newerFrame.$eval('#key-filter', el => el.value === 'newer') &&
+      await newerFrame.$eval('#key-filter-status', el => el.textContent.includes('keep your newer draft visible')));
+    await page.screenshot({ path: join(SHOTS, 'frame-missing-newer-draft.png') });
   }
 
   // ---- Part D: denied host (origin not on the allowlist) ----
