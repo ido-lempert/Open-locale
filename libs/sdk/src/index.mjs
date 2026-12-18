@@ -42,6 +42,11 @@ function pathComponent(value) {
   return encodeURIComponent(text);
 }
 
+const TEXT_IMPORT_FIELDS = Object.freeze({
+  csv: 'csv', android: 'xml', ios: 'strings', stringsdict: 'stringsdict', po: 'po', pot: 'pot',
+  xliff: 'xliff', resx: 'resx', properties: 'properties', arb: 'arb', yaml: 'yaml',
+});
+
 export function createClient({ url, token, fetchImpl } = {}) {
   if (!url) throw new OpenLocaleError(0, 'createClient: url is required', '');
   if (!token) throw new OpenLocaleError(0, 'createClient: token is required', '');
@@ -259,7 +264,18 @@ export function createClient({ url, token, fetchImpl } = {}) {
       /** Import a flat entries map into a locale. Set dryRun to preview without writing. */
       importEntries: (projectId, locale, entries, { branch, dryRun } = {}) =>
         request(`/projects/${pathComponent(projectId)}/import/${pathComponent(locale)}${branchQuery(branch, { dryRun: dryRun ? 'true' : null })}`, { method: 'POST', body: { entries } }),
-      /** Export a locale in any interchange format (json|csv|android|ios|po|pot|xliff|properties|arb|yaml|resx). */
+      /** Import decoded file text using the same branch and dry-run behavior as importEntries. */
+      importText: async (projectId, locale, format, text, { branch, dryRun } = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/import/${pathComponent(locale)}`;
+        if (typeof format !== 'string' || !Object.hasOwn(TEXT_IMPORT_FIELDS, format)) {
+          throw new OpenLocaleError(0, 'Unsupported text import format; use importEntries for JSON', path);
+        }
+        if (typeof text !== 'string') throw new OpenLocaleError(0, 'Import text must be a string', path);
+        if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new OpenLocaleError(0, 'dryRun must be a boolean', path);
+        return request(`${path}${branchQuery(branch, { dryRun: dryRun === true ? 'true' : null })}`,
+          { method: 'POST', body: { [TEXT_IMPORT_FIELDS[format]]: text } });
+      },
+      /** Export a locale in any supported interchange format. */
       exportText: async (projectId, locale, format, { branch } = {}) => {
         const path = `/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}/${pathComponent(format)}${branchQuery(branch)}`;
         const res = await request(path, { raw: true });

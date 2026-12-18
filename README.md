@@ -4497,6 +4497,15 @@ API37/370, formats, SDK910, permissions, tokens, docs138 pass.
 Visible per-capability table with the PARTIAL and MISSING rows named:
 [docs/COVERAGE.md](docs/COVERAGE.md). 22 FULL / 7 PARTIAL / 1 MISSING. No UI change.
 
+### Import text files from the JavaScript SDK
+
+Use `client.io.importText(projectId, locale, 'xliff', fileText, { branch, dryRun: true })`
+to preview already-decoded text from a supported format. Call again without
+`dryRun` to import. The locale and branch are passed to the existing import
+API. Formats: CSV, Android XML (`android`), iOS `.strings` (`ios`),
+`.stringsdict`, PO, POT, XLIFF, RESX, Java properties, ARB and YAML. Use
+`client.io.importEntries` for JSON objects.
+
 ### In-context host key markers
 Host script can outline data-ol-key elements (markKeys) so editors see what is
 editable; presentational only. Coverage row 26 stays PARTIAL (no automatic

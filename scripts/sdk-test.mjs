@@ -882,6 +882,16 @@ try {
   const mainHe = await ol.translations.get(proj.id, 'he');
   const brHe = await ol.translations.get(proj.id, 'he', { branch: 'sdk-branch' });
   check('branch option scopes import and export', mainHe['sdk.branchonly'] === undefined && brHe['sdk.branchonly'] === 'ענף', '');
+  const textKey = 'sdk.text.xliff';
+  const textXliff = `<xliff version="1.2"><file target-language="he"><body><trans-unit id="${textKey}">` +
+    '<source>A greeting</source><target>שלום &amp; ברוכים הבאים</target></trans-unit></body></file></xliff>';
+  const textPreview = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch', dryRun:true});
+  check('SDK importText previews the text file on the selected branch without writing', textPreview.dryRun === true &&
+    textPreview.translationsUpserted === 1 && !(textKey in await ol.translations.get(proj.id, 'he', {branch:'sdk-branch'})));
+  const textWrite = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch'});
+  check('SDK importText saves decoded text only on the target branch and locale', textWrite.status === 'COMPLETED' &&
+    (await ol.translations.get(proj.id, 'he', {branch:'sdk-branch'}))[textKey] === 'שלום & ברוכים הבאים' &&
+    !(textKey in await ol.translations.get(proj.id, 'he')) && !(textKey in await ol.translations.get(proj.id, 'en', {branch:'sdk-branch'})));
 
   const injectedLocale = 'he?branch=sdk-branch#';
   for (const [label, run] of [

@@ -164,4 +164,25 @@ assert.equal(seen.options.body, undefined);
 assert.equal(seen.options.redirect, 'error');
 pass('history is a read-only request with literal scope components');
 
+assert.equal(typeof client.io.importText, 'function', 'SDK exposes importText for supported text formats');
+for (const [format, field] of Object.entries({csv:'csv', android:'xml', ios:'strings', stringsdict:'stringsdict',
+  po:'po', pot:'pot', xliff:'xliff', resx:'resx', properties:'properties', arb:'arb', yaml:'yaml'})) {
+  const body = 'multiline\nנוסח 😀';
+  await client.io.importText('p', 'he', format, body, {branch:'preview branch', dryRun:true});
+  assert.deepEqual(query(), [['branch', 'preview branch'], ['dryRun', 'true']]);
+  assert.equal(seen.url.pathname, '/api/projects/p/import/he');
+  assert.equal(seen.options.method, 'POST');
+  assert.deepEqual(JSON.parse(seen.options.body), {[field]:body});
+}
+pass('importText maps every supported format to the correct body field and scope');
+const lastTextImport = seen;
+for (const args of [['json', '{}'], ['constructor', 'x'], ['CSV', 'x'], ['csv', null], ['csv', 'x', {dryRun:'false'}], ['csv', 'x', {dryRun:null}]]) {
+  await assert.rejects(() => client.io.importText('p', 'he', ...args), {name:'OpenLocaleError', status:0});
+  assert.equal(seen, lastTextImport);
+}
+pass('importText rejects invalid formats, text and preview options before sending');
+await client.io.importText('p', 'he', 'csv', 'key,value\nkey,text', {dryRun:false});
+assert.equal(seen.url.search, '');
+pass('importText sends explicit false as a normal import without a preview flag');
+
 console.log(`SDK query contract ${count} checks passed`);

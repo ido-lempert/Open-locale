@@ -102,6 +102,12 @@ function requestSurface(): void {
   void bad;
   const summary: Promise<ImportSummary> = client.io.importEntries('project', 'en', { key: 'value' });
   void summary;
+  const preview: Promise<ImportSummary> = client.io.importText('project', 'en', 'xliff', '<xliff></xliff>', { branch: 'preview', dryRun: true });
+  void preview;
+  // @ts-expect-error JSON imports go through importEntries
+  client.io.importText('project', 'en', 'json', '{}');
+  // @ts-expect-error use a boolean for preview
+  client.io.importText('project', 'en', 'csv', 'key,value', { dryRun: 'true' });
   const text: Promise<string> = client.io.exportText('project', 'en', 'po');
   void text;
 }

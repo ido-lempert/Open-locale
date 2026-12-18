@@ -76,6 +76,7 @@ export interface ProjectKeyListRow extends ProjectKey {
   _count: { comments: number; screenshots: number };
 }
 export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
+export type TextImportFormat = 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'resx' | 'properties' | 'arb' | 'yaml';
 /** Escape hatch for endpoints without a named helper. `raw` returns the Response. */
 export interface RequestOptions { method?: string; body?: unknown; raw?: boolean; }
 export interface ImportSummary {
@@ -134,6 +135,8 @@ export interface OpenLocaleClient {
   };
   io: {
     importEntries: (projectId: string, locale: string, entries: Record<string, unknown>, opts?: ImportOptions) => Promise<ImportSummary>;
+    /** Import already-decoded file text. Use importEntries for JSON. */
+    importText: (projectId: string, locale: string, format: TextImportFormat, text: string, opts?: ImportOptions) => Promise<ImportSummary>;
     exportText: (projectId: string, locale: string, format: string, opts?: BranchOpts) => Promise<string>;
   };
 }
