@@ -887,6 +887,21 @@ try {
     '<source>A greeting</source><target>שלום &amp; ברוכים הבאים</target></trans-unit></body></file></xliff>';
   const observerToken = (await call('/auth/tokens', {token:a.accessToken, method:'POST', body:{name:'sdk-import-observer', scopes:['read']}})).json.token;
   const observer = createClient({url:`http://127.0.0.1:${API_PORT}`, token:observerToken});
+  const memoryKey = await ol.keys.create(proj.id, 'sdk.memory.fixture');
+  const memorySource = 'Welcome to the SDK memory & studio';
+  const memoryTarget = 'ברוכים הבאים לזיכרון SDK';
+  await ol.translations.put(proj.id, memoryKey.id, 'en', memorySource);
+  const memorySaved = await ol.translations.put(proj.id, memoryKey.id, 'he', memoryTarget);
+  const memoryMatches = await observer.tm.suggest(proj.id, 'he', memorySource);
+  const memoryTmx = await observer.tm.exportTmx(proj.id, 'he');
+  check('read-scoped SDK memory suggestions return the exact saved source and target', memoryMatches.suggestions.some(row =>
+    row.sourceText === memorySource && row.targetText === memoryTarget && row.score === 1));
+  check('read-scoped SDK TMX export returns the escaped XML body without changing the saved row',
+    memoryTmx.includes('<tmx version="1.4">') && memoryTmx.includes('Welcome to the SDK memory &amp; studio') &&
+    memoryTmx.includes(memoryTarget) && (await ol.keys.list(proj.id, {search:'sdk.memory.fixture'}))[0]?.translations
+      .some(row => row.rowId === memorySaved.rowId && row.version === memorySaved.version));
+  const memoryInvalidTarget = await observer.tm.exportTmx(proj.id, 'en').catch(e => e);
+  check('SDK TMX export preserves a server error for the base locale', memoryInvalidTarget instanceof OpenLocaleError && memoryInvalidTarget.status === 400);
   const beforeTextRuns = await observer.io.listImportRuns(proj.id);
   const textPreview = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch', dryRun:true});
   check('SDK importText previews the text file on the selected branch without writing', textPreview.dryRun === true &&

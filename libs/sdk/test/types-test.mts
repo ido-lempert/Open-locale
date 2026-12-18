@@ -13,6 +13,7 @@ import {
   type ImportOptions,
   type ImportSummary,
   type ImportRun,
+  type TranslationMemorySuggestions,
   type KeysListOptions,
   type OtaBundle,
   type OtaOptions,
@@ -118,6 +119,12 @@ function requestSurface(): void {
   client.io.importText('project', 'en', 'json', '{}');
   // @ts-expect-error use a boolean for preview
   client.io.importText('project', 'en', 'csv', 'key,value', { dryRun: 'true' });
+  const suggestions: Promise<TranslationMemorySuggestions> = client.tm.suggest('project', 'he', 'Welcome');
+  const tmx: Promise<string> = client.tm.exportTmx('project', 'he');
+  void suggestions;
+  void tmx;
+  // @ts-expect-error memory suggestions require source text
+  client.tm.suggest('project', 'he', 42);
   const text: Promise<string> = client.io.exportText('project', 'en', 'po');
   void text;
 }

@@ -69,6 +69,16 @@ export function createClient({ url, token, fetchImpl } = {}) {
     return json;
   }
 
+  async function requestText(path) {
+    const res = await request(path, { raw: true });
+    if (!res.ok) {
+      const json = await res.json().catch(() => null);
+      const message = json?.message ?? `HTTP ${res.status}`;
+      throw new OpenLocaleError(res.status, Array.isArray(message) ? message.join('; ') : String(message), path);
+    }
+    return res.text();
+  }
+
   // OTA pulls verify the bundle before handing it to the caller: the
   // X-OpenLocale-Bundle-SHA256 header must be present and match the exact
   // bytes received, or the promise rejects - a corrupted or tampered bundle
@@ -275,6 +285,17 @@ export function createClient({ url, token, fetchImpl } = {}) {
       versionCached: async (projectId, version, locale, { branch, publicationId, includePluralForms } = {}) =>
         cachedPull(versionPath(projectId, version, locale, branch, publicationId, includePluralForms), { branch, version, locale, publicationId, includePluralForms }),
     },
+    tm: {
+      /** Project-wide saved translation memory for a target locale. */
+      suggest: (projectId, locale, source) => {
+        const path = `/projects/${pathComponent(projectId)}/tm/suggest`;
+        if (typeof locale !== 'string' || !locale.trim() || typeof source !== 'string') {
+          throw new OpenLocaleError(0, 'Memory suggestions require a target locale and source text', path);
+        }
+        return request(`${path}${branchQuery(undefined, { locale, source })}`);
+      },
+      exportTmx: (projectId, locale) => requestText(`/projects/${pathComponent(projectId)}/tm/${pathComponent(locale)}/tmx`),
+    },
     io: {
       /** Up to 50 recent project-wide import runs, newest first. Previews do not create runs. */
       listImportRuns: projectId => request(`/projects/${pathComponent(projectId)}/imports`),
@@ -293,16 +314,8 @@ export function createClient({ url, token, fetchImpl } = {}) {
           { method: 'POST', body: { [TEXT_IMPORT_FIELDS[format]]: text } });
       },
       /** Export a locale in any supported interchange format. */
-      exportText: async (projectId, locale, format, { branch } = {}) => {
-        const path = `/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}/${pathComponent(format)}${branchQuery(branch)}`;
-        const res = await request(path, { raw: true });
-        if (!res.ok) {
-          const json = await res.json().catch(() => null);
-          const message = json?.message ?? `HTTP ${res.status}`;
-          throw new OpenLocaleError(res.status, Array.isArray(message) ? message.join('; ') : String(message), path);
-        }
-        return res.text();
-      },
+      exportText: (projectId, locale, format, { branch } = {}) =>
+        requestText(`/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}/${pathComponent(format)}${branchQuery(branch)}`),
     },
   };
 }

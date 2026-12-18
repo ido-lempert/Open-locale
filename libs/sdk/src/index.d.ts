@@ -87,6 +87,8 @@ export interface ProjectKey {
 export interface ProjectKeyListRow extends ProjectKey {
   _count: { comments: number; screenshots: number };
 }
+export interface TranslationMemorySuggestion { sourceText: string; targetText: string; score: number; }
+export interface TranslationMemorySuggestions { suggestions: TranslationMemorySuggestion[]; }
 export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 export type TextImportFormat = 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'resx' | 'properties' | 'arb' | 'yaml';
 /** Escape hatch for endpoints without a named helper. `raw` returns the Response. */
@@ -154,6 +156,12 @@ export interface OpenLocaleClient {
     version: (projectId: string, version: number, locale: string, opts?: OtaOptions) => Promise<OtaPull>;
     /** Revalidate a specific version. Optionally pin a publication ID to distinguish a recreated branch. */
     versionCached: (projectId: string, version: number, locale: string, opts?: OtaCachedOptions) => Promise<OtaCachedPull>;
+  };
+  tm: {
+    /** Up to five matches from project-wide saved memory for the target locale. */
+    suggest: (projectId: string, locale: string, source: string) => Promise<TranslationMemorySuggestions>;
+    /** Download the project-wide saved memory as TMX text for the target locale. */
+    exportTmx: (projectId: string, locale: string) => Promise<string>;
   };
   io: {
     /** Up to 50 recent project-wide import runs, newest first. Previews do not create runs. */

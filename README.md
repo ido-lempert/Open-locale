@@ -4515,6 +4515,12 @@ with `status` or `valueSearch`. `valueSearch` matches saved base values, not
 drafts or separate plural forms; `valueMatch` defaults to `contains` and can
 be `exact`. Matching rows still include their loaded translations.
 
+Use `client.tm.suggest(projectId, locale, sourceText)` to read up to five
+saved translation-memory matches for a target locale, or
+`client.tm.exportTmx(projectId, locale)` to download the memory as TMX text.
+Both reads are project-wide rather than branch-filtered and neither saves a
+translation.
+
 ### In-context host key markers
 Host script can outline data-ol-key elements (markKeys) so editors see what is
 editable; presentational only. Coverage row 26 stays PARTIAL (no automatic

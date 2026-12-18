@@ -209,4 +209,24 @@ for (const options of [{valueSearch:'text'}, {status:'REVIEWED'}, {valueMatch:'e
 }
 pass('incomplete key filters cannot silently turn into a broader request');
 
+assert.equal(typeof client.tm?.suggest, 'function', 'SDK exposes translation memory suggestions');
+assert.equal(typeof client.tm?.exportTmx, 'function');
+await client.tm.suggest('p/a', 'he', nasty);
+assert.deepEqual(query(), [['locale','he'], ['source',nasty]]);
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/tm/suggest');
+assert.equal(seen.url.hash, '');
+assert.equal(seen.options.method, 'GET');
+assert.equal(seen.options.body, undefined);
+await client.tm.exportTmx('p/a', 'x/y');
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/tm/x%2Fy/tmx');
+assert.equal(seen.url.search, '');
+assert.equal(seen.options.method, 'GET');
+assert.equal(seen.options.body, undefined);
+const lastMemoryRequest = seen;
+for (const [locale, source] of [['', 'hello'], ['he', 42], ['he', undefined]]) {
+  await assert.rejects(async () => client.tm.suggest('p', locale, source), {name:'OpenLocaleError',status:0});
+  assert.equal(seen, lastMemoryRequest);
+}
+pass('translation memory methods send encoded read-only requests and reject invalid suggestion scope locally');
+
 console.log(`SDK query contract ${count} checks passed`);
