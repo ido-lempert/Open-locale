@@ -229,4 +229,29 @@ for (const [locale, source] of [['', 'hello'], ['he', 42], ['he', undefined]]) {
 }
 pass('translation memory methods send encoded read-only requests and reject invalid suggestion scope locally');
 
+assert.equal(typeof client.io.exportBundle, 'function', 'SDK exposes the locale ZIP download helper');
+const emptyZip = new Uint8Array(22);
+new DataView(emptyZip.buffer).setUint32(0, 0x06054b50, true);
+let bundleFixture = { body: emptyZip, type: 'application/zip' };
+let bundleCalls = 0;
+const bundleClient = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async (url, options) => {
+  bundleCalls++;
+  seen = {url:new URL(url), options};
+  return new Response(bundleFixture.body, {headers:{'content-type':bundleFixture.type}});
+}});
+assert.deepEqual(await bundleClient.io.exportBundle('p/a', 'csv', {branch:'branch x',mode:'raw'}), emptyZip);
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/export-bundle/csv');
+assert.deepEqual(query(), [['branch','branch x'], ['mode','raw']]);
+assert.equal(seen.options.method, 'GET');
+assert.equal(seen.options.body, undefined);
+pass('locale ZIP download sends a scoped read and returns bytes');
+await assert.rejects(() => bundleClient.io.exportBundle('p', 'json', {mode:'raw'}), {name:'OpenLocaleError',status:0});
+assert.equal(bundleCalls, 1);
+for (const fixture of [{body:emptyZip,type:'text/html'}, {body:'not zip',type:'application/zip'},
+  {body:Uint8Array.from([...emptyZip, 0]),type:'application/zip'}]) {
+  bundleFixture = fixture;
+  await assert.rejects(() => bundleClient.io.exportBundle('p', 'json'), {name:'OpenLocaleError',status:200});
+}
+pass('locale ZIP download refuses unexpected content and incomplete archive envelopes');
+
 console.log(`SDK query contract ${count} checks passed`);

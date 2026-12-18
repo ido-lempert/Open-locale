@@ -47,6 +47,24 @@ const TEXT_IMPORT_FIELDS = Object.freeze({
   xliff: 'xliff', resx: 'resx', properties: 'properties', arb: 'arb', yaml: 'yaml',
 });
 
+// The server emits a single-disk archive with no trailing ZIP comment.
+// This checks only its envelope, not individual entries or CRCs.
+function hasBundleEnvelope(bytes) {
+  const end = bytes.byteLength - 22;
+  if (end < 0) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u32 = offset => view.getUint32(offset, true);
+  const u16 = offset => view.getUint16(offset, true);
+  if (u32(end) !== 0x06054b50 || u32(end + 4) !== 0 || u16(end + 20) !== 0) return false;
+  const count = u16(end + 10);
+  const directorySize = u32(end + 12);
+  const directoryOffset = u32(end + 16);
+  if (u16(end + 8) !== count || directoryOffset + directorySize !== end) return false;
+  if (count === 0) return end === 0;
+  return directoryOffset >= 30 && directorySize >= 46 * count &&
+    u32(0) === 0x04034b50 && u32(directoryOffset) === 0x02014b50;
+}
+
 export function createClient({ url, token, fetchImpl } = {}) {
   if (!url) throw new OpenLocaleError(0, 'createClient: url is required', '');
   if (!token) throw new OpenLocaleError(0, 'createClient: token is required', '');
@@ -69,15 +87,16 @@ export function createClient({ url, token, fetchImpl } = {}) {
     return json;
   }
 
-  async function requestText(path) {
+  async function requestDownload(path) {
     const res = await request(path, { raw: true });
     if (!res.ok) {
       const json = await res.json().catch(() => null);
       const message = json?.message ?? `HTTP ${res.status}`;
       throw new OpenLocaleError(res.status, Array.isArray(message) ? message.join('; ') : String(message), path);
     }
-    return res.text();
+    return res;
   }
+  const requestText = async path => (await requestDownload(path)).text();
 
   // OTA pulls verify the bundle before handing it to the caller: the
   // X-OpenLocale-Bundle-SHA256 header must be present and match the exact
@@ -312,6 +331,24 @@ export function createClient({ url, token, fetchImpl } = {}) {
         if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new OpenLocaleError(0, 'dryRun must be a boolean', path);
         return request(`${path}${branchQuery(branch, { dryRun: dryRun === true ? 'true' : null })}`,
           { method: 'POST', body: { [TEXT_IMPORT_FIELDS[format]]: text } });
+      },
+      /** Download an all-locale store-only ZIP as bytes, without extracting entries. */
+      exportBundle: async (projectId, format, { branch, mode } = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/export-bundle/${pathComponent(format)}`;
+        if (typeof format !== 'string' || (format !== 'json' && !Object.hasOwn(TEXT_IMPORT_FIELDS, format))) {
+          throw new OpenLocaleError(0, 'Unsupported bundle export format', path);
+        }
+        if (mode !== undefined && (format !== 'csv' || (mode !== 'raw' && mode !== 'safe'))) {
+          throw new OpenLocaleError(0, 'A bundle export mode of safe or raw is only supported for CSV', path);
+        }
+        const res = await requestDownload(`${path}${branchQuery(branch, { mode })}`);
+        const contentType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+        if (contentType !== 'application/zip') throw new OpenLocaleError(res.status, 'Bundle export did not return a ZIP response', path);
+        let bytes;
+        try { bytes = new Uint8Array(await res.arrayBuffer()); }
+        catch { throw new OpenLocaleError(res.status, 'Incomplete bundle export download', path); }
+        if (!hasBundleEnvelope(bytes)) throw new OpenLocaleError(res.status, 'Bundle export returned an invalid ZIP envelope', path);
+        return bytes;
       },
       /** Export a locale in any supported interchange format. */
       exportText: (projectId, locale, format, { branch } = {}) =>

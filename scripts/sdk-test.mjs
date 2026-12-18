@@ -912,6 +912,26 @@ try {
   check('SDK importText saves decoded text only on the target branch and locale', textWrite.status === 'COMPLETED' &&
     (await ol.translations.get(proj.id, 'he', {branch:'sdk-branch'}))[textKey] === 'שלום & ברוכים הבאים' &&
     !(textKey in await ol.translations.get(proj.id, 'he')) && !(textKey in await ol.translations.get(proj.id, 'en', {branch:'sdk-branch'})));
+  const branchArchive = Buffer.from(await observer.io.exportBundle(proj.id, 'json', {branch:'sdk-branch'}));
+  const archiveEntries = new Map();
+  const archiveEnd = branchArchive.length - 22;
+  let localOffset = 0;
+  const archiveDirectory = branchArchive.readUInt32LE(archiveEnd + 16);
+  while (localOffset < archiveDirectory && branchArchive.readUInt32LE(localOffset) === 0x04034b50) {
+    const size = branchArchive.readUInt32LE(localOffset + 18);
+    const nameLength = branchArchive.readUInt16LE(localOffset + 26);
+    const nameStart = localOffset + 30;
+    const dataStart = nameStart + nameLength + branchArchive.readUInt16LE(localOffset + 28);
+    const name = branchArchive.toString('utf8', nameStart, nameStart + nameLength);
+    archiveEntries.set(name, JSON.parse(branchArchive.toString('utf8', dataStart, dataStart + size)));
+    localOffset = dataStart + size;
+  }
+  check('read-scoped SDK bundle export returns every locale and the requested branch data',
+    JSON.stringify([...archiveEntries.keys()].sort()) === '["en.json","he.json"]' &&
+    archiveEntries.get('he.json')?.[textKey] === 'שלום & ברוכים הבאים' && !(textKey in archiveEntries.get('en.json')));
+  const missingBundleBranch = await observer.io.exportBundle(proj.id, 'json', {branch:'unknown-sdk-bundle-branch'}).catch(e => e);
+  check('SDK bundle export preserves a missing branch response as an error',
+    missingBundleBranch instanceof OpenLocaleError && missingBundleBranch.status === 404);
   const afterTextRuns = await observer.io.listImportRuns(proj.id);
   const matchingRun = afterTextRuns.find(run => run.id === textWrite.importId);
   check('SDK import history links a real import receipt to its persisted status and counters', afterTextRuns.length === beforeTextRuns.length + 1 &&

@@ -91,6 +91,8 @@ export interface TranslationMemorySuggestion { sourceText: string; targetText: s
 export interface TranslationMemorySuggestions { suggestions: TranslationMemorySuggestion[]; }
 export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 export type TextImportFormat = 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'resx' | 'properties' | 'arb' | 'yaml';
+export type BundleExportFormat = 'json' | TextImportFormat;
+export interface BundleExportOptions extends BranchOpts { /** CSV only; defaults to spreadsheet-safe output. */ mode?: 'safe' | 'raw'; }
 /** Escape hatch for endpoints without a named helper. `raw` returns the Response. */
 export interface RequestOptions { method?: string; body?: unknown; raw?: boolean; }
 export type ImportRunStatus = 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED';
@@ -169,6 +171,8 @@ export interface OpenLocaleClient {
     importEntries: (projectId: string, locale: string, entries: Record<string, unknown>, opts?: ImportOptions) => Promise<ImportSummary>;
     /** Import already-decoded file text. Use importEntries for JSON. */
     importText: (projectId: string, locale: string, format: TextImportFormat, text: string, opts?: ImportOptions) => Promise<ImportSummary>;
+    /** Download all locales in a store-only ZIP. Checks the archive envelope, not entry CRCs. */
+    exportBundle: (projectId: string, format: BundleExportFormat, opts?: BundleExportOptions) => Promise<Uint8Array>;
     exportText: (projectId: string, locale: string, format: string, opts?: BranchOpts) => Promise<string>;
   };
 }

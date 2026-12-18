@@ -125,6 +125,10 @@ function requestSurface(): void {
   void tmx;
   // @ts-expect-error memory suggestions require source text
   client.tm.suggest('project', 'he', 42);
+  const bundle: Promise<Uint8Array> = client.io.exportBundle('project', 'csv', {branch:'preview', mode:'safe'});
+  void bundle;
+  // @ts-expect-error the SDK accepts only supported bundle formats
+  client.io.exportBundle('project', 'zip');
   const text: Promise<string> = client.io.exportText('project', 'en', 'po');
   void text;
 }

@@ -4521,6 +4521,12 @@ saved translation-memory matches for a target locale, or
 Both reads are project-wide rather than branch-filtered and neither saves a
 translation.
 
+`client.io.exportBundle(projectId, 'json', { branch })` returns a `Uint8Array`
+ZIP with one file per project locale, including the base locale. The SDK
+checks the ZIP envelope, not individual entries or checksums. CSV defaults
+to spreadsheet-safe output. Use `{ mode: 'raw' }` with CSV only when you
+need a lossless interchange file, not for opening in a spreadsheet.
+
 ### In-context host key markers
 Host script can outline data-ol-key elements (markKeys) so editors see what is
 editable; presentational only. Coverage row 26 stays PARTIAL (no automatic
