@@ -1349,6 +1349,16 @@ try {
     JSON.stringify(afterTruncatedResx.json) === JSON.stringify(resxCommentAfter) &&
     beforeTruncatedResx.status === 200 && afterTruncatedRuns.status === 200 &&
     JSON.stringify(afterTruncatedRuns.json) === JSON.stringify(beforeTruncatedResx.json));
+  const incompleteResxEntry = '<root><data name="real"><value>Do not replace</value></data>' +
+    '<data name="resx.unclosed-entry"><value>Do not save</value></root>';
+  const previewIncompleteResx = await call(`${resxCommentBase}/import/en?dryRun=true`, {token:at, method:'POST', body:{resx:incompleteResxEntry}});
+  const importIncompleteResx = await call(`${resxCommentBase}/import/en`, {token:at, method:'POST', body:{resx:incompleteResxEntry}});
+  const afterIncompleteResx = await call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+  const afterIncompleteResxRuns = await call(`${resxCommentBase}/imports`, {token:at});
+  check('RESX with a complete root but unclosed resource fails preview and import without saved changes or an import run',
+    previewIncompleteResx.status === 400 && importIncompleteResx.status === 400 &&
+    JSON.stringify(afterIncompleteResx.json) === JSON.stringify(resxCommentAfter) &&
+    afterIncompleteResxRuns.status === 200 && JSON.stringify(afterIncompleteResxRuns.json) === JSON.stringify(afterTruncatedRuns.json));
   const quotedResx = `<root><data name = 'quoted.key' xml:space = "preserve"><value>  Exact &amp; text  </value></data></root>`;
   const quotedResult = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: quotedResx } });
   const quotedValues = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;

@@ -4631,8 +4631,9 @@ entry's filename. Files without a declaration still use the import locale.
 A nonempty `xml:lang` on an individual `<target>` must also match, even if
 the file itself matches.
 
-RESX preview and import likewise require one complete `<root>` element. A
-file cut off after a complete-looking `<data>` entry writes nothing.
+RESX preview and import likewise require one complete `<root>` element and
+complete, flat `<data>` entries. A malformed or unclosed entry blocks the
+whole file even if earlier entries and the root appear complete.
 Literal CRLF and CR in `<value>` become LF. A reference such as `&#13;`
 keeps the carriage return, and spaces are not trimmed.
 

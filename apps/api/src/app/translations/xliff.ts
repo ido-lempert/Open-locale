@@ -9,6 +9,7 @@ import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttrib
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
+import { trackXmlRecordBoundaries } from './xml-record-boundaries';
 
 const xmlUnescape = decodeXmlEntities;
 
@@ -86,18 +87,10 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     // Nested group structure anywhere in the file is unsupported.
     return { rows, rejected: 1, skipped: 0 };
   }
-  // Catch incomplete, nested or stray unit boundaries even when the outer
-  // XML root is closed. The extraction regex alone can skip a broken unit.
-  let unaccountedStarts = 0;
-  let unaccountedEnds = 0;
-  for (const boundary of text.matchAll(/<(\/?)trans-unit(?=[ \t\r\n/>]|$)/g)) {
-    if (boundary[1]) unaccountedEnds++;
-    else unaccountedStarts++;
-  }
+  const boundaries = trackXmlRecordBoundaries(text, 'trans-unit');
   const seen = new Set<string>();
   for (const m of text.matchAll(UNIT_RE)) {
-    unaccountedStarts--;
-    if (m[2] !== undefined) unaccountedEnds--;
+    boundaries.consume(m[2] !== undefined);
     const body = m[2] ?? '';
     const id = readXmlAttributes(m[1])?.get('id');
     if (!id) { rejected++; continue; }
@@ -119,6 +112,6 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     }
     rows.push([key, decodeXmlElementText(target.value)]);
   }
-  if (unaccountedStarts !== 0 || unaccountedEnds !== 0) return { rows: [], rejected: 1, skipped: 0 };
+  if (!boundaries.allConsumed()) return { rows: [], rejected: 1, skipped: 0 };
   return { rows, rejected, skipped };
 }

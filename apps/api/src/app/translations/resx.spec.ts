@@ -149,6 +149,18 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(text)).toEqual({ rows: [['spaces', '  padded  '], ['empty', '']], rejected: 0 });
   });
 
+  it('rejects incomplete, nested and stray resource boundaries inside a complete root', () => {
+    const good = '<data name="good"><value>Kept only when the file is valid</value></data>';
+    for (const bad of ['<data name="x"><value>No closing data tag</value>', '</data>', '<data',
+      '<data name="outer"><data name="inner"><value>x</value></data></data>']) {
+      expect(parseResx(`<root>${good}${bad}</root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+    const escaped = '<data name="literal"><value>&lt;/data&gt;</value></data>';
+    expect(parseResx(`<root>${good}<!-- <data -->${escaped}</root>`)).toEqual({
+      rows: [['good', 'Kept only when the file is valid'], ['literal', '</data>']], rejected: 0,
+    });
+  });
+
   it('rejects duplicate names, missing values and inner markup', () => {
     const dup = `<root><data name="k"><value>1</value></data><data name="k"><value>2</value></data></root>`;
     const dupBack = parseResx(dup);

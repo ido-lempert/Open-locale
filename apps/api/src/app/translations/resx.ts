@@ -19,6 +19,7 @@ import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttrib
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
+import { trackXmlRecordBoundaries } from './xml-record-boundaries';
 
 const xmlUnescape = decodeXmlEntities;
 
@@ -69,9 +70,10 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     // <metadata> sections and assembly aliases are outside the subset.
     return { rows, rejected: 1 };
   }
+  const boundaries = trackXmlRecordBoundaries(text, 'data');
   const seen = new Set<string>();
-  let m: RegExpExecArray | null;
-  while ((m = DATA_RE.exec(text)) !== null) {
+  for (const m of text.matchAll(DATA_RE)) {
+    boundaries.consume(m[2] !== undefined);
     const attrs = m[1] ?? '';
     const body = m[2] ?? '';
     const name = readXmlAttributes(attrs, STRING_RESOURCE_ATTRIBUTES)?.get('name');
@@ -83,5 +85,6 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     if (value == null) { rejected++; continue; }
     rows.push([key, decodeXmlElementText(value.value)]);
   }
+  if (!boundaries.allConsumed()) return { rows: [], rejected: 1 };
   return { rows, rejected };
 }
