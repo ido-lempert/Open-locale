@@ -13,6 +13,7 @@ import {
   type ImportOptions,
   type ImportSummary,
   type ImportRun,
+  type KeyComment,
   type BundleImportSummary,
   type TranslationMemorySuggestions,
   type KeysListOptions,
@@ -103,6 +104,10 @@ function requestSurface(): void {
   // @ts-expect-error raw is a boolean flag.
   const bad: RequestOptions = { raw: 'yes' };
   void bad;
+  const comments: Promise<KeyComment[]> = client.keys.listComments('project', 'key', {locale:'he'});
+  void comments.then(rows => rows[0]?.parentId);
+  // @ts-expect-error the key selects its branch; comment reads do not take branch options
+  client.keys.listComments('project', 'key', {branch:'preview'});
   const summary: Promise<ImportSummary> = client.io.importEntries('project', 'en', { key: 'value' });
   void summary;
   const runs: Promise<ImportRun[]> = client.io.listImportRuns('project');

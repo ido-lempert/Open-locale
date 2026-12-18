@@ -311,6 +311,14 @@ export function createClient({ url, token, fetchImpl } = {}) {
         }
         return request(`${path}${branchQuery(branch, { search, tag, status, locale, valueSearch, valueMatch })}`);
       },
+      /** Read comments for a key, optionally limited to one locale plus key-wide comments. */
+      listComments: async (projectId, keyId, { locale } = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/comments`;
+        if (locale !== undefined && !nonemptyString(locale)) {
+          throw new OpenLocaleError(0, 'Comment locale must be a non-empty string when specified', path);
+        }
+        return request(`${path}${branchQuery(undefined, { locale })}`);
+      },
       create: (projectId, name, { description, branch, isPlural } = {}) =>
         request(`/projects/${pathComponent(projectId)}/keys${branchQuery(branch)}`, { method: 'POST', body: { name, description, branch, isPlural } }),
     },

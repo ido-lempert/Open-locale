@@ -235,6 +235,21 @@ try {
   check('comment delete absent valid commentId404', absentComment instanceof OpenLocaleError && absentComment.status === 404);
   const commentsAfterInvalid = await ol.request(commentPath);
   check('invalid comment writes preserve original only', commentsAfterInvalid.length === 1 && commentsAfterInvalid[0].id === commentProbe.id && commentsAfterInvalid[0].body === 'preserve-comment');
+  const sdkHeComment = await ol.request(commentPath, {method:'POST', body:{body:'Hebrew review note',locale:'he'}});
+  const sdkEnComment = await ol.request(commentPath, {method:'POST', body:{body:'English review note',locale:'en'}});
+  const sdkHeReply = await ol.request(commentPath, {method:'POST', body:{body:'Hebrew review reply',locale:'he',parentId:sdkHeComment.id}});
+  const sdkCommentReaderToken = (await call('/auth/tokens', {token:a.accessToken, method:'POST', body:{name:'sdk-comment-reader',scopes:['read']}})).json.token;
+  const sdkCommentReader = createClient({url:`http://127.0.0.1:${API_PORT}`,token:sdkCommentReaderToken});
+  const sdkAllComments = await sdkCommentReader.keys.listComments(proj.id, key.id);
+  const sdkHeComments = await sdkCommentReader.keys.listComments(proj.id, key.id, {locale:'he'});
+  check('read-scoped SDK comment list keeps key-wide notes and locale replies without other locales',
+    sdkAllComments.length === 4 && sdkAllComments.some(row => row.id === sdkEnComment.id) &&
+    sdkHeComments.length === 3 && sdkHeComments.some(row => row.id === commentProbe.id && row.localeCode === null) &&
+    sdkHeComments.some(row => row.id === sdkHeReply.id && row.parentId === sdkHeComment.id && row.author?.displayName === 'Alice A') &&
+    !sdkHeComments.some(row => row.localeCode === 'en'));
+  const sdkMissingCommentKey = await sdkCommentReader.keys.listComments(proj.id, '00000000-0000-4000-8000-000000000000').catch(e => e);
+  check('SDK comment list preserves an unknown key error instead of showing an empty thread',
+    sdkMissingCommentKey instanceof OpenLocaleError && sdkMissingCommentKey.status === 404);
 
   for (const [label, method, suffix, body] of [
     ['update', 'PATCH', '', { name: 'must-not-save' }], ['delete', 'DELETE', '', undefined],

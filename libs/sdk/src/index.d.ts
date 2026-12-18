@@ -26,6 +26,14 @@ export interface KeysListOptions extends BranchOpts {
   valueMatch?: 'contains' | 'exact';
 }
 export interface KeyCreateOptions extends BranchOpts { description?: string; isPlural?: boolean; }
+export interface KeyComment {
+  id: string; keyId: string; localeCode: string | null; body: string;
+  authorId: string | null; parentId: string | null; createdAt: string;
+  author: { displayName: string; email: string } | null;
+  mentions: { commentId: string; userId: string; user: { id: string; displayName: string; email: string } }[];
+}
+export interface KeyCommentOptions { /** Includes key-wide comments as well as this locale. */ locale?: string; }
+
 export type TranslationPutOptions = BranchOpts & {
   /** Locale-specific forms for a plural key, including `other`. Omit to preserve stored forms. */
   pluralForms?: Record<string, string>;
@@ -149,6 +157,8 @@ export interface OpenLocaleClient {
   };
   keys: {
     list: (projectId: string, opts?: KeysListOptions) => Promise<ProjectKeyListRow[]>;
+    /** Up to 200 comments in creation order, including any one-level replies. */
+    listComments: (projectId: string, keyId: string, opts?: KeyCommentOptions) => Promise<KeyComment[]>;
     create: (projectId: string, name: string, opts?: KeyCreateOptions) => Promise<ProjectKey>;
   };
   translations: {

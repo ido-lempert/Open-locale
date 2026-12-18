@@ -373,4 +373,20 @@ for (const [format, mode] of [['po','raw'], ['csv','unknown'], ['csv',null]]) {
 }
 pass('CSV export sends explicit mode only for CSV and rejects invalid modes locally');
 
+assert.equal(typeof client.keys.listComments, 'function', 'SDK exposes key comment reads');
+await client.keys.listComments('p/a', 'key#2', {locale:nasty});
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/keys/key%232/comments');
+assert.deepEqual(query(), [['locale',nasty]]);
+assert.equal(seen.url.hash, '');
+assert.equal(seen.options.method, 'GET');
+assert.equal(seen.options.body, undefined);
+await client.keys.listComments('p', 'key');
+assert.equal(seen.url.search, '');
+const lastCommentRead = seen;
+for (const locale of ['', '  ', null, 42]) {
+  await assert.rejects(() => client.keys.listComments('p', 'key', {locale}), {name:'OpenLocaleError',status:0});
+  assert.equal(seen, lastCommentRead);
+}
+pass('SDK comment reads encode scope and never silently broaden an invalid locale filter');
+
 console.log(`SDK query contract ${count} checks passed`);
