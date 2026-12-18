@@ -264,6 +264,16 @@ try {
   const list = (await call(`/projects/${pid}/ota`, { jwt })).json;
   check('list shows main v1+v2 and feat v1 with counts', list.length === 3 && list.every((x) => x.translations >= 1 && x.locales.length >= 1), JSON.stringify(list.map((x) => `${x.branch}@${x.version}`)));
 
+  const sdkPublications = await cachedClient.ota.listPublications(pid);
+  const sdkSelected = sdkPublications.find(row => row.branch === 'feat' && row.version === 1);
+  check('read-scope SDK lists retained metadata, not translation bodies', JSON.stringify(sdkPublications) === JSON.stringify(list) &&
+    sdkSelected?.id === pf.id && typeof sdkSelected?.createdAt === 'string' && sdkSelected.locales.includes('he'));
+  const sdkSelectedBundle = await cachedClient.ota.versionCached(pid, sdkSelected.version, 'he', {
+    branch:sdkSelected.branch, publicationId:sdkSelected.id,
+  });
+  check('SDK can pin the selected publication exactly despite another branch sharing its version', sdkSelectedBundle.publicationId === pf.id &&
+    sdkSelectedBundle.bundle.branch === 'feat' && sdkSelectedBundle.bundle.translations['app.title'] === 'ברנץ');
+
   const pinnedPath=`/projects/${pid}/ota/1/he?branch=feat&publicationId=${pf.id}`;
   const pinned=await call(pinnedPath,{jwt});check('publication pin reads exact existing scoped bundle',pinned.status===200&&pinned.json.translations['app.title']==='ברנץ');
   check('matching pin preserves conditional304',(await call(pinnedPath,{jwt,headers:{'If-None-Match':pinned.etag}})).status===304);

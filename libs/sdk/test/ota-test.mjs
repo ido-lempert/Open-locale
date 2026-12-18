@@ -226,4 +226,24 @@ for (const [label, version, ok] of [
   pass('both OTA version methods accept the highest supported integer');
 }
 
+{
+  const row = {id:'pub-1',version:1,branch:'preview',createdAt:'2026-12-19T01:00:00.000Z',locales:['en','he'],translations:3};
+  const {client,calls} = fakePull({body:JSON.stringify([{...row, payload:{en:{private:'not part of metadata'}}}])});
+  assert.deepEqual(await client.ota.listPublications('project/with namespace'), [row]);
+  assert.equal(calls[0].url.pathname, '/api/projects/project%2Fwith%20namespace/ota');
+  assert.equal(calls[0].url.search, '');
+  assert.equal(calls[0].headers['X-Api-Key'], 'test-only');
+  assert.deepEqual(await fakePull({body:'[]'}).client.ota.listPublications('p'), []);
+  pass('SDK lists only project-wide publication metadata with the read token');
+  for (const data of [{items:[row]}, [row, null], [{...row,id:''}], [{...row,version:0}],
+    [{...row,branch:''}], [{...row,createdAt:'2026-02-30T00:00:00.000Z'}],
+    [{...row,locales:['en',12]}], [{...row,translations:-1}], [{...row,translations:{en:'text'}}]]) {
+    await assert.rejects(fakePull({body:JSON.stringify(data)}).client.ota.listPublications('p'),
+      error => error instanceof OpenLocaleError && error.status === 200 && /invalid publication metadata/.test(error.message));
+  }
+  await assert.rejects(fakePull({status:403, body:'{"message":"Forbidden"}'}).client.ota.listPublications('p'),
+    error => error instanceof OpenLocaleError && error.status === 403 && error.message === 'Forbidden');
+  pass('SDK rejects malformed publication lists and preserves HTTP errors');
+}
+
 console.log(`SDK OTA contract ${count} checks passed`);

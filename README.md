@@ -4810,7 +4810,9 @@ integer, not a numeric string. Pass the publication ID if you need to pin the ex
 publication, since a recreated branch can reuse a version number. Each SDK
 OTA receipt exposes `publicationId` from the server, or `null` when absent.
 Pass the ID from a latest receipt with its `bundle.version` to pin a later
-version pull.
+version pull. Use `client.ota.listPublications(projectId)` to list retained
+publications across branches before choosing a version. It returns IDs,
+branches, version numbers, timestamps, locales and counts, not bundle bodies.
 
 Both authenticated OTA pull endpoints accept `includePluralForms=true`.
 The opt-in response adds `pluralForms` for the selected locale, alongside

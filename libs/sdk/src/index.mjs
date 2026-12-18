@@ -155,6 +155,26 @@ export function createClient({ url, token, fetchImpl } = {}) {
   // (or a compromised server) defeats it. Authenticity comes from TLS plus
   // the read-scope token, not from this digest.
   const validOtaVersion = value => Number.isInteger(value) && value >= 1 && value <= 2147483647;
+  const validOtaTimestamp = value => {
+    if (typeof value !== 'string') return false;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString() === value;
+  };
+
+  async function listOtaPublications(projectId) {
+    const path = `/projects/${pathComponent(projectId)}/ota`;
+    const res = await send(path, 'GET');
+    const rows = await readJsonResponse(res, path);
+    if (!Array.isArray(rows) || !rows.every(row => row &&
+        nonemptyString(row.id) && validOtaVersion(row.version) && nonemptyString(row.branch) &&
+        validOtaTimestamp(row.createdAt) && Array.isArray(row.locales) && row.locales.every(nonemptyString) &&
+        Number.isSafeInteger(row.translations) && row.translations >= 0)) {
+      throw new OpenLocaleError(res.status, 'OTA response has invalid publication metadata', path);
+    }
+    return rows.map(({id, version, branch, createdAt, locales, translations}) =>
+      ({id, version, branch, createdAt, locales, translations}));
+  }
+
 
   async function otaPull(path, etag, scope, onVerified) {
     const res = await doFetch(`${base}${path}`, {
@@ -444,6 +464,8 @@ export function createClient({ url, token, fetchImpl } = {}) {
       },
     },
     ota: {
+      /** Read retained publication metadata for the project, across branches. */
+      listPublications: listOtaPublications,
       /** Latest published bundle for a locale. */
       latest: (projectId, locale, { branch, etag, publicationId, includePluralForms } = {}) =>
         otaPull(latestPath(projectId, locale, branch, publicationId, includePluralForms), etag, { branch, locale, publicationId, includePluralForms }),

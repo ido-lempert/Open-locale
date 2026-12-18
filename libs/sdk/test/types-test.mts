@@ -23,10 +23,24 @@ import {
   type OtaBundle,
   type OtaOptions,
   type OtaPull,
+  type OtaPublication,
   type RequestOptions,
 } from '../src/index.js';
 
 const client = createClient({ url: 'https://example.invalid', token: 'test-only' } satisfies ClientOptions);
+
+async function publicationList(): Promise<void> {
+  const publications: OtaPublication[] = await client.ota.listPublications('project');
+  for (const publication of publications) {
+    const count: number = publication.translations;
+    void count;
+    void client.ota.versionCached('project', publication.version, 'en', { branch: publication.branch, publicationId: publication.id });
+    // @ts-expect-error publication entries are metadata, not bundle bodies.
+    void publication.translations.greeting;
+  }
+  // @ts-expect-error this listing is project-wide.
+  void client.ota.listPublications('project', { branch: 'preview' });
+}
 
 async function cachedPull(): Promise<void> {
   const result = await client.ota.latestCached('project', 'en', { publicationId: 'pub-1', includePluralForms: true });

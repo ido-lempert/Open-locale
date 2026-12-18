@@ -147,6 +147,16 @@ export interface ImportRun {
  * are sent and rejected.
  */
 export interface OtaOptions extends OtaCachedOptions { etag?: string; }
+export interface OtaPublication {
+  id: string;
+  version: number;
+  branch: string;
+  /** Publication time as an ISO UTC string. */
+  createdAt: string;
+  locales: string[];
+  /** Translation count, not bundle contents. */
+  translations: number;
+}
 export interface OtaBundle {
   version: number;
   branch: string;
@@ -195,6 +205,8 @@ export interface OpenLocaleClient {
     setStatus: (projectId: string, keyId: string, locale: string, status: string, guard: TranslationReviewGuard) => Promise<TranslationRow>;
   };
   ota: {
+    /** Read retained, project-wide publication metadata. This does not download bundles. */
+    listPublications: (projectId: string) => Promise<OtaPublication[]>;
     latest: (projectId: string, locale: string, opts?: OtaOptions) => Promise<OtaPull>;
     /** Revalidate the latest bundle before use. Bounded in-memory cache per client; never falls back on errors. */
     latestCached: (projectId: string, locale: string, opts?: OtaCachedOptions) => Promise<OtaCachedPull>;
