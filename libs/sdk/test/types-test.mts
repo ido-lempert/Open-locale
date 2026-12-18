@@ -16,6 +16,7 @@ import {
   type KeyComment,
   type KeyScreenshot,
   type ScreenshotDownload,
+  type ScreenshotUpload,
   type BundleImportSummary,
   type TranslationMemorySuggestions,
   type KeysListOptions,
@@ -116,6 +117,10 @@ function requestSurface(): void {
   const picture: Promise<ScreenshotDownload> = client.keys.downloadScreenshot('project', 'key', 'shot');
   void shots;
   void picture.then(file => file.bytes[0]);
+  const attached: Promise<ScreenshotUpload> = client.keys.uploadScreenshot('project','key',new Uint8Array(), {filename:'context.png',mimeType:'image/png'});
+  void attached;
+  // @ts-expect-error unsupported screenshot media type
+  client.keys.uploadScreenshot('project','key',new Uint8Array(), {filename:'page.html',mimeType:'text/html'});
   // @ts-expect-error the key selects its branch; comment reads do not take branch options
   client.keys.listComments('project', 'key', {branch:'preview'});
   const summary: Promise<ImportSummary> = client.io.importEntries('project', 'en', { key: 'value' });

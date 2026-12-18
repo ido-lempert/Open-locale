@@ -67,6 +67,7 @@ function hasBundleEnvelope(bytes) {
 
 const SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
 const SCREENSHOT_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const isByteArray = value => ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === '[object Uint8Array]';
 
 // Consistent with the API's cheap format checks; does not decode the image.
 function hasScreenshotEnvelope(bytes, mimeType) {
@@ -113,7 +114,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
   const doFetch = fetchImpl ?? fetch;
 
   const send = (path, method, contentType, body) => doFetch(`${base}${path}`, {
-    method, redirect: 'error', headers: { 'Content-Type': contentType, 'X-Api-Key': token }, body,
+    method, redirect: 'error', headers: { ...(contentType ? { 'Content-Type': contentType } : {}), 'X-Api-Key': token }, body,
   });
   async function readJsonResponse(res, path) {
     const json = await res.json().catch(() => null);
@@ -360,6 +361,31 @@ export function createClient({ url, token, fetchImpl } = {}) {
       /** Read screenshot metadata without retrieving image bytes. */
       listScreenshots: (projectId, keyId) =>
         request(`/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/screenshots`),
+      /** Attach one in-memory image to a known key without decoding it. */
+      uploadScreenshot: async (projectId, keyId, bytes, options = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/screenshots`;
+        if (Object.hasOwn(options, 'branch')) throw new OpenLocaleError(0, 'The key ID determines the screenshot branch', path);
+        const { filename, mimeType } = options;
+        if (typeof filename !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._ -]{0,119}$/.test(filename)) {
+          throw new OpenLocaleError(0, 'Screenshot filename must be a simple basename of up to 120 characters', path);
+        }
+        if (!SCREENSHOT_TYPES.has(mimeType) || !isByteArray(bytes) || bytes.byteLength > SCREENSHOT_MAX_BYTES ||
+            !hasScreenshotEnvelope(bytes, mimeType)) {
+          throw new OpenLocaleError(0, 'Screenshot must be PNG, JPEG, GIF or WebP bytes, 2 MiB or smaller', path);
+        }
+        const form = new FormData();
+        form.append('file', new Blob([bytes], { type: mimeType }), filename);
+        const unconfirmed = 'Screenshot upload outcome could not be confirmed. Check the key screenshots before retrying.';
+        let res;
+        try { res = await send(path, 'POST', undefined, form); }
+        catch { throw new OpenLocaleError(0, unconfirmed, path); }
+        const screenshot = await readJsonResponse(res, path);
+        if (!nonemptyString(screenshot?.id) || screenshot.filename !== filename || screenshot.mimeType !== mimeType ||
+            screenshot.byteSize !== bytes.byteLength || !nonemptyString(screenshot.createdAt)) {
+          throw new OpenLocaleError(res.status, unconfirmed, path);
+        }
+        return screenshot;
+      },
       /** Download one screenshot as image bytes. Does not render or decode it. */
       downloadScreenshot: async (projectId, keyId, screenshotId) => {
         const path = `/projects/${pathComponent(projectId)}/keys/${pathComponent(keyId)}/screenshots/${pathComponent(screenshotId)}`;
@@ -463,7 +489,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
         if (typeof format !== 'string' || (format !== 'json' && !Object.hasOwn(TEXT_IMPORT_FIELDS, format))) {
           throw new OpenLocaleError(0, 'Unsupported bundle import format', path);
         }
-        if (!ArrayBuffer.isView(archive) || Object.prototype.toString.call(archive) !== '[object Uint8Array]' ||
+        if (!isByteArray(archive) ||
             archive.byteLength > 32 * 1024 * 1024 || !hasBundleEnvelope(archive)) {
           throw new OpenLocaleError(0, 'Bundle import requires a ZIP byte array within the 32 MiB archive limit', path);
         }

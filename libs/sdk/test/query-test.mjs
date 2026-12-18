@@ -435,4 +435,32 @@ await assert.rejects(() => commentClient.keys.addComment('p/a','key#1','  Review
 assert.equal(commentPosts, 2);
 pass('SDK comment creation preserves text and reply scope and does not retry an unconfirmed write');
 
+assert.equal(typeof client.keys.uploadScreenshot, 'function', 'SDK exposes binary key screenshot upload');
+let screenshotUploads = 0;
+let screenshotReceipt = {id:'shot-1',filename:'context.png',mimeType:'image/png',byteSize:pngSignature.length,createdAt:'2026-01-01T00:00:00.000Z'};
+const uploadClient = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async (url, options) => {
+  screenshotUploads++;
+  seen = {url:new URL(url), options};
+  return new Response(JSON.stringify(screenshotReceipt), {status:201});
+}});
+const screenshotOptions = {filename:'context.png', mimeType:'image/png'};
+assert.deepEqual(await uploadClient.keys.uploadScreenshot('p/a','key#1',pngSignature,screenshotOptions), screenshotReceipt);
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/keys/key%231/screenshots');
+assert.equal(seen.options.method, 'POST');
+assert.equal(seen.options.headers['Content-Type'], undefined);
+const formFile = seen.options.body.get('file');
+assert.equal(formFile.name, 'context.png');
+assert.equal(formFile.type, 'image/png');
+assert.deepEqual(new Uint8Array(await formFile.arrayBuffer()), pngSignature);
+for (const options of [{...screenshotOptions,filename:'../other.png'}, {...screenshotOptions,mimeType:'text/html'},
+  {...screenshotOptions,mimeType:'image/gif'}, {...screenshotOptions,branch:'other'}]) {
+  await assert.rejects(() => uploadClient.keys.uploadScreenshot('p','key',pngSignature,options), {name:'OpenLocaleError',status:0});
+}
+assert.equal(screenshotUploads, 1);
+screenshotReceipt = {...screenshotReceipt, byteSize:1};
+await assert.rejects(() => uploadClient.keys.uploadScreenshot('p','key',pngSignature,screenshotOptions),
+  {name:'OpenLocaleError',status:201,message:/outcome could not be confirmed/i});
+assert.equal(screenshotUploads, 2);
+pass('SDK screenshot upload sends scoped multipart bytes and rejects mismatched receipts without retrying');
+
 console.log(`SDK query contract ${count} checks passed`);

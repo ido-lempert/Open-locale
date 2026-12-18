@@ -46,6 +46,9 @@ export interface KeyScreenshot {
   uploader: { displayName: string; email: string } | null;
 }
 export interface ScreenshotDownload { mimeType: ScreenshotMimeType; bytes: Uint8Array; }
+export interface ScreenshotUploadOptions { filename: string; mimeType: ScreenshotMimeType; }
+export type ScreenshotUpload = Omit<KeyScreenshot, 'uploader'>;
+
 
 
 export type TranslationPutOptions = BranchOpts & {
@@ -176,6 +179,8 @@ export interface OpenLocaleClient {
     addComment: (projectId: string, keyId: string, body: string, opts?: AddKeyCommentOptions) => Promise<KeyComment>;
     /** Read the screenshot list without fetching any image bodies. */
     listScreenshots: (projectId: string, keyId: string) => Promise<KeyScreenshot[]>;
+    /** Attach one image of up to 2 MiB to the key. */
+    uploadScreenshot: (projectId: string, keyId: string, bytes: Uint8Array, opts: ScreenshotUploadOptions) => Promise<ScreenshotUpload>;
     /** Download the original image bytes and media type. */
     downloadScreenshot: (projectId: string, keyId: string, screenshotId: string) => Promise<ScreenshotDownload>;
     create: (projectId: string, name: string, opts?: KeyCreateOptions) => Promise<ProjectKey>;

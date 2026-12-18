@@ -4530,6 +4530,10 @@ Use `client.keys.listScreenshots(projectId, keyId)` for screenshot metadata
 and `client.keys.downloadScreenshot(projectId, keyId, screenshotId)` for the
 media type and original bytes. The SDK checks image type, signature and size
 without decoding or rendering the image.
+`client.keys.uploadScreenshot(projectId, keyId, bytes, { filename, mimeType })`
+attaches an in-memory PNG, JPEG, GIF or WebP of up to 2 MiB. Use a plain
+ASCII filename of up to 120 characters, such as `context.png`, not a path. If the upload cannot be confirmed, check the screenshot
+list before trying again.
 
 Use `client.tm.suggest(projectId, locale, sourceText)` to read up to five
 saved translation-memory matches for a target locale, or
