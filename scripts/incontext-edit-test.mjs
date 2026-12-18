@@ -688,6 +688,15 @@ try {
       await missingFrame.$eval(`${sourceRow} .st`, el => el.textContent === 'Unsaved changes') &&
       await missingFrame.$eval('#source-refresh-status', el => el.textContent.includes('Source text refreshed')));
     await page.screenshot({ path: join(SHOTS, 'frame-source-refreshed.png') });
+    const rtlDraft = 'שלום וברוכים הבאים (Open-locale)';
+    const targetInput = `${sourceRow} textarea`;
+    const wasLtr = await missingFrame.$eval(targetInput, el => getComputedStyle(el).direction === 'ltr');
+    await missingFrame.$eval(targetInput, (el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); }, rtlDraft);
+    check('in-context direction follows target text without flipping source or editor controls', wasLtr &&
+      await missingFrame.$eval(targetInput, (el, expected) => el.value === expected && getComputedStyle(el).direction === 'rtl', rtlDraft) &&
+      await missingFrame.$eval(`${sourceRow} .source-value`, el => el.lang === 'en' && getComputedStyle(el).direction === 'ltr') &&
+      await missingFrame.$eval(`${sourceRow} .save`, el => getComputedStyle(el).direction === 'ltr') && sourceWrites === 0);
+    await page.screenshot({ path: join(SHOTS, 'frame-rtl-target.png') });
     page.off('request', recordSourceRefresh);
     await missingFrame.$eval(`${sourceRow} textarea`, el => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
   }

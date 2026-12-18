@@ -331,7 +331,11 @@ const FRAME_JS = `(() => {
   };
   const sourceFor = key => (key.translations || []).find(row => row.localeCode === state.project.baseLocale);
   const displaySource = (element, source) => {
-    element.classList.toggle('muted', !source || source.value === '');
+    const hasText = Boolean(source && source.value !== '');
+    element.dir = 'auto';
+    if (hasText) element.lang = source.localeCode;
+    else element.removeAttribute('lang');
+    element.classList.toggle('muted', !hasText);
     element.textContent = !source ? 'No saved source text.' : source.value === '' ? 'Saved source is empty.' : source.value;
   };
   const render = () => {
@@ -415,7 +419,7 @@ const FRAME_JS = `(() => {
       const li = document.createElement('li');
       li.dataset.keyId = key.id;
       li.dataset.missing = String(!t);
-      li.innerHTML = '<code></code><textarea rows="2"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
+      li.innerHTML = '<code></code><textarea rows="2" dir="auto"></textarea><button type="button" class="save">Save</button><span class="muted st" role="status"></span>';
       li.querySelector('code').textContent = key.name;
       if (showSource) {
         const preview = document.createElement('div');
