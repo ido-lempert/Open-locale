@@ -47,6 +47,26 @@ try {
   const pid = (await call('/projects', { jwt, method: 'POST', body: { name: 'Mt', slug: `mt-${ts}`, baseLocale: 'en', locales: ['en', 'he', 'fr'] } })).json.id;
   await call(`/projects/${pid}/members`, { jwt, method: 'POST', body: { email: member.user.email, role: 'MEMBER', allowedLocales: ['fr'] } });
 
+  const mtSpec = await call('/openapi.json');
+  const mtDocPath = '/api/projects/{projectId}/mt';
+  const bodyFields = op => op?.requestBody?.content?.['application/json']?.schema?.properties;
+  const createDoc = mtSpec.json?.paths?.[`${mtDocPath}/providers`]?.post;
+  const patchDoc = mtSpec.json?.paths?.[`${mtDocPath}/providers/{providerId}`]?.patch;
+  const runDoc = mtSpec.json?.paths?.[`${mtDocPath}/pretranslate`]?.post;
+  check('live MT contract describes both provider config paths and the opt-in boolean', mtSpec.status === 200 &&
+    [createDoc,patchDoc].every(doc => {
+      const config = bodyFields(doc)?.config?.properties;
+      return config?.skipUnmatched?.type === 'boolean' && config.skipUnmatched.default === false &&
+        config.glossary?.additionalProperties?.additionalProperties?.type === 'string';
+    }));
+  check('live MT contract describes explicit run scope and glossary receipt', (()=>{
+    const body=bodyFields(runDoc);
+    const response=runDoc?.responses?.['201']?.content?.['application/json']?.schema?.properties;
+    return body?.branch?.default==='main' && body?.providerId?.format==='uuid' && body?.keyIds?.maxItems===200 &&
+      response?.glossaryMissPolicy?.enum?.join(',')==='copy,skip' && response?.skippedGlossaryMisses?.type==='integer' &&
+      response?.scoreAvg?.nullable===true;
+  })());
+
   // Provider management is admin-only.
   const memberCreate = await call(`/projects/${pid}/mt/providers`, { jwt: member.accessToken, method: 'POST', body: { name: 'x', type: 'pseudo' } });
   check('member cannot create a provider (403)', memberCreate.status === 403, `got ${memberCreate.status}`);

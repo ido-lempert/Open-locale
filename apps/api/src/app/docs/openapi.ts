@@ -25,6 +25,30 @@ const branchParam = { name: 'branch', in: 'query', required: false, description:
 const otaPluralParam = { name: 'includePluralForms', in: 'query', required: false, description: 'Include published plural forms for this locale. Older publications without captured plural forms return null. Defaults to false.', schema: { type: 'boolean', default: false } };
 const XML_ENTITIES = ' Numeric character references (&#65; / &#x41;) are decoded when they name a legal XML 1.0 character within the supported lexical subset, and are decoded in a single pass. XLIFF and RESX reject entries with unresolvable references; Android XML keeps unresolvable references as literal text.';
 
+const mtProviderConfig = {
+  type: 'object',
+  description: 'These settings apply to the offline glossary provider. Both are optional.',
+  properties: {
+    glossary: {
+      type: 'object',
+      description: 'Target locale to source/translation map. Source matches use canonical Unicode, case and outer whitespace normalization. Configured translations are kept verbatim and must not be blank.',
+      additionalProperties: {
+        type: 'object',
+        additionalProperties: { type: 'string', minLength: 1, pattern: '\\S' },
+      },
+    },
+    skipUnmatched: {
+      type: 'boolean', default: false,
+      description: 'When true, leave unmatched targets unchanged. When false or omitted, copy the source on a miss.',
+    },
+  },
+};
+const mtCount = { type: 'integer', minimum: 0 };
+const mtScore = { type: 'integer', minimum: 0, maximum: 100, nullable: true };
+const mtProjectParam = { name: 'projectId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } };
+const mtProviderParam = { name: 'providerId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } };
+const mtInvalidProviderConfig = { description: 'Invalid provider settings, such as a blank glossary translation or a non-boolean skipUnmatched value.' };
+
 export const OPENAPI = {
   openapi: '3.0.3',
   info: {
@@ -137,9 +161,11 @@ export const OPENAPI = {
       delete: p('Delete a rule (admin)', 'automations', true),
     },
     '/api/projects/{projectId}/mt/providers': {
-      get: p('List machine-translation providers for the project', 'mt'),
+      get: { ...p('List machine-translation providers for the project', 'mt'), parameters: [mtProjectParam] },
       post: {
         ...p('Create an offline MT provider (admin)', 'mt', true),
+        parameters: [mtProjectParam],
+        responses: { ...p('', 'mt').responses, '400': mtInvalidProviderConfig },
         description: 'Use pseudo for generated localization test data or glossary for configured whole-string lookups. Neither driver calls an external service.',
         requestBody: {
           required: true,
@@ -149,7 +175,7 @@ export const OPENAPI = {
             properties: {
               name: { type: 'string', maxLength: 120 },
               type: { type: 'string', enum: ['pseudo', 'glossary'] },
-              config: { type: 'object', description: 'For glossary, put a map of target locale to source/translation pairs in config.glossary.' },
+              config: mtProviderConfig,
               enabled: { type: 'boolean', default: true },
             },
           } } },
@@ -157,13 +183,56 @@ export const OPENAPI = {
       },
     },
     '/api/projects/{projectId}/mt/providers/{providerId}': {
-      patch: p('Update an MT provider (admin): rename, enable/disable, config', 'mt', true),
-      delete: p('Delete an MT provider (admin)', 'mt', true),
+      patch: {
+        ...p('Update an MT provider (admin): rename, enable/disable, config', 'mt', true),
+        parameters: [mtProjectParam, mtProviderParam],
+        requestBody: { required: true, content: { 'application/json': { schema: {
+          type: 'object',
+          description: 'Omit unchanged fields. If supplied, config replaces the saved config; it is not merged.',
+          properties: {
+            name: { type: 'string', maxLength: 120 },
+            config: mtProviderConfig,
+            enabled: { type: 'boolean' },
+          },
+        } } } },
+        responses: { ...p('', 'mt').responses, '400': mtInvalidProviderConfig, '404': { description: 'Provider not found in this project' } },
+      },
+      delete: { ...p('Delete an MT provider (admin)', 'mt'), parameters: [mtProjectParam, mtProviderParam] },
     },
     '/api/projects/{projectId}/mt/pretranslate': {
       post: {
         ...p('Fill empty target cells with the selected offline provider (branch-scoped, max 200 keys, writes are UNVERIFIED)', 'mt', true),
-        description: 'Pseudo produces localization test data. Glossary uses the configured whole-string match for the target locale; if no match exists, it writes the source text unchanged. Plural keys and non-empty target cells are skipped.',
+        parameters: [mtProjectParam],
+        description: 'Pseudo produces localization test data. Glossary uses the configured whole-string match for the target locale. On a miss it copies the source by default, or leaves the target unchanged when skipUnmatched is true. Plural keys and non-empty target cells are skipped. Scores measure structural preservation, not linguistic quality.',
+        requestBody: { required: true, content: { 'application/json': { schema: {
+          type: 'object', required: ['providerId', 'locale'],
+          properties: {
+            providerId: { type: 'string', format: 'uuid' },
+            locale: { type: 'string', description: 'Target locale in this project; must differ from the source locale.' },
+            sourceLocale: { type: 'string', description: 'Defaults to the project base locale.' },
+            branch: { type: 'string', default: 'main' },
+            keyIds: {
+              type: 'array', maxItems: 200, items: { type: 'string', format: 'uuid' },
+              description: 'Narrow to these IDs on the chosen branch. An empty list selects no keys. Omit to consider the whole branch, still subject to the batch limit.',
+            },
+          },
+        } } } },
+        responses: {
+          '201': { description: 'Completed run receipt', content: { 'application/json': { schema: {
+            type: 'object',
+            required: ['translated', 'skippedExisting', 'skippedNoSource', 'skippedPlural', 'totalKeys', 'scored', 'scoreAvg', 'scoreMin', 'scoreMax'],
+            properties: {
+              translated: mtCount, skippedExisting: mtCount, skippedNoSource: mtCount, skippedPlural: mtCount, totalKeys: mtCount,
+              scored: mtCount, scoreAvg: mtScore, scoreMin: mtScore, scoreMax: mtScore,
+              glossaryMissPolicy: { type: 'string', enum: ['copy', 'skip'], description: 'Present only for an offline glossary run.' },
+              skippedGlossaryMisses: { ...mtCount, description: 'Present only for an offline glossary run. Counts eligible misses left unchanged; zero under the copy policy.' },
+            },
+          } } } },
+          '400': { description: 'Invalid provider settings, selection, or batch size' },
+          '401': { description: 'Missing or invalid credentials' },
+          '403': { description: 'Authenticated but not permitted (scope, role, or target locale)' },
+          '404': { description: 'Project or provider not found' },
+        },
       },
     },
     '/api/projects/{projectId}/ota': {

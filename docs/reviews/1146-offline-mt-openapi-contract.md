@@ -1,0 +1,7 @@
+# 1146: Document the offline MT request and run receipt
+
+- Developer: Create and update reuse one provider config schema. The fill request documents the required provider and target, optional source and branch, and key-ID limit. The 201 response describes count and score fields, with additive glossary-only fields optional for pseudo and old integrations.
+- Product: The published spec now distinguishes the normal source-copy fallback from explicit skip, and describes replacement rather than merging when a provider config is updated. Empty key lists select no keys; omitting the list selects the branch within the limit.
+- Designer: The machine-readable reference labels default behavior, why a glossary miss can remain empty and what the reported structural score measures. No change to the rendered reference or Settings layout.
+- Security: Same routes and auth. No new secrets, provider calls, workers, config changes or external effects. The public document describes contracts only and contains no project data.
+- QA/integration: Both new assertions failed against the previous live JSON. Uncached API build passed; docs consistency matched all 140 implemented operations and their auth coverage. All 74 PostgreSQL/API MT checks passed, including both config paths plus the branch/key scope and optional glossary receipt in the JSON served by the built API. Runtime, Compose and coverage unchanged.
