@@ -15,8 +15,12 @@ const client = createClient({
   token: 'test-only',
   fetchImpl: async (url, options) => {
     seen = { url: new URL(url), options };
+    const importLocale = /\/import\/([^/]+)$/.exec(seen.url.pathname)?.[1];
     const response = seen.url.pathname.includes('/import-bundle/') ? {
       format: 'json', branch: seen.url.searchParams.get('branch') ?? 'main', imported: [], skipped: [], failedLocales: [],
+    } : importLocale ? {
+      locale: decodeURIComponent(importLocale), status: 'COMPLETED', keysCreated: 0, translationsUpserted: 0, unchangedSkipped: 0, failed: 0,
+      ...(seen.url.searchParams.has('dryRun') ? { dryRun: true } : { importId: 'saved-run' }),
     } : {};
     return new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } });
   },
@@ -179,11 +183,13 @@ for (const [format, field] of Object.entries({csv:'csv', android:'xml', ios:'str
 }
 pass('importText maps every supported format to the correct body field and scope');
 const lastTextImport = seen;
-for (const args of [['json', '{}'], ['constructor', 'x'], ['CSV', 'x'], ['csv', null], ['csv', 'x', {dryRun:'false'}], ['csv', 'x', {dryRun:null}]]) {
+for (const args of [['json', '{}'], ['constructor', 'x'], ['CSV', 'x'], ['csv', null], ['csv', 'x', {dryRun:'false'}], ['csv', 'x', {dryRun:null}], ['csv', 'x', {branch:' '}]]) {
   await assert.rejects(() => client.io.importText('p', 'he', ...args), {name:'OpenLocaleError', status:0});
   assert.equal(seen, lastTextImport);
 }
-pass('importText rejects invalid formats, text and preview options before sending');
+await assert.rejects(() => client.io.importText('p', 42, 'csv', 'key,value'), {name:'OpenLocaleError',status:0});
+assert.equal(seen, lastTextImport);
+pass('importText rejects invalid formats, text, locale and preview options before sending');
 await client.io.importText('p', 'he', 'csv', 'key,value\nkey,text', {dryRun:false});
 assert.equal(seen.url.search, '');
 pass('importText sends explicit false as a normal import without a preview flag');
@@ -307,5 +313,36 @@ await assert.rejects(() => lostClient.io.importBundle('p', 'json', emptyZip),
   {name:'OpenLocaleError',status:0,message:/history before retrying/i});
 assert.equal(lostPosts, 1);
 pass('ZIP import reports an uncertain transport outcome without retrying');
+
+let textImportReceipt = '{"status":"COMPLETED"}';
+let textReceiptPosts = 0;
+const textReceiptClient = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async (_url, options) => {
+  assert.equal(options.method, 'POST');
+  textReceiptPosts++;
+  return new Response(textImportReceipt, {status:201});
+}});
+await assert.rejects(() => textReceiptClient.io.importText('p', 'he', 'csv', 'key,value'),
+  {name:'OpenLocaleError',status:201,message:/outcome could not be confirmed/i});
+assert.equal(textReceiptPosts, 1);
+pass('incomplete text import receipt is unconfirmed and does not trigger a retry');
+const confirmedTextWrite = {locale:'he', status:'PARTIAL', keysCreated:1, translationsUpserted:1, unchangedSkipped:0, failed:1, importId:'saved-run', error:'one item failed'};
+const {importId: ignoredRunId, ...textPreviewFields} = confirmedTextWrite;
+const confirmedTextPreview = {...textPreviewFields,dryRun:true};
+for (const receipt of [{...confirmedTextPreview, locale:'en'}, {...confirmedTextPreview, importId:'unexpected-write'}, confirmedTextWrite]) {
+  textImportReceipt = JSON.stringify(receipt);
+  await assert.rejects(() => textReceiptClient.io.importText('p', 'he', 'csv', 'key,value', {dryRun:true}),
+    {name:'OpenLocaleError',status:201,message:/preview could not be confirmed/i});
+}
+textImportReceipt = JSON.stringify(confirmedTextPreview);
+assert.deepEqual(await textReceiptClient.io.importText('p', 'he', 'csv', 'key,value', {dryRun:true}), confirmedTextPreview);
+await assert.rejects(() => textReceiptClient.io.importText('p', 'he', 'csv', 'key,value'),
+  {name:'OpenLocaleError',status:201,message:/history before retrying/i});
+textImportReceipt = JSON.stringify({...confirmedTextWrite, dryRun:'false'});
+await assert.rejects(() => textReceiptClient.io.importText('p', 'he', 'csv', 'key,value'),
+  {name:'OpenLocaleError',status:201,message:/history before retrying/i});
+textImportReceipt = JSON.stringify(confirmedTextWrite);
+assert.deepEqual(await textReceiptClient.io.importText('p', 'he', 'csv', 'key,value'), confirmedTextWrite);
+assert.equal(textReceiptPosts, 8);
+pass('text receipts distinguish previews from writes and preserve partial outcomes');
 
 console.log(`SDK query contract ${count} checks passed`);

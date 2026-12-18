@@ -962,6 +962,19 @@ try {
   check('SDK import history links a real import receipt to its persisted status and counters', afterTextRuns.length === beforeTextRuns.length + 1 &&
     matchingRun?.projectId === proj.id && matchingRun?.localeCode === 'he' && matchingRun?.status === textWrite.status &&
     matchingRun?.translationsUpserted === textWrite.translationsUpserted && matchingRun?.actor?.displayName === 'Alice A');
+  let textReceiptPosts = 0;
+  const truncatedTextReceipt = createClient({url:`http://127.0.0.1:${API_PORT}`,token:tok.token,fetchImpl:async (url, init) => {
+    textReceiptPosts++;
+    const response = await fetch(url, init);
+    if (!response.ok) return response;
+    await response.arrayBuffer();
+    return new Response('{}', {status:response.status});
+  }});
+  const unconfirmedText = await truncatedTextReceipt.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch'}).catch(error => error);
+  const recoveredTextRuns = await observer.io.listImportRuns(proj.id);
+  check('SDK reports an unreadable text import receipt once while the real run remains in history', unconfirmedText instanceof OpenLocaleError &&
+    unconfirmedText.status === 201 && /history before retrying/.test(unconfirmedText.message) && textReceiptPosts === 1 &&
+    recoveredTextRuns.length === afterTextRuns.length + 1);
   const unknownRunProject = await observer.io.listImportRuns('00000000-0000-4000-8000-000000000000').catch(e => e);
   check('SDK import history preserves a server rejection instead of returning an empty list',
     unknownRunProject instanceof OpenLocaleError && unknownRunProject.status === 404);

@@ -68,13 +68,18 @@ function hasBundleEnvelope(bytes) {
 const IMPORT_COUNTERS = ['keysCreated', 'translationsUpserted', 'unchangedSkipped', 'failed'];
 const IMPORT_TERMINAL_STATES = new Set(['COMPLETED', 'PARTIAL', 'FAILED']);
 const BUNDLE_IMPORT_UNCONFIRMED = 'Bundle import outcome could not be confirmed. Check import history before retrying.';
+const TEXT_IMPORT_UNCONFIRMED = 'Text import outcome could not be confirmed. Check import history before retrying.';
+const TEXT_PREVIEW_UNCONFIRMED = 'Text import preview could not be confirmed. No preview counts are available.';
 const nonemptyString = value => typeof value === 'string' && !!value.trim();
+
+function isImportSummary(receipt) {
+  return receipt && nonemptyString(receipt.locale) && IMPORT_TERMINAL_STATES.has(receipt.status) &&
+    IMPORT_COUNTERS.every(field => Number.isSafeInteger(receipt[field]) && receipt[field] >= 0);
+}
 
 function isBundleImportReceipt(receipt, format, branch) {
   return receipt?.format === format && receipt.branch === branch &&
-    Array.isArray(receipt.imported) && receipt.imported.every(row => row && nonemptyString(row.locale) &&
-      nonemptyString(row.importId) && IMPORT_TERMINAL_STATES.has(row.status) &&
-      IMPORT_COUNTERS.every(field => Number.isSafeInteger(row[field]) && row[field] >= 0)) &&
+    Array.isArray(receipt.imported) && receipt.imported.every(row => isImportSummary(row) && nonemptyString(row.importId)) &&
     Array.isArray(receipt.skipped) && receipt.skipped.every(row => row && nonemptyString(row.name) && nonemptyString(row.reason)) &&
     Array.isArray(receipt.failedLocales) && receipt.failedLocales.every(row => row && nonemptyString(row.locale) &&
       Number.isInteger(row.status) && row.status >= 400 && row.status <= 599 && nonemptyString(row.error));
@@ -338,14 +343,29 @@ export function createClient({ url, token, fetchImpl } = {}) {
         request(`/projects/${pathComponent(projectId)}/import/${pathComponent(locale)}${branchQuery(branch, { dryRun: dryRun ? 'true' : null })}`, { method: 'POST', body: { entries } }),
       /** Import decoded file text using the same branch and dry-run behavior as importEntries. */
       importText: async (projectId, locale, format, text, { branch, dryRun } = {}) => {
+        if (!nonemptyString(locale)) throw new OpenLocaleError(0, 'Text import requires a locale', '');
         const path = `/projects/${pathComponent(projectId)}/import/${pathComponent(locale)}`;
         if (typeof format !== 'string' || !Object.hasOwn(TEXT_IMPORT_FIELDS, format)) {
           throw new OpenLocaleError(0, 'Unsupported text import format; use importEntries for JSON', path);
         }
         if (typeof text !== 'string') throw new OpenLocaleError(0, 'Import text must be a string', path);
         if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new OpenLocaleError(0, 'dryRun must be a boolean', path);
-        return request(`${path}${branchQuery(branch, { dryRun: dryRun === true ? 'true' : null })}`,
-          { method: 'POST', body: { [TEXT_IMPORT_FIELDS[format]]: text } });
+        if (branch !== undefined && !nonemptyString(branch)) {
+          throw new OpenLocaleError(0, 'Text import branch must be a non-empty string when specified', path);
+        }
+        const preview = dryRun === true;
+        const scopedPath = `${path}${branchQuery(branch, { dryRun: preview ? 'true' : null })}`;
+        const unconfirmed = preview ? TEXT_PREVIEW_UNCONFIRMED : TEXT_IMPORT_UNCONFIRMED;
+        let res;
+        try { res = await send(scopedPath, 'POST', 'application/json', JSON.stringify({ [TEXT_IMPORT_FIELDS[format]]: text })); }
+        catch { throw new OpenLocaleError(0, unconfirmed, scopedPath); }
+        const receipt = await readJsonResponse(res, scopedPath);
+        const validMode = preview ? receipt?.dryRun === true && receipt.importId === undefined
+          : (receipt?.dryRun === undefined || receipt.dryRun === false) && nonemptyString(receipt?.importId);
+        if (!isImportSummary(receipt) || receipt.locale !== locale || !validMode) {
+          throw new OpenLocaleError(res.status, unconfirmed, scopedPath);
+        }
+        return receipt;
       },
       /** Import an existing store-only ZIP by locale filename. This writes; there is no ZIP preview. */
       importBundle: async (projectId, format, archive, options = {}) => {
