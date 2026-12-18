@@ -14,7 +14,7 @@ describe('android-xml', () => {
     const { rows, rejected } = parseAndroidXml(
       '<resources><string name="a">x</string><string name="b">has <b>tag</b></string><string bad>y</resources>',
     );
-    expect(rows).toEqual([['a', 'x']]);
+    expect(rows).toEqual([]);
     expect(rejected).toBe(2);
   });
 });

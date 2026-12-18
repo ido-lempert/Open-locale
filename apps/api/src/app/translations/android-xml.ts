@@ -10,6 +10,7 @@
 
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
+import { trackXmlRecordBoundaries } from './xml-record-boundaries';
 import { decodeXmlElementText, decodeXmlEntities, escapeXmlAttribute, escapeXmlText, isXmlChar } from './xml-entities';
 
 // Canonical CLDR category order for deterministic output.
@@ -107,10 +108,9 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   // Only named plain strings are supported. A self-closing named tag has
   // the same explicit empty value as <string name="..."></string>.
   const re = /<string(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/string[ \t\r\n]*>)/g;
-  let m: RegExpExecArray | null;
-  let matched = 0;
-  while ((m = re.exec(text)) !== null) {
-    matched++;
+  const stringBoundaries = trackXmlRecordBoundaries(text, 'string');
+  for (const m of text.matchAll(re)) {
+    stringBoundaries.consume(m[2] !== undefined);
     const name = readResourceName(m[1], STRING_ATTRIBUTES);
     const value = m[2] ?? '';
     if (name === undefined || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
@@ -118,18 +118,14 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
     if (decoded === null) { rejected++; continue; }
     rows.push([xmlUnescape(name), decoded]);
   }
-  // Count malformed and nameless tags instead of silently dropping them.
-  const attempted = (text.match(/<string(?=[ \t\r\n/>]|$)/g) ?? []).length;
-  rejected += Math.max(0, attempted - matched);
   // <plurals name="..."><item quantity="cat">text</item>*</plurals>: quantity must
   // be a CLDR category, unique within the element; inner markup unsupported.
   const pre = /<plurals(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/plurals[ \t\r\n]*>)/g;
   const itemAttributes = new Set(['quantity']);
   const onlyXmlWhitespace = /^[ \t\r\n]*$/;
-  let pm: RegExpExecArray | null;
-  let pluralsMatched = 0;
-  while ((pm = pre.exec(text)) !== null) {
-    pluralsMatched++;
+  const pluralBoundaries = trackXmlRecordBoundaries(text, 'plurals');
+  for (const pm of text.matchAll(pre)) {
+    pluralBoundaries.consume(pm[2] !== undefined);
     const name = readResourceName(pm[1], PLURAL_ATTRIBUTES);
     if (name === undefined || pm[2] === undefined) { rejected++; continue; }
     const body = pm[2];
@@ -151,8 +147,8 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
     if (!ok || end === 0 || !onlyXmlWhitespace.test(body.slice(end))) { rejected++; continue; }
     plurals.push([xmlUnescape(name), forms]);
   }
-  const attemptedPlurals = (text.match(/<plurals(?=[ \t\r\n/>]|$)/g) ?? []).length;
-  rejected += Math.max(0, attemptedPlurals - pluralsMatched);
+  const boundaryErrors = Number(!stringBoundaries.allConsumed()) + Number(!pluralBoundaries.allConsumed());
+  if (boundaryErrors) return { rows: [], plurals: [], rejected: rejected + boundaryErrors };
   // String arrays are outside this subset and must not be silently dropped.
   rejected += (text.match(/<string-array[ \t\r\n/>]/g) ?? []).length;
   return { rows, plurals, rejected };

@@ -4637,8 +4637,9 @@ whole file even if earlier entries and the root appear complete.
 Literal CRLF and CR in `<value>` become LF. A reference such as `&#13;`
 keeps the carriage return, and spaces are not trimmed.
 
-Android XML also requires one complete `<resources>` root before it reads
-strings or plurals. Explicit `translatable="true"` on strings or plurals and
+Android XML also requires a complete `<resources>` root and complete, flat
+string and plural resources. Stray end tags or unclosed resources reject
+the whole file. Explicit `translatable="true"` on strings or plurals and
 `formatted="true"` on strings are accepted as defaults. Export omits these
 redundant flags; nondefault flags are rejected rather than lost.
 `<resources/>` is accepted as an empty file.

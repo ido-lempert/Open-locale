@@ -347,6 +347,15 @@ try {
     JSON.stringify(afterTruncatedAndroid.json) === JSON.stringify(beforeTruncatedAndroid.json) &&
     beforeTruncatedAndroidRuns.status === 200 && afterTruncatedAndroidRuns.status === 200 &&
     JSON.stringify(afterTruncatedAndroidRuns.json) === JSON.stringify(beforeTruncatedAndroidRuns.json));
+  const androidStrayEnd = {xml:'<resources><string name="android.unicode">Do not replace</string></plurals></resources>'};
+  const previewStrayEnd = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:androidStrayEnd});
+  const importStrayEnd = await call(`${P}/import/he`, {token:at, method:'POST', body:androidStrayEnd});
+  const afterStrayEnd = await call(`${P}/export/he?flat=true`, {token:at});
+  const afterStrayEndRuns = await call(`${P}/imports`, {token:at});
+  check('Android stray resource end tags reject preview and import without changing values or history',
+    previewStrayEnd.status === 400 && importStrayEnd.status === 400 &&
+    JSON.stringify(afterStrayEnd.json) === JSON.stringify(afterTruncatedAndroid.json) && afterStrayEndRuns.status === 200 &&
+    JSON.stringify(afterStrayEndRuns.json) === JSON.stringify(afterTruncatedAndroidRuns.json));
   const emptyRootAndroid = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xml: '<resources/>' } });
   check('Android preview accepts a self-closing resources root with no strings', emptyRootAndroid.status === 201 &&
     emptyRootAndroid.json?.dryRun === true && emptyRootAndroid.json?.keysCreated === 0 && emptyRootAndroid.json?.translationsUpserted === 0);

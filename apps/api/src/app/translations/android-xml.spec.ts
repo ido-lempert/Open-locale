@@ -92,6 +92,22 @@ describe('Android plural syntax', () => {
 });
 
 describe('Android resource document boundaries', () => {
+  it('rejects stray, incomplete or nested string and plural boundaries', () => {
+    const valid = '<string name="kept">Text</string><plurals name="count"><item quantity="other">Many</item></plurals>';
+    for (const invalid of ['</string>', '</plurals>', '<string name="missing-end">Text',
+      '<plurals name="missing-end"><item quantity="other">Many</item>',
+      '<plurals name="nested"><plurals name="child"><item quantity="other">Many</item></plurals></plurals>']) {
+      const result = parseAndroidXml(`<resources>${valid}${invalid}</resources>`);
+      expect(result.rows).toEqual([]);
+      expect(result.plurals).toEqual([]);
+      expect(result.rejected).toBeGreaterThan(0);
+    }
+    const safe = '<string name="literal">&lt;/plurals&gt;</string><!-- </string> -->';
+    expect(parseAndroidXml(`<resources>${valid}${safe}</resources>`)).toEqual({
+      rows: [['kept', 'Text'], ['literal', '</plurals>']], plurals: [['count', {other: 'Many'}]], rejected: 0,
+    });
+  });
+
   it('requires a complete resources element before extracting strings or plurals', () => {
     const item = '<string name="label">text</string>';
     for (const xml of [`<resources>${item}`, `<other><resources>${item}</resources></other>`,
