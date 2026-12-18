@@ -330,7 +330,7 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
           <p class="muted" id="settingsMtProviderListRefreshScope">Reads saved provider metadata only. Provider drafts, Fill empty choices and results, and automation provider choice stay. Kept choices may refer to a provider no longer listed; review them before any explicit run or save. This does not add, remove, enable or test providers, run Fill empty, repair saved rules or enable real translation.</p>
           @if(mtProviderListRefreshing()){<p role="status" name="settingsMtProviderListRefreshing">Refreshing provider metadata. The previous list stays until this read succeeds.</p>}
           @if(mtProviderListRefreshNotice()){<p role="status" name="settingsMtProviderListRefreshNotice">{{mtProviderListRefreshNotice()}}</p>}
-          <p class="muted"><strong>No external translation service is connected.</strong> Pseudo generates test data for layout and localization checks. Glossary providers set up through the API use configured matches and copy the source text when there is no match. Runs fill only empty target cells and mark the results UNVERIFIED.</p>
+          <p class="muted"><strong>No external translation service is connected.</strong> Pseudo generates test data for layout and localization checks. Glossary providers set up through the API use configured matches. They copy the source on a miss by default, or leave the target unchanged when configured to skip misses. Runs fill only empty target cells and mark the results UNVERIFIED.</p>
           <ul class="locale-list">
             @for (p of mtProviders(); track p.id) {
               <li>
@@ -1538,11 +1538,13 @@ export class SettingsComponent implements OnInit, OnDestroy {
       const r = await this.api.pretranslate(this.projectId, this.mtProviderId(), locale, branch);
       const score = r.scoreAvg === null || r.scoreAvg === undefined ? '' : ` Provider score: avg ${r.scoreAvg}, min ${r.scoreMin}, max ${r.scoreMax} (structural preservation only, not linguistic quality).`;
       const pluralSkip = r.skippedPlural ? ` ${r.skippedPlural} plural keys skipped.` : '';
-      const resultNote = provider?.type === 'pseudo'
-        ? 'Filled rows are UNVERIFIED pseudo-localization TEST DATA, not real translations.'
-        : provider?.type === 'glossary'
+      const resultNote = r.glossaryMissPolicy === 'skip'
+        ? `Filled rows are UNVERIFIED. Glossary misses left unchanged: ${r.skippedGlossaryMisses ?? 0}.`
+        : r.glossaryMissPolicy === 'copy' || provider?.type === 'glossary'
           ? 'Filled rows are UNVERIFIED. Where no glossary match was configured, the source text was copied unchanged.'
-          : 'Filled rows are UNVERIFIED.';
+          : provider?.type === 'pseudo'
+            ? 'Filled rows are UNVERIFIED pseudo-localization TEST DATA, not real translations.'
+            : 'Filled rows are UNVERIFIED.';
       this.mtResult.set(`Fill empty (${locale} on ${branch}): ${r.translated} filled, ${r.skippedExisting} already translated (untouched), ${r.skippedNoSource} without source text.${pluralSkip}${score} ${resultNote}`);
     } catch (e) { this.error.set(e instanceof Error ? e.message : String(e)); } finally { this.busy.set(false); }
   }

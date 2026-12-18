@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
 import { PrismaClient } from '@prisma/client';
 import puppeteer from 'puppeteer-core';
-const PG_PORT = 56098, WEB_PORT = 4200, API_PORT = 3000;
+const PG_PORT = Number(process.env.SETTINGS_MT_PREFLIGHT_TEST_PG_PORT ?? 56098), WEB_PORT = 4200, API_PORT = 3000;
 const WEB = `http://127.0.0.1:${WEB_PORT}`;
 const API = `http://127.0.0.1:${API_PORT}/api`;
 let failures = 0, api, web, browser, prisma;
@@ -57,6 +57,34 @@ try {
   const after=reads;refuse=true;await page.$eval('[name=runSettingsPretranslate]',e=>e.form.requestSubmit());await page.waitForFunction(()=>ng.getComponent(document.querySelector('ol-settings')).error()==='Permission denied');check('valid server refusal leaves existing target without refresh',await prisma.translation.count()===2&&reads===after);
   await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).project.update(p=>({...p,locales:[{code:p.baseLocale}]})));await settle();const emptyWrites=writes;await direct();check('empty loaded choices never fallback to base',writes===emptyWrites&&await page.$eval('[name=runSettingsPretranslate]',e=>e.disabled)&&await page.$eval('[name=mtLocale]',e=>e.value==='fr'));
   check('only expected source and pseudo target; no publications tokens tasks webhooks deliveries or rules',await prisma.translation.count()===2&&await prisma.otaPublication.count()===0&&await prisma.apiToken.count()===0&&await prisma.task.count()===0&&await prisma.webhook.count()===0&&await prisma.webhookDelivery.count()===0&&await prisma.automationRule.count()===0);
+  page.removeAllListeners("request");
+  await page.setRequestInterception(false);
+  const glossaryProject=await call('/projects',{name:'Glossary test project',slug:'glossary-test',locales:['en','fr']},token);
+  const G=`/projects/${glossaryProject.id}`;
+  const glossary={fr:{Save:'Enregistrer'}};
+  const glossaryProvider=await call(G+'/mt/providers',{name:'Offline glossary',type:'glossary',config:{glossary}},token);
+  const fixture=[];
+  for (const [name,value] of [['save','  SAVE '],['cancel','Cancel']]) {
+    const k=await call(G+'/keys',{name},token);fixture.push(k);
+    await call(G+'/keys/'+k.id+'/translations',{locale:'en',value},token,'PUT');
+  }
+  await page.goto(`${WEB}${G}/settings`,{waitUntil:'networkidle0'});
+  await page.waitForFunction(()=>document.querySelector('[name=mtProviderId]')?.value.length>0);
+  await page.select('[name=mtLocale]','fr');
+  check('loaded copy config predates server change',await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).mtProviders()[0].config?.skipUnmatched===undefined));
+  await call(G+'/mt/providers/'+glossaryProvider.id,{config:{skipUnmatched:true,glossary}},token,'PATCH');
+  await page.click('[name=runSettingsPretranslate]');
+  const receipt='[name=settingsMtResult]';
+  await page.waitForSelector(receipt);
+  check('glossary receipt reflects the completed server policy, not loaded settings',await page.$eval(receipt,e=>e.textContent.includes('1 filled')&&e.textContent.includes('Glossary misses left unchanged: 1.')&&!e.textContent.includes('copied unchanged')));
+  const glossaryTargets=await prisma.translation.findMany({where:{keyId:{in:fixture.map(k=>k.id)},localeCode:'fr'}});
+  check('browser glossary fill creates only the configured target',glossaryTargets.length===1&&glossaryTargets[0].keyId===fixture[0].id&&glossaryTargets[0].value==='Enregistrer'&&glossaryTargets[0].status==='UNVERIFIED');
+  for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]) {
+    await page.setViewport({width,height});
+    await page.$eval(size==='mobile'?receipt:'[name=mtProviderId]',(e,mobile)=>scrollTo(0,scrollY+e.getBoundingClientRect().top-(mobile?innerHeight*.55:120)),size==='mobile');await settle();
+    await page.screenshot({path:`/downloads/settings-glossary-skip-${size}.png`});
+    check('glossary skip receipt '+size+' fits viewport',await page.evaluate(sel=>{const r=document.querySelector(sel).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;},receipt));
+  }
   check('no Fill empty preflight runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

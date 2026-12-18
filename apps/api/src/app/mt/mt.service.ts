@@ -5,7 +5,7 @@ import { TasksService } from '../tasks/tasks.service';
 import { ProjectsService } from '../projects/projects.service';
 import { ActivityService } from '../activity/activity.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import { driverFor, hasConflictingGlossarySources } from './mt.providers';
+import { driverFor, hasConflictingGlossarySources, hasGlossaryMatches } from './mt.providers';
 import { CreateMtProviderDto, PretranslateDto, UpdateMtProviderDto, MT_BATCH_CAP } from './dto';
 
 @Injectable()
@@ -18,8 +18,12 @@ export class MtService {
     private readonly tasks: TasksService,
   ) {}
 
-  private assertGlossarySources(type: string, config: Record<string, unknown>, locale?: string) {
-    if (type === 'glossary' && hasConflictingGlossarySources(config, locale)) {
+  private assertGlossaryConfig(type: string, config: Record<string, unknown>, locale?: string) {
+    if (type !== 'glossary') return;
+    if (config?.skipUnmatched !== undefined && typeof config.skipUnmatched !== 'boolean') {
+      throw new BadRequestException('Glossary skipUnmatched must be true or false');
+    }
+    if (hasConflictingGlossarySources(config, locale)) {
       throw new BadRequestException('Glossary sources that match after case, outer whitespace and canonical Unicode normalization must have the same translation within a target locale');
     }
   }
@@ -31,7 +35,7 @@ export class MtService {
 
   async createProvider(userId: string, projectId: string, dto: CreateMtProviderDto) {
     await this.projects.requireAdmin(userId, projectId);
-    this.assertGlossarySources(dto.type, dto.config ?? {});
+    this.assertGlossaryConfig(dto.type, dto.config ?? {});
     try {
       return await this.prisma.mtProvider.create({
         data: { projectId, name: dto.name, type: dto.type, config: (dto.config ?? {}) as Prisma.InputJsonValue, enabled: dto.enabled ?? true },
@@ -48,7 +52,7 @@ export class MtService {
     await this.projects.requireAdmin(userId, projectId);
     const provider = await this.prisma.mtProvider.findFirst({ where: { id: providerId, projectId } });
     if (!provider) throw new NotFoundException('Provider not found');
-    if (dto.config !== undefined) this.assertGlossarySources(provider.type, dto.config);
+    if (dto.config !== undefined) this.assertGlossaryConfig(provider.type, dto.config);
     try {
       return await this.prisma.mtProvider.update({
         where: { id: provider.id },
@@ -94,7 +98,7 @@ export class MtService {
     const driver = driverFor(provider.type);
     if (!driver) throw new BadRequestException(`Provider type '${provider.type}' has no installed driver`);
     const providerConfig = (provider.config ?? {}) as Record<string, unknown>;
-    this.assertGlossarySources(provider.type, providerConfig, dto.locale);
+    this.assertGlossaryConfig(provider.type, providerConfig, dto.locale);
 
     const branchName = dto.branch ?? 'main';
     const branch = await this.prisma.branch.findFirst({ where: { projectId, name: branchName } });
@@ -108,7 +112,7 @@ export class MtService {
       throw new BadRequestException(`Pre-translate is limited to ${MT_BATCH_CAP} keys per run; got ${keys.length}. Narrow with keyIds.`);
     }
 
-    const work: { keyId: string; keyName: string; source: string }[] = [];
+    let work: { keyId: string; keyName: string; source: string }[] = [];
     let skippedExisting = 0, skippedNoSource = 0, skippedPlural = 0;
     for (const key of keys) {
       const target = key.translations.find((t) => t.localeCode === dto.locale);
@@ -122,6 +126,16 @@ export class MtService {
       if (source === '') { skippedNoSource++; continue; }
       work.push({ keyId: key.id, keyName: key.name, source });
     }
+
+    const glossaryMissPolicy = provider.type === 'glossary' ? (providerConfig.skipUnmatched === true ? 'skip' : 'copy') : null;
+    let skippedGlossaryMisses = 0;
+    if (glossaryMissPolicy === 'skip' && work.length) {
+      const matches = hasGlossaryMatches(work.map(w => w.source), dto.locale, providerConfig);
+      const matchingWork = work.filter((_row, i) => matches[i]);
+      skippedGlossaryMisses = work.length - matchingWork.length;
+      work = matchingWork;
+    }
+    const glossaryReceipt = glossaryMissPolicy === null ? {} : { glossaryMissPolicy, skippedGlossaryMisses };
 
     const translated = work.length
       ? await driver.translate(work.map((w) => w.source), sourceLocale, dto.locale, providerConfig)
@@ -160,6 +174,7 @@ export class MtService {
         projectId, actorId: userId, action: 'mt.pretranslate', localeCode: dto.locale,
         detail: {
           provider: provider.name, type: provider.type, sourceLocale, branch: branchName, translated: written, skippedExisting, skippedNoSource, skippedPlural,
+          ...glossaryReceipt,
           ...(writtenScores.length ? { scoreAvg: Math.round(writtenScores.reduce((a, b) => a + b, 0) / writtenScores.length), scoreMin: Math.min(...writtenScores), scoreMax: Math.max(...writtenScores) } : {}),
         },
       });
@@ -171,6 +186,7 @@ export class MtService {
 
     return {
       translated: written, skippedExisting, skippedNoSource, skippedPlural, totalKeys: keys.length,
+      ...glossaryReceipt,
       scored: writtenScores.length,
       scoreAvg: writtenScores.length ? Math.round(writtenScores.reduce((a, b) => a + b, 0) / writtenScores.length) : null,
       scoreMin: writtenScores.length ? Math.min(...writtenScores) : null,

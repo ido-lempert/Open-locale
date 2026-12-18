@@ -4510,6 +4510,11 @@ within a target locale. The saved target text is not normalized. Conflicting glo
 rejected; a run using older conflicting settings for that locale writes
 nothing until the settings are fixed.
 
+Set `config.skipUnmatched: true` on an offline glossary provider through
+the API to fill only configured matches. Unmatched targets stay unchanged
+and the completed run reports how many it skipped. Omit the flag to keep
+the existing source-copy fallback.
+
 ### Import text files from the JavaScript SDK
 
 Use `client.io.importText(projectId, locale, 'xliff', fileText, { branch, dryRun: true })`

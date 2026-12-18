@@ -81,6 +81,7 @@ export interface MtProviderInfo {
 }
 export interface MtPretranslateResult {
   translated: number; skippedExisting: number; skippedNoSource: number; skippedPlural: number; totalKeys: number;
+  glossaryMissPolicy?: 'copy' | 'skip'; skippedGlossaryMisses?: number;
   scored: number; scoreAvg: number | null; scoreMin: number | null; scoreMax: number | null;
 }
 export interface OtaPublicationInfo { id: string; version: number; branch: string; createdAt: string; locales: string[]; translations: number; }

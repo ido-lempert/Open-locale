@@ -1,0 +1,7 @@
+# 1144: Let an offline glossary fill only configured matches
+
+- Developer: Validate the optional boolean in provider creation, update and runs. Match through the same locale map and canonical source keys as translation. Filter misses before scoring, task checks for written keys and writes. Report the policy and skip count in the response and run activity.
+- Product: Providers keep source-copy fallback by default. An admin can opt in through the API to leave unmatched targets as they were. A configured translation identical to its source is still a match; the policy checks the source key, not whether the output differs.
+- Designer: Settings describes both policies. The completed-run receipt uses the server's policy even if loaded provider settings are out of date. Inspected desktop and mobile Chrome captures; the entire receipt is readable without horizontal scrolling.
+- Security: No role, external provider, webhook payload, worker or credential changes. Only matching candidates enter the existing guarded write transaction; concurrent non-empty targets remain protected. Bad flag values are rejected without replacing provider settings.
+- QA/integration: The new regression failed before implementation. Passed an uncached API build, 32 provider tests, 70 live PostgreSQL/API checks, an uncached Angular production build (initial-bundle budget warning), and 23 local Chrome checks. The browser independently verifies the match as UNVERIFIED and the miss as absent after a stale-config run. Full Compose runtime and coverage are unchanged.

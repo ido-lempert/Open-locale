@@ -101,11 +101,20 @@ export function hasConflictingGlossarySources(config: Record<string, unknown>, l
   return locales.some(code => Object.prototype.hasOwnProperty.call(all, code) && glossaryEntries(all[code]) === null);
 }
 
+function glossaryForLocale(config: Record<string, unknown>, locale: string) {
+  const all = glossaryMap(config);
+  return all && Object.prototype.hasOwnProperty.call(all, locale) ? glossaryEntries(all[locale]) : null;
+}
+
+export function hasGlossaryMatches(sourceTexts: string[], locale: string, config: Record<string, unknown>): boolean[] {
+  const entries = glossaryForLocale(config, locale);
+  return sourceTexts.map(text => entries?.has(glossaryKey(text)) === true);
+}
+
 const glossaryDriver: MtDriver = {
   type: 'glossary',
   async translate(texts, _sourceLocale, targetLocale, config) {
-    const all = glossaryMap(config);
-    const g = all && Object.prototype.hasOwnProperty.call(all, targetLocale) ? glossaryEntries(all[targetLocale]) : null;
+    const g = glossaryForLocale(config, targetLocale);
     return texts.map(t => g?.get(glossaryKey(t)) ?? t);
   },
   score(source, translated) {

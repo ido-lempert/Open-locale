@@ -295,6 +295,24 @@ try {
   const afterCanonicalConflict = await call(`/projects/${pid}/mt/providers`, {jwt});
   check('glossary rejects conflicting canonically equivalent keys without changing the saved provider', canonicalConflict.status === 400 &&
     afterCanonicalConflict.json.find(provider => provider.id === configured.json.id)?.config?.glossary?.he?.['Café'] === 'בית קפה');
+  const skipGlossary = (await call(`/projects/${pid}/mt/providers`, {jwt, method:'POST', body:{
+    name:'Keep unmatched targets open', type:'glossary', config:{skipUnmatched:true,glossary:{he:{'Save now':'שמור עכשיו'}}},
+  }})).json;
+  const skipKeys = [];
+  for (const [name,value] of [['glossary.skip.hit',' Save now '], ['glossary.skip.miss','Add another item']]) {
+    const row = (await call(`/projects/${pid}/keys`, {jwt, method:'POST', body:{name}})).json;
+    skipKeys.push(row.id);
+    await call(`/projects/${pid}/keys/${row.id}/translations`, {jwt, method:'PUT', body:{locale:'en',value}});
+  }
+  const skipRun = await call(`/projects/${pid}/mt/pretranslate`, {jwt, method:'POST', body:{
+    providerId:skipGlossary.id, locale:'he', keyIds:skipKeys,
+  }});
+  check('opt-in glossary run fills a configured match and leaves an unmatched target missing', skipRun.status === 201 &&
+    skipRun.json?.translated === 1 && skipRun.json?.skippedGlossaryMisses === 1 && skipRun.json?.glossaryMissPolicy === 'skip' &&
+    (await fetchHe(skipKeys[0]))?.value === 'שמור עכשיו' && !await fetchHe(skipKeys[1]));
+  const invalidSkipConfig = await call(`/projects/${pid}/mt/providers/${skipGlossary.id}`, {jwt, method:'PATCH', body:{config:{skipUnmatched:'true'}}});
+  check('glossary skip flag must be a boolean and cannot replace its saved configuration', invalidSkipConfig.status === 400 &&
+    (await call(`/projects/${pid}/mt/providers`, {jwt})).json.find(provider => provider.id === skipGlossary.id)?.config?.skipUnmatched === true);
   const legacyGlossaryKey = (await call(`/projects/${pid}/keys`, {jwt, method:'POST', body:{name:'glossary.legacy-conflict'}})).json.id;
   await call(`/projects/${pid}/keys/${legacyGlossaryKey}/translations`, {jwt, method:'PUT', body:{locale:'en',value:'Save'}});
   const legacyDb = new PrismaClient({datasources:{db:{url}}});
