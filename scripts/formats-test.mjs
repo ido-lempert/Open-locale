@@ -1060,6 +1060,15 @@ try {
   check('Apple wrapped stringsdict plural previews without writes and imports its one plural rule', sdWrappedPreview.status === 201 &&
     sdWrappedPreview.json?.keysCreated === 1 && !sdBeforeWrapped.some(k=>k.name==='sd.wrapped') && sdWrappedWrite.status === 201 &&
     sdWrappedRow?.isPlural && sdWrappedValue?.pluralForms?.one === '%d file' && sdWrappedValue?.pluralForms?.other === '%d files');
+  const sdSpacedTags = {stringsdict:sdWrapped('%#@files@').stringsdict.replace('sd.wrapped','sd.spacedtags')
+    .replace(/<(\/?)(dict|key|string)>/g, '<$1$2 \t\n>')};
+  const sdSpacedPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:sdSpacedTags});
+  const sdSpacedBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const sdSpacedWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:sdSpacedTags});
+  const sdSpacedRow = (await call(`${P}/keys`, {token:at})).json.find(k => k.name === 'sd.spacedtags')?.translations.find(t => t.localeCode === 'he');
+  check('stringsdict accepts XML whitespace at dictionary and field tag boundaries without changing plurals',
+    sdSpacedPreview.status === 201 && sdSpacedPreview.json?.keysCreated === 1 && sdSpacedBefore['sd.spacedtags'] === undefined &&
+    sdSpacedWrite.status === 201 && sdSpacedRow?.pluralForms?.one === '%d file' && sdSpacedRow?.pluralForms?.other === '%d files');
   const sdWrapperBad = await call(`${P}/import/he`, {token:at, method:'POST', body:sdWrapped('Found %#@files@')});
   check('stringsdict wrapper with surrounding text rejects without changing the stored value', sdWrapperBad.status === 400 &&
     (await call(`${P}/export/he?flat=true`,{token:at})).json?.['sd.wrapped'] === '%d files');

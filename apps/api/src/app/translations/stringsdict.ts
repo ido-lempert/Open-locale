@@ -37,8 +37,8 @@ type Dictionary = Map<string, string | Dictionary>;
 // may contain a nested dictionary; unknown XML types are never skipped.
 function readDictionary(text: string, offset: number, allowNested: boolean): { fields: Dictionary; end: number } | null {
   const fields: Dictionary = new Map();
-  const next = /\s*(?:<\/dict\s*>|<key>([^<]*)<\/key>)/y;
-  const value = /\s*(?:<string>([^<]*)<\/string>|(<string[ \t\n]*\/>)|<dict>)/y;
+  const next = /\s*(?:<\/dict[ \t\n]*>|<key[ \t\n]*>([^<]*)<\/key[ \t\n]*>)/y;
+  const value = /\s*(?:<string[ \t\n]*>([^<]*)<\/string[ \t\n]*>|(<string[ \t\n]*\/>)|<dict[ \t\n]*>)/y;
   next.lastIndex = offset;
   while (next.lastIndex < text.length) {
     const token = next.exec(text);
@@ -109,7 +109,7 @@ export function parseStringsdict(text: string): { plurals: [string, Record<strin
   const root = /^\s*(?:<\?xml\s+[^<>?]*\?>\s*)?<plist(?:\s+version\s*=\s*(?:"1\.0"|'1\.0'))?\s*>\s*(?:<dict\s*\/>|<dict\s*>([\s\S]*)<\/dict\s*>)\s*<\/plist\s*>\s*$/.exec(text);
   if (!root) return { plurals, rejected: 1 };
   const entries = (root[1] ?? '').trim();
-  const re = /\s*<key>([^<]*)<\/key>\s*<dict>/y;
+  const re = /\s*<key[ \t\n]*>([^<]*)<\/key[ \t\n]*>\s*<dict[ \t\n]*>/y;
   while (re.lastIndex < entries.length) {
     const m = re.exec(entries);
     if (!m) { rejected++; break; }

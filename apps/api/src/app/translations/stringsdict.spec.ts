@@ -66,6 +66,14 @@ describe('stringsdict single wrapped plural rule', () => {
   it('reads one named plural rule from a localized format placeholder', () => {
     expect(parseStringsdict(wrap('%#@files@','files'))).toEqual({plurals:[['items',{one:'%d item',other:'%d items'}]],rejected:0});
   });
+  it('accepts XML whitespace before the ends of dictionary and field tags', () => {
+    const xml = wrap('%#@files@','files').replace(/<(\/?)(dict|key|string)>/g, '<$1$2 \t\r\n>')
+      .replace('%d items', '  %d items  ');
+    expect(parseStringsdict(xml)).toEqual({plurals:[['items',{one:'%d item',other:'  %d items  '}]],rejected:0});
+    for (const malformed of [xml.replace('<string ', '<string unexpected="1" '), xml.replace('<key ', '<key\u00a0')]) {
+      expect(parseStringsdict(malformed)).toEqual({plurals:[],rejected:1});
+    }
+  });
   it('exports the established flat forms in a usable Apple wrapper with a matching variable', () => {
     const plurals: [string, Record<string, string>][] = [['item.count', {one:'%d & file', other:'%d files'}]];
     const xml = toStringsdict(plurals);
