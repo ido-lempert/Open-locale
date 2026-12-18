@@ -4661,7 +4661,9 @@ local draft. It does not replace any saved translation or existing draft,
 and does not write until you choose **Save**.
 When a save conflicts with a server edit, the current server text keeps its
 line breaks and writing direction in a separate preview. A saved empty
-translation has its own label. The draft stays in the target field.
+translation has its own label. The draft stays in the target field. **Use latest**
+replaces the local draft with the server version without saving. If the row
+stays visible, activating it from the keyboard returns focus to the target.
 
 The in-context frame can filter the current branch by key name. When editing
 another locale, search also matches the loaded source text, even when its

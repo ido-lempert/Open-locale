@@ -582,8 +582,16 @@ try {
     await frameB.$eval('.conflict .cur', el => el.textContent === '(saved empty)'), abaConflict.slice(0, 120));
   check('frame ABA conflict did NOT overwrite the recreated row', (await trB()).value === '');
   await page.screenshot({ path: join(SHOTS, 'frame-05-aba.png') });
-  await frameB.evaluate(() => document.querySelector('li[data-key-id] .use-latest').click());
+  const adoptLatest = 'li[data-key-id] .use-latest';
+  await frameB.focus(adoptLatest);
+  await page.keyboard.press('Enter');
   await frameB.waitForFunction(() => document.querySelector('li[data-key-id] textarea').value === '', { timeout: 5000 });
+  const adopted = await trB();
+  check('using latest by keyboard returns focus to the target and confirms nothing was saved',
+    await frameB.$eval('li[data-key-id]', row => document.activeElement === row.querySelector('textarea') &&
+      !row.querySelector('.conflict') && row.querySelector('.st').textContent === 'Loaded latest. No changes saved.') &&
+    adopted.value === '' && adopted.rowId === rowB2.rowId && adopted.version === rowB2.version);
+  await page.screenshot({ path: join(SHOTS, 'frame-use-latest-keyboard.png') });
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [] } });
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await frameB.waitForSelector('#withdrawn');

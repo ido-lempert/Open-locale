@@ -692,7 +692,10 @@ const FRAME_JS = `(() => {
         box.innerHTML = '<strong>Conflict:</strong> this translation changed on the server. Current value:<div class="cur" dir="auto"></div>' +
           '<div><button type="button" class="use-latest">Use latest</button> <button type="button" class="overwrite">Overwrite with my text</button></div>';
         box.querySelector('.cur').textContent = current == null ? '(no text available)' : current === '' ? '(saved empty)' : current;
-        box.querySelector('.use-latest').addEventListener('click', () => {
+        const useLatest = box.querySelector('.use-latest');
+        useLatest.addEventListener('click', () => {
+          if (!box.isConnected || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+          const hadFocus = document.activeElement === useLatest;
           setTranslationValue(input, current || '');
           rememberTranslation(key, current, currentVersion || 0, currentRowId || null);
           li.dataset.missing = String(current == null);
@@ -700,7 +703,9 @@ const FRAME_JS = `(() => {
           refreshDraftFilter();
           box.remove();
           refreshDraftActions(li);
-          st.textContent = 'Loaded latest'; st.className = 'muted st';
+          st.textContent = 'Loaded latest. No changes saved.'; st.className = 'muted st';
+          // When a filter just hid the row, filterKeys has already moved focus.
+          if (hadFocus && !li.hidden) input.focus({ preventScroll: true });
         });
         // Overwrite re-runs saveRow, which revalidates trust and permissions
         // again before any write is attempted.
