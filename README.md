@@ -4620,9 +4620,9 @@ XLIFF preview and import accept `<source/>` as an empty source, the same as
 `<source></source>`. A source element is still required, and a unit without
 a target still does not overwrite saved text.
 
-XLIFF preview and import require a complete `<xliff>` root. A file cut off
-before its closing tag does not apply even the translation units that appear
-complete. The supported format is still a plain-text subset of XLIFF 1.2.
+XLIFF preview and import require a complete `<xliff>` root and complete, flat
+translation units. A file with an unclosed unit is rejected even if the root
+closes and earlier units appear complete. The supported format is still a plain-text subset of XLIFF 1.2.
 Literal CRLF and CR line endings in imported target text become LF. Use
 `&#13;` to keep an explicit carriage return; XLIFF exports already do this.
 If the XLIFF file declares `target-language`, it must match the import locale

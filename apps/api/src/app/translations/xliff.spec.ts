@@ -205,6 +205,19 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(complete)).toEqual({ rows: [['k', 't']], rejected: 0, skipped: 0 });
   });
 
+  it('rejects unclosed, nested and stray translation unit boundaries inside a complete root', () => {
+    const good = '<trans-unit id="good"><source>Original</source><target>Translation</target></trans-unit>';
+    for (const malformed of [
+      '<trans-unit id="missing-end"><source>Source</source>',
+      '<trans-unit id="parent"><trans-unit id="child"><source>s</source><target>t</target></trans-unit></trans-unit>',
+      '</trans-unit>', '<trans-unit',
+    ]) expect(parseXliff(`<xliff>${good}${malformed}</xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    const literal = '<trans-unit id="literal"><source>s</source><target>&lt;/trans-unit&gt;</target></trans-unit>';
+    expect(parseXliff(`<xliff>${good}<!-- <trans-unit -->${literal}</xliff>`)).toEqual({
+      rows: [['good', 'Translation'], ['literal', '</trans-unit>']], rejected: 0, skipped: 0,
+    });
+  });
+
   it('rejects a document with no <xliff> root instead of a silent zero-key import', () => {
     const res = parseXliff('<?xml version="1.0"?><resources><string name="a">x</string></resources>');
     expect(res.rows).toEqual([]);

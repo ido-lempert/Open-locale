@@ -642,6 +642,15 @@ try {
   check('XLIFF with a truncated root returns 400 in preview and import with no saved changes',
     previewTruncatedXliff.status === 400 && importTruncatedXliff.status === 400 &&
     JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeTruncatedXliff));
+  const incompleteXliffUnit = '<xliff version="1.2"><file><body>' +
+    '<trans-unit id="xliff.eol"><source>Source</source><target>Do not replace the saved value</target></trans-unit>' +
+    '<trans-unit id="xliff.unclosed-unit"><source>Incomplete</source><target>Do not save</target></body></file></xliff>';
+  const beforeIncompleteUnit = await emptySourceExport();
+  const previewIncompleteUnit = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:{xliff:incompleteXliffUnit}});
+  const importIncompleteUnit = await call(`${P}/import/he`, {token:at, method:'POST', body:{xliff:incompleteXliffUnit}});
+  check('XLIFF with a complete root but unclosed unit fails preview and import without changing saved values',
+    previewIncompleteUnit.status === 400 && importIncompleteUnit.status === 400 &&
+    JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeIncompleteUnit));
   const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlGroup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><group id="g"><trans-unit id="xliff.grouped"><source>s</source><target>should not land</target></trans-unit></group></body></file></xliff>' } });
   const xlAfterGroup = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
