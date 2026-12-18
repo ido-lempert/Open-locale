@@ -49,10 +49,9 @@ describe('android-xml adversarial', () => {
     const xml = '<?xml version="1.0"?><!DOCTYPE resources [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>\n' +
       '<resources><string name="a">&xxe;</string></resources>';
     const { rows, rejected } = parseAndroidXml(xml);
-    // Tested behavior: no entity expansion happens; and unsupported DTD/entity
-    // markup is counted so the import is rejected rather than half-imported.
-    expect(rows).toEqual([['a', '&xxe;']]);
-    expect(rejected).toBeGreaterThanOrEqual(2); // <!DOCTYPE + <!ENTITY
+    // Unsupported declarations reject the entire resource document.
+    expect(rows).toEqual([]);
+    expect(rejected).toBe(1);
   });
   it('passes unknown entities through literally', () => {
     expect(parseAndroidXml('<resources><string name="a">x&nbsp;y</string></resources>').rows)

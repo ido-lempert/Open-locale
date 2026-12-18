@@ -20,7 +20,11 @@ compilerSuite('Android export compiled with AAPT2', () => {
         ['mixed_breaks', 'first\r\nsecond\rthird'],
       ], [['count', {one:'  one  ', other:'  many  '}]]);
       const escaped = String.raw`<string name="unicode_escape">\u00e9 \u263A \u0041B \\u263A</string>`;
-      const input = exported.replace('</resources>', `${escaped}</resources>`);
+      const defaults = '<string name="explicit_defaults" translatable="true" formatted="true">Hi %1$s</string>' +
+        '<string name="implicit_defaults">Hi %1$s</string>' +
+        '<plurals name="explicit_count" translatable="true"><item quantity="other">Many explicit</item></plurals>' +
+        '<plurals name="implicit_count"><item quantity="other">Many implicit</item></plurals>';
+      const input = exported.replace('</resources>', `${escaped}${defaults}</resources>`);
       writeFileSync(file, input);
       expect(parseAndroidXml(input).rows).toContainEqual(['unicode_escape', String.raw`é ☺ AB \u263A`]);
       execFileSync(compiler!, ['compile', file, '-o', output], {timeout:10_000});
@@ -30,6 +34,10 @@ compilerSuite('Android export compiled with AAPT2', () => {
       expect(table).toMatch(/string\/label\s+\(\) "  preserve  these  " src=/);
       expect(table).toContain('one="  one  "');
       expect(table).toContain('other="  many  "');
+      expect(table).toMatch(/string\/explicit_defaults\s+\(\) "Hi %1\$s" src=/);
+      expect(table).toMatch(/string\/implicit_defaults\s+\(\) "Hi %1\$s" src=/);
+      expect(table).toContain('other="Many explicit"');
+      expect(table).toContain('other="Many implicit"');
       expect(table).toMatch(/string\/unicode_escape\s+\(\) "é ☺ AB \\u263A" src=/);
       expect(table).toMatch(/string\/mixed_breaks\s+\(\) "first\r\n +second\rthird" src=/);
     } finally {

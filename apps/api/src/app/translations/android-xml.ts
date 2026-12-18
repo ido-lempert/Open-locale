@@ -39,6 +39,20 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
 }
 
 const xmlUnescape = decodeXmlEntities;
+const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted']);
+const PLURAL_ATTRIBUTES = new Set(['name', 'translatable']);
+
+// The store does not retain Android flags. Accept only explicit defaults
+// because dropping a nondefault flag could change behavior on export.
+function readResourceName(tail: string, allowed: ReadonlySet<string>): string | undefined {
+  const attrs = readXmlAttributes(tail, allowed);
+  if (!attrs) return undefined;
+  for (const flag of ['translatable', 'formatted']) {
+    const raw = attrs.get(flag);
+    if (raw !== undefined && xmlUnescape(raw) !== 'true') return undefined;
+  }
+  return attrs.get('name');
+}
 
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
@@ -93,12 +107,11 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   // Only named plain strings are supported. A self-closing named tag has
   // the same explicit empty value as <string name="..."></string>.
   const re = /<string(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/string[ \t\r\n]*>)/g;
-  const nameAttributes = new Set(['name']);
   let m: RegExpExecArray | null;
   let matched = 0;
   while ((m = re.exec(text)) !== null) {
     matched++;
-    const name = readXmlAttributes(m[1], nameAttributes)?.get('name');
+    const name = readResourceName(m[1], STRING_ATTRIBUTES);
     const value = m[2] ?? '';
     if (name === undefined || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
     const decoded = unescapeValue(value);
@@ -117,7 +130,7 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   let pluralsMatched = 0;
   while ((pm = pre.exec(text)) !== null) {
     pluralsMatched++;
-    const name = readXmlAttributes(pm[1], nameAttributes)?.get('name');
+    const name = readResourceName(pm[1], PLURAL_ATTRIBUTES);
     if (name === undefined || pm[2] === undefined) { rejected++; continue; }
     const body = pm[2];
     const forms: Record<string, string> = {};

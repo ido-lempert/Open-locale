@@ -1,6 +1,22 @@
 import { parseAndroidXml, toAndroidXml } from './android-xml';
 
 describe('Android plain string syntax', () => {
+  it('accepts explicit default flags without retaining format metadata', () => {
+    const xml = '<resources><string name="plain" translatable="tr&#117;e" formatted="true">Hi %1$s</string>' +
+      '<string name="empty" formatted="true"/><plurals name="count" translatable="true"><item quantity="other">Many</item></plurals></resources>';
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({rows:[['plain', 'Hi %1$s'], ['empty', '']], plurals:[['count', {other:'Many'}]], rejected:0});
+    const exported = toAndroidXml(parsed.rows, parsed.plurals);
+    expect(exported).not.toMatch(/formatted=|translatable=/);
+    expect(parseAndroidXml(exported)).toEqual(parsed);
+  });
+  it('rejects flags not faithfully expressible in a later export', () => {
+    for (const xml of [
+      '<string name="x" formatted="false"/>', '<string name="x" formatted="True"/>',
+      '<string name="x" translatable="false"/>', '<string name="x" translatable="true" translatable="true"/>',
+      '<plurals name="x" translatable="false"><item quantity="other">Many</item></plurals>',
+    ]) expect(parseAndroidXml(`<resources>${xml}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
+  });
   it('accepts self-closing strings as explicit empty and parses quoted names', () => {
     const text = `<resources><string name='blank' /><string name = "quoted&#46;name">  exact  </string \t></resources>`;
     expect(parseAndroidXml(text)).toEqual({rows:[['blank', ''], ['quoted.name', '  exact  ']], plurals:[], rejected:0});

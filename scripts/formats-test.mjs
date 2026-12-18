@@ -260,6 +260,18 @@ try {
   check('Android XML export has entities + escapes', xmlOut.includes('<string name="app.title">Rocks &amp; Co</string>') && xmlOut.includes("say \\\"hi\\\"\\nnext"), xmlOut.split("\n").find((l) => l.includes("msg.quote")) ?? "");
   const xmlRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: xmlOut } });
   check('Android export-import roundtrip stable', xmlRound.status === 201 && xmlRound.json.unchangedSkipped >= 2, JSON.stringify(xmlRound.json));
+  const explicitAndroidDefaults = {xml:'<resources><string name="android_explicit_defaults" formatted="true" translatable="true">Hi %1$s</string></resources>'};
+  const previewDefaults = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:explicitAndroidDefaults});
+  const beforeDefaults = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const writeDefaults = await call(`${P}/import/he`, {token:at, method:'POST', body:explicitAndroidDefaults});
+  const exportedDefaults = await (await fetch(`${API}${P}/export/he/android`, {headers:{Authorization:`Bearer ${at}`}})).text();
+  check('Android explicit default attributes preview and write the same text as implicit defaults',
+    previewDefaults.status === 201 && previewDefaults.json?.translationsUpserted === 1 && beforeDefaults.android_explicit_defaults === undefined &&
+    writeDefaults.status === 201 && exportedDefaults.includes('<string name="android_explicit_defaults">Hi %1$s</string>'));
+  const rejectedNonDefaults = await call(`${P}/import/he`, {token:at, method:'POST', body:{xml:`<resources><string name="android_explicit_defaults" formatted="false">Do not overwrite</string><string name="android_nondefault_sibling">Do not create</string></resources>`}});
+  const afterNonDefaults = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('Android nondefault formatted flag rejects the entire file without modifying sibling rows', rejectedNonDefaults.status === 400 &&
+    afterNonDefaults.android_nondefault_sibling === undefined && afterNonDefaults.android_explicit_defaults === (writeDefaults.status === 201 ? 'Hi %1$s' : undefined));
   const emptyAndroidKey = 'android.explicit-empty';
   const seedEmptyAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body: { entries:{[emptyAndroidKey]:'Saved text'} } });
   const selfClosingAndroid = {xml:`<resources><string name = '${emptyAndroidKey}' /></resources>`};
