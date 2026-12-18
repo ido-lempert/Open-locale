@@ -4503,8 +4503,10 @@ The glossary provider copies the source text when no match is configured.
 Unchanged results are not scored, even if they contain placeholders. Scores
 on changed glossary results measure token preservation, not translation
 quality. This does not recalculate scores on already saved translations.
-Sources that differ only by case or outer whitespace must use the same
-translation within a target locale. Conflicting glossary settings are
+Glossary lookup matches canonically equivalent Unicode spellings, such as
+an accented letter written with a separate accent. Sources that match
+after this check, lowercasing and trimming must use the same translation
+within a target locale. The saved target text is not normalized. Conflicting glossary settings are
 rejected; a run using older conflicting settings for that locale writes
 nothing until the settings are fixed.
 

@@ -57,6 +57,13 @@ describe('glossary driver (offline)', () => {
     expect(driver.score!('Hi {name}', out)).toBe(80);
   });
 
+  it('matches canonically equivalent spelling without converting compatibility characters or target text', async () => {
+    const configured = {glossary:{he:{'Café':'  re\u0301ponse  ', 'file':'distinct'}}};
+    expect(await driver.translate([' CAFE\u0301 ', 'ﬁle'], 'en', 'he', configured)).toEqual(['  re\u0301ponse  ', 'ﬁle']);
+    expect(hasConflictingGlossarySources({glossary:{he:{'Café':'one','Cafe\u0301':'two'}}})).toBe(true);
+    expect(hasConflictingGlossarySources({glossary:{he:{'file':'one','ﬁle':'two'}}})).toBe(false);
+  });
+
   it('treats differently translated aliases as conflicting only within their target locale', async () => {
     const ambiguous = {glossary:{he:{Save:'one',' SAVE ':'two'}, fr:{Save:'Enregistrer',' SAVE ':'Enregistrer'}}};
     expect(hasConflictingGlossarySources(ambiguous)).toBe(true);

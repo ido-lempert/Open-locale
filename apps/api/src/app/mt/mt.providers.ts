@@ -72,9 +72,10 @@ const pseudoDriver: MtDriver = {
 
 // Offline glossary / translation-memory driver. Config shape:
 //   { glossary: { "<target locale>": { "<source text>": "<translation>" } } }
-// Lookup is exact after trim and case-fold. An unchanged result is not
-// scored. No network, no keys.
-const glossaryKey = (text: string): string => text.trim().toLowerCase();
+// Lookup is exact after canonical normalization, trim and lowercasing.
+// Keep compatibility characters distinct and do not normalize target text.
+// An unchanged result is not scored. No network, no keys.
+const glossaryKey = (text: string): string => text.trim().normalize('NFC').toLowerCase().normalize('NFC');
 
 function glossaryMap(config: Record<string, unknown>): Record<string, unknown> | null {
   const all = config?.glossary;

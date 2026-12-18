@@ -20,7 +20,7 @@ export class MtService {
 
   private assertGlossarySources(type: string, config: Record<string, unknown>, locale?: string) {
     if (type === 'glossary' && hasConflictingGlossarySources(config, locale)) {
-      throw new BadRequestException('Glossary sources that differ only by case or outer whitespace must have the same translation within a target locale');
+      throw new BadRequestException('Glossary sources that match after case, outer whitespace and canonical Unicode normalization must have the same translation within a target locale');
     }
   }
 

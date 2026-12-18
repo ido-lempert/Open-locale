@@ -252,7 +252,7 @@ try {
     ambiguousGlossary.status === 400 && !providersAfterAmbiguous.json.some(provider => provider.name === 'Ambiguous offline glossary fixture'));
   // Offline glossary fills use configured values and keep unmatched source text.
   const configured = await call(`/projects/${pid}/mt/providers`, { jwt, method: 'POST', body: {
-    name: 'Offline glossary fixture', type: 'glossary', config: { glossary: { he: { Save: 'שמור', ' SAVE ': 'שמור' } } },
+    name: 'Offline glossary fixture', type: 'glossary', config: { glossary: { he: { Save: 'שמור', ' SAVE ': 'שמור', 'Café': 'בית קפה' } } },
   } });
   check('admin creates a glossary provider', configured.status === 201 && configured.json?.type === 'glossary');
   const rejectedGlossaryChange = await call(`/projects/${pid}/mt/providers/${configured.json.id}`, {jwt, method:'PATCH', body:{config:ambiguousGlossaryConfig}});
@@ -281,6 +281,20 @@ try {
   check('glossary run leaves the existing human row unchanged', preserved.value === t4.value && preserved.version === t4.version);
   const repeated = await runGlossary();
   check('re-running the glossary does not change filled rows', repeated.json?.translated === 0 && repeated.json?.skippedExisting === 3);
+  const canonicalKey = (await call(`/projects/${pid}/keys`, {jwt, method:'POST', body:{name:'glossary.canonical-source'}})).json.id;
+  await call(`/projects/${pid}/keys/${canonicalKey}/translations`, {jwt, method:'PUT', body:{locale:'en',value:' CAFE\u0301 '}});
+  const canonicalRun = await call(`/projects/${pid}/mt/pretranslate`, {jwt, method:'POST', body:{
+    providerId:configured.json.id, locale:'he', keyIds:[canonicalKey],
+  }});
+  const canonicalHit = await fetchHe(canonicalKey);
+  check('glossary matches canonically equivalent source text without changing the configured translation',
+    canonicalRun.status === 201 && canonicalRun.json?.scored === 1 && canonicalHit?.value === 'בית קפה');
+  const canonicalConflict = await call(`/projects/${pid}/mt/providers/${configured.json.id}`, {jwt, method:'PATCH', body:{
+    config:{glossary:{he:{'Café':'one','Cafe\u0301':'two'}}},
+  }});
+  const afterCanonicalConflict = await call(`/projects/${pid}/mt/providers`, {jwt});
+  check('glossary rejects conflicting canonically equivalent keys without changing the saved provider', canonicalConflict.status === 400 &&
+    afterCanonicalConflict.json.find(provider => provider.id === configured.json.id)?.config?.glossary?.he?.['Café'] === 'בית קפה');
   const legacyGlossaryKey = (await call(`/projects/${pid}/keys`, {jwt, method:'POST', body:{name:'glossary.legacy-conflict'}})).json.id;
   await call(`/projects/${pid}/keys/${legacyGlossaryKey}/translations`, {jwt, method:'PUT', body:{locale:'en',value:'Save'}});
   const legacyDb = new PrismaClient({datasources:{db:{url}}});
