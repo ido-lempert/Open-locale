@@ -60,7 +60,7 @@ const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;
 .muted{color:#6b7280;font-size:.85rem}
 .error{color:#b91c1c}
 .scope-error{overflow-wrap:anywhere}
-.locale-retry,.source-refresh{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem}
+.locale-retry,.source-refresh,.discard-undo{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem}
 .ok{color:#15803d}
 .bar{display:flex;gap:.5rem;align-items:baseline;border-bottom:1px solid #e5e7eb;padding-bottom:.35rem;margin-bottom:.5rem}
 ul{list-style:none;padding:0;margin:0}
@@ -87,6 +87,7 @@ form{display:flex;flex-direction:column;gap:.6rem;max-width:260px;margin-top:.5r
 .signin-field{display:flex;flex-direction:column;gap:.18rem}
 .signin-field label{font-size:.9rem;font-weight:600}
 .signin-field input{min-width:0;box-sizing:border-box;padding:.35rem .45rem}
+.discard-undo[hidden]{display:none}
 input,button{font:inherit}
 `;
 
@@ -205,6 +206,7 @@ const FRAME_JS = `(() => {
     draftsOnly: false,
     missingOnly: false,
     foldedSources: new Set(),
+    lastDiscard: null,
     saving: new Set(),
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
@@ -336,6 +338,26 @@ const FRAME_JS = `(() => {
   const canDiscard = row => row.isConnected && !state.withdrawn && (!isEmbedded || state.parentOrigin) &&
     !state.saving.has(row.dataset.keyId) && !row.querySelector('.conflict') && Object.hasOwn(state.drafts, row.dataset.keyId);
   const refreshDiscard = row => { row.querySelector('.discard').hidden = !canDiscard(row); };
+  const refreshUndoDiscard = () => {
+    const panel = document.getElementById('discard-undo');
+    if (!panel) return;
+    panel.hidden = !state.lastDiscard;
+    panel.querySelector('span').textContent = state.lastDiscard ? 'Draft discarded for ' + state.lastDiscard.keyName + '.' : '';
+  };
+  const clearUndoDiscard = (keyId) => {
+    if (state.lastDiscard?.keyId !== keyId) return;
+    state.lastDiscard = null;
+    refreshUndoDiscard();
+  };
+  const clearKeyFilters = (note) => {
+    state.keyFilter = '';
+    state.draftsOnly = false;
+    state.missingOnly = false;
+    document.getElementById('key-filter').value = '';
+    document.getElementById('missing-filter').setAttribute('aria-pressed', 'false');
+    refreshDraftFilter();
+    filterKeys(note);
+  };
   const sourceFor = key => (key.translations || []).find(row => row.localeCode === state.project.baseLocale);
   const displaySource = (element, source) => {
     const hasText = Boolean(source && source.value !== '');
@@ -367,6 +389,8 @@ const FRAME_JS = `(() => {
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
         '<button id="missing-filter" type="button" aria-pressed="false">Only missing</button>' +
         '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
+      (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
+        '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const checkLocale = document.getElementById('check-locale');
     if (checkLocale) checkLocale.addEventListener('click', async () => {
@@ -419,6 +443,26 @@ const FRAME_JS = `(() => {
         if (refreshSource.isConnected) refreshSource.disabled = false;
       }
     });
+    const undoDiscard = document.getElementById('undo-discard');
+    if (undoDiscard) undoDiscard.addEventListener('click', () => {
+      const previous = state.lastDiscard;
+      if (!previous || !undoDiscard.isConnected || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+      const row = root.querySelector('li[data-key-id="' + CSS.escape(previous.keyId) + '"]');
+      const input = row?.querySelector('textarea');
+      if (!input || input.disabled || input.readOnly || input.defaultValue !== previous.baseline ||
+          state.saving.has(previous.keyId) || Object.hasOwn(state.drafts, previous.keyId)) {
+        clearUndoDiscard(previous.keyId);
+        return;
+      }
+      input.value = previous.value;
+      trackDraft(previous.keyId, input);
+      clearUndoDiscard(previous.keyId);
+      row.querySelector('.st').textContent = 'Draft restored. Not saved.';
+      refreshDiscard(row);
+      refreshDraftFilter();
+      if (row.hidden) clearKeyFilters('Filter cleared to show the restored draft.');
+      input.focus();
+    });
     const rows = document.createDocumentFragment();
     for (const key of state.keys) {
       const t = tFor(key);
@@ -465,6 +509,7 @@ const FRAME_JS = `(() => {
       const dirty = trackDraft(key.id, input);
       status.textContent = state.saving.has(key.id) ? 'Saving...' : dirty ? 'Unsaved changes' : '';
       input.addEventListener('input', () => {
+        clearUndoDiscard(key.id);
         const changed = trackDraft(key.id, input);
         refreshDiscard(li);
         refreshDraftFilter();
@@ -475,6 +520,8 @@ const FRAME_JS = `(() => {
       });
       discard.addEventListener('click', () => {
         if (!canDiscard(li)) return;
+        state.lastDiscard = { keyId: key.id, keyName: key.name, baseline: input.defaultValue, value: state.drafts[key.id] };
+        refreshUndoDiscard();
         setTranslationValue(input, input.defaultValue);
         trackDraft(key.id, input);
         refreshDiscard(li);
@@ -489,6 +536,7 @@ const FRAME_JS = `(() => {
     }
     root.querySelector('ul').appendChild(rows);
     for (const row of root.querySelectorAll('li[data-key-id]')) refreshDiscard(row);
+    refreshUndoDiscard();
     const filter = document.getElementById('key-filter');
     if (filter) {
       filter.value = state.keyFilter;
@@ -523,6 +571,7 @@ const FRAME_JS = `(() => {
     const input = li.querySelector('textarea');
     const value = readTranslationValue(input);
     const st = li.querySelector('.st');
+    clearUndoDiscard(keyId);
     state.saving.add(keyId);
     li.querySelector('.save').disabled = true;
     refreshDiscard(li);
@@ -695,15 +744,7 @@ const FRAME_JS = `(() => {
       const key = state.keys.find((k) => k.name === event.data.key);
       const li = key && document.querySelector('li[data-key-id="' + CSS.escape(key.id) + '"]');
       if (li) {
-        if (li.hidden) {
-          state.keyFilter = '';
-          state.draftsOnly = false;
-          state.missingOnly = false;
-          document.getElementById('key-filter').value = '';
-          document.getElementById('missing-filter').setAttribute('aria-pressed', 'false');
-          refreshDraftFilter();
-          filterKeys('Filter cleared to show the selected key.');
-        }
+        if (li.hidden) clearKeyFilters('Filter cleared to show the selected key.');
         for (const highlighted of root.querySelectorAll('li.hl')) highlighted.classList.remove('hl');
         li.classList.add('hl');
         li.scrollIntoView({ block: 'nearest' });

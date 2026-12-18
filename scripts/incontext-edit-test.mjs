@@ -339,6 +339,29 @@ try {
       await frame.$eval(k1sel + ' .st', el => el.textContent === 'Draft discarded') &&
       await frame.$eval('#draft-filter', el => el.textContent === 'Only unsaved (0)') &&
       JSON.stringify(await vOf(k1.id, 'en')) === JSON.stringify(beforeDiscard));
+    await frame.click('#draft-filter');
+    const undo = await frame.$('#undo-discard');
+    check('undo discard is available even when Only unsaved hides the clean row', !!undo &&
+      await frame.$eval('#undo-discard', el => el.getBoundingClientRect().width > 0) &&
+      await frame.$eval(k1sel, row => row.hidden));
+    if (undo && await frame.$eval('#undo-discard', el => el.getBoundingClientRect().width > 0)) {
+      await page.screenshot({ path: join(SHOTS, 'frame-undo-discard.png') });
+      await frame.click('#undo-discard');
+      check('undo restores the draft locally and reveals its row without changing the database',
+        await frame.$eval(k1sel, row => !row.hidden && row.querySelector('textarea').value === 'Temporary draft') &&
+        await frame.$eval('#draft-filter', el => el.textContent === 'Only unsaved (1)') &&
+        JSON.stringify(await vOf(k1.id, 'en')) === JSON.stringify(beforeDiscard));
+      await frame.$eval(k1sel + ' textarea', el => { el.value = 'A newer draft'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+      await frame.click(k1sel + ' .discard');
+      await frame.click('#draft-filter');
+      await frame.$eval(k1sel + ' textarea', el => { el.value = 'Replacement draft'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+      check('a fresh edit to the same row clears the stale undo action',
+        await frame.$eval('#undo-discard', el => el.getBoundingClientRect().width === 0) &&
+        await frame.$eval(k1sel + ' textarea', el => el.value === 'Replacement draft'));
+      await frame.click(k1sel + ' .discard');
+    } else {
+      await frame.click('#draft-filter');
+    }
   } else {
     await frame.$eval(k1sel + ' textarea', (el, text) => { el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); }, quotedTranslation);
   }

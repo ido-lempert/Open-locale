@@ -4679,6 +4679,8 @@ Destroy and re-initialize the handle when changing the frame's destination.
 The in-context frame also shows the number of unsaved keys. Choose
 `Only unsaved` to narrow the list to the drafts in this frame. **Discard draft**
 restores the last loaded or saved value for that row without writing anything.
+**Undo discard** restores the last discarded local draft in this frame; it
+is not a save and does not survive reloading the page.
 Choose **Only missing** to see keys with no saved translation in the edit
 locale. A saved empty string is not missing. The filters can be combined.
 If you keep editing a missing translation while a save is running, the
