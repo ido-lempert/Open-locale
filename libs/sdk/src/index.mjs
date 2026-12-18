@@ -71,20 +71,20 @@ export function createClient({ url, token, fetchImpl } = {}) {
   const base = `${url.replace(/\/$/, '')}/api`;
   const doFetch = fetchImpl ?? fetch;
 
-  async function request(path, { method = 'GET', body, raw = false } = {}) {
-    const res = await doFetch(`${base}${path}`, {
-      method,
-      redirect: 'error',
-      headers: { 'Content-Type': 'application/json', 'X-Api-Key': token },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (raw) return res;
+  const send = (path, method, contentType, body) => doFetch(`${base}${path}`, {
+    method, redirect: 'error', headers: { 'Content-Type': contentType, 'X-Api-Key': token }, body,
+  });
+  async function readJsonResponse(res, path) {
     const json = await res.json().catch(() => null);
     if (!res.ok) {
       const message = json?.message ?? `HTTP ${res.status}`;
       throw new OpenLocaleError(res.status, Array.isArray(message) ? message.join('; ') : String(message), path);
     }
     return json;
+  }
+  async function request(path, { method = 'GET', body, raw = false } = {}) {
+    const res = await send(path, method, 'application/json', body === undefined ? undefined : JSON.stringify(body));
+    return raw ? res : readJsonResponse(res, path);
   }
 
   async function requestDownload(path) {
@@ -331,6 +331,24 @@ export function createClient({ url, token, fetchImpl } = {}) {
         if (dryRun !== undefined && typeof dryRun !== 'boolean') throw new OpenLocaleError(0, 'dryRun must be a boolean', path);
         return request(`${path}${branchQuery(branch, { dryRun: dryRun === true ? 'true' : null })}`,
           { method: 'POST', body: { [TEXT_IMPORT_FIELDS[format]]: text } });
+      },
+      /** Import an existing store-only ZIP by locale filename. This writes; there is no ZIP preview. */
+      importBundle: async (projectId, format, archive, options = {}) => {
+        const path = `/projects/${pathComponent(projectId)}/import-bundle/${pathComponent(format)}`;
+        if (Object.hasOwn(options, 'dryRun')) throw new OpenLocaleError(0, 'Bundle imports do not support dryRun', path);
+        const { branch } = options;
+        if (branch !== undefined && (typeof branch !== 'string' || !branch.trim())) {
+          throw new OpenLocaleError(0, 'Bundle import branch must be a non-empty string when specified', path);
+        }
+        if (typeof format !== 'string' || (format !== 'json' && !Object.hasOwn(TEXT_IMPORT_FIELDS, format))) {
+          throw new OpenLocaleError(0, 'Unsupported bundle import format', path);
+        }
+        if (!ArrayBuffer.isView(archive) || Object.prototype.toString.call(archive) !== '[object Uint8Array]' ||
+            archive.byteLength > 32 * 1024 * 1024 || !hasBundleEnvelope(archive)) {
+          throw new OpenLocaleError(0, 'Bundle import requires a ZIP byte array within the 32 MiB archive limit', path);
+        }
+        const scopedPath = `${path}${branchQuery(branch)}`;
+        return readJsonResponse(await send(scopedPath, 'POST', 'application/zip', archive), scopedPath);
       },
       /** Download an all-locale store-only ZIP as bytes, without extracting entries. */
       exportBundle: async (projectId, format, { branch, mode } = {}) => {

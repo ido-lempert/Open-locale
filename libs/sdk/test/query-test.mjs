@@ -254,4 +254,20 @@ for (const fixture of [{body:emptyZip,type:'text/html'}, {body:'not zip',type:'a
 }
 pass('locale ZIP download refuses unexpected content and incomplete archive envelopes');
 
+assert.equal(typeof client.io.importBundle, 'function', 'SDK exposes binary locale bundle import');
+await client.io.importBundle('p/a', 'json', emptyZip, {branch:'draft branch'});
+assert.equal(seen.url.pathname, '/api/projects/p%2Fa/import-bundle/json');
+assert.deepEqual(query(), [['branch','draft branch']]);
+assert.equal(seen.options.method, 'POST');
+assert.equal(seen.options.headers['Content-Type'], 'application/zip');
+assert.deepEqual(seen.options.body, emptyZip);
+assert.equal(seen.options.redirect, 'error');
+const lastBinaryImport = seen;
+for (const [format, bytes, options] of [['json',emptyZip,{dryRun:true}], ['json',emptyZip,{dryRun:false}],
+  ['json',emptyZip,{branch:''}], ['zip',emptyZip,{}], ['json',new Uint8Array(0),{}], ['json','not binary',{}]]) {
+  await assert.rejects(() => client.io.importBundle('p', format, bytes, options), {name:'OpenLocaleError',status:0});
+  assert.equal(seen, lastBinaryImport);
+}
+pass('bundle import sends binary ZIP bytes and refuses preview or invalid scope before posting');
+
 console.log(`SDK query contract ${count} checks passed`);

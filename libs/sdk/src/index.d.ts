@@ -93,6 +93,12 @@ export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 export type TextImportFormat = 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'resx' | 'properties' | 'arb' | 'yaml';
 export type BundleExportFormat = 'json' | TextImportFormat;
 export interface BundleExportOptions extends BranchOpts { /** CSV only; defaults to spreadsheet-safe output. */ mode?: 'safe' | 'raw'; }
+export interface BundleImportOptions extends BranchOpts { /** ZIP imports write immediately and have no dry run. */ dryRun?: never; }
+export interface BundleImportSummary {
+  format: BundleExportFormat; branch: string; imported: ImportSummary[];
+  skipped: { name: string; reason: string }[];
+  failedLocales: { locale: string; status: number; error: string }[];
+}
 /** Escape hatch for endpoints without a named helper. `raw` returns the Response. */
 export interface RequestOptions { method?: string; body?: unknown; raw?: boolean; }
 export type ImportRunStatus = 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED';
@@ -171,6 +177,8 @@ export interface OpenLocaleClient {
     importEntries: (projectId: string, locale: string, entries: Record<string, unknown>, opts?: ImportOptions) => Promise<ImportSummary>;
     /** Import already-decoded file text. Use importEntries for JSON. */
     importText: (projectId: string, locale: string, format: TextImportFormat, text: string, opts?: ImportOptions) => Promise<ImportSummary>;
+    /** Import a ZIP by locale filename. Reports outcomes per locale; does not offer a preview. */
+    importBundle: (projectId: string, format: BundleExportFormat, archive: Uint8Array, opts?: BundleImportOptions) => Promise<BundleImportSummary>;
     /** Download all locales in a store-only ZIP. Checks the archive envelope, not entry CRCs. */
     exportBundle: (projectId: string, format: BundleExportFormat, opts?: BundleExportOptions) => Promise<Uint8Array>;
     exportText: (projectId: string, locale: string, format: string, opts?: BranchOpts) => Promise<string>;

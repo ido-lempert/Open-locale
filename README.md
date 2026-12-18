@@ -4527,6 +4527,13 @@ checks the ZIP envelope, not individual entries or checksums. CSV defaults
 to spreadsheet-safe output. Use `{ mode: 'raw' }` with CSV only when you
 need a lossless interchange file, not for opening in a spreadsheet.
 
+`client.io.importBundle(projectId, 'json', zipBytes, { branch })` uploads a
+store-only ZIP (`Uint8Array`) and imports entries by locale filename. It
+writes immediately and has no dry run. Check `imported`, `skipped` and
+`failedLocales` in the result: one locale can succeed while another fails.
+Use `importText` or `importEntries` with `dryRun: true` to preview a
+single locale before writing.
+
 ### In-context host key markers
 Host script can outline data-ol-key elements (markKeys) so editors see what is
 editable; presentational only. Coverage row 26 stays PARTIAL (no automatic

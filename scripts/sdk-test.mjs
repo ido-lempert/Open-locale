@@ -932,6 +932,17 @@ try {
   const missingBundleBranch = await observer.io.exportBundle(proj.id, 'json', {branch:'unknown-sdk-bundle-branch'}).catch(e => e);
   check('SDK bundle export preserves a missing branch response as an error',
     missingBundleBranch instanceof OpenLocaleError && missingBundleBranch.status === 404);
+  const bundleTarget = (await call('/projects', {token:a.accessToken, method:'POST', body:{name:'SDK ZIP Target', slug:'sdk-zip-target', locales:['en','he']}})).json;
+  const bundleBranch = await call(`/projects/${bundleTarget.id}/branches`, {token:a.accessToken, method:'POST', body:{name:'zip-import-target'}});
+  const readOnlyBundle = await observer.io.importBundle(bundleTarget.id, 'json', branchArchive, {branch:'zip-import-target'}).catch(e => e);
+  check('read-scoped SDK token cannot import ZIP and does not create runs', readOnlyBundle instanceof OpenLocaleError &&
+    readOnlyBundle.status === 403 && (await observer.io.listImportRuns(bundleTarget.id)).length === 0);
+  const importedBundle = await ol.io.importBundle(bundleTarget.id, 'json', branchArchive, {branch:'zip-import-target'});
+  check('SDK ZIP import reports both locales and writes only the requested branch', bundleBranch.status === 201 &&
+    importedBundle.branch === 'zip-import-target' && importedBundle.skipped.length === 0 && importedBundle.failedLocales.length === 0 &&
+    JSON.stringify(importedBundle.imported.map(run => run.locale).sort()) === '["en","he"]' &&
+    (await ol.translations.get(bundleTarget.id, 'he', {branch:'zip-import-target'}))[textKey] === 'שלום & ברוכים הבאים' &&
+    !(textKey in await ol.translations.get(bundleTarget.id, 'he')));
   const afterTextRuns = await observer.io.listImportRuns(proj.id);
   const matchingRun = afterTextRuns.find(run => run.id === textWrite.importId);
   check('SDK import history links a real import receipt to its persisted status and counters', afterTextRuns.length === beforeTextRuns.length + 1 &&
