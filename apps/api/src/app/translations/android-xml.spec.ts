@@ -45,6 +45,25 @@ describe('Android plain string syntax', () => {
     expect(parsed).toEqual({ rows: [['k', '  a\nb\nc\rd\nlast  ']], plurals: [['count', { other: 'a\nb\rc' }]], rejected: 0 });
     expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
   });
+  it('decodes CDATA in plain strings and plural items as XML text before Android escapes', () => {
+    const xml = '<resources><string name="k"><![CDATA[<&amp;\r\n</string>\\n]]>&#13;</string>' +
+      '<plurals name="count"><item quantity="other"><![CDATA[&other; <item>]]></item></plurals></resources>';
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({rows:[['k','<&amp;\n</string>\n\r']],plurals:[['count',{other:'&other; <item>'}]],rejected:0});
+    expect(parseAndroidXml(toAndroidXml(parsed.rows,parsed.plurals))).toEqual(parsed);
+  });
+
+  it('keeps CDATA scoped to direct resource text and does not permit unsupported structure', () => {
+    for (const xml of ['<resources><![CDATA[<string name="x">no</string>]]></resources>',
+      '<resources><string-array name="x"><item><![CDATA[no]]></item></string-array></resources>',
+      '<resources><string name="x"><![CDATA[unfinished</string></resources>',
+      '<!DOCTYPE resources><resources><string name="x"><![CDATA[no]]></string></resources>']) {
+      expect(parseAndroidXml(xml)).toEqual({rows:[],plurals:[],rejected:1});
+    }
+    expect(parseAndroidXml('<resources><plurals name="x"><item quantity="unknown"><![CDATA[no]]></item></plurals></resources>'))
+      .toEqual({rows:[],plurals:[],rejected:1});
+  });
+
   it('preserves unknown named references as text rather than substituting an inherited property', () => {
     const xml = '<resources><string name="k">&constructor; &amp;</string>' +
       '<plurals name="c"><item quantity="other">&constructor;</item></plurals></resources>';

@@ -313,6 +313,18 @@ try {
     paddedAndroidXml.includes(String.raw`<string name="android.padding">"  spaced  \"value\"  "</string>`) &&
     paddedAndroidRoundtrip.status === 201 && paddedAndroidRoundtrip.json?.translationsUpserted === 0 &&
     paddedAndroidValues['android.padding'] === paddedAndroid);
+  const androidCdata = '<resources><string name="android.cdata"><![CDATA[<&amp;\r\n</string>\\n]]>&#13;</string>' +
+    '<plurals name="android.cdata_count"><item quantity="other"><![CDATA[&other; <item>]]></item></plurals></resources>';
+  const androidCdataPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{xml:androidCdata}});
+  const androidCdataBefore = await call(`${P}/export/he?flat=true`,{token:at});
+  const androidCdataImport = await call(`${P}/import/he`,{token:at,method:'POST',body:{xml:androidCdata}});
+  const androidCdataAfter = await call(`${P}/export/he?flat=true`,{token:at});
+  const androidCdataKeys = await call(`${P}/keys?search=android.cdata_count`,{token:at});
+  const androidCdataForms = androidCdataKeys.json?.find(row=>row.name==='android.cdata_count')?.translations?.find(row=>row.localeCode==='he')?.pluralForms;
+  check('Android CDATA preview and import preserve literal string and plural text',androidCdataPreview.status===201 &&
+    androidCdataPreview.json?.translationsUpserted===2 && androidCdataBefore.json?.['android.cdata']===undefined &&
+    androidCdataImport.status===201 && androidCdataImport.json?.translationsUpserted===2 &&
+    androidCdataAfter.json?.['android.cdata']==='<&amp;\n</string>\n\r' && androidCdataForms?.other==='&other; <item>');
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;

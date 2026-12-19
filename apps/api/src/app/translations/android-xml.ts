@@ -6,8 +6,10 @@
 // xliff namespace annotations.
 // Escaping follows Android conventions: XML entities plus backslash-escaped quotes,
 // newlines written as the two-character sequence \n. Import also reads
-// four-digit Android Unicode escapes for characters representable in XML.
+// four-digit Android Unicode escapes for characters representable in XML. CDATA
+// in direct strings and plural items still uses the same Android escapes.
 
+import { escapeXmlCdata } from './xml-cdata';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
 import { hasDirectXmlRecords, trackXmlRecordBoundaries } from './xml-record-boundaries';
@@ -93,6 +95,10 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   const rows: [string, string][] = [];
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
+  const withEscapedCdata = escapeXmlCdata(text, path => path[0] === 'resources' &&
+    ((path.length === 2 && path[1] === 'string') || (path.length === 3 && path[1] === 'plurals' && path[2] === 'item')));
+  if (withEscapedCdata === null) return { rows, plurals, rejected: 1 };
+  text = withEscapedCdata;
   // Comments are not resources, even when they contain valid-looking tags.
   // Remove complete comments before scanning, reject invalid/unfinished ones.
   text = text.replace(/<!--([\s\S]*?)-->/g, (_comment, body: string) => {
