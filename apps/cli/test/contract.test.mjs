@@ -417,6 +417,25 @@ test('XLIFF push decodes both BOM-marked UTF-16 byte orders and refuses malforme
   assert.deepEqual(requests.map(r=>JSON.parse(r.body)),[{xliff:text},{xliff:text}]);
 });
 
+test('RESX push decodes UTF-16 with a BOM in both byte orders and rejects malformed bytes',async t=>{
+  const {run,write,requests}=await fixture(t, request=>json({
+    status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
+    translationsUpserted:1, keysCreated:1, unchangedSkipped:0, failed:0,
+  },201));
+  const text='<?xml version="1.0" encoding="utf-16"?><root><data name="title"><value>שלום 😀</value></data></root>';
+  const le=Buffer.from('\uFEFF'+text,'utf16le');
+  await write('Resources.resx',le);
+  await write('Other.RESX',Buffer.from(le).swap16());
+  await write('bad.resx',Buffer.from([0xff,0xfe,0x61]));
+  await write('no-bom.resx',le.subarray(2));
+  const preview=await run(['push','Resources.resx','--locale','en','--dry-run']);
+  assert.equal(preview.code,0);
+  assert.match(preview.stdout,/nothing written/);
+  assert.equal((await run(['push','Other.RESX','--locale','en'])).code,0);
+  for(const file of ['bad.resx','no-bom.resx']) assertFailure(await run(['push',file,'--locale','en']),/RESX file is not valid UTF-8 or UTF-16 with a BOM/);
+  assert.deepEqual(requests.map(r=>JSON.parse(r.body)),[{resx:text},{resx:text}]);
+});
+
 test('push reports a local file-selection error for directories before contacting the API', async (t) => {
   const { run, requests } = await fixture(t);
   assertFailure(await run(['push', '.', '--locale', 'en']), /^error: push needs a regular file, not a directory or device/);

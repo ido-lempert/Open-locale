@@ -311,7 +311,9 @@ Plain XLIFF groups inside `<body>` can set a default `translate` value for
 child groups and units. Group IDs do not become prefixes and the grouping
 itself is not kept on export. The editor and CLI accept UTF-8 and BOM-marked
 UTF-16 XLIFF files in either byte order. Store-only XLIFF ZIP imports accept
-the same encodings for `.xlf` locale entries. XLIFF exports still use UTF-8.
+the same encodings for `.xlf` locale entries. RESX `.resx` files accept the same
+encodings in the editor, CLI and store-only locale ZIPs. Both formats still
+export UTF-8.
 `push`, `pull` and `keys` accept `--branch <name>` to scope
 the read or write to a branch instead of main; import runs are not
 branch-scoped. `tmx` uses a target locale and is also project-wide. Omit `-o`
@@ -394,8 +396,8 @@ requires string values. Valid response bytes are forwarded unchanged.
 Use `pull -o <file> --no-clobber` to keep existing local files. This works for
 single-locale files and ZIP bundles. Without the flag, exports can overwrite
 the destination as before.
-Single-file uploads must be valid UTF-8. iOS `.strings` and XLIFF `.xlf`/`.xliff`
-files can also use BOM-marked UTF-16 in either byte order. The CLI rejects
+Single-file uploads must be valid UTF-8. iOS `.strings`, XLIFF `.xlf`/`.xliff`,
+and RESX `.resx` files can also use BOM-marked UTF-16 in either byte order. The CLI rejects
 malformed bytes before preview or import rather than replacing characters.
 
 ## Tests
@@ -4244,7 +4246,7 @@ No application/UI change.
 
 
 ### Strict UTF-8 bundle import text
-Except for BOM-marked UTF-16 iOS strings and XLIFF, ZIP locale entries with
+Except for BOM-marked UTF-16 iOS strings, XLIFF and RESX, ZIP locale entries with
 invalid UTF-8 report locale400 before writes rather
 than replacement-decoding corrupted bytes. Valid neighboring locales still
 import; literal replacement characters preserved. Formats439/SDK715/permissions50/
@@ -4749,8 +4751,8 @@ breaks inside quoted text. A malformed entry rejects the whole file.
 
 The web editor and CLI accept UTF-8 and BOM-marked UTF-16 in single-file iOS
 `.strings` previews and imports. Store-only iOS ZIP imports also accept either
-encoding per locale entry. Formats other than iOS strings and XLIFF still
-use UTF-8.
+encoding per locale entry. Formats other than iOS strings, XLIFF and RESX
+still use UTF-8.
 
 An iOS `.stringsdict` import accepts one Apple `NSStringLocalizedFormatKey`
 placeholder such as `%#@files@` with a single matching integer (`d`) plural

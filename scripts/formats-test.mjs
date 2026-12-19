@@ -1935,6 +1935,23 @@ try {
     wrongXlf.json.imported?.length === 0 && wrongXlf.json.failedLocales?.length === 2 &&
     wrongXlf.json.failedLocales.every(l=>l.status===400 && l.error.includes('UTF-16 with a BOM')) &&
     await readXlfValue('en') === 'hello 😀' && await readXlfValue('he') === 'שלום 😀');
+  const resxEncodingKey = 'resx.bundle.encoding';
+  const encodedResx = value => `<?xml version="1.0" encoding="utf-16"?><root><data name="${resxEncodingKey}" xml:space="preserve"><value>${value}</value></data></root>`;
+  const resxPair = await importEncodingZip('resx',[
+    {name:'en.resx',data:Buffer.from('\uFEFF'+encodedResx('  hello 😀  '),'utf16le')},
+    {name:'he.resx',data:Buffer.from('\uFEFF'+encodedResx('שלום 😀'),'utf16le').swap16()},
+  ]);
+  const readResxValue = async locale => (await call(`${encodingBase}/export/${locale}?flat=true`,{token:at})).json?.[resxEncodingKey];
+  check('RESX ZIP accepts BOM-marked UTF-16 in both byte orders with exact text and spacing',resxPair.status===201 &&
+    resxPair.json.imported?.length===2 && resxPair.json.failedLocales?.length===0 &&
+    await readResxValue('en')==='  hello 😀  ' && await readResxValue('he')==='שלום 😀');
+  const badResx = await importEncodingZip('resx',[
+    {name:'en.resx',data:Buffer.from(encodedResx('do not save'),'utf16le')},
+    {name:'he.resx',data:Buffer.from([0xfe,0xff,0xd8,0x00])},
+  ]);
+  check('RESX ZIP rejects BOM-less and malformed UTF-16 and keeps existing values',badResx.status===201 && badResx.json.imported?.length===0 &&
+    badResx.json.failedLocales?.length===2 && badResx.json.failedLocales.every(l=>l.status===400 && l.error.includes('RESX')) &&
+    await readResxValue('en')==='  hello 😀  ' && await readResxValue('he')==='שלום 😀');
   const wrongZip = await importEncodingZip('json', [{name:'en.json',data:Buffer.from('\uFEFF{"wrong.encoding":"no"}', 'utf16le')}]);
   check('a UTF-16 JSON ZIP entry remains invalid without writing data', wrongZip.status === 201 &&
     wrongZip.json.failedLocales?.some(l => l.locale === 'en' && l.status === 400 && /UTF-8/.test(l.error)) &&

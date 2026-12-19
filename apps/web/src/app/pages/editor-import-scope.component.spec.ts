@@ -42,6 +42,23 @@ describe('single-file import captured scope',()=>{
    }
    expect(api.importPayload).not.toHaveBeenCalled();
  });
+ it.each([true,false])('previews BOM-marked UTF-16 RESX without losing Unicode (little=%s)',async little=>{
+   const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
+   const text='<?xml version="1.0" encoding="utf-16"?><root><data name="title"><value>שלום 😀</value></data></root>';
+   await c.previewFile(bytePick(utf16(text,little),'resources.resx'));
+   expect(api.importPayload).toHaveBeenCalledWith('p','en',{resx:text},'main',true);
+   expect(c.notice()).toContain('nothing imported');
+ });
+ it('refuses malformed or BOM-less UTF-16 RESX before sending',async()=>{
+   const api={importPayload:jest.fn()},c=make(api);
+   for (const data of [new Uint8Array([0xff,0xfe,0x61]), utf16('<root>PRIVATE</root>',false).slice(2)]) {
+     await c.previewFile(bytePick(data,'invalid.resx'));
+     expect(c.error()).toContain('RESX file is not valid UTF-8 or UTF-16 with a BOM');
+     expect(c.error()).toContain('Nothing was sent.');
+     expect(c.error()).not.toContain('PRIVATE');
+   }
+   expect(api.importPayload).not.toHaveBeenCalled();
+ });
  it('keeps UTF-16 format conflict explicit and rejects it under the wrong format',async()=>{
    const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
    const file=()=>bytePick(utf16('"hello" = "value";',true),'locale.strings');
