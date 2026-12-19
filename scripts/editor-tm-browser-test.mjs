@@ -1,4 +1,4 @@
-// Real local browser -> OTA bundle -> built API + Postgres.
+// Real editor translation-memory flow -> built API + Postgres.
 // No external provider requests. Requires nx build api.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -36,6 +36,11 @@ try {
 
 
   await call(`${P}/import/en`,{entries:{alpha:'Source',beta:'Source'}},token);const keys=await call(`${P}/keys`,null,token),a=keys.find(k=>k.name==='alpha'),b=keys.find(k=>k.name==='beta');await call(`${P}/keys/${a.id}/translations`,{locale:'he',value:'Stored memory'},token,'PUT');
+  const recentAt = new Date('2099-01-01T00:00:00.000Z');
+  await prisma.tmEntry.createMany({data:Array.from({length:500},(_,i)=>({
+    projectId:project.id,sourceLocaleCode:'en',localeCode:'he',updatedAt:recentAt,
+    sourceText:`Unrelated recent text ${i}`,targetText:`Recent ${i}`,
+  }))});
   await page.goto(`${WEB}${P}`,{waitUntil:'networkidle0'});await page.waitForSelector('[aria-label="beta in he"]');
   await page.setRequestInterception(true);let mode='hold',held=[];
   page.on('request',req=>{if(new URL(req.url()).pathname.endsWith('/tm/suggest')){if(mode==='hold'){held.push(req);return;}if(mode==='error')return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'private-tm-error'})});}return req.continue();});
@@ -46,7 +51,7 @@ try {
   await page.type('[aria-label="beta in he"]','typed target');await page.waitForFunction(()=>!document.querySelector('.tm-pick'));check('typing target clears options without applying stale memory',await page.$eval('[aria-label="beta in he"]',e=>e.value==='typed target'));
   await page.$eval('[aria-label="beta in he"]',e=>{e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));});await base();await focus();const typing=await waitHeld();await page.type('[aria-label="beta in he"]','new typed');await answer(typing,'LATE');check('late response after target edit never displays or overwrites',!(await page.$('.tm-pick'))&&await page.$eval('[aria-label="beta in he"]',e=>e.value==='new typed'));
   await page.$eval('[aria-label="beta in he"]',e=>{e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));});mode='error';await base();await focus();await page.waitForSelector('[name=tmError]');check('memory failure uses fixed guidance without raw service error',!(await page.$('.tm-pick'))&&!(await page.content()).includes('private-tm-error'));await page.$eval('[name=tmError]',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-tm-error.png',fullPage:false});
-  mode='live';await page.click('[name=retryTm]');await page.waitForSelector('.tm-pick');check('manual retry gets actual stored translation memory',await page.$eval('.tm-suggest',e=>e.textContent.includes('Stored memory')));await page.screenshot({path:'/downloads/editor-tm-retry.png',fullPage:false});
+  mode='live';await page.click('[name=retryTm]');await page.waitForSelector('.tm-pick');check('manual retry finds the older exact entry outside the fuzzy window',await page.$eval('.tm-suggest',e=>e.textContent.includes('Stored memory')));await page.$eval('.tm-suggest',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-tm-older-exact.png',fullPage:false});
   await page.focus('.tm-pick');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('[aria-label="beta in he"]')?.value==='Stored memory'&&!document.querySelector('.tm-pick'));for(let n=0;n<100;n++){const k=(await call(`${P}/keys`,null,token)).find(k=>k.id===b.id);if(k.translations.find(t=>t.localeCode==='he')?.value==='Stored memory')break;await new Promise(r=>setTimeout(r,20));}const saved=(await call(`${P}/keys`,null,token)).find(k=>k.id===b.id).translations.find(t=>t.localeCode==='he');check('keyboard apply saves explicitly chosen current suggestion unverified',saved?.value==='Stored memory'&&saved?.status==='UNVERIFIED');
   check('no TM runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}

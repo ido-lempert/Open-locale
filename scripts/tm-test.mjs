@@ -1,6 +1,7 @@
 // Translation memory: real PostgreSQL + real HTTP API. Run: node scripts/tm-test.mjs
 import { execFileSync, spawn } from 'node:child_process';
 import EmbeddedPostgres from 'embedded-postgres';
+import { PrismaClient } from '@prisma/client';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -133,6 +134,27 @@ try {
   await put(k4.id, 'en', 'No target yet');
   const tmxAfterK4 = await (await fetch(`${API}/projects/${proj.id}/tm/he/tmx`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('TMX export excludes keys with no target-locale memory', !tmxAfterK4.includes('No target yet'), '');
+  const olderSource = 'Older exact storefront heading';
+  const older = (await call(`/projects/${proj.id}/keys`, {token:at,method:'POST',body:{name:'older.exact'}})).json;
+  await put(older.id,'en',olderSource);
+  await put(older.id,'he','Older saved target');
+  const db = new PrismaClient({datasources:{db:{url}}});
+  try {
+    // Seed rows directly to make the recency boundary deterministic without
+    // issuing 500 unrelated writes through the product API.
+    const recentAt = new Date('2099-01-01T00:00:00.000Z');
+    await db.tmEntry.createMany({data:Array.from({length:500},(_,i)=>({
+      projectId:proj.id, sourceLocaleCode:'en', localeCode:'he', updatedAt:recentAt,
+      sourceText:i===0?olderSource.toUpperCase():`Recent unrelated text ${i}`, targetText:`Recent ${i}`,
+    }))});
+    await db.tmEntry.create({data:{projectId:proj.id,sourceLocaleCode:'de',localeCode:'he',
+      updatedAt:recentAt,sourceText:olderSource,targetText:'Different source locale'}});
+  } finally { await db.$disconnect(); }
+  const beyondWindow = await suggest('he',olderSource);
+  check('TM finds an exact source beyond the fuzzy window and excludes a wrong source locale', beyondWindow.status===200 &&
+    beyondWindow.json.suggestions[0]?.sourceText===olderSource && beyondWindow.json.suggestions[0]?.targetText==='Older saved target' &&
+    beyondWindow.json.suggestions[0]?.score===1 && beyondWindow.json.suggestions.filter(row=>row.sourceText===olderSource).length===1 &&
+    beyondWindow.json.suggestions.some(row=>row.sourceText===olderSource.toUpperCase()) && beyondWindow.json.suggestions.length<=5);
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

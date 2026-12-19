@@ -341,17 +341,29 @@ export class TranslationsService {
       throw new BadRequestException(`Locale ${locale} is not a target locale of this project`);
     }
     if (!source.trim()) return { suggestions: [] };
-    const entries = await this.prisma.tmEntry.findMany({
-      where: { projectId, localeCode: locale, targetText: { not: '' } },
-      orderBy: { updatedAt: 'desc' },
-      take: 500,
-    });
-    const scored = entries
-      .map((e) => ({ sourceText: e.sourceText, targetText: e.targetText, score: TranslationsService.similarity(source, e.sourceText) }))
+    const localeScope = { projectId, localeCode: locale, sourceLocaleCode: project.baseLocale };
+    const pairFields = { sourceText: true, targetText: true } as const;
+    // Use the unique key for exact lookup. Only fuzzy scoring is limited to
+    // recent entries, and it cannot displace or duplicate an exact match.
+    const [exact, recent] = await Promise.all([
+      this.prisma.tmEntry.findUnique({
+        where: { projectId_localeCode_sourceLocaleCode_sourceText: { ...localeScope, sourceText: source } },
+        select: pairFields,
+      }),
+      this.prisma.tmEntry.findMany({
+        where: { ...localeScope, sourceText: { not: source }, targetText: { not: '' } },
+        select: pairFields,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        take: 500,
+      }),
+    ]);
+    const suggestions = recent
+      .map((e) => ({ ...e, score: TranslationsService.similarity(source, e.sourceText) }))
       .filter((e) => e.score >= 0.5)
       .sort((x, y) => y.score - x.score)
-      .slice(0, 5);
-    return { suggestions: scored };
+      .slice(0, exact?.targetText ? 4 : 5);
+    if (exact?.targetText) suggestions.unshift({ ...exact, score: 1 });
+    return { suggestions };
   }
 
   async history(userId: string, projectId: string, keyId: string, locale: string) {
