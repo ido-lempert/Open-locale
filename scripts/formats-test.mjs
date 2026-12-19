@@ -1385,6 +1385,14 @@ try {
   const propsCommentAfter = (await call(`${propsCommentBase}/export/en?flat=true`, { token: at })).json;
   check('properties standalone comments cannot consume following entries', propsComment.status === 201 && Object.keys(propsCommentAfter).length === 4 && propsCommentAfter.one === 'first' && propsCommentAfter.two === 'second' && propsCommentAfter.three === 'third' && propsCommentAfter.value === 'first# literal');
 
+  const propsEmptyContinuation = ['  \\', '  # comment\\', 'afterHash=kept', '\\', '! comment\\', 'afterBang=also kept'].join('\r\n');
+  const propsEmptyContImport = await call(`${propsCommentBase}/import/en`, { token: at, method: 'POST', body: { properties: propsEmptyContinuation } });
+  const propsEmptyContStored = (await call(`${propsCommentBase}/export/en?flat=true`, { token: at })).json;
+  const propsEmptyContPreview = await call(`${propsCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { properties: propsEmptyContinuation } });
+  check('properties empty continuations cannot extend a comment over the next entry', propsEmptyContImport.status===201 &&
+    propsEmptyContImport.json?.translationsUpserted===2 && propsEmptyContStored.afterHash==='kept' &&
+    propsEmptyContStored.afterBang==='also kept' && propsEmptyContPreview.json?.unchangedSkipped===2);
+
   const propsUnicodeProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties continuation Unicode', slug: 'props-cont-unicode', locales: ['en'] } })).json;
   const propsUnicodeBase = `/projects/${propsUnicodeProject.id}`;
   const propsUnicode = await call(`${propsUnicodeBase}/import/en`, { token: at, method: 'POST', body: { properties: 'unicode=first' + '\\' + '\n  \u00a0second\nascii=first' + '\\' + '\n \t\fsecond\n' } });

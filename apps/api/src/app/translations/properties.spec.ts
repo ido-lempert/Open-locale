@@ -19,6 +19,15 @@ describe('Java .properties interchange', () => {
     expect(parseProperties('key=first' + '\\' + '\n  # literal\n')).toEqual({ rows: [['key', 'first# literal']], rejected: 0 });
   });
 
+  it('keeps the next entry after a comment reached from an empty continuation', () => {
+    for (const newline of ['\r', '\n', '\r\n']) {
+      for (const marker of ['#', '!']) {
+        const text = [' \t\\', `  ${marker} comment\\`, 'after=kept', '\\', `\\${marker}literal=retained`].join(newline);
+        expect(parseProperties(text)).toEqual({ rows: [['after', 'kept'], [`${marker}literal`, 'retained']], rejected: 0 });
+      }
+    }
+  });
+
   it('uses trailing backslash parity for continuation', () => {
     for (const count of [1, 3, 5]) {
       expect(parseProperties('key=value' + '\\'.repeat(count) + '\n  joined\n')).toEqual({ rows: [['key', 'value' + '\\'.repeat((count - 1) / 2) + 'joined']], rejected: 0 });

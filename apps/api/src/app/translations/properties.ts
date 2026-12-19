@@ -63,24 +63,28 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
   const rows: [string, string][] = [];
   let rejected = 0;
   const seen = new Set<string>();
-  // Join continuation lines (odd number of trailing backslashes).
+  // Check leading comment markers before consuming trailing continuations.
+  // Java treats a comment after a bare continuation marker as standalone:
+  // nothing has been added to the logical line, so its slash is ignored.
   const logical: string[] = [];
-  const naturalLines = text.split(/\r\n|\r|\n/);
-  // Java ends the final natural line at EOF even without a newline. A
-  // pending continuation there appends empty text, not a literal slash.
-  if (!/[\r\n]$/.test(text)) naturalLines.push('');
-  for (const line of naturalLines) {
-    const trailingSlashes = logical.length > 0 ? logical[logical.length - 1].match(/\\+$/)?.[0].length ?? 0 : 0;
-    if (trailingSlashes % 2 === 1) {
-      logical[logical.length - 1] = logical[logical.length - 1].slice(0, -1) + line.replace(/^[ \t\f]+/, '');
-    } else if (!/^[ \t\f]*[#!]/.test(line)) {
-      // Comments never continue; comment-like text on a continuation is data.
-      logical.push(line);
+  let parts: string[] = [];
+  for (const raw of text.split(/\r\n|\r|\n/)) {
+    const line = raw.replace(/^[ \t\f]+/, '');
+    if (!parts.length && (line.startsWith('#') || line.startsWith('!'))) continue;
+    let tail = line.length;
+    while (tail > 0 && line[tail - 1] === '\\') tail--;
+    const continues = (line.length - tail) % 2 === 1;
+    const content = continues ? line.slice(0, -1) : line;
+    if (content) parts.push(content);
+    if (!continues && parts.length) {
+      logical.push(parts.join(''));
+      parts = [];
     }
   }
-  for (const rawLine of logical) {
-    const line = rawLine.replace(/^[ \t\f]+/, '');
-    if (line === '' || line.startsWith('#') || line.startsWith('!')) continue;
+  // EOF counts as a line ending, including when the last physical line
+  // had an unpaired continuation marker and no following text.
+  if (parts.length) logical.push(parts.join(''));
+  for (const line of logical) {
     // First unescaped = or : (or bare whitespace) separates key and value.
     let sep = line.length;
     for (let i = 0; i < line.length; i++) {
