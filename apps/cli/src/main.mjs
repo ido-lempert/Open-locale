@@ -8,6 +8,7 @@
 //   open-locale pull --locale he [--format f] [-o file]   json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx
 //   open-locale pull --all [--format f] -o <file.zip>     export every locale as one store-only zip
 //   open-locale keys [--search term]             list keys; every command accepts --branch <name>
+//   open-locale tm-suggest --locale he --source <text>  look up saved memory as JSON
 //   open-locale tmx --locale he [-o file]       export project-wide translation memory
 //   open-locale imports [--limit N]              audit recent import runs
 //
@@ -71,6 +72,7 @@ const commandFlags = {
   pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat'] },
   keys: { values: ['--search', '--branch'], switches: [] },
   tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
+  'tm-suggest': { values: ['--locale', '--source'], switches: [] },
   imports: { values: ['--limit', '--branch'], switches: [] },
   docs: { values: [], switches: [] },
 };
@@ -341,6 +343,27 @@ async function pull() {
   else process.stdout.write(bytes);
 }
 
+async function tmSuggest() {
+  const locale = opt('locale');
+  const source = opt('source');
+  if (!locale) fail('tm-suggest needs --locale <target code>');
+  if (!source) fail('tm-suggest needs --source <text>');
+  const { project } = config();
+  const query = new URLSearchParams({ locale, source });
+  const res = await api(`/projects/${project}/tm/suggest?${query}`, { raw: true });
+  // Do not quote source text or an untrusted response body in diagnostics.
+  if (!res.ok) fail(`TM suggestions -> ${res.status}`);
+  const result = await res.json().catch(() => null);
+  if (!Array.isArray(result?.suggestions) || result.suggestions.length > 5 || !result.suggestions.every(row => row &&
+      typeof row.sourceText === 'string' && row.sourceText.length > 0 &&
+      typeof row.targetText === 'string' && row.targetText.length > 0 &&
+      Number.isFinite(row.score) && row.score >= 0 && row.score <= 1)) {
+    fail('API returned invalid memory suggestions');
+  }
+  const suggestions = result.suggestions.map(({ sourceText, targetText, score }) => ({ sourceText, targetText, score }));
+  console.log(JSON.stringify({ suggestions }, null, 2));
+}
+
 async function tmx() {
   const locale = opt('locale');
   const out = opt('o');
@@ -417,12 +440,13 @@ const usage = `open-locale <command>
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
   pull --locale <code> --flat           export single-locale JSON with literal dotted keys
   pull with -o and --no-clobber         refuse to overwrite an existing file
+  tm-suggest --locale <target> --source <text>  look up project-wide saved memory as JSON
   tmx --locale <target> [-o file] [--no-clobber]  export project-wide translation memory (TMX 1.4)
   keys [--search term]                   list keys
   imports [--limit N]                    list recent import runs (newest first, API caps at 50)
   docs                                   print the OpenAPI docs URL
 options: push/pull/keys accept [--branch name] to scope the read or write to a
-  branch (default: main); imports and tmx are not branch-scoped
+  branch (default: main); imports, tm-suggest and tmx are not branch-scoped
 exit codes: 0 = success (bundle entries with no matching locale are skipped and listed
   on stderr; skips alone keep exit 0 unless --fail-on-skipped is set);
   1 = any failed key or locale (or skipped bundle entry with --fail-on-skipped), details on stderr`;
@@ -433,5 +457,6 @@ if (cmd === 'push') await push();
 else if (cmd === 'pull') await pull();
 else if (cmd === 'keys') await keys();
 else if (cmd === 'tmx') await tmx();
+else if (cmd === 'tm-suggest') await tmSuggest();
 else if (cmd === 'imports') await imports();
 else fail(`unknown command: ${cmd}\n${usage}`);

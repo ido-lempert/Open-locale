@@ -430,6 +430,42 @@ test('unknown or out-of-scope arguments never turn a preview into an upload', as
   assert.deepEqual(requests, []);
 });
 
+test('tm-suggest sends exact source text and prints ordered JSON without status lines', async (t) => {
+  const source = '  Café & a question? #text  ';
+  const candidates = [{sourceText:source,targetText:'  saved value  ',score:1},{sourceText:'Café',targetText:'Other',score:0.75}];
+  let reply = json({suggestions:candidates});
+  const {run,requests} = await fixture(t,()=>reply);
+  const result = await run(['tm-suggest','--locale','he','--source',source]);
+  assert.equal(result.code,0);
+  assert.equal(result.stderr,'');
+  assert.deepEqual(JSON.parse(result.stdout),{suggestions:candidates});
+  const query = new URL(requests[0].path,'https://example.invalid');
+  assert.equal(query.pathname,'/api/projects/env-project/tm/suggest');
+  assert.deepEqual([...query.searchParams],[['locale','he'],['source',source]]);
+  assert.equal(requests[0].method,'GET');
+  assert.equal(requests[0].body,'');
+  assert.equal(requests[0].key,'env');
+  reply=json({suggestions:[]});
+  const empty=await run(['tm-suggest','--locale','he','--source','missing']);
+  assert.equal(empty.code,0);
+  assert.deepEqual(JSON.parse(empty.stdout),{suggestions:[]});
+  for(const invalid of [[],['--source','value'],['--locale','he'],['--locale','he','--source','  '],
+    ['--locale','he','--source','value','--branch','other']]) {
+    assertFailure(await run(['tm-suggest',...invalid]),/needs --locale|needs --source|needs a value|not supported/);
+  }
+  assert.equal(requests.length,2);
+});
+
+test('tm-suggest rejects an invalid receipt instead of printing a plausible result', async (t) => {
+  let body;
+  const {run} = await fixture(t, () => json(body));
+  for (const invalid of [{},{suggestions:[null]},{suggestions:[{sourceText:'a',targetText:'b',score:'1'}]},
+    {suggestions:[{sourceText:'a',targetText:'b',score:1.1}]},{suggestions:Array(6).fill({sourceText:'a',targetText:'b',score:1})}]) {
+    body=invalid;
+    assertFailure(await run(['tm-suggest','--locale','he','--source','example']),/invalid memory suggestions/);
+  }
+});
+
 test('tmx exports only the selected project-wide target locale and keeps bytes unchanged', async (t) => {
   const body = '<?xml version="1.0" encoding="UTF-8"?>\n<tmx version="1.4"><body><tu><tuv xml:lang="he"><seg>שלום&#13;</seg></tuv></tu></body></tmx>\n';
   const {run,read,write,requests} = await fixture(t, () => ({status:200,body,headers:{'Content-Type':'application/x-tmx+xml; charset=utf-8'}}));

@@ -284,6 +284,7 @@ open-locale push <file.zip> [--format f] [--fail-on-skipped] # import a bundle (
 open-locale pull --locale he [--format f] [-o file]   # export one locale
 open-locale pull --all [--format f] -o bundle.zip     # export every locale as one zip
 open-locale keys [--search term]                # list keys
+open-locale tm-suggest --locale he --source 'Welcome back'  # read saved suggestions as JSON
 open-locale tmx --locale he -o memory.tmx --no-clobber  # export project-wide translation memory
 open-locale imports [--limit N]                 # audit recent import runs (newest first)
 open-locale docs                                # print the OpenAPI docs URL
@@ -296,6 +297,9 @@ the read or write to a branch instead of main; import runs are not
 branch-scoped. `tmx` uses a target locale and is also project-wide. Omit `-o`
 to write the TMX bytes to stdout. `--no-clobber` requires `-o` and protects an
 existing file. The command is read-only and never publishes or imports memory.
+`tm-suggest` uses the original source text, including surrounding spaces. It
+returns up to five project-wide saved pairs, exact first, with source
+similarity scores rather than translation quality scores.
 
 Before saving a bundle, `pull --all` checks the basic ZIP structure expected
 from this server. It does not check entry contents or checksums; bundle import

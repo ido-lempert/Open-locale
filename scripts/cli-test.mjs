@@ -333,7 +333,7 @@ try {
   const roPush = cli(['push', 'he.json', '--locale', 'he'], workDir);
   check('cli push with read-only token fails with 403 message', roPush.status === 1 && roPush.out.includes('403'), roPush.out.trim());
   const tmKey = (await call(`/projects/${proj.json.id}/keys`,{jwt,method:'POST',body:{name:'cli.tmx.fixture'}})).json;
-  for(const [locale,value] of [['en','CLI source & memory'],['he','CLI target\rtext']]) {
+  for(const [locale,value] of [['en','  CLI source & memory  '],['he','CLI target\rtext']]) {
     await call(`/projects/${proj.json.id}/keys/${tmKey.id}/translations`,{jwt,method:'PUT',body:{locale,value}});
   }
   const tmxPull = cli(['tmx','--locale','he','-o','read-memory.tmx','--no-clobber'],workDir);
@@ -345,6 +345,11 @@ try {
     tmxBytes?.equals(servedTmx) && tmxBytes.toString().includes('CLI source &amp; memory') && tmxBytes.toString().includes('CLI target&#13;text'));
   const tmxBase = cli(['tmx','--locale','en','-o','base-memory.tmx'],workDir);
   check('CLI rejects base-locale TMX without creating a file',tmxBase.status===1&&tmxBase.out.includes('400')&&!existsSync(join(workDir,'base-memory.tmx')));
+  const cliMemory = cli(['tm-suggest','--locale','he','--source','  CLI source & memory  '],workDir);
+  const cliMemoryResults = cliMemory.status===0 ? JSON.parse(cliMemory.out) : null;
+  check('read-only CLI memory lookup keeps the exact source whitespace and saved target', cliMemory.status===0 &&
+    cliMemoryResults?.suggestions?.[0]?.sourceText==='  CLI source & memory  ' &&
+    cliMemoryResults?.suggestions?.[0]?.targetText==='CLI target\rtext' && cliMemoryResults?.suggestions?.[0]?.score===1);
   const badTok = cli(['keys'], mkdtempSync(join(tmpdir(), 'ol-cli-nocfg-')));
   check('cli without config fails with guidance', badTok.status === 1 && badTok.out.includes('OPENLOCALE_TOKEN'));
 } catch (err) {
