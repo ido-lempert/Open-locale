@@ -9,7 +9,7 @@ import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttrib
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
-import { trackXmlRecordBoundaries } from './xml-record-boundaries';
+import { hasDirectXmlRecords, trackXmlRecordBoundaries } from './xml-record-boundaries';
 
 const xmlUnescape = decodeXmlEntities;
 
@@ -48,6 +48,7 @@ function unwrapUnitContainer(text: string, tag: 'file' | 'body') {
   if (!starts.next().done) return null;
   const boundaries = trackXmlRecordBoundaries(text, tag);
   if (!first) return boundaries.allConsumed() ? { text, attrs: null } : null;
+  if (!hasDirectXmlRecords(text, tag)) return null;
   const match = new RegExp(String.raw`${name}([^<>]*?)(?:\/>|>([\s\S]*?)<\/${tag}[ \t\r\n]*>)`, 'y');
   match.lastIndex = first.index;
   const wrapper = match.exec(text);
@@ -101,6 +102,7 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
   const unitBody = unwrapUnitContainer(file.text, 'body');
   if (!unitBody) return { rows, rejected: 1, skipped: 0 };
   text = unitBody.text;
+  if (!hasDirectXmlRecords(text, 'trans-unit')) return { rows, rejected: 1, skipped: 0 };
   const boundaries = trackXmlRecordBoundaries(text, 'trans-unit');
   const seen = new Set<string>();
   for (const m of text.matchAll(UNIT_RE)) {

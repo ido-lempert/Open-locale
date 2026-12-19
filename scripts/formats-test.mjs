@@ -675,6 +675,18 @@ try {
   const xlBodyWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:xlOutsideBody});
   check('XLIFF with a translation unit outside its body rejects preview and import without saved changes',
     xlBodyPreview.status === 400 && xlBodyWrite.status === 400 && JSON.stringify(await emptySourceExport()) === JSON.stringify(xlBeforeBody));
+  const xlNestedUnit = {xliff:'<xliff version="1.2"><file target-language="he"><body>' +
+    '<trans-unit id="xliff.eol"><source>Source</source><target>Do not replace</target></trans-unit>' +
+    '<extension><trans-unit id="xliff.wrapped"><source>Source</source><target>Do not create</target></trans-unit></extension>' +
+    '</body></file></xliff>'};
+  const xlBeforeNested = await emptySourceExport();
+  const xlBeforeNestedRuns = await call(`${P}/imports`, {token:at});
+  const xlNestedPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:xlNestedUnit});
+  const xlNestedWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:xlNestedUnit});
+  const xlAfterNestedRuns = await call(`${P}/imports`, {token:at});
+  check('XLIFF nested units reject preview and import without changes or history', xlNestedPreview.status === 400 &&
+    xlNestedWrite.status === 400 && JSON.stringify(await emptySourceExport()) === JSON.stringify(xlBeforeNested) &&
+    JSON.stringify(xlAfterNestedRuns.json) === JSON.stringify(xlBeforeNestedRuns.json));
   const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlGroup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><group id="g"><trans-unit id="xliff.grouped"><source>s</source><target>should not land</target></trans-unit></group></body></file></xliff>' } });
   const xlAfterGroup = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();

@@ -218,6 +218,17 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(`<xliff><file>${unit}</file></xliff>`)).toEqual({ rows: [['k', 'T']], rejected: 0, skipped: 0 });
   });
 
+  it('rejects hidden wrappers instead of flattening nested file, body or unit records', () => {
+    const unit = '<trans-unit id="k"><source>s</source><target>T</target></trans-unit>';
+    for (const body of [`<extension><file><body>${unit}</body></file></extension>`,
+      `<file><extension><body>${unit}</body></extension></file>`, `<file><body><extension>${unit}</extension></body></file>`,
+      `<extension>${unit}</extension>`]) {
+      expect(parseXliff(`<xliff>${body}</xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    expect(parseXliff(`<xliff><file><header><tool tool-id="id"/></header><body>${unit}</body></file></xliff>`))
+      .toEqual({ rows: [['k', 'T']], rejected: 0, skipped: 0 });
+  });
+
   it('requires one complete XLIFF root before reading translation units', () => {
     const unit = '<trans-unit id="k"><source>s</source><target>t</target></trans-unit>';
     for (const text of [`<xliff>${unit}`, `<xliff>${unit}</xliff>trailing text`,
