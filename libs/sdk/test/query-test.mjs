@@ -15,6 +15,9 @@ const client = createClient({
   token: 'test-only',
   fetchImpl: async (url, options) => {
     seen = { url: new URL(url), options };
+    if (seen.url.pathname.endsWith('/tmx')) return new Response('<tmx version="1.4"><body/></tmx>', {
+      headers:{'Content-Type':'application/x-tmx+xml; charset=utf-8'},
+    });
     const importLocale = /\/import\/([^/]+)$/.exec(seen.url.pathname)?.[1];
     const response = seen.url.pathname.includes('/import-bundle/') ? {
       format: 'json', branch: seen.url.searchParams.get('branch') ?? 'main', imported: [], skipped: [], failedLocales: [],
@@ -254,6 +257,25 @@ pass('translation memory methods send encoded read-only requests and reject inva
   reply={body:'{"message":"Forbidden"}',status:403};
   await assert.rejects(memory.tm.suggest('p','fr','query'),{name:'OpenLocaleError',status:403,message:'Forbidden'});
   pass('memory suggestions preserve exact text and reject malformed successful receipts');
+}
+
+{
+  const tmxText = '<?xml version="1.0" encoding="UTF-8"?>\n<tmx version="1.4"><body><tu><tuv xml:lang="he"><seg>שלום &amp; hi&#13;</seg></tuv></tu></body></tmx>\n';
+  let response = {body:tmxText,status:200,type:'application/x-tmx+xml; charset=utf-8'};
+  const memory = createClient({url:'https://example.invalid',token:'fixture',fetchImpl:async()=>new Response(response.body,{
+    status:response.status,headers:{'Content-Type':response.type},
+  })});
+  assert.equal(await memory.tm.exportTmx('p','he'),tmxText);
+  for (const [body,type] of [[tmxText,'text/plain'],['<html>Sign in</html>','text/html'],
+    ['<html>Sign in</html>','application/x-tmx+xml'],['<tmx version="1.4"><body/>','application/x-tmx+xml'],
+    [`<tmx version="1.4'><body/></tmx>`,'application/x-tmx+xml'],
+    [new Uint8Array([0xff]),'application/x-tmx+xml']]) {
+    response={body,type,status:200};
+    await assert.rejects(memory.tm.exportTmx('p','he'), {name:'OpenLocaleError',status:200,message:/TMX export/});
+  }
+  response={body:'{"message":"Selected data cannot be exported"}',type:'application/json',status:422};
+  await assert.rejects(memory.tm.exportTmx('p','he'),{name:'OpenLocaleError',status:422,message:'Selected data cannot be exported'});
+  pass('SDK TMX download preserves returned text and rejects HTML, truncated and undecodable downloads');
 }
 
 assert.equal(typeof client.io.exportBundle, 'function', 'SDK exposes the locale ZIP download helper');

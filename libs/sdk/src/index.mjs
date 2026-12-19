@@ -140,6 +140,27 @@ export function createClient({ url, token, fetchImpl } = {}) {
   }
   const requestText = async path => (await requestDownload(path)).text();
 
+  async function requestTmx(path) {
+    const res = await requestDownload(path);
+    const mimeType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+    if (mimeType !== 'application/x-tmx+xml') {
+      throw new OpenLocaleError(res.status, 'TMX export did not return the expected media type', path);
+    }
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(await res.arrayBuffer());
+    } catch {
+      throw new OpenLocaleError(res.status, 'TMX export is not complete UTF-8 text', path);
+    }
+    // This checks the exported document envelope, not TMX schema validity.
+    // Do not parse or reserialize the caller's segments.
+    if (!/^[ \t\r\n]*(?:<\?xml[ \t\r\n][^<>]*?\?>[ \t\r\n]*)?<tmx[ \t\r\n]+version=(["'])1\.4\1[ \t\r\n]*>/.test(text) ||
+        !/<\/tmx[ \t\r\n]*>[ \t\r\n]*$/.test(text)) {
+      throw new OpenLocaleError(res.status, 'TMX export did not return a complete TMX 1.4 envelope', path);
+    }
+    return text;
+  }
+
   // OTA pulls verify the bundle before handing it to the caller: the
   // X-OpenLocale-Bundle-SHA256 header must be present and match the exact
   // bytes received, or the promise rejects - a corrupted or tampered bundle
@@ -495,7 +516,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
         }
         return { suggestions: result.suggestions.map(({ sourceText, targetText, score }) => ({ sourceText, targetText, score })) };
       },
-      exportTmx: (projectId, locale) => requestText(`/projects/${pathComponent(projectId)}/tm/${pathComponent(locale)}/tmx`),
+      exportTmx: (projectId, locale) => requestTmx(`/projects/${pathComponent(projectId)}/tm/${pathComponent(locale)}/tmx`),
     },
     io: {
       /** Up to 50 recent project-wide import runs, newest first. Previews do not create runs. */

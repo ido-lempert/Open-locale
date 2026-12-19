@@ -218,7 +218,7 @@ export interface OpenLocaleClient {
   tm: {
     /** Up to five matches from project-wide saved memory for the target locale. */
     suggest: (projectId: string, locale: string, source: string) => Promise<TranslationMemorySuggestions>;
-    /** Download the project-wide saved memory as TMX text for the target locale. */
+    /** Download project-wide memory as UTF-8 TMX 1.4 text. Rejects a missing or invalid download envelope. */
     exportTmx: (projectId: string, locale: string) => Promise<string>;
   };
   io: {
