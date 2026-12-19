@@ -56,6 +56,19 @@ describe('single-file import captured scope',()=>{
    expect(c.notice()).toBe('');
    expect(api.listKeys).not.toHaveBeenCalled();
  });
+ it.each([
+  ['android','input.xml','<resources/>','directly inside <resources>'],
+  ['resx','input.resx','<root></root>','directly inside <root>'],
+  ['xliff','input.xlf','<xliff></xliff>','no extra wrappers'],
+ ] as const)('a failed %s XML preview explains supported structure without echoing server text',async(fmt,name,text,hint)=>{
+   const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE')),listKeys:jest.fn()}, c=make(api);
+   c.onFormatPick(fmt);
+   await c.previewFile(event(Promise.resolve(text),name));
+   expect(c.error()).toContain(hint);
+   expect(c.error()).not.toContain('PRIVATE');
+   expect(c.notice()).toBe('');
+   expect(api.listKeys).not.toHaveBeenCalled();
+ });
  it('shows XLIFF units without targets separately from unchanged or failed translations',async()=>{
    const text='<xliff><trans-unit id="source.only"><source>Source</source></trans-unit></xliff>';
    const receipt={keysCreated:0,translationsUpserted:0,unchangedSkipped:0,failed:0,untranslatedSkipped:1,locale:'en'};

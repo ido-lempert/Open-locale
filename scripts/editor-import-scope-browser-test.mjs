@@ -55,6 +55,27 @@ try {
   check('actual invalid XML preview shows partial counters and required-other guidance',await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged, 1 would fail:')&&e.textContent.includes('invalid.preview')&&e.textContent.includes('requires an "other" item')));
   check('actual invalid XML preview creates no valid or invalid key or import run',JSON.stringify(await call(`${P}/keys`,null,token))===beforeInvalid&&(await call(`${P}/imports`,null,token)).length===invalidRuns);
 
+  for (const [format, filename, text, hint] of [
+    ['android', 'wrapped.xml', '<resources><extension><string name="alpha">Wrong</string></extension></resources>', 'directly inside <resources>'],
+    ['resx', 'wrapped.resx', '<root><data name="alpha"><comment><value>Wrong</value></comment></data></root>', 'directly inside <root>'],
+  ]) {
+    await page.select('[name=ioFormat]', format);
+    const denied = page.waitForResponse(res => res.url().includes(`/api${P}/import/en`) && new URL(res.url()).searchParams.get('dryRun') === 'true');
+    await page.evaluate(({filename,text})=>{const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();data.items.add(new File([text],filename,{type:'text/xml'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},{filename,text});
+    const rejected = await denied;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    check(`${format} failed XML preview explains its structure without saving or echoing error data`, rejected.status() === 400 &&
+      await page.$eval('.error',(e,hint)=>e.textContent.includes(hint)&&!e.textContent.includes('Wrong'),hint) &&
+      JSON.stringify(await call(`${P}/keys`,null,token))===beforeInvalid && (await call(`${P}/imports`,null,token)).length===invalidRuns);
+    for (const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]) {
+      await page.setViewport({width,height});
+      await page.$eval('.error',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-${format}-structure-${size}.png`});
+      check(`${format} structure hint fits ${size}`,await page.$eval('.error',e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth;}));
+    }
+    await page.setViewport({width:1280,height:900});
+  }
+
   await page.select('[name=ioFormat]', 'xliff');
   const xliffBefore = JSON.stringify(await call(`${P}/keys`, null, token));
   const xliffRuns = (await call(`${P}/imports`, null, token)).length;
