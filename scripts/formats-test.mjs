@@ -685,6 +685,21 @@ try {
     JSON.stringify(beforeCdataXliff)===JSON.stringify(afterCdataXliffPreview) && cdataXliffWrite.status===201 &&
     cdataXliffWrite.json?.untranslatedSkipped===1 && afterCdataXliff['xliff.title']===beforeCdataXliff['xliff.title'] &&
     afterCdataXliff['xliff.cdata']==='<&amp;\n</target> \r');
+  const protectedXliff = '<xliff><file><body>' +
+    '<trans-unit id="xliff.title" translate="no"><source>Source</source><target>Do not replace</target></trans-unit>' +
+    '<trans-unit id="xliff.protected-new" translate="no"><source>Source</source><target>Do not create</target></trans-unit>' +
+    '<trans-unit id="xliff.untranslated"><source>Source only</source></trans-unit>' +
+    '<trans-unit id="xliff.writable" translate="yes"><source>Source</source><target>Saved</target></trans-unit></body></file></xliff>';
+  const protectedBefore = await emptySourceExport();
+  const protectedPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{xliff:protectedXliff}});
+  const protectedAfterPreview = await emptySourceExport();
+  const protectedWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:{xliff:protectedXliff}});
+  const protectedAfter = await emptySourceExport();
+  check('XLIFF preview and import count translate=no separately without overwriting or creating protected translations',
+    [protectedPreview,protectedWrite].every(result=>result.status===201&&result.json?.nonTranslatableSkipped===2&&
+      result.json?.untranslatedSkipped===1&&result.json?.translationsUpserted===1) &&
+    JSON.stringify(protectedBefore)===JSON.stringify(protectedAfterPreview) && protectedAfter['xliff.title']===protectedBefore['xliff.title'] &&
+    protectedAfter['xliff.protected-new']===undefined&&protectedAfter['xliff.writable']==='Saved');
   const truncatedXliff = '<xliff version="1.2"><file><body>' +
     '<trans-unit id="xliff.incomplete"><source>Source</source><target>Do not save</target></trans-unit></body></file>';
   const beforeTruncatedXliff = await emptySourceExport();
@@ -1778,6 +1793,13 @@ try {
 
   const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
   const { buildZip: buildFixtureZip } = await import('data:text/javascript;base64,'+Buffer.from(zipSource).toString('base64'));
+  const protectedBundle = buildFixtureZip([{name:'he.xlf',data:Buffer.from(protectedXliff)}]);
+  const protectedBundleResponse = await fetch(`${API}${P}/import-bundle/xliff`,{method:'POST',
+    headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`},body:protectedBundle});
+  const protectedBundleReceipt = await protectedBundleResponse.json();
+  check('XLIFF ZIP receipt reports non-translatable and source-only units separately for its locale',protectedBundleResponse.status===201 &&
+    protectedBundleReceipt.imported?.[0]?.locale==='he' && protectedBundleReceipt.imported[0].nonTranslatableSkipped===2 &&
+    protectedBundleReceipt.imported[0].untranslatedSkipped===1 && protectedBundleReceipt.imported[0].unchangedSkipped===1);
   const zipXliffLocale = (key, value) => `<xliff><file target-language="he"><body><trans-unit id="${key}"><source>s</source><target>${value}</target></trans-unit></body></file></xliff>`;
   const localeXliffZip = buildFixtureZip([
     { name: 'en.xlf', data: Buffer.from(zipXliffLocale('xliff.zip_wrong_language', 'Do not save')) },

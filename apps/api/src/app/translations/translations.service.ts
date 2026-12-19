@@ -731,7 +731,7 @@ export class TranslationsService {
   // Single parse dispatch for every import format. The write path and the
   // dry-run preview share it, so both see identical parsing and identical
   // 400 rejections, in the same order (parse errors before grant checks).
-  private parseImport(dto: ImportJsonDto, locale?: string): { entries: Record<string, unknown>; untranslatedSkipped: number; plurals?: Record<string, Record<string, string>> } {
+  private parseImport(dto: ImportJsonDto, locale?: string): { entries: Record<string, unknown>; untranslatedSkipped: number; nonTranslatableSkipped?: number; plurals?: Record<string, Record<string, string>> } {
     if (dto.pot != null) {
       const { rows, pluralEntries, rejected } = parsePo(dto.pot);
       const total = rejected + pluralEntries.length;
@@ -742,7 +742,7 @@ export class TranslationsService {
     }
     if (dto.xliff != null) {
       this.assertXmlImportCharacters(dto.xliff);
-      const { rows, rejected, skipped, targetLanguageMismatch } = parseXliff(dto.xliff, locale);
+      const { rows, rejected, skipped, nonTranslatableSkipped, targetLanguageMismatch } = parseXliff(dto.xliff, locale);
       if (targetLanguageMismatch === 'file') {
         throw new BadRequestException('XLIFF file target-language does not match the import locale');
       }
@@ -750,9 +750,9 @@ export class TranslationsService {
         throw new BadRequestException('XLIFF target xml:lang does not match the import locale');
       }
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, at most one file section and unique unit ids. Other declared versions or namespaces, group nesting, inline markup and alt-trans/seg-source are not supported`);
+        throw new BadRequestException(`${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, at most one file section and unique unit ids and yes/no values for translate. Other declared versions or namespaces, group nesting, inline markup and alt-trans/seg-source are not supported`);
       }
-      return { entries: Object.fromEntries(rows), untranslatedSkipped: skipped };
+      return { entries: Object.fromEntries(rows), untranslatedSkipped: skipped, nonTranslatableSkipped };
     }
     if (dto.resx != null) {
       this.assertXmlImportCharacters(dto.resx);
@@ -926,9 +926,9 @@ export class TranslationsService {
   }
 
   async importXliff(userId: string, projectId: string, locale: string, xliff: string, branch?: string) {
-    const { entries, untranslatedSkipped } = this.parseImport({ xliff }, locale);
+    const { entries, untranslatedSkipped, nonTranslatableSkipped } = this.parseImport({ xliff }, locale);
     const res = await this.importJson(userId, projectId, locale, entries, branch);
-    return { ...res, untranslatedSkipped };
+    return { ...res, untranslatedSkipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   }
 
   async importResx(userId: string, projectId: string, locale: string, resx: string, branch?: string) {
@@ -1044,6 +1044,7 @@ export class TranslationsService {
       locale, keysCreated, translationsUpserted, unchangedSkipped, failed, status,
       ...(failures.length ? { error: truncate(failures[0]), failures: failures.map((f) => truncate(f)) } : {}),
       ...(parsed.untranslatedSkipped ? { untranslatedSkipped: parsed.untranslatedSkipped } : {}),
+      ...('nonTranslatableSkipped' in parsed && parsed.nonTranslatableSkipped ? { nonTranslatableSkipped: parsed.nonTranslatableSkipped } : {}),
       dryRun: true as const,
     };
   }

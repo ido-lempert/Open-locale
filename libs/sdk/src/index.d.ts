@@ -136,7 +136,7 @@ export type ImportRunStatus = 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED';
 export interface ImportSummary {
   locale: string; keysCreated: number; translationsUpserted: number;
   unchangedSkipped: number; failed: number; failures?: string[]; dryRun?: boolean;
-  status?: Exclude<ImportRunStatus, 'RUNNING'>; error?: string; untranslatedSkipped?: number;
+  status?: Exclude<ImportRunStatus, 'RUNNING'>; error?: string; untranslatedSkipped?: number; nonTranslatableSkipped?: number;
   /** Persisted run ID; absent from a preview. */
   importId?: string;
 }

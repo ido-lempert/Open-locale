@@ -64,11 +64,12 @@ function unwrapUnitContainer(text: string, tag: 'file' | 'body') {
 }
 
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
-  rows: [string, string][]; rejected: number; skipped: number; targetLanguageMismatch?: 'file' | 'target';
+  rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target';
 } {
   const rows: [string, string][] = [];
   let rejected = 0;
   let skipped = 0;
+  let nonTranslatableSkipped = 0;
   const withEscapedCdata = escapeXmlCdata(text, path => {
     let unit = 1;
     if (path[unit] === 'file') unit++;
@@ -119,8 +120,11 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
   for (const m of text.matchAll(UNIT_RE)) {
     boundaries.consume(m[2] !== undefined);
     const body = m[2] ?? '';
-    const id = readXmlAttributes(m[1])?.get('id');
+    const attrs = readXmlAttributes(m[1]);
+    const id = attrs?.get('id');
     if (!id) { rejected++; continue; }
+    const translate = xmlUnescape(attrs?.get('translate') ?? 'yes');
+    if (translate !== 'yes' && translate !== 'no') { rejected++; continue; }
     const key = xmlUnescape(id);
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
@@ -128,7 +132,11 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     // Both <source/> and <source></source> are present, empty XML elements.
     if (readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true) == null) { rejected++; continue; }
     const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
-    if (target === undefined) { skipped++; continue; } // untranslated unit
+    if (target === undefined) {
+      if (translate === 'no') nonTranslatableSkipped++;
+      else skipped++;
+      continue;
+    }
     if (target === null) { rejected++; continue; }
     // Empty xml:lang makes no language assertion. Nonempty values must
     // agree with the import locale, even if a file declaration also agrees.
@@ -137,8 +145,9 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
         xmlUnescape(targetLang).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
       return { rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'target' };
     }
-    rows.push([key, decodeXmlElementText(target.value)]);
+    if (translate === 'no') nonTranslatableSkipped++;
+    else rows.push([key, decodeXmlElementText(target.value)]);
   }
   if (!boundaries.allConsumed()) return { rows: [], rejected: 1, skipped: 0 };
-  return { rows, rejected, skipped };
+  return { rows, rejected, skipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
 }

@@ -513,7 +513,7 @@ export class ApiService {
     });
     const body = await res.json().catch(() => null);
     if (!res.ok) throw new Error(body?.message ?? `Bundle import failed (HTTP ${res.status})`);
-    return body as { format: string; branch: string; imported: Array<{ locale: string; keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; untranslatedSkipped?: number }>; skipped: Array<{ name: string; reason: string }>; failedLocales: Array<{ locale: string; status: number; error: string }> };
+    return body as { format: string; branch: string; imported: Array<{ locale: string; keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; untranslatedSkipped?: number; nonTranslatableSkipped?: number }>; skipped: Array<{ name: string; reason: string }>; failedLocales: Array<{ locale: string; status: number; error: string }> };
   }
   async exportBundle(projectId: string, format: string, branch?: string, representation?: ExportRepresentation) {
     const res = await fetch(`${this.base}/projects/${projectId}/export-bundle/${format}${exportQuery(branch, representation)}`, {
@@ -541,7 +541,7 @@ export class ApiService {
 
   importPayload(projectId: string, locale: string, payload: Record<string, unknown>, branch?: string, dryRun = false) {
     const q = [branch ? `branch=${encodeURIComponent(branch)}` : '', dryRun ? 'dryRun=true' : ''].filter(Boolean).join('&');
-    return this.request<{ keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; failures?: string[]; error?: string; dryRun?: boolean; importId?: string; locale?: string; untranslatedSkipped?: number }>(
+    return this.request<{ keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; failures?: string[]; error?: string; dryRun?: boolean; importId?: string; locale?: string; untranslatedSkipped?: number; nonTranslatableSkipped?: number }>(
       `/projects/${projectId}/import/${locale}${q ? `?${q}` : ''}`, { method: 'POST', body: JSON.stringify(payload) });
   }
   runQa(projectId: string, locale?: string, branch?: string) {

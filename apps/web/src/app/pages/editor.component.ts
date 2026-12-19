@@ -1411,14 +1411,16 @@ export class EditorComponent implements OnInit, OnDestroy {
       const receiptOk = !!res && res.format === scope.format && res.branch === scope.branch
         && Array.isArray(res.imported) && Array.isArray(res.skipped) && Array.isArray(res.failedLocales)
         && res.imported.every(r => typeof r?.locale === 'string' && counter(r.keysCreated) && counter(r.translationsUpserted) && counter(r.unchangedSkipped) && counter(r.failed)
-          && (scope.format !== 'xliff' || r.untranslatedSkipped === undefined || counter(r.untranslatedSkipped)))
+          && (scope.format !== 'xliff' || [r.untranslatedSkipped, r.nonTranslatableSkipped].every(n => n === undefined || counter(n))))
         && res.skipped.every(x => typeof x?.name === 'string' && typeof x.reason === 'string')
         && res.failedLocales.every(x => typeof x?.locale === 'string' && typeof x.error === 'string');
       if (!receiptOk) throw new Error('Malformed bundle import receipt');
       const parts = res.imported.map(r => {
         const noTarget = scope.format === 'xliff' ? r.untranslatedSkipped : undefined;
+        const protectedUnits = scope.format === 'xliff' ? r.nonTranslatableSkipped : undefined;
         const skippedUnits = noTarget ? `, ${noTarget} ${noTarget === 1 ? 'unit' : 'units'} without a target skipped` : '';
-        return `${r.locale}: ${r.keysCreated} created, ${r.translationsUpserted} updated, ${r.unchangedSkipped} unchanged${r.failed ? `, ${r.failed} failed` : ''}${skippedUnits}`;
+        const protectedNote = protectedUnits ? `, ${protectedUnits} ${protectedUnits === 1 ? 'unit' : 'units'} marked do not translate skipped` : '';
+        return `${r.locale}: ${r.keysCreated} created, ${r.translationsUpserted} updated, ${r.unchangedSkipped} unchanged${r.failed ? `, ${r.failed} failed` : ''}${skippedUnits}${protectedNote}`;
       });
       const skips = res.skipped.map(x => `skipped ${x.name} (${x.reason})`);
       const fails = res.failedLocales.map(x => `${x.locale} failed (${x.error})`);
@@ -1626,10 +1628,11 @@ export class EditorComponent implements OnInit, OnDestroy {
       }
       this.error.set('');
       const noTarget = fmt === 'xliff' ? res.untranslatedSkipped : undefined;
-      if (noTarget !== undefined && (!Number.isSafeInteger(noTarget) || noTarget < 0)) throw new Error('Malformed XLIFF import receipt');
-      const skippedNote = noTarget
-        ? ` ${noTarget} ${noTarget === 1 ? 'unit' : 'units'} without a target ${dryRun ? 'would be' : noTarget === 1 ? 'was' : 'were'} skipped.`
-        : '';
+      const protectedUnits = fmt === 'xliff' ? res.nonTranslatableSkipped : undefined;
+      if ([noTarget, protectedUnits].some(n => n !== undefined && (!Number.isSafeInteger(n) || n < 0))) throw new Error('Malformed XLIFF import receipt');
+      const skipNote = (count: number | undefined, label: string) => count
+        ? ` ${count} ${count === 1 ? 'unit' : 'units'} ${label} ${dryRun ? 'would be' : count === 1 ? 'was' : 'were'} skipped.` : '';
+      const skippedNote = skipNote(noTarget, 'without a target') + skipNote(protectedUnits, 'marked do not translate');
       const scopeLabel = `${this.labelFor(fmt)}, ${scope.locale}, branch ${scope.branch}`;
       const keyCount = `${res.keysCreated} ${res.keysCreated === 1 ? 'key' : 'keys'}`;
       const translationCount = `${res.translationsUpserted} ${res.translationsUpserted === 1 ? 'translation' : 'translations'}`;

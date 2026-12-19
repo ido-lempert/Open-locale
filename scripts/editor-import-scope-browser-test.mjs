@@ -105,17 +105,18 @@ try {
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore);
 
   const xlfSkipText = '<xliff version="1.2"><file><body><trans-unit id="alpha"><source>Only source</source></trans-unit>' +
+    '<trans-unit id="xliff.protected" translate="no"><source>Source</source><target>Do not write</target></trans-unit>' +
     '<trans-unit id="xliff.saved"><source>Source</source><target>Applied translation</target></trans-unit></body></file></xliff>';
   const beforeSkipped = JSON.stringify(await call(`${P}/keys`,null,token));
   await pickXliff(xlfSkipText);
   await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('1 unit without a target would be skipped'));
   check('XLIFF preview explains the unit without a target without changing saved keys',
-    await page.$eval('.notice',e=>e.textContent.includes('0 unchanged')) && JSON.stringify(await call(`${P}/keys`,null,token)) === beforeSkipped);
+    await page.$eval('.notice',e=>e.textContent.includes('0 unchanged')&&e.textContent.includes('1 unit marked do not translate would be skipped')) && JSON.stringify(await call(`${P}/keys`,null,token)) === beforeSkipped);
   await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
-  await page.screenshot({path:'/downloads/editor-xliff-untranslated-preview.png'});
+  await page.screenshot({path:'/downloads/editor-xliff-protected-preview.png'});
   await page.setViewport({width:390,height:844});
   await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
-  await page.screenshot({path:'/downloads/editor-xliff-untranslated-preview-mobile.png'});
+  await page.screenshot({path:'/downloads/editor-xliff-protected-preview-mobile.png'});
   await page.setViewport({width:1280,height:900});
   await page.evaluate(text => {
     const input=document.querySelector('[name=importFile]'),data=new DataTransfer();
@@ -125,8 +126,8 @@ try {
   await page.waitForSelector('[aria-label="xliff.saved in en"]');
   const afterXliffSkip = await call(`${P}/export/en?flat=true`,null,token);
   check('XLIFF import receipt distinguishes a skipped unit from the saved translation',
-    await page.$eval('.notice',e=>e.textContent.includes('1 unit without a target was skipped')&&!e.classList.contains('import-warning')) &&
-    afterXliffSkip.alpha === 'Original' && afterXliffSkip['xliff.saved'] === 'Applied translation');
+    await page.$eval('.notice',e=>e.textContent.includes('1 unit without a target was skipped')&&e.textContent.includes('1 unit marked do not translate was skipped')&&!e.classList.contains('import-warning')) &&
+    afterXliffSkip.alpha === 'Original' && afterXliffSkip['xliff.saved'] === 'Applied translation' && afterXliffSkip['xliff.protected'] === undefined);
 
   await page.select('[name=ioFormat]', 'ios');
   const iosValue = 'שלום 😀';

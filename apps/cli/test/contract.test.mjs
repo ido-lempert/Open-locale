@@ -254,33 +254,33 @@ test('bundle --fail-on-skipped still exits 0 if nothing was skipped or failed', 
   assert.doesNotMatch(result.stderr, /--fail-on-skipped/);
 });
 
-test('XLIFF receipts distinguish source-only units in a preview, import and per ZIP locale', async (t) => {
+test('XLIFF receipts distinguish source-only and do-not-translate units in a preview, import and per ZIP locale', async (t) => {
   const counts = { translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 };
   const { run, write } = await fixture(t, ({ path }) => json(path.includes('/import-bundle/') ? {
-    imported: [{ ...counts, locale: 'en', untranslatedSkipped: 1 }, { ...counts, locale: 'he', untranslatedSkipped: 2 }],
+    imported: [{ ...counts, locale: 'en', untranslatedSkipped: 1 }, { ...counts, locale: 'he', untranslatedSkipped: 2, nonTranslatableSkipped: 1 }],
     skipped: [], failedLocales: [],
   } : {
-    ...counts, status: 'COMPLETED', untranslatedSkipped: 1,
+    ...counts, status: 'COMPLETED', untranslatedSkipped: 1, nonTranslatableSkipped: 2,
     ...(path.includes('dryRun=true') ? { dryRun: true } : { importId: 'run-xliff' }),
   }, 201));
   await write('locale.xlf', '<xliff/>');
   await write('bundle.zip', 'zip fixture');
   const preview = await run(['push', 'locale.xlf', '--locale', 'en', '--dry-run']);
   assert.equal(preview.code, 0);
-  assert.match(preview.stdout, /0 failed, 1 unit without a target would be skipped \(preview only/);
+  assert.match(preview.stdout, /0 failed, 1 unit without a target would be skipped, 2 units marked do not translate would be skipped \(preview only/);
   const actual = await run(['push', 'locale.xlf', '--locale', 'en']);
   assert.equal(actual.code, 0);
-  assert.match(actual.stdout, /0 failed, 1 unit without a target was skipped \(run run-xliff\)/);
+  assert.match(actual.stdout, /0 failed, 1 unit without a target was skipped, 2 units marked do not translate were skipped \(run run-xliff\)/);
   const bundle = await run(['push', 'bundle.zip', '--format', 'xliff', '--fail-on-skipped']);
   assert.equal(bundle.code, 0);
   assert.match(bundle.stdout, /^en: .*0 failed, 1 unit without a target was skipped$/m);
-  assert.match(bundle.stdout, /^he: .*0 failed, 2 units without a target were skipped$/m);
+  assert.match(bundle.stdout, /^he: .*0 failed, 2 units without a target were skipped, 1 unit marked do not translate was skipped$/m);
 });
 
 test('invalid XLIFF skip counters do not produce a confirmed receipt', async (t) => {
-  let untranslatedSkipped;
+  let invalidField, invalidValue;
   const { run, write } = await fixture(t, ({ path }) => {
-    const counts = { translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0, untranslatedSkipped };
+    const counts = { translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0, [invalidField]: invalidValue };
     return json(path.includes('/import-bundle/') ? {
       imported: [{ ...counts, locale: 'en' }], skipped: [], failedLocales: [],
     } : {
@@ -290,8 +290,9 @@ test('invalid XLIFF skip counters do not produce a confirmed receipt', async (t)
   });
   await write('locale.xlf', '<xliff/>');
   await write('bundle.zip', 'zip fixture');
-  for (const value of [-1, '1', 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-    untranslatedSkipped = value;
+  for (const [field,value] of [['untranslatedSkipped', -1], ['untranslatedSkipped','1'], ['untranslatedSkipped',1.5], ['untranslatedSkipped',Number.MAX_SAFE_INTEGER + 1], ['nonTranslatableSkipped',-1]]) {
+    invalidField = field;
+    invalidValue = value;
     for (const flags of [[], ['--dry-run']]) {
       const result = await run(['push', 'locale.xlf', '--locale', 'en', ...flags]);
       assertFailure(result, /incomplete import (receipt|preview)/);

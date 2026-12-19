@@ -71,15 +71,17 @@ describe('single-file import captured scope',()=>{
  });
  it('shows XLIFF units without targets separately from unchanged or failed translations',async()=>{
    const text='<xliff><trans-unit id="source.only"><source>Source</source></trans-unit></xliff>';
-   const receipt={keysCreated:0,translationsUpserted:0,unchangedSkipped:0,failed:0,untranslatedSkipped:1,locale:'en'};
+   const receipt={keysCreated:0,translationsUpserted:0,unchangedSkipped:0,failed:0,untranslatedSkipped:1,nonTranslatableSkipped:2,locale:'en'};
    const api={importPayload:jest.fn().mockResolvedValueOnce({...receipt,dryRun:true}).mockResolvedValueOnce({...receipt,importId:'fixture-run'}),listKeys:jest.fn().mockResolvedValue([])},c=make(api);
    c.onFormatPick('xliff');
    await c.previewFile(event(Promise.resolve(text),'fixture.xlf'));
    expect(c.notice()).toContain('1 unit without a target would be skipped');
+   expect(c.notice()).toContain('2 units marked do not translate would be skipped');
    expect(c.notice()).toContain('0 unchanged');
    expect(api.listKeys).not.toHaveBeenCalled();
    await c.importFile(event(Promise.resolve(text),'fixture.xlf'));
    expect(c.notice()).toContain('1 unit without a target was skipped');
+   expect(c.notice()).toContain('2 units marked do not translate were skipped');
    expect(c.importWarningNotice()).toBe('');
  });
  it('keeps partial XLIFF feedback marked as a warning when it also reports skipped units',async()=>{

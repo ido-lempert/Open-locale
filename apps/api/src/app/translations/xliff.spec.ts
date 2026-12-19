@@ -32,6 +32,15 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('does not write units marked translate=no and counts them apart from missing targets', () => {
+    const unit = (id: string, flag: string, target = '') => `<trans-unit id="${id}" ${flag}><source>s</source>${target}</trans-unit>`;
+    const target = '<target>T</target>';
+    const text = `<xliff>${unit('protect','translate="n&#111;"',target)}${unit('absent','translate="no"')}${unit('missing','translate="yes"')}${unit('apply','translate="yes"',target)}</xliff>`;
+    expect(parseXliff(text)).toEqual({rows:[['apply','T']],rejected:0,skipped:1,nonTranslatableSkipped:2});
+    expect(parseXliff(`<xliff>${unit('bad','translate="false"',target)}</xliff>`).rejected).toBe(1);
+    expect(parseXliff(`<xliff>${unit('same','translate="no"',target)}${unit('same','',target)}</xliff>`).rejected).toBe(1);
+  });
+
   it('decodes numeric character references in a single pass', () => {
     const doc = (id: string, t: string) => `<xliff><trans-unit id="${id}"><source>s</source><target>${t}</target></trans-unit></xliff>`;
     expect(parseXliff(doc('k&#x41;', 'a&#65;&#x20AC;&#10;b&#x1F600;'))).toEqual({ rows: [['kA', 'aA\u20ac\nb\u{1F600}']], rejected: 0, skipped: 0 });
