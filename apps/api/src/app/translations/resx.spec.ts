@@ -120,6 +120,12 @@ describe('RESX (.NET) interchange', () => {
     expect(ok.rejected).toBe(0);
   });
 
+  it('does not interpret an inherited property name as an XML entity', () => {
+    expect(parseResx('<root><data name="&constructor;"><value>bad</value></data></root>')).toEqual({ rows: [], rejected: 1 });
+    expect(parseResx('<root><data name="k"><value>&constructor;</value></data></root>')).toEqual({ rows: [], rejected: 1 });
+    expect(parseResx('<root><data name="k"><value>&amp;constructor;</value></data></root>')).toEqual({ rows: [['k', '&constructor;']], rejected: 0 });
+  });
+
   it('rejects namespaced roots in both prefix and default-xmlns forms', () => {
     expect(parseResx('<r:root xmlns:r="urn:x"><data name="k"><value>v</value></data></r:root>').rejected).toBe(1);
     expect(parseResx('<root xmlns="urn:x"><data name="k"><value>v</value></data></root>').rejected).toBe(1);

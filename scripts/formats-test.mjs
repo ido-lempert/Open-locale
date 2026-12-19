@@ -987,6 +987,12 @@ try {
   check('RESX DOCTYPE/ENTITY declaration rejected (400) and leaves keys unchanged', resxDtd.status === 400 && JSON.stringify(resxAfterTyped) === JSON.stringify(resxAfterDtd) && resxAfterDtd['resx.xxe'] === undefined, String(resxDtd.status));
   const resxEnt = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.ent"><value>a &custom; b</value></data></root>' } });
   check('RESX unknown entity reference rejected (400)', resxEnt.status === 400, String(resxEnt.status));
+  const resxUnknownName = {resx:'<root><data name="resx.title"><value>&constructor;</value></data></root>'};
+  const resxUnknownPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:resxUnknownName});
+  const resxUnknownWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:resxUnknownName});
+  const resxAfterUnknown = (await call(`${P}/export/he`, {token:at})).json;
+  check('RESX inherited-name unknown entity rejects preview and import without changing stored values',
+    resxUnknownPreview.status === 400 && resxUnknownWrite.status === 400 && JSON.stringify(resxAfterUnknown) === JSON.stringify(resxAfterDtd));
   const resxNum = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.num"><value>&#0;</value></data></root>' } });
   check('RESX forbidden numeric character reference rejected (400)', resxNum.status === 400, String(resxNum.status));
   const resxNs = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root xmlns="urn:x"><data name="resx.ns"><value>v</value></data></root>' } });
@@ -1587,7 +1593,7 @@ try {
     numericImport.status === 201 && numericExport.includes('<target>A ✓ &amp;#65;</target>'));
 
   const xliffEntityBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
-  for (const [label, raw] of [['custom', '&custom;'], ['forbidden numeric', '&#0;'], ['bare', '&bare']]) {
+  for (const [label, raw] of [['custom', '&custom;'], ['inherited-name', '&constructor;'], ['forbidden numeric', '&#0;'], ['bare', '&bare']]) {
     for (const [field, id, source, target] of [['id', raw, 's', 't'], ['source', 'valid', raw, 't'], ['target', 'valid', 's', raw]]) {
       const xliffEntity = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: `<xliff><trans-unit id="${id}"><source>${source}</source><target>${target}</target></trans-unit></xliff>` } });
       const xliffEntityAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;

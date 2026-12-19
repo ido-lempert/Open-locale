@@ -6,7 +6,7 @@
 // Decoding is a single left-to-right pass, so "&amp;#65;" stays the literal
 // text "&#65;" and never double-decodes.
 
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const NAMED = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"]]);
 const ENTITY_RE = /&(?:([a-z]+)|#([0-9]{1,8})|#x([0-9a-fA-F]{1,6}));/g;
 
 export const isXmlChar = (cp: number) =>
@@ -14,7 +14,7 @@ export const isXmlChar = (cp: number) =>
   (cp >= 0x20 && cp <= 0xd7ff) || (cp >= 0xe000 && cp <= 0xfffd) || (cp >= 0x10000 && cp <= 0x10ffff);
 
 function resolve(name?: string, dec?: string, hex?: string): string | null {
-  if (name !== undefined) return name in NAMED ? NAMED[name] : null;
+  if (name !== undefined) return NAMED.get(name) ?? null;
   const cp = dec !== undefined ? parseInt(dec, 10) : parseInt(hex as string, 16);
   return isXmlChar(cp) ? String.fromCodePoint(cp) : null;
 }

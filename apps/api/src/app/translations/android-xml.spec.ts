@@ -45,6 +45,11 @@ describe('Android plain string syntax', () => {
     expect(parsed).toEqual({ rows: [['k', '  a\nb\nc\rd\nlast  ']], plurals: [['count', { other: 'a\nb\rc' }]], rejected: 0 });
     expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
   });
+  it('preserves unknown named references as text rather than substituting an inherited property', () => {
+    const xml = '<resources><string name="k">&constructor; &amp;</string>' +
+      '<plurals name="c"><item quantity="other">&constructor;</item></plurals></resources>';
+    expect(parseAndroidXml(xml)).toEqual({ rows: [['k', '&constructor; &']], plurals: [['c', {other:'&constructor;'}]], rejected: 0 });
+  });
   it('decodes Android BMP Unicode escapes once in strings and plural forms', () => {
     const xml = String.raw`<resources><string name="plain">\u00e9 \u263A \u0041B \\u263A \u005cn</string><plurals name="count"><item quantity="other">\u03A9 items</item></plurals></resources>`;
     const parsed = parseAndroidXml(xml);
