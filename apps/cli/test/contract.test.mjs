@@ -463,6 +463,45 @@ test('ota-list does not print malformed publication metadata',async t=>{
   }
 });
 
+test('locales returns only the configured project locale codes and base locale as sorted JSON', async t=>{
+  const {run,requests}=await fixture(t,()=>json({id:'env-project',baseLocale:'pt-BR',teamId:'private-team',
+    embedOrigins:['https://private.example.invalid'],locales:[{code:'pt-BR',projectId:'env-project'},
+      {code:'he',extra:'ignored'},{code:'en'}]}));
+  const result=await run(['locales']);
+  assert.equal(result.code,0);
+  assert.equal(result.stderr,'');
+  assert.deepEqual(JSON.parse(result.stdout),{baseLocale:'pt-BR',locales:['en','he','pt-BR']});
+  assert.equal(requests[0].path,'/api/projects/env-project');
+  assert.equal(requests[0].method,'GET');
+  assert.equal(requests[0].key,'env');
+  assertFailure(await run(['locales','--branch','preview']),/not supported/);
+  assert.equal(requests.length,1);
+});
+
+test('locales recognizes the same project when an uppercase UUID is serialized in lowercase', async t=>{
+  const id='2c5aacdd-7178-4239-9cb8-e6f61191ed4a';
+  const {run,requests}=await fixture(t,()=>json({id,baseLocale:'he',locales:[{code:'he'}]}));
+  const result=await run(['locales'],{OPENLOCALE_PROJECT:id.toUpperCase()});
+  assert.equal(result.code,0);
+  assert.deepEqual(JSON.parse(result.stdout),{baseLocale:'he',locales:['he']});
+  assert.equal(requests[0].path,`/api/projects/${id.toUpperCase()}`);
+});
+
+test('locales rejects wrong-project and invalid locale inventories without emitting JSON', async t=>{
+  const project={id:'env-project',baseLocale:'en',locales:[{code:'en'},{code:'he'}]};
+  let response;
+  const {run}=await fixture(t,()=>response);
+  for(const variant of [{id:'other-project'},{baseLocale:'fr'},{locales:[{code:'en'},{code:'en'}]},
+    {locales:[{code:'en'},{code:'  '}]},{locales:[{code:'en'},null]},{locales:{en:true}}]) {
+    response=json({...project,...variant});
+    assertFailure(await run(['locales']),/invalid project locale metadata/);
+  }
+  response=json({message:'private metadata diagnostic'},404);
+  const denied=await run(['locales']);
+  assertFailure(denied,/404/);
+  assert.ok(!denied.stderr.includes('private metadata diagnostic'));
+});
+
 test('ota-pull checks exact branch, locale, version, pin and hash before returning the original bytes', async t=>{
   const data={version:1,branch:'preview',locale:'he',translations:{headline:'שלום'}};
   const body=JSON.stringify(data,null,1)+'\n';

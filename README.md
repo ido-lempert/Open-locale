@@ -284,6 +284,7 @@ open-locale push <file.zip> [--format f] [--fail-on-skipped] # import a bundle (
 open-locale pull --locale he [--format f] [-o file]   # export one locale
 open-locale pull --all [--format f] -o bundle.zip     # export every locale as one zip
 open-locale keys [--search term]                # list keys
+open-locale locales                             # list project locale codes and base locale as JSON
 open-locale ota-list                            # list retained release metadata as JSON
 open-locale ota-pull --locale he --version 1 --publication-id <id> -o ota.json --no-clobber
 open-locale tm-suggest --locale he --source 'Welcome back'  # read saved suggestions as JSON
@@ -304,6 +305,9 @@ returns up to five project-wide saved pairs, exact first, with source
 similarity scores rather than translation quality scores. `ota-list` also works
 with a read token and lists retained releases across branches: IDs, versions,
 locales, timestamps and translation counts, without downloading bundles.
+`locales` uses a read token to return `baseLocale` and a sorted `locales`
+array of code strings. It lists configured project locales, not the branches
+or the locales this token can edit. Use an exact code for `pull` or `push`.
 `ota-pull` downloads the latest release unless you specify `--version`. Use
 `--branch` for a non-main branch, and pass `--publication-id` from `ota-list`
 to pin the exact release even when a branch has reused a version number. The

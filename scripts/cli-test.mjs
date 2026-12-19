@@ -330,6 +330,21 @@ try {
   // read-only enforcement through the CLI
   const roTok = await call('/auth/tokens', { jwt, method: 'POST', body: { name: 'cli-ro', scopes: ['read'] } });
   writeFileSync(join(workDir, 'open-locale.json'), JSON.stringify({ url: `http://127.0.0.1:${API_PORT}`, token: roTok.json.token, project: proj.json.id }));
+  const metadataBefore = cli(['locales'],workDir);
+  const localeAdded = await call(`/projects/${proj.json.id}/locales`,{jwt,method:'POST',body:{code:'pt-BR'}});
+  const metadataAfter = cli(['locales'],workDir);
+  check('read-only CLI reads current exact project locales and identifies the base locale',
+    metadataBefore.status===0 && metadataAfter.status===0 && localeAdded.status===201 &&
+    JSON.stringify(JSON.parse(metadataBefore.out))===JSON.stringify({baseLocale:'en',locales:['en','he']}) &&
+    JSON.stringify(JSON.parse(metadataAfter.out))===JSON.stringify({baseLocale:'en',locales:['en','he','pt-BR']}));
+  const outsiderJwt = (await call('/auth/signup',{method:'POST',body:{email:`outside-${Date.now()}@t.dev`,
+    password:'pass1234',displayName:'Outside CLI'}})).json.accessToken;
+  const outsiderToken = (await call('/auth/tokens',{jwt:outsiderJwt,method:'POST',body:{name:'cli-outsider',scopes:['read']}})).json.token;
+  const outsiderDir = mkdtempSync(join(workDir,'outsider-'));
+  writeFileSync(join(outsiderDir,'open-locale.json'),JSON.stringify({url:`http://127.0.0.1:${API_PORT}`,token:outsiderToken,project:proj.json.id}));
+  const foreignLocales = cli(['locales'],outsiderDir);
+  check('CLI locales does not expose project metadata to a token outside the team',
+    foreignLocales.status===1 && foreignLocales.out.includes('404') && !foreignLocales.out.includes('pt-BR'));
   const roPush = cli(['push', 'he.json', '--locale', 'he'], workDir);
   check('cli push with read-only token fails with 403 message', roPush.status === 1 && roPush.out.includes('403'), roPush.out.trim());
   const tmKey = (await call(`/projects/${proj.json.id}/keys`,{jwt,method:'POST',body:{name:'cli.tmx.fixture'}})).json;

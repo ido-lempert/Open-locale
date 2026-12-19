@@ -7,7 +7,8 @@
 //   open-locale push <file.zip>                  import a store-only bundle (one entry per locale)
 //   open-locale pull --locale he [--format f] [-o file]   json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx
 //   open-locale pull --all [--format f] -o <file.zip>     export every locale as one store-only zip
-//   open-locale keys [--search term]             list keys; every command accepts --branch <name>
+//   open-locale keys [--search term] [--branch <name>]  list keys
+//   open-locale locales                          list project locale codes as JSON
 //   open-locale ota-pull --locale he              download a verified OTA bundle
 //   open-locale ota-list                        list retained OTA release metadata as JSON
 //   open-locale tm-suggest --locale he --source <text>  look up saved memory as JSON
@@ -74,6 +75,7 @@ const commandFlags = {
   push: { values: ['--locale', '--branch', '--format'], switches: ['--dry-run', '--fail-on-skipped'] },
   pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat'] },
   keys: { values: ['--search', '--branch'], switches: [] },
+  locales: { values: [], switches: [] },
   tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
   'tm-suggest': { values: ['--locale', '--source'], switches: [] },
   'ota-list': { values: [], switches: [] },
@@ -471,6 +473,25 @@ async function tmx() {
   } else process.stdout.write(bytes);
 }
 
+async function locales() {
+  const { project } = config();
+  const res = await api(`/projects/${project}`, { raw: true });
+  if (res.status !== 200) fail(`Project locales -> ${res.status}`);
+  const metadata = await res.json().catch(() => null);
+  const validCode = code => typeof code === 'string' && !!code.trim() && !/[\u0000-\u001f\u007f-\u009f]/.test(code);
+  const invalid = () => fail('API returned invalid project locale metadata');
+  const requestedId = decodeURIComponent(project);
+  const uuidShape = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  // PostgreSQL serializes UUIDs in lowercase even when supplied in uppercase.
+  const matchesProject = metadata?.id === requestedId || (uuidShape.test(requestedId) &&
+    typeof metadata?.id === 'string' && metadata.id.toLowerCase() === requestedId.toLowerCase());
+  if (!matchesProject || !validCode(metadata.baseLocale) ||
+      !Array.isArray(metadata.locales) || !metadata.locales.every(row => validCode(row?.code))) invalid();
+  const codes = metadata.locales.map(row => row.code);
+  if (new Set(codes).size !== codes.length || !codes.includes(metadata.baseLocale)) invalid();
+  console.log(JSON.stringify({baseLocale:metadata.baseLocale,locales:codes.sort()},null,2));
+}
+
 async function keys() {
   const search = opt('search');
   const { project } = config();
@@ -527,10 +548,11 @@ const usage = `open-locale <command>
   tm-suggest --locale <target> --source <text>  look up project-wide saved memory as JSON
   tmx --locale <target> [-o file] [--no-clobber]  export project-wide translation memory (TMX 1.4)
   keys [--search term]                   list keys
+  locales                                list project locale codes and base locale as JSON
   imports [--limit N]                    list recent import runs (newest first, API caps at 50)
   docs                                   print the OpenAPI docs URL
 options: push/pull/keys/ota-pull accept [--branch name] to scope the read or write to a
-  branch (default: main); imports, ota-list, tm-suggest and tmx are not branch-scoped
+  branch (default: main); imports, locales, ota-list, tm-suggest and tmx are not branch-scoped
 exit codes: 0 = success (bundle entries with no matching locale are skipped and listed
   on stderr; skips alone keep exit 0 unless --fail-on-skipped is set);
   1 = any failed key or locale (or skipped bundle entry with --fail-on-skipped), details on stderr`;
@@ -540,6 +562,7 @@ if (cmd === 'docs') { const { url } = config(); console.log(`${url}/api/openapi.
 if (cmd === 'push') await push();
 else if (cmd === 'pull') await pull();
 else if (cmd === 'keys') await keys();
+else if (cmd === 'locales') await locales();
 else if (cmd === 'tmx') await tmx();
 else if (cmd === 'ota-list') await otaList();
 else if (cmd === 'ota-pull') await otaPull();
