@@ -1,5 +1,6 @@
 import { readXmlAttributes } from './xml-attributes';
 import { hasUnresolvableEntity } from './xml-entities';
+import { hasDirectXmlRecords } from './xml-record-boundaries';
 
 // Undefined means truly absent; null means present but outside the lexical subset.
 // Attributes are checked as lexical XML text; their values are not interpreted.
@@ -8,7 +9,7 @@ export function readXmlTextElement(body: string, name: 'source' | 'target' | 'va
   const starts = body.matchAll(new RegExp(`<${name}(?=[ \\t\\r\\n/>]|$)`, 'g'));
   const start = starts.next().value;
   if (!start) return undefined;
-  if (!starts.next().done) return null;
+  if (!starts.next().done || !hasDirectXmlRecords(body, name)) return null;
   const opening = new RegExp(`<${name}([^<>]*)>`, 'y');
   opening.lastIndex = start.index;
   const match = opening.exec(body);

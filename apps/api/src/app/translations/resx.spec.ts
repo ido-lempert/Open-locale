@@ -144,6 +144,15 @@ describe('RESX (.NET) interchange', () => {
     }
   });
 
+  it('does not read wrapped text as the resource value', () => {
+    for (const wrapper of ['comment', 'extension']) {
+      expect(parseResx(`<root><data name="k"><${wrapper}><value>Not a resource value</value></${wrapper}></data></root>`))
+        .toEqual({ rows: [], rejected: 1 });
+    }
+    expect(parseResx('<root><data name="k"><comment>&lt;value&gt; is a note</comment><value> saved </value></data></root>'))
+      .toEqual({ rows: [['k', ' saved ']], rejected: 0 });
+  });
+
   it('accepts a single attributed value or a self-closing empty value', () => {
     const text = `<root><data name="spaces"><value xml:space = 'preserve'>  padded  </value></data><data name="empty"><value /></data></root>`;
     expect(parseResx(text)).toEqual({ rows: [['spaces', '  padded  '], ['empty', '']], rejected: 0 });

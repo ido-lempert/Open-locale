@@ -4617,7 +4617,9 @@ importer does not merge translations across file sections.
 RESX imports accept flat string resources directly under `<root>`. A
 `<data>` element inside another wrapper rejects the file instead of importing
 it or partially saving other rows. XLIFF likewise rejects file, body or
-translation-unit elements nested behind unsupported extra wrappers.
+translation-unit elements nested behind unsupported extra wrappers. The
+text fields must also be direct children of their records: `<value>` in a
+RESX resource and `<source>` and `<target>` in an XLIFF unit.
 
 Plain-text XLIFF and RESX imports accept ordinary XML spaces, tabs, and line
 breaks before the closing `>` on supported unit and text tags. This does not

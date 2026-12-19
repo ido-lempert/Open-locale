@@ -142,6 +142,16 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('rejects wrapped source and target elements rather than lifting or skipping them', () => {
+    for (const trans of ['<extension><source>Source</source></extension><target>Wrong</target>',
+      '<source>Source</source><extension><target>Wrong</target></extension>', '<extension><source/></extension>']) {
+      expect(parseXliff(`<xliff><trans-unit id="k">${trans}</trans-unit></xliff>`))
+        .toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    expect(parseXliff('<xliff><trans-unit id="k"><source>s</source><target>&lt;extension&gt;</target></trans-unit></xliff>'))
+      .toEqual({ rows: [['k', '<extension>']], rejected: 0, skipped: 0 });
+  });
+
   it('uses the exact id attribute with either quote style and XML spacing', () => {
     const doc = `<xliff><trans-unit id = 'cart&#46;items' resname="ignored"><source>Source</source><target>Items</target></trans-unit></xliff>`;
     expect(parseXliff(doc)).toEqual({ rows: [['cart.items', 'Items']], rejected: 0, skipped: 0 });

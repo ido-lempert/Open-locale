@@ -687,6 +687,14 @@ try {
   check('XLIFF nested units reject preview and import without changes or history', xlNestedPreview.status === 400 &&
     xlNestedWrite.status === 400 && JSON.stringify(await emptySourceExport()) === JSON.stringify(xlBeforeNested) &&
     JSON.stringify(xlAfterNestedRuns.json) === JSON.stringify(xlBeforeNestedRuns.json));
+  const xlWrappedTarget = {xliff:'<xliff><trans-unit id="xliff.eol"><source>Source</source>' +
+    '<extension><target>Must not replace the saved value</target></extension></trans-unit></xliff>'};
+  const xlWrappedPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:xlWrappedTarget});
+  const xlWrappedWrite = await call(`${P}/import/he`, {token:at, method:'POST', body:xlWrappedTarget});
+  const xlWrappedRuns = await call(`${P}/imports`, {token:at});
+  check('XLIFF wrapped target rejects preview and import without changes or history', xlWrappedPreview.status === 400 &&
+    xlWrappedWrite.status === 400 && JSON.stringify(await emptySourceExport()) === JSON.stringify(xlBeforeNested) &&
+    JSON.stringify(xlWrappedRuns.json) === JSON.stringify(xlBeforeNestedRuns.json));
   const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlGroup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><group id="g"><trans-unit id="xliff.grouped"><source>s</source><target>should not land</target></trans-unit></group></body></file></xliff>' } });
   const xlAfterGroup = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
@@ -1416,6 +1424,14 @@ try {
     nestedResxPreview.status === 400 && nestedResxImport.status === 400 &&
     JSON.stringify(afterNestedResx.json) === JSON.stringify(resxCommentAfter) &&
     JSON.stringify(afterNestedRuns.json) === JSON.stringify(beforeNestedRuns.json));
+  const wrappedResxValue = '<root><data name="real"><comment><value>Not the resource value</value></comment></data></root>';
+  const resxWrappedPreview = await call(`${resxCommentBase}/import/en?dryRun=true`, {token:at, method:'POST', body:{resx:wrappedResxValue}});
+  const resxWrappedWrite = await call(`${resxCommentBase}/import/en`, {token:at, method:'POST', body:{resx:wrappedResxValue}});
+  const resxWrappedValues = await call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+  const resxWrappedRuns = await call(`${resxCommentBase}/imports`, {token:at});
+  check('RESX wrapped value rejects preview and import without changes or history', resxWrappedPreview.status === 400 &&
+    resxWrappedWrite.status === 400 && JSON.stringify(resxWrappedValues.json) === JSON.stringify(resxCommentAfter) &&
+    JSON.stringify(resxWrappedRuns.json) === JSON.stringify(beforeNestedRuns.json));
   const quotedResult = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: quotedResx } });
   const quotedValues = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
   check('RESX import accepts a single-quoted name with XML spacing and keeps value bytes', quotedResult.status === 201 && quotedValues['quoted.key'] === '  Exact & text  ');
