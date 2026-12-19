@@ -19,7 +19,7 @@ export function trackXmlRecordBoundaries(text: string, name: 'trans-unit' | 'dat
 
 // Check that a lexical extractor cannot pull named records out of a wrapper.
 // This tracks delimiters only; it never reads schemas or resolves anything.
-export function hasDirectXmlRecords(body: string, recordName: string): boolean {
+export function hasDirectXmlRecords(body: string, ...recordNames: string[]): boolean {
   const stack: string[] = [];
   const tokens = /<\?[^<>]*?\?>|<(\/?)([A-Za-z_][\w.:-]*)(?=[ \t\r\n/>])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/g;
   let end = 0;
@@ -31,7 +31,7 @@ export function hasDirectXmlRecords(body: string, recordName: string): boolean {
     if (close) {
       if (!/^[ \t\r\n]*$/.test(tail) || stack.pop() !== name) return false;
     } else {
-      if (name === recordName && stack.length !== 0) return false;
+      if (stack.length !== 0 && recordNames.includes(name)) return false;
       if (!tail.endsWith('/')) stack.push(name);
     }
   }

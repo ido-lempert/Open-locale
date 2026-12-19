@@ -4629,6 +4629,10 @@ XLIFF exports use the saved base-language text from the same branch as
 `<source>` and the chosen locale as `<target>`. A missing base translation
 leaves `<source>` empty. The file still lists keys with a saved target only.
 
+Android imports read `<string>` and `<plurals>` only as direct children of
+`<resources>`. A wrapped string or plural rejects the file before any rows
+are saved.
+
 An Android `strings.xml` upload treats a self-closing `<string name="key"/>`
 like an explicit empty string, not a skipped entry. Preview before importing if
 you are unsure which saved strings the file will clear. Plain string names

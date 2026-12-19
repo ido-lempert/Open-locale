@@ -108,6 +108,16 @@ describe('Android resource document boundaries', () => {
     });
   });
 
+  it('does not read strings or plurals nested in a non-resource wrapper', () => {
+    const valid = '<string name="kept">Text</string>';
+    for (const nested of ['<string name="label">wrong</string>', '<plurals name="count"><item quantity="other">Many</item></plurals>']) {
+      expect(parseAndroidXml(`<resources>${valid}<extension>${nested}</extension></resources>`))
+        .toEqual({ rows: [], plurals: [], rejected: 1 });
+    }
+    expect(parseAndroidXml(`<resources><color name="ignored">#fff</color>${valid}</resources>`))
+      .toEqual({ rows: [['kept', 'Text']], plurals: [], rejected: 0 });
+  });
+
   it('requires a complete resources element before extracting strings or plurals', () => {
     const item = '<string name="label">text</string>';
     for (const xml of [`<resources>${item}`, `<other><resources>${item}</resources></other>`,

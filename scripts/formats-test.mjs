@@ -356,6 +356,16 @@ try {
     previewStrayEnd.status === 400 && importStrayEnd.status === 400 &&
     JSON.stringify(afterStrayEnd.json) === JSON.stringify(afterTruncatedAndroid.json) && afterStrayEndRuns.status === 200 &&
     JSON.stringify(afterStrayEndRuns.json) === JSON.stringify(afterTruncatedAndroidRuns.json));
+  const androidHiddenRecord = {xml:'<resources><string name="android.unicode">Do not replace</string>' +
+    '<extension><plurals name="android.wrapped"><item quantity="other">Do not add</item></plurals></extension></resources>'};
+  const previewHiddenAndroid = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:androidHiddenRecord});
+  const importHiddenAndroid = await call(`${P}/import/he`, {token:at, method:'POST', body:androidHiddenRecord});
+  const afterHiddenAndroid = await call(`${P}/export/he?flat=true`, {token:at});
+  const afterHiddenAndroidRuns = await call(`${P}/imports`, {token:at});
+  check('Android wrapped resources reject preview and import without changing values or history',
+    previewHiddenAndroid.status === 400 && importHiddenAndroid.status === 400 &&
+    JSON.stringify(afterHiddenAndroid.json) === JSON.stringify(afterTruncatedAndroid.json) &&
+    JSON.stringify(afterHiddenAndroidRuns.json) === JSON.stringify(afterTruncatedAndroidRuns.json));
   const emptyRootAndroid = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xml: '<resources/>' } });
   check('Android preview accepts a self-closing resources root with no strings', emptyRootAndroid.status === 201 &&
     emptyRootAndroid.json?.dryRun === true && emptyRootAndroid.json?.keysCreated === 0 && emptyRootAndroid.json?.translationsUpserted === 0);

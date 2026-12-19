@@ -10,7 +10,7 @@
 
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
-import { trackXmlRecordBoundaries } from './xml-record-boundaries';
+import { hasDirectXmlRecords, trackXmlRecordBoundaries } from './xml-record-boundaries';
 import { decodeXmlElementText, decodeXmlEntities, escapeXmlAttribute, escapeXmlText, isXmlChar } from './xml-entities';
 
 // Canonical CLDR category order for deterministic output.
@@ -149,6 +149,7 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   }
   const boundaryErrors = Number(!stringBoundaries.allConsumed()) + Number(!pluralBoundaries.allConsumed());
   if (boundaryErrors) return { rows: [], plurals: [], rejected: rejected + boundaryErrors };
+  if (!hasDirectXmlRecords(text, 'string', 'plurals')) return { rows: [], plurals: [], rejected: rejected + 1 };
   // String arrays are outside this subset and must not be silently dropped.
   rejected += (text.match(/<string-array[ \t\r\n/>]/g) ?? []).length;
   return { rows, plurals, rejected };
