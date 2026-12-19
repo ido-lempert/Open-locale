@@ -90,7 +90,7 @@ try {
   const rejected = await deniedPreview;
   await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.error')?.textContent.includes('plain-text XLIFF 1.2'));
   check('real XLIFF 2.0 preview gets fixed actionable guidance and does not change keys or import runs', rejected.status() === 400 &&
-    await page.$eval('.error', e => e.textContent.includes('at most one file section') && !e.textContent.includes('element(s) rejected')) &&
+    await page.$eval('.error', e => e.textContent.includes('one target locale') && !e.textContent.includes('element(s) rejected')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore && (await call(`${P}/imports`, null, token)).length === xliffRuns);
   await page.$eval('.error', e => e.scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: '/downloads/editor-xliff-preview-error-desktop.png' });
@@ -103,6 +103,21 @@ try {
   check('corrected single-section 1.2 preview shows one proposed update without changing the stored text', await page.$eval('.notice', e =>
     e.textContent.includes('would create 0 keys, update 1 translation, 0 unchanged')) && !(await page.$('.error')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore);
+
+  const multiXlf = '<xliff version="1.2"><file target-language="en"><body>' +
+    '<trans-unit id="alpha"><source>Source</source><target>Replacement</target></trans-unit></body></file>' +
+    '<file target-language="en"><body><trans-unit id="multi.browser"><source>Source</source><target>New translation</target></trans-unit></body></file></xliff>';
+  await pickXliff(multiXlf);
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') &&
+    document.querySelector('.notice')?.textContent.includes('would create 1 key, update 2 translations'));
+  check('real browser previews updates from both same-locale XLIFF sections without writing',
+    !await page.$('.error') && JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore);
+  for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]) {
+    await page.setViewport({width,height});
+    await page.$eval('.notice',el=>el.scrollIntoView({block:'center'}));
+    await page.screenshot({path:`/downloads/editor-xliff-multifile-preview-${size}.png`});
+  }
+  await page.setViewport({width:1280,height:900});
 
   const xlfSkipText = '<xliff version="1.2"><file><body><trans-unit id="alpha"><source>Only source</source></trans-unit>' +
     '<trans-unit id="xliff.protected" translate="no"><source>Source</source><target>Do not write</target></trans-unit>' +

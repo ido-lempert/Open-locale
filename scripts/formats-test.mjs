@@ -1734,9 +1734,24 @@ try {
   const previewTwoFiles = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: twoFiles });
   const importTwoFiles = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: twoFiles });
   const afterTwoFiles = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
-  check('XLIFF refuses multiple file sections before any write under the requested locale', previewTwoFiles.status === 400 && importTwoFiles.status === 400 &&
-    String(importTwoFiles.json.message).includes('at most one file section') && beforeTwoFiles.real === 'ok' &&
+  check('XLIFF refuses conflicting file-section locales before any write', previewTwoFiles.status === 400 && importTwoFiles.status === 400 &&
+    String(importTwoFiles.json.message).includes('file target-language does not match') && beforeTwoFiles.real === 'ok' &&
     JSON.stringify(beforeTwoFiles) === JSON.stringify(afterTwoFiles));
+
+  const sameLocaleXlf = (id,value) => `<file target-language="en"><body><trans-unit id="${id}"><source>s</source><target>${value}</target></trans-unit></body></file>`;
+  const multipleXlf = {xliff:`<xliff>${sameLocaleXlf('multi.first','First')}${sameLocaleXlf('multi.second','Second')}</xliff>`};
+  const multiPreview = await call(`${xliffCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:multipleXlf});
+  const multiBeforeWrite = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  const multiWrite = await call(`${xliffCommentBase}/import/en`,{token:at,method:'POST',body:multipleXlf});
+  const multiStored = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  check('XLIFF preview and import support multiple same-locale file sections',
+    [multiPreview,multiWrite].every(r=>r.status===201&&r.json?.translationsUpserted===2) && !multiBeforeWrite['multi.first'] &&
+    multiStored['multi.first']==='First' && multiStored['multi.second']==='Second');
+  const duplicateMulti = {xliff:`<xliff>${sameLocaleXlf('multi.first','Do not overwrite')}${sameLocaleXlf('multi.firs&#116;','Duplicate')}</xliff>`};
+  const duplicateRejected = await call(`${xliffCommentBase}/import/en`,{token:at,method:'POST',body:duplicateMulti});
+  const afterDuplicateMulti = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  check('XLIFF rejects duplicate decoded ids across file sections before changing translations',
+    duplicateRejected.status===400&&JSON.stringify(afterDuplicateMulti)===JSON.stringify(multiStored));
 
   const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {

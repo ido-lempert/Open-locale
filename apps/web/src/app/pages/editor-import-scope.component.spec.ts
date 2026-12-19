@@ -51,7 +51,7 @@ describe('single-file import captured scope',()=>{
    c.onFormatPick('xliff');
    await c.previewFile(event(Promise.resolve('<xliff version="2.0"></xliff>'),'input.xlf'));
    expect(c.error()).toContain('plain-text XLIFF 1.2');
-   expect(c.error()).toContain('one file section');
+   expect(c.error()).toContain('one target locale');
    expect(c.error()).not.toContain('PRIVATE');
    expect(c.notice()).toBe('');
    expect(api.listKeys).not.toHaveBeenCalled();

@@ -1,4 +1,4 @@
-// XLIFF 1.2 interchange. Subset: one <file>, flat <trans-unit> entries with
+// XLIFF 1.2 interchange. Subset: same-locale <file> sections and flat <trans-unit> entries with
 // <source> and <target>; the trans-unit id is the key. No <group> nesting,
 // no inline markup (<g>, <x/>, <mrk>, <bpt>/<ept>), no <alt-trans> or
 // <seg-source>: those constructs are rejected, never silently dropped. CDATA
@@ -63,6 +63,28 @@ function unwrapUnitContainer(text: string, tag: 'file' | 'body') {
   return attrs ? { text: wrapper[2] ?? '', attrs } : null;
 }
 
+function readFileSections(text: string) {
+  const start = /<file(?=[ \t\r\n/>]|$)/g;
+  if (!start.exec(text) || !start.exec(text)) {
+    const legacy = unwrapUnitContainer(text, 'file');
+    return legacy ? [legacy] : null;
+  }
+  if (!hasDirectXmlRecords(text, 'file')) return null;
+  const boundaries = trackXmlRecordBoundaries(text, 'file');
+  const sections: { text: string; attrs: ReadonlyMap<string, string> }[] = [];
+  const betweenFiles = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*$/;
+  let end = 0;
+  for (const match of text.matchAll(/<file(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/file[ \t\r\n]*>)/g)) {
+    if (!betweenFiles.test(text.slice(end, match.index))) return null;
+    const attrs = readXmlAttributes(match[1]);
+    if (!attrs) return null;
+    boundaries.consume(match[2] !== undefined);
+    sections.push({text: match[2] ?? '', attrs});
+    end = match.index + match[0].length;
+  }
+  return sections.length > 1 && boundaries.allConsumed() && betweenFiles.test(text.slice(end)) ? sections : null;
+}
+
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
   rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target';
 } {
@@ -104,50 +126,59 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     // Nested group structure anywhere in the file is unsupported.
     return { rows, rejected: 1, skipped: 0 };
   }
-  const file = unwrapUnitContainer(text, 'file');
-  if (!file) return { rows, rejected: 1, skipped: 0 };
-  const targetLanguage = file.attrs?.get('target-language');
-  if (targetLanguage !== undefined && expectedTargetLanguage !== undefined &&
-      xmlUnescape(targetLanguage).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
-    return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: 'file' };
+  const files = readFileSections(text);
+  if (!files) return { rows, rejected: 1, skipped: 0 };
+  let targetLocale = expectedTargetLanguage?.toLowerCase();
+  for (const file of files) {
+    const targetLanguage = file.attrs?.get('target-language');
+    if (targetLanguage === undefined) continue;
+    const declaredLocale = xmlUnescape(targetLanguage).toLowerCase();
+    if (targetLocale !== undefined && targetLocale !== declaredLocale) {
+      return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: 'file' };
+    }
+    if (files.length > 1) targetLocale ??= declaredLocale;
   }
-  const unitBody = unwrapUnitContainer(file.text, 'body');
-  if (!unitBody) return { rows, rejected: 1, skipped: 0 };
-  text = unitBody.text;
-  if (!hasDirectXmlRecords(text, 'trans-unit')) return { rows, rejected: 1, skipped: 0 };
-  const boundaries = trackXmlRecordBoundaries(text, 'trans-unit');
   const seen = new Set<string>();
-  for (const m of text.matchAll(UNIT_RE)) {
-    boundaries.consume(m[2] !== undefined);
-    const body = m[2] ?? '';
-    const attrs = readXmlAttributes(m[1]);
-    const id = attrs?.get('id');
-    if (!id) { rejected++; continue; }
-    const translate = xmlUnescape(attrs?.get('translate') ?? 'yes');
-    if (translate !== 'yes' && translate !== 'no') { rejected++; continue; }
-    const key = xmlUnescape(id);
-    if (seen.has(key)) { rejected++; continue; }
-    seen.add(key);
-    if (UNSUPPORTED_UNIT_RE.test(body)) { rejected++; continue; }
-    // Both <source/> and <source></source> are present, empty XML elements.
-    if (readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true) == null) { rejected++; continue; }
-    const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
-    if (target === undefined) {
+  for (const file of files) {
+    const unitBody = unwrapUnitContainer(file.text, 'body');
+    if (!unitBody || !hasDirectXmlRecords(unitBody.text, 'trans-unit')) return { rows: [], rejected: 1, skipped: 0 };
+    text = unitBody.text;
+    const boundaries = trackXmlRecordBoundaries(text, 'trans-unit');
+    for (const m of text.matchAll(UNIT_RE)) {
+      boundaries.consume(m[2] !== undefined);
+      const body = m[2] ?? '';
+      const attrs = readXmlAttributes(m[1]);
+      const id = attrs?.get('id');
+      if (!id) { rejected++; continue; }
+      const translate = xmlUnescape(attrs?.get('translate') ?? 'yes');
+      if (translate !== 'yes' && translate !== 'no') { rejected++; continue; }
+      const key = xmlUnescape(id);
+      if (seen.has(key)) { rejected++; continue; }
+      seen.add(key);
+      if (UNSUPPORTED_UNIT_RE.test(body)) { rejected++; continue; }
+      // Both <source/> and <source></source> are present, empty XML elements.
+      if (readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true) == null) { rejected++; continue; }
+      const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
+      if (target === undefined) {
+        if (translate === 'no') nonTranslatableSkipped++;
+        else skipped++;
+        continue;
+      }
+      if (target === null) { rejected++; continue; }
+      // Empty xml:lang makes no language assertion. Nonempty values must
+      // agree with the import locale, even if a file declaration also agrees.
+      const targetLang = target.attributes.get('xml:lang');
+      if (targetLang) {
+        const declaredTarget = xmlUnescape(targetLang).toLowerCase();
+        if (targetLocale !== undefined && targetLocale !== declaredTarget) {
+          return { rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'target' };
+        }
+        if (files.length > 1) targetLocale ??= declaredTarget;
+      }
       if (translate === 'no') nonTranslatableSkipped++;
-      else skipped++;
-      continue;
+      else rows.push([key, decodeXmlElementText(target.value)]);
     }
-    if (target === null) { rejected++; continue; }
-    // Empty xml:lang makes no language assertion. Nonempty values must
-    // agree with the import locale, even if a file declaration also agrees.
-    const targetLang = target.attributes.get('xml:lang');
-    if (targetLang && expectedTargetLanguage !== undefined &&
-        xmlUnescape(targetLang).toLowerCase() !== expectedTargetLanguage.toLowerCase()) {
-      return { rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'target' };
-    }
-    if (translate === 'no') nonTranslatableSkipped++;
-    else rows.push([key, decodeXmlElementText(target.value)]);
+    if (!boundaries.allConsumed()) return { rows: [], rejected: 1, skipped: 0 };
   }
-  if (!boundaries.allConsumed()) return { rows: [], rejected: 1, skipped: 0 };
   return { rows, rejected, skipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
 }

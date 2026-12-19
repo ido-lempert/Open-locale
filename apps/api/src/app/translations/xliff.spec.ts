@@ -213,11 +213,20 @@ describe('XLIFF 1.2 interchange', () => {
     expect(back.rows).toEqual([['a', '']]);
   });
 
-  it('rejects multiple file sections instead of flattening them into one locale', () => {
-    const english = '<file target-language="en"><body><trans-unit id="title"><source>s</source><target>Welcome</target></trans-unit></body></file>';
-    const french = '<file target-language="fr"><body><trans-unit id="subtitle"><source>s</source><target>Bonjour</target></trans-unit></body></file>';
-    expect(parseXliff(`<xliff version="1.2">${english}${french}</xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
-    expect(parseXliff(`<xliff version="1.2">${english}<!-- ${french} --></xliff>`)).toEqual({ rows: [['title', 'Welcome']], rejected: 0, skipped: 0 });
+  it('imports multiple direct file sections only when they can share one locale and key scope', () => {
+    const file = (id: string, value: string, locale = 'en') => `<file target-language="${locale}"><body><trans-unit id="${id}"><source>s</source><target>${value}</target></trans-unit></body></file>`;
+    const english = file('title','Welcome');
+    const another = file('subtitle','Help','EN');
+    const french = file('subtitle','Bonjour','fr');
+    const wrap = (body: string) => `<xliff version="1.2">${body}</xliff>`;
+    expect(parseXliff(wrap(english+another),'en')).toEqual({rows:[['title','Welcome'],['subtitle','Help']],rejected:0,skipped:0});
+    expect(parseXliff(wrap(english+french),'en')).toEqual({rows:[],rejected:1,skipped:0,targetLanguageMismatch:'file'});
+    expect(parseXliff(wrap(english+french))).toEqual({rows:[],rejected:1,skipped:0,targetLanguageMismatch:'file'});
+    expect(parseXliff(wrap(`${english}<!-- ${french} -->`))).toEqual({ rows: [['title','Welcome']], rejected:0, skipped:0 });
+    expect(parseXliff(wrap(english+file('titl&#101;','Duplicate')),'en').rejected).toBe(1);
+    for(const body of [`${english}<wrapper>${another}</wrapper>`, `${english}<trans-unit id="stray"><source>s</source><target>no</target></trans-unit>${another}`, `${english}${another.slice(0,-7)}`]) {
+      expect(parseXliff(wrap(body),'en')).toEqual({rows:[],rejected:1,skipped:0});
+    }
   });
 
   it('rejects other declared dialects instead of reporting an empty import', () => {

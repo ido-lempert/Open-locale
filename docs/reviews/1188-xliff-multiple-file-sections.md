@@ -1,0 +1,7 @@
+# 1188: Import XLIFF 1.2 files with multiple same-locale sections
+
+- Developer: Accept consecutive direct `<file>` sections, validate their locale declarations before visiting units, and share decoded unit ID tracking across the whole import. Keep legacy one-section and unwrapped inputs working.
+- Product: Preview or import a multi-file XLIFF 1.2 document for one locale without splitting it first. IDs must be unique across the whole document because the project stores one translation per key and locale. Multiple target locales still require separate imports.
+- Designer: Update the editor's recovery hint and documentation to explain the one-locale and unique-ID conditions instead of suggesting a one-file limit. Inspected desktop and mobile Chrome screenshots: the combined preview-only count wraps without clipping.
+- Security: Reject mixed locale declarations, duplicate decoded IDs, nested sections, and units outside the file sections before any write. Section names are not used as paths and no external files are read.
+- QA/integration: Uncached API and Angular builds, 36 XLIFF parser checks, 32 editor unit checks, 33 real Chrome/PostgreSQL checks, 667 format/API checks and five docs checks passed. Live preview counts both sections without writing; actual import saves both, while mixed locales and duplicate IDs leave saved translations intact. Using file-local uniqueness failed the targeted cross-file test; restored before final parser run. No coverage-status, Compose or worker change.

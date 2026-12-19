@@ -1658,7 +1658,7 @@ export class EditorComponent implements OnInit, OnDestroy {
         this.notice.set('');
         if (!submitted) this.error.set('File could not be parsed in the selected format. Nothing was sent.');
         else if (dryRun) {
-          const hint = fmt === 'xliff' ? ' Use a plain-text XLIFF 1.2 file with at most one file section and no extra wrappers around translation units.'
+          const hint = fmt === 'xliff' ? ' Use plain-text XLIFF 1.2 with one target locale, unique unit IDs and no extra wrappers around translation units.'
             : fmt === 'android' ? ' Put <string> and <plurals> directly inside <resources>.'
             : fmt === 'resx' ? ' Put <data> directly inside <root> and <value> directly inside <data>.'
             : '';

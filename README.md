@@ -304,7 +304,9 @@ than approximated. RESX accepts CDATA in a direct string `<value>` and XLIFF
 it in direct `<string>` values and plural `<item>` values. Exports write
 equivalent escaped XML rather than recreating CDATA. XLIFF 1.2 imports skip units
 marked `translate="no"` without changing saved values; previews and receipts count
-those separately from units with no target.
+those separately from units with no target. A single XLIFF 1.2 import can
+contain multiple direct `<file>` sections when they target the same locale and
+unit IDs are unique across the document. Import still targets one locale at a time.
 `push`, `pull` and `keys` accept `--branch <name>` to scope
 the read or write to a branch instead of main; import runs are not
 branch-scoped. `tmx` uses a target locale and is also project-wide. Omit `-o`
