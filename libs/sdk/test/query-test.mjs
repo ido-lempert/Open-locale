@@ -18,6 +18,9 @@ const client = createClient({
     if (seen.url.pathname.endsWith('/tmx')) return new Response('<tmx version="1.4"><body/></tmx>', {
       headers:{'Content-Type':'application/x-tmx+xml; charset=utf-8'},
     });
+    if (seen.url.pathname.endsWith('/csv') && seen.url.searchParams.get('mode') === 'raw') return new Response('key,value\n', {
+      headers:{'Content-Type':'text/csv; charset=utf-8','X-OpenLocale-CSV-Mode':'raw'},
+    });
     const importLocale = /\/import\/([^/]+)$/.exec(seen.url.pathname)?.[1];
     const response = seen.url.pathname.includes('/import-bundle/') ? {
       format: 'json', branch: seen.url.searchParams.get('branch') ?? 'main', imported: [], skipped: [], failedLocales: [],
@@ -281,12 +284,12 @@ pass('translation memory methods send encoded read-only requests and reject inva
 assert.equal(typeof client.io.exportBundle, 'function', 'SDK exposes the locale ZIP download helper');
 const emptyZip = new Uint8Array(22);
 new DataView(emptyZip.buffer).setUint32(0, 0x06054b50, true);
-let bundleFixture = { body: emptyZip, type: 'application/zip' };
+let bundleFixture = { body: emptyZip, type: 'application/zip', mode: 'raw' };
 let bundleCalls = 0;
 const bundleClient = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async (url, options) => {
   bundleCalls++;
   seen = {url:new URL(url), options};
-  return new Response(bundleFixture.body, {headers:{'content-type':bundleFixture.type}});
+  return new Response(bundleFixture.body, {headers:{'content-type':bundleFixture.type, ...(bundleFixture.mode ? {'X-OpenLocale-CSV-Mode':bundleFixture.mode} : {})}});
 }});
 assert.deepEqual(await bundleClient.io.exportBundle('p/a', 'csv', {branch:'branch x',mode:'raw'}), emptyZip);
 assert.equal(seen.url.pathname, '/api/projects/p%2Fa/export-bundle/csv');
@@ -335,6 +338,24 @@ pass('locale ZIP download refuses unexpected content and incomplete archive enve
   await assert.rejects(sdk.io.exportBundle('p','properties',{encoding:'latin1'}),{name:'OpenLocaleError',status:0});
   assert.equal(calls,previousCalls);
   pass('SDK properties ASCII requires the receipt for text or ZIP and checks text bytes');
+}
+
+{
+  const csv = '\uFEFFkey,value\r\nlabel,+Sample label\r\n';
+  const receipt = {'Content-Type':'text/csv; charset=utf-8','X-OpenLocale-CSV-Mode':'raw'};
+  let variant = {body:csv,headers:receipt};
+  const sdk=createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async()=>new Response(variant.body,{headers:variant.headers})});
+  assert.equal(await sdk.io.exportText('p','he','csv',{mode:'raw'}),csv);
+  variant={body:csv,headers:{'Content-Type':'text/csv'}};
+  await assert.rejects(sdk.io.exportText('p','he','csv',{mode:'raw'}),/did not confirm raw CSV/);
+  variant={body:csv,headers:{...receipt,'Content-Type':'text/html'}};
+  await assert.rejects(sdk.io.exportText('p','he','csv',{mode:'raw'}),/expected CSV text/);
+  variant={body:new Uint8Array([0xff]),headers:receipt};
+  await assert.rejects(sdk.io.exportText('p','he','csv',{mode:'raw'}),/not complete UTF-8/);
+  variant={body:emptyZip,headers:{'Content-Type':'application/zip'}};
+  assert.deepEqual(await sdk.io.exportBundle('p','csv'),emptyZip);
+  await assert.rejects(sdk.io.exportBundle('p','csv',{mode:'raw'}),/did not confirm raw CSV/);
+  pass('SDK only returns confirmed raw CSV and preserves its valid UTF-8 text exactly');
 }
 
 assert.equal(typeof client.io.importBundle, 'function', 'SDK exposes binary locale bundle import');

@@ -4623,6 +4623,8 @@ to spreadsheet-safe output. Use `{ mode: 'raw' }` with CSV only when you
 need a lossless interchange file, not for opening in a spreadsheet. The
 same CSV mode is available for one locale through
 `client.io.exportText(projectId, locale, 'csv', { branch, mode: 'raw' })`.
+Both raw SDK helpers require the server to confirm the raw representation.
+Older servers that do not send this confirmation still support default safe exports.
 
 `client.io.importBundle(projectId, 'json', zipBytes, { branch })` uploads a
 store-only ZIP (`Uint8Array`) and imports entries by locale filename. It

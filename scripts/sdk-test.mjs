@@ -1053,6 +1053,11 @@ try {
     csvSafe === csvExplicitSafe && csvSafe.includes(`${csvModeKey},'+Sample label\r\n`) &&
     csvRaw.includes(`${csvModeKey},+Sample label\r\n`) && !csvMain.includes(csvModeKey));
 
+  const sdkRawCsvBundle = Buffer.from(await observer.io.exportBundle(proj.id,'csv',{branch:'sdk-branch',mode:'raw'}));
+  const sdkSafeCsvBundle = Buffer.from(await observer.io.exportBundle(proj.id,'csv',{branch:'sdk-branch'}));
+  check('SDK confirmed raw CSV ZIP preserves the original branch text and default ZIP keeps the prefix',
+    sdkRawCsvBundle.includes(Buffer.from(`${csvModeKey},+Sample label\r\n`)) &&
+    sdkSafeCsvBundle.includes(Buffer.from(`${csvModeKey},'+Sample label\r\n`)));
   await ol.io.importEntries(proj.id,'he',{'sdk.ascii':'café 🌍'},{branch:'sdk-branch'});
   const asciiSdkText = await observer.io.exportText(proj.id,'he','properties',{branch:'sdk-branch',encoding:'ascii'});
   const utfSdkText = await observer.io.exportText(proj.id,'he','properties',{branch:'sdk-branch'});
@@ -1069,6 +1074,14 @@ try {
       response.headers.get('Access-Control-Expose-Headers')?.toLowerCase().split(/,\s*/).includes('x-openlocale-properties-encoding');
   }));
   check('SDK properties text and ZIP ASCII receipts are exposed for cross-origin reads',exposed.every(Boolean));
+  const csvExposed = await Promise.all(['/export/he/csv','/export-bundle/csv'].map(async suffix => {
+    const response = await fetch(`${API}/projects/${proj.id}${suffix}?branch=sdk-branch&mode=raw`,
+      {headers:{'X-Api-Key':observerToken,Origin:origin}});
+    await response.arrayBuffer();
+    return response.status===200 && response.headers.get('Access-Control-Allow-Origin')===origin &&
+      response.headers.get('Access-Control-Expose-Headers')?.toLowerCase().split(/,\s*/).includes('x-openlocale-csv-mode');
+  }));
+  check('SDK raw CSV mode receipts are exposed on both cross-origin response shapes',csvExposed.every(Boolean));
   const injectedLocale = 'he?branch=sdk-branch#';
   for (const [label, run] of [
     ['import write', () => ol.io.importEntries(proj.id, injectedLocale, { 'sdk.scope-probe': 'unexpected' })],

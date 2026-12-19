@@ -118,7 +118,7 @@ export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 export type TextImportFormat = 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'resx' | 'properties' | 'arb' | 'yaml';
 export type BundleExportFormat = 'json' | TextImportFormat;
 export interface TextExportOptions extends BranchOpts {
-  /** CSV only; defaults to spreadsheet-safe output. */
+  /** CSV only. Defaults to spreadsheet-safe. Raw is for interchange, requires server confirmation and is not for spreadsheet use. */
   mode?: 'safe' | 'raw';
   /** Java properties only; ascii uses Java Unicode escapes, default utf8. */
   encoding?: 'utf8' | 'ascii';

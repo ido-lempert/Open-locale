@@ -113,6 +113,12 @@ function checkPropertiesEncoding(format, encoding, path) {
   }
 }
 
+function confirmCsvMode(response, mode, path) {
+  if (mode === 'raw' && response.headers.get('X-OpenLocale-CSV-Mode') !== 'raw') {
+    throw new OpenLocaleError(response.status, 'Export did not confirm raw CSV', path);
+  }
+}
+
 function confirmPropertiesEncoding(response, encoding, path) {
   if (encoding === 'ascii' && response.headers.get('X-OpenLocale-Properties-Encoding') !== 'ascii') {
     throw new OpenLocaleError(response.status, 'Export did not confirm ASCII properties', path);
@@ -585,6 +591,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
         checkPropertiesEncoding(format, encoding, path);
         const res = await requestDownload(`${path}${branchQuery(branch, { mode, encoding })}`);
         confirmPropertiesEncoding(res, encoding, path);
+        confirmCsvMode(res, mode, path);
         const contentType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
         if (contentType !== 'application/zip') throw new OpenLocaleError(res.status, 'Bundle export did not return a ZIP response', path);
         let bytes;
@@ -599,8 +606,15 @@ export function createClient({ url, token, fetchImpl } = {}) {
         checkCsvExportMode(format, mode, path);
         checkPropertiesEncoding(format, encoding, path);
         const download = `${path}${branchQuery(branch, { mode, encoding })}`;
-        if (encoding !== 'ascii') return requestText(download);
+        if (encoding !== 'ascii' && mode !== 'raw') return requestText(download);
         const res = await requestDownload(download);
+        if (mode === 'raw') {
+          confirmCsvMode(res, mode, path);
+          const contentType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+          if (contentType !== 'text/csv') throw new OpenLocaleError(res.status, 'Raw export did not return the expected CSV text', path);
+          try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await res.arrayBuffer()); }
+          catch { throw new OpenLocaleError(res.status, 'Raw CSV export is not complete UTF-8 text', path); }
+        }
         confirmPropertiesEncoding(res, encoding, path);
         let bytes;
         try { bytes = new Uint8Array(await res.arrayBuffer()); }
