@@ -1,0 +1,7 @@
+# 1185: Import literal CDATA in XLIFF 1.2 source and target text
+
+- Developer: Share the bounded XML CDATA-to-text normalization from RESX. XLIFF allows it in direct source and target elements only, with the existing optional wrapper forms. Stored text still uses the normal escaped representation on export.
+- Product: XLIFF uploads accept literal CDATA without requiring the user to rewrite the file. Source-only units still skip rather than overwrite saved translations, and target-language restrictions still apply. Actual inline elements and grouped content are still outside the supported subset.
+- Designer: README and API docs describe the behavior. Preview counts the same saved changes as import and does not modify data. No UI change.
+- Security: Recognize CDATA before scanning tags and comments so faux markup inside it cannot become structure. Fail closed on misplaced sections, incomplete tokens and actual declarations, and do not resolve entities or use external resources.
+- QA/integration: 63 XLIFF/RESX unit checks, an uncached API build, 662 local PostgreSQL/API format checks and five docs checks passed. Live preview made no edits, the import preserved literal text, and the source-only unit kept the saved translation. Omitting line-ending normalization failed the targeted XLIFF case; the final unit suite passed with it restored. No Compose, worker or coverage-status change.

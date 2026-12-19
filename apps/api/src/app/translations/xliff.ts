@@ -1,11 +1,13 @@
 // XLIFF 1.2 interchange. Subset: one <file>, flat <trans-unit> entries with
 // <source> and <target>; the trans-unit id is the key. No <group> nesting,
 // no inline markup (<g>, <x/>, <mrk>, <bpt>/<ept>), no <alt-trans> or
-// <seg-source>: those constructs are rejected, never silently dropped.
+// <seg-source>: those constructs are rejected, never silently dropped. CDATA
+// in direct source and target elements is plain text, not inline markup.
 // Units without a <target> are untranslated and skipped (not rejected):
 // importing a source-only file must not wipe stored values.
 
 import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
+import { escapeXmlCdata } from './xml-cdata';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
@@ -67,6 +69,15 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
   const rows: [string, string][] = [];
   let rejected = 0;
   let skipped = 0;
+  const withEscapedCdata = escapeXmlCdata(text, path => {
+    let unit = 1;
+    if (path[unit] === 'file') unit++;
+    if (path[unit] === 'body') unit++;
+    return path[0] === 'xliff' && path.length === unit + 2 && path[unit] === 'trans-unit' &&
+      (path[unit + 1] === 'source' || path[unit + 1] === 'target');
+  });
+  if (withEscapedCdata === null) return { rows, rejected: 1, skipped };
+  text = withEscapedCdata;
   // Disabled units inside XML comments are not translations.
   text = text.replace(/<!--([\s\S]*?)-->/g, (_comment, body: string) => {
     if (body.includes('--') || body.endsWith('-')) rejected++;

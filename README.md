@@ -299,8 +299,9 @@ open-locale docs                                # print the OpenAPI docs URL
 
 Formats: json, csv, android, ios, stringsdict, po, pot, xliff, properties, arb, yaml, resx. Each format
 is a subset: constructs outside the subset are rejected with an error rather
-than approximated. RESX accepts CDATA in a direct string `<value>` as literal
-text; export writes the equivalent escaped XML rather than recreating CDATA.
+than approximated. RESX accepts CDATA in a direct string `<value>` and XLIFF
+1.2 accepts CDATA in direct `<source>` and `<target>` text. Exports write
+equivalent escaped XML rather than recreating CDATA.
 `push`, `pull` and `keys` accept `--branch <name>` to scope
 the read or write to a branch instead of main; import runs are not
 branch-scoped. `tmx` uses a target locale and is also project-wide. Omit `-o`

@@ -660,6 +660,19 @@ try {
   } });
   check('XLIFF LF reimport preview is unchanged after a mixed-line-ending import', lfPreview.status === 201 &&
     lfPreview.json?.translationsUpserted === 0 && lfPreview.json?.unchangedSkipped === 1);
+  const cdataXliff = '<xliff version="1.2"><file target-language="he"><body>' +
+    '<trans-unit id="xliff.cdata"><source><![CDATA[<g>literal source</g>]]></source><target><![CDATA[<&amp;\r\n</target>]]> &#13;</target></trans-unit>' +
+    '<trans-unit id="xliff.title"><source><![CDATA[not a <target>]]></source></trans-unit></body></file></xliff>';
+  const beforeCdataXliff = await emptySourceExport();
+  const cdataXliffPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{xliff:cdataXliff}});
+  const afterCdataXliffPreview = await emptySourceExport();
+  const cdataXliffWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:{xliff:cdataXliff}});
+  const afterCdataXliff = await emptySourceExport();
+  check('XLIFF CDATA preview and write preserve literal target text and skip the source-only unit',
+    cdataXliffPreview.status===201 && cdataXliffPreview.json?.translationsUpserted===1 && cdataXliffPreview.json?.untranslatedSkipped===1 &&
+    JSON.stringify(beforeCdataXliff)===JSON.stringify(afterCdataXliffPreview) && cdataXliffWrite.status===201 &&
+    cdataXliffWrite.json?.untranslatedSkipped===1 && afterCdataXliff['xliff.title']===beforeCdataXliff['xliff.title'] &&
+    afterCdataXliff['xliff.cdata']==='<&amp;\n</target> \r');
   const truncatedXliff = '<xliff version="1.2"><file><body>' +
     '<trans-unit id="xliff.incomplete"><source>Source</source><target>Do not save</target></trans-unit></body></file>';
   const beforeTruncatedXliff = await emptySourceExport();

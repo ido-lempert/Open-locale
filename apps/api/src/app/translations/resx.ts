@@ -15,7 +15,8 @@
 // whitespace is not trimmed; export uses xml:space="preserve" and refers to
 // carriage returns numerically so they round-trip.
 
-import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute, isXmlChar } from './xml-entities';
+import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
+import { escapeXmlCdata } from './xml-cdata';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
@@ -45,44 +46,11 @@ const DATA_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/data[ \t\r\n]
 const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space']);
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
 
-// Convert CDATA to equivalent escaped text only in a direct string value.
-// Tokenize first so comment text, tag-like CDATA content, and unsupported
-// declarations cannot influence the later lexical resource scan.
-function escapeResourceCdata(text: string): string | null {
-  if (!text.includes('<![CDATA[')) return text;
-  const tokens = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<\?[^<>]*?\?>|<(\/?)([A-Za-z_][\w.:-]*)(?=[ \t\r\n/>])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/g;
-  const path: string[] = [];
-  const chunks: string[] = [];
-  let end = 0;
-  for (const token of text.matchAll(tokens)) {
-    const textBefore = text.slice(end, token.index);
-    if (textBefore.includes('<')) return null;
-    chunks.push(textBefore);
-    end = token.index + token[0].length;
-    const [, cdata, close, tag, tail] = token;
-    if (cdata !== undefined) {
-      if (path.length !== 3 || path[0] !== 'root' || path[1] !== 'data' || path[2] !== 'value') return null;
-      for (const char of cdata) if (!isXmlChar(char.codePointAt(0)!)) return null;
-      chunks.push(escapeXmlText(cdata.replace(/\r\n?/g, '\n')));
-      continue;
-    }
-    if (tag) {
-      if (close) {
-        if (!/^[ \t\r\n]*$/.test(tail) || path.pop() !== tag) return null;
-      } else if (!tail.endsWith('/')) path.push(tag);
-    }
-    chunks.push(token[0]);
-  }
-  const rest = text.slice(end);
-  if (path.length || rest.includes('<')) return null;
-  chunks.push(rest);
-  return chunks.join('');
-}
-
 export function parseResx(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
   let rejected = 0;
-  const withEscapedCdata = escapeResourceCdata(text);
+  const withEscapedCdata = escapeXmlCdata(text, path =>
+    path.length === 3 && path[0] === 'root' && path[1] === 'data' && path[2] === 'value');
   if (withEscapedCdata === null) return { rows, rejected: 1 };
   text = withEscapedCdata;
   // Disabled resources inside XML comments are not translations.

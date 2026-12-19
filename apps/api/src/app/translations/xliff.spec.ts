@@ -12,6 +12,26 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(text)).toEqual({ rows: [['k', '  first\nsecond\nthird\rfourth\r\nlast  ']], rejected: 0, skipped: 0 });
   });
 
+  it('imports CDATA in direct source and target text without interpreting literal markup or entities', () => {
+    const unit = '<trans-unit id="k"><source><![CDATA[Source <g>]]></source><target> &amp; <![CDATA[&amp;\r\n</target><group>]]> &#13;</target></trans-unit>';
+    const expected = {rows:[['k',' & &amp;\n</target><group> \r']],rejected:0,skipped:0};
+    expect(parseXliff(`<xliff>${unit}</xliff>`)).toEqual(expected);
+    expect(parseXliff(`<xliff version="1.2"><file target-language="he"><body>${unit}</body></file></xliff>`,'he')).toEqual(expected);
+    expect(parseXliff(toXliff(expected.rows.map(([key,value])=>[key,'source',value]),'en','he'),'he')).toEqual(expected);
+  });
+
+  it('keeps source-only units skipped and language checks and scope limits intact with CDATA', () => {
+    const sourceOnly = '<trans-unit id="existing"><source><![CDATA[not a <target>]]></source></trans-unit>';
+    expect(parseXliff(`<xliff>${sourceOnly}</xliff>`)).toEqual({rows:[],rejected:0,skipped:1});
+    const unit = '<trans-unit id="k"><source>s</source><target xml:lang="en"><![CDATA[literal]]></target></trans-unit>';
+    expect(parseXliff(`<xliff>${unit}</xliff>`,'he')).toEqual({rows:[],rejected:1,skipped:0,targetLanguageMismatch:'target'});
+    for (const xml of [`<xliff><group>${unit}</group></xliff>`, `<xliff><![CDATA[ignored]]>${unit}</xliff>`,
+      `<xliff><trans-unit id="k"><source>s</source><target><![CDATA[unfinished</target></trans-unit></xliff>`,
+      `<!DOCTYPE xliff><xliff>${unit}</xliff>`]) {
+      expect(parseXliff(xml)).toEqual({rows:[],rejected:1,skipped:0});
+    }
+  });
+
   it('decodes numeric character references in a single pass', () => {
     const doc = (id: string, t: string) => `<xliff><trans-unit id="${id}"><source>s</source><target>${t}</target></trans-unit></xliff>`;
     expect(parseXliff(doc('k&#x41;', 'a&#65;&#x20AC;&#10;b&#x1F600;'))).toEqual({ rows: [['kA', 'aA\u20ac\nb\u{1F600}']], rejected: 0, skipped: 0 });
