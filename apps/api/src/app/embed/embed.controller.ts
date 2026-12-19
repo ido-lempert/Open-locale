@@ -431,6 +431,8 @@ const FRAME_JS = `(() => {
       (localePaused ? '' : '<p class="muted" id="conn">' + esc(connectionText) + '</p>') +
       (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
         '<div class="muted" role="status" id="source-refresh-status"></div></div>' : '') +
+      (!disabled && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-saved">Refresh saved translations</button>' +
+        '<div class="muted" role="status" id="saved-refresh-status"></div></div>' : '') +
       (canPrepareDraftCopy() && state.keys.length ? '<div class="draft-copy">' +
         '<button type="button" id="prepare-draft-copy" aria-controls="draft-copy-panel" aria-expanded="false" hidden>Prepare draft copy</button>' +
         '<div class="draft-copy-panel" id="draft-copy-panel" hidden></div></div>' : '') +
@@ -527,6 +529,65 @@ const FRAME_JS = `(() => {
         if (refreshSource.isConnected) status.textContent = 'Could not refresh source text. Showing the previous source text.';
       } finally {
         if (refreshSource.isConnected) refreshSource.disabled = false;
+      }
+    });
+    const refreshSaved = document.getElementById('refresh-saved');
+    if (refreshSaved) refreshSaved.addEventListener('click', async () => {
+      if (!refreshSaved.isConnected || refreshSaved.disabled || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+      const status = document.getElementById('saved-refresh-status');
+      const hadFocus = document.activeElement === refreshSaved;
+      const startingIdentities = new Map(state.keys.map(key => [key.id, state.identities[key.id]]));
+      refreshSaved.disabled = true;
+      status.textContent = 'Checking saved translations…';
+      try {
+        if (!(await revalidate()) || !refreshSaved.isConnected) return;
+        const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
+        if (!refreshSaved.isConnected || state.withdrawn || !(await revalidate()) || !refreshSaved.isConnected || state.withdrawn) return;
+        const byId = new Map(keys.map(key => [key.id, key]));
+        if (state.keys.some(key => byId.get(key.id)?.name !== key.name)) {
+          status.textContent = 'Loaded keys changed. Showing the previous translations. Copy any unsaved drafts before reloading.';
+          return;
+        }
+        const rows = new Map([...root.querySelectorAll('li[data-key-id]')].map(row => [row.dataset.keyId, row]));
+        let kept = 0;
+        for (const key of state.keys) {
+          const row = rows.get(key.id);
+          const field = row?.querySelector('textarea');
+          // A completed save or Use latest replaces the identity object even
+          // when its text is equal. An older refresh must not override it.
+          if (!field || state.saving.has(key.id) || state.identities[key.id] !== startingIdentities.get(key.id) ||
+              Object.hasOwn(state.drafts, key.id) || row.querySelector('.conflict') || readTranslationValue(field) !== field.defaultValue) {
+            kept++;
+            continue;
+          }
+          const saved = tFor(byId.get(key.id));
+          const value = saved?.value ?? '';
+          const version = saved?.version ?? 0;
+          const rowId = saved?.rowId ?? null;
+          const baseline = state.identities[key.id];
+          if (value !== field.defaultValue || version !== baseline?.version || rowId !== baseline?.rowId || row.dataset.missing !== String(!saved)) {
+            if (value !== field.defaultValue) setTranslationValue(field, value);
+            rememberTranslation(key, saved?.value ?? null, version, rowId);
+            row.dataset.missing = String(!saved);
+            clearUndoDiscard(key.id);
+            const rowStatus = row.querySelector('.st');
+            rowStatus.textContent = '';
+            rowStatus.className = 'muted st';
+            refreshDraftActions(row);
+          }
+        }
+        filterKeys();
+        const count = state.keys.length - kept;
+        status.textContent = (count === 0 ? 'No loaded keys were refreshed.' : 'Refreshed ' + count + (count === 1 ? ' loaded key.' : ' loaded keys.')) +
+          (kept ? ' Left ' + kept + (kept === 1 ? ' row' : ' rows') + ' with local work unchanged.' : '') +
+          ' No translations were saved.' + (byId.size > state.keys.length ? ' New keys are available. Copy any unsaved drafts before reloading.' : '');
+      } catch {
+        if (refreshSaved.isConnected) status.textContent = 'Could not refresh saved translations. Showing the previous translations.';
+      } finally {
+        if (refreshSaved.isConnected) {
+          refreshSaved.disabled = false;
+          if (hadFocus && document.hasFocus() && document.activeElement === document.body) refreshSaved.focus({ preventScroll: true });
+        }
       }
     });
     const undoDiscard = document.getElementById('undo-discard');

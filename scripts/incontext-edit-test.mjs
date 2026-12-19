@@ -1126,9 +1126,84 @@ try {
       !await copyFrame.$('#draft-copy-text') && await copyFrame.$eval('#prepare-draft-copy',el=>document.activeElement===el) &&
       await copyFrame.$eval(`${targetSearchRow} textarea`,el=>el.value==='Newer draft text'));
     page.off('request',watchCopies);
-    await call(`/projects/${targetSearchProject}`,{jwt,method:'PATCH',body:{embedOrigins:[]}});
-    await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
-    await copyFrame.waitForSelector('#withdrawn');
+    const refreshSaved = await copyFrame.$('#refresh-saved');
+    check('the unlocked in-context frame offers a read-only saved translation refresh',!!refreshSaved);
+    if (refreshSaved) {
+      await copyFrame.click(`${targetSearchRow} .discard`);
+      const newSavedTarget = 'Refreshed saved translation';
+      await call(`/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:newSavedTarget}});
+      await call(`/projects/${targetSearchProject}/keys/${copyKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:'Changed subtitle on server'}});
+      const queryCopyFrame = query=>copyFrame.$eval('#key-filter',(el,value)=>{
+        el.value=value; el.dispatchEvent(new Event('input',{bubbles:true}));
+      },query);
+      await queryCopyFrame('refreshed saved translation');
+      let savedRefreshReads=0, savedRefreshWrites=0;
+      const watchRefreshSaved = req=>{
+        if(!req.url().startsWith(`${API}/projects/${targetSearchProject}/`)) return;
+        if(req.url().includes('/keys?') && req.method()==='GET') savedRefreshReads++;
+        if(req.method()!=='GET') savedRefreshWrites++;
+      };
+      page.on('request',watchRefreshSaved);
+      await copyFrame.focus('#refresh-saved');
+      await page.keyboard.press('Enter');
+      await copyFrame.waitForFunction(()=>document.querySelector('#saved-refresh-status')?.textContent.includes('No translations were saved.'),{timeout:8000});
+      check('saved refresh rechecks the active search and updates only clean rows while preserving a hidden draft and its baseline',
+        savedRefreshReads===1 && savedRefreshWrites===0 && await copyFrame.$eval(targetSearchRow,(row,value)=>!row.hidden && row.querySelector('textarea').value===value,newSavedTarget) &&
+        await copyFrame.$eval(copySubtitle,row=>row.hidden && row.querySelector('textarea').value==='' && row.querySelector('textarea').defaultValue==='Saved subtitle to clear') &&
+        await copyFrame.$eval('#saved-refresh-status',el=>el.textContent.includes('Left 1 row with local work unchanged.')) &&
+        await copyFrame.$eval('#refresh-saved',el=>document.activeElement===el));
+      page.off('request',watchRefreshSaved);
+      await queryCopyFrame('');
+      await copyHost.screenshot({path:join(SHOTS,'frame-refresh-saved-translations.png')});
+      const oldTargetRows = (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json;
+      let heldRefresh;
+      const delayTargetRead = req=>{
+        if(!heldRefresh && req.method()==='GET' && req.url().startsWith(`${API}/projects/${targetSearchProject}/keys?`)) {heldRefresh=req;return;}
+        req.continue();
+      };
+      await page.setRequestInterception(true);
+      page.on('request',delayTargetRead);
+      await copyFrame.click('#refresh-saved');
+      for(let n=0;n<60&&!heldRefresh;n++) await new Promise(r=>setTimeout(r,25));
+      if(!heldRefresh) throw new Error('Saved-refresh key read did not start');
+      await changeDraft(targetSearchRow,'Saved while the refresh was pending');
+      await copyFrame.click(`${targetSearchRow} .save`);
+      await copyFrame.waitForFunction(sel=>document.querySelector(sel+' .st')?.textContent==='Saved',{timeout:8000},targetSearchRow);
+      await heldRefresh.respond({status:200,contentType:'application/json',body:JSON.stringify(oldTargetRows)});
+      await copyFrame.waitForFunction(()=>document.querySelector('#saved-refresh-status')?.textContent.includes('No translations were saved.'),{timeout:8000});
+      page.off('request',delayTargetRead);
+      await page.setRequestInterception(false);
+      check('an older refresh response never replaces a translation saved while the read was pending',
+        await copyFrame.$eval(`${targetSearchRow} textarea`,el=>el.value==='Saved while the refresh was pending' && el.defaultValue===el.value) &&
+        (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json.find(k=>k.id===targetSearchKey)?.translations.some(t=>t.localeCode==='he' && t.value==='Saved while the refresh was pending'));
+      await copyHost.evaluate(frame=>{frame.width='360';});
+      await page.setViewport({width:390,height:760});
+      await copyHost.screenshot({path:join(SHOTS,'frame-refresh-saved-mobile.png')});
+      await page.setViewport({width:1100,height:800});
+      await copyHost.evaluate(frame=>{frame.width='560';});
+      const displayedBeforeRevocation = await copyFrame.$eval(`${targetSearchRow} textarea`,el=>el.value);
+      await call(`/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:'Fresh but no longer allowed'}});
+      const readBeforeRevocation = (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json;
+      heldRefresh = null;
+      await page.setRequestInterception(true);
+      page.on('request',delayTargetRead);
+      await copyFrame.click('#refresh-saved');
+      for(let n=0;n<60&&!heldRefresh;n++) await new Promise(r=>setTimeout(r,25));
+      if(!heldRefresh) throw new Error('Saved-refresh key read did not start for origin revocation');
+      await call(`/projects/${targetSearchProject}`,{jwt,method:'PATCH',body:{embedOrigins:[]}});
+      await heldRefresh.respond({status:200,contentType:'application/json',body:JSON.stringify(readBeforeRevocation)});
+      await copyFrame.waitForSelector('#withdrawn');
+      page.off('request',delayTargetRead);
+      await page.setRequestInterception(false);
+      check('saved refresh rechecks the allowlist after reading before applying text',
+        !await copyFrame.$('#refresh-saved') && await copyFrame.$eval('#withdrawn',el=>el.textContent.includes('no longer allowlisted')) &&
+        await copyFrame.$eval(`${targetSearchRow} textarea`,(el,previous)=>el.value===previous,displayedBeforeRevocation) &&
+        await copyFrame.$eval(`${copySubtitle} textarea`,el=>el.value==='' && el.defaultValue==='Saved subtitle to clear'));
+    } else {
+      await call(`/projects/${targetSearchProject}`,{jwt,method:'PATCH',body:{embedOrigins:[]}});
+      await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+      await copyFrame.waitForSelector('#withdrawn');
+    }
     check('a withdrawn host does not get a draft-copy control or snapshot',!await copyFrame.$('#prepare-draft-copy') && !await copyFrame.$('#draft-copy-text'));
   }
 

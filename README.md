@@ -4833,8 +4833,13 @@ check for updates without replacing target drafts or saving anything.
 Source and target text follow their own writing direction, so a Hebrew
 target can read right-to-left while neighboring English controls stay left-to-right.
 Select a row's **Source** label to collapse or reopen its source text.
-Refreshing the source does not reopen a collapsed row. If keys were added,
-refresh updates the loaded source and tells you to reload for new keys. If a
+Refreshing the source does not reopen a collapsed row. Use **Refresh saved
+translations** to check saved text for the edit locale without reloading. It
+updates loaded keys that have no draft, conflict or active save, and updates
+search and missing results. Drafts keep their original saved baseline, so a
+later save can still report a conflict. The refresh does not save anything.
+If keys were added, refresh only updates loaded keys and tells you to reload
+for new keys. If a
 loaded key changed or was removed, the frame keeps the previous source. Copy
 any unsaved drafts before reloading.
 For a missing target with source text, **Use source as draft** fills the

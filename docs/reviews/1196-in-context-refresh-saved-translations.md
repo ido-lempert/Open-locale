@@ -1,0 +1,7 @@
+# 1196: Refresh saved translations in the in-context editor
+
+- Developer: Fetch current keys for the loaded branch and apply the edit locale to clean rows only. Refresh matches and missing-state flags. Keep baseline, draft and conflict state together, and use starting row identities to reject stale completions after an intervening save or adoption.
+- Product: Check saved translations without reloading the frame or losing work. Preserve drafts against their existing baselines so later saves can still report conflicts. Added keys require reload; if a loaded key disappears or changes name, keep the current snapshot.
+- Designer: Distinguish source refresh from saved translation refresh. Report how many rows were refreshed or kept, say no translations were saved, and restore focus only when the refresh button lost it during the request. Inspected desktop and narrow-frame screenshots.
+- Security: Use the existing authenticated, branch-scoped read. Recheck the allowlisted host and locale both before the read and before displaying the result. No host messages or write paths are added.
+- QA/integration: Uncached API build, 140 Chrome/PostgreSQL editor checks, 51 embed boundary checks and five docs checks passed. The stale-response mutation failed exactly the concurrent-save test; restored and reran the editor suite. An independent fixture verifies origin withdrawal during a held read. Coverage row 26 stays partial. No worker or Compose change.
