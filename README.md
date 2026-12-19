@@ -284,6 +284,7 @@ open-locale push <file.zip> [--format f] [--fail-on-skipped] # import a bundle (
 open-locale pull --locale he [--format f] [-o file]   # export one locale
 open-locale pull --all [--format f] -o bundle.zip     # export every locale as one zip
 open-locale keys [--search term]                # list keys
+open-locale tmx --locale he -o memory.tmx --no-clobber  # export project-wide translation memory
 open-locale imports [--limit N]                 # audit recent import runs (newest first)
 open-locale docs                                # print the OpenAPI docs URL
 ```
@@ -292,7 +293,9 @@ Formats: json, csv, android, ios, stringsdict, po, pot, xliff, properties, arb, 
 is a subset: constructs outside the subset are rejected with an error rather
 than approximated. `push`, `pull` and `keys` accept `--branch <name>` to scope
 the read or write to a branch instead of main; import runs are not
-branch-scoped.
+branch-scoped. `tmx` uses a target locale and is also project-wide. Omit `-o`
+to write the TMX bytes to stdout. `--no-clobber` requires `-o` and protects an
+existing file. The command is read-only and never publishes or imports memory.
 
 Before saving a bundle, `pull --all` checks the basic ZIP structure expected
 from this server. It does not check entry contents or checksums; bundle import

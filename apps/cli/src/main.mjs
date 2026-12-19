@@ -8,6 +8,7 @@
 //   open-locale pull --locale he [--format f] [-o file]   json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx
 //   open-locale pull --all [--format f] -o <file.zip>     export every locale as one store-only zip
 //   open-locale keys [--search term]             list keys; every command accepts --branch <name>
+//   open-locale tmx --locale he [-o file]       export project-wide translation memory
 //   open-locale imports [--limit N]              audit recent import runs
 //
 // Config: OPENLOCALE_URL (default http://localhost:3000), OPENLOCALE_TOKEN,
@@ -69,6 +70,7 @@ const commandFlags = {
   push: { values: ['--locale', '--branch', '--format'], switches: ['--dry-run', '--fail-on-skipped'] },
   pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat'] },
   keys: { values: ['--search', '--branch'], switches: [] },
+  tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
   imports: { values: ['--limit', '--branch'], switches: [] },
   docs: { values: [], switches: [] },
 };
@@ -339,6 +341,33 @@ async function pull() {
   else process.stdout.write(bytes);
 }
 
+async function tmx() {
+  const locale = opt('locale');
+  const out = opt('o');
+  const noClobber = args.includes('--no-clobber');
+  if (!locale) fail('tmx needs --locale <target code>');
+  if (noClobber && !out) fail('--no-clobber needs -o <file>');
+  if (noClobber && existsSync(out)) fail('output file already exists; choose a new path to keep the existing file');
+  const { project } = config();
+  const res = await api(`/projects/${project}/tm/${pathSegment(locale, 'locale')}/tmx`, { raw: true });
+  if (res.status === 422) fail('TMX export blocked: saved memory contains characters not allowed in XML 1.0');
+  if (!res.ok) fail(`TMX export -> ${res.status}`);
+  const invalid = () => fail('API returned an invalid TMX download; check the server URL and try again');
+  const mimeType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+  if (mimeType !== 'application/x-tmx+xml') invalid();
+  const bytes = await readExport(res);
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { invalid(); }
+  // Check only the envelope, then write the unchanged response bytes.
+  if (!/^[ \t\r\n]*(?:<\?xml[ \t\r\n][^<>]*?\?>[ \t\r\n]*)?<tmx[ \t\r\n]+version=(["'])1\.4\1[ \t\r\n]*>/.test(text) ||
+      !/<\/tmx[ \t\r\n]*>[ \t\r\n]*$/.test(text)) invalid();
+  if (out) {
+    writeExport(out, bytes, noClobber);
+    console.log(`wrote ${vis(out)} (${vis(locale)}, project-wide TMX)`);
+  } else process.stdout.write(bytes);
+}
+
 async function keys() {
   const search = opt('search');
   const { project } = config();
@@ -388,11 +417,12 @@ const usage = `open-locale <command>
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
   pull --locale <code> --flat           export single-locale JSON with literal dotted keys
   pull with -o and --no-clobber         refuse to overwrite an existing file
+  tmx --locale <target> [-o file] [--no-clobber]  export project-wide translation memory (TMX 1.4)
   keys [--search term]                   list keys
   imports [--limit N]                    list recent import runs (newest first, API caps at 50)
   docs                                   print the OpenAPI docs URL
 options: push/pull/keys accept [--branch name] to scope the read or write to a
-  branch (default: main); imports are not branch-scoped
+  branch (default: main); imports and tmx are not branch-scoped
 exit codes: 0 = success (bundle entries with no matching locale are skipped and listed
   on stderr; skips alone keep exit 0 unless --fail-on-skipped is set);
   1 = any failed key or locale (or skipped bundle entry with --fail-on-skipped), details on stderr`;
@@ -402,5 +432,6 @@ if (cmd === 'docs') { const { url } = config(); console.log(`${url}/api/openapi.
 if (cmd === 'push') await push();
 else if (cmd === 'pull') await pull();
 else if (cmd === 'keys') await keys();
+else if (cmd === 'tmx') await tmx();
 else if (cmd === 'imports') await imports();
 else fail(`unknown command: ${cmd}\n${usage}`);

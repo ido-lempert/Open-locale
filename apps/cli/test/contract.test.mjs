@@ -430,6 +430,43 @@ test('unknown or out-of-scope arguments never turn a preview into an upload', as
   assert.deepEqual(requests, []);
 });
 
+test('tmx exports only the selected project-wide target locale and keeps bytes unchanged', async (t) => {
+  const body = '<?xml version="1.0" encoding="UTF-8"?>\n<tmx version="1.4"><body><tu><tuv xml:lang="he"><seg>שלום&#13;</seg></tuv></tu></body></tmx>\n';
+  const {run,read,write,requests} = await fixture(t, () => ({status:200,body,headers:{'Content-Type':'application/x-tmx+xml; charset=utf-8'}}));
+  assert.deepEqual(await run(['tmx','--locale','he']), {code:0,stdout:body,stderr:''});
+  assert.equal(requests[0].path,'/api/projects/env-project/tm/he/tmx');
+  assert.equal(requests[0].method,'GET');
+  assert.equal(requests[0].body,'');
+  assert.equal(requests[0].key,'env');
+  assert.equal((await run(['tmx','--locale','he','-o','memory.tmx','--no-clobber'])).code,0);
+  assert.equal(await read('memory.tmx'),body);
+  await write('already.tmx','retained');
+  assertFailure(await run(['tmx','--locale','he','-o','already.tmx','--no-clobber']),/already exists/);
+  assert.equal(await read('already.tmx'),'retained');
+  for(const args of [[],['--locale','he','--branch','other'],['--locale','he','--all'],['--locale','he','--no-clobber']]) {
+    assertFailure(await run(['tmx',...args]),/needs --locale|not supported|needs -o/);
+  }
+  assert.equal(requests.length,2);
+});
+
+test('tmx rejects invalid success responses and blocked exports before writing', async (t) => {
+  let reply;
+  const {run,read,write} = await fixture(t, () => reply);
+  await write('memory.tmx','retained');
+  for (const [status,type,body,message] of [
+    [200,'text/html','<html>sign in</html>',/invalid TMX/],
+    [200,'application/x-tmx+xml','<tmx version="1.4"><body/>',/invalid TMX/],
+    [200,'application/x-tmx+xml',Buffer.from([0xff]),/invalid TMX/],
+    [422,'application/json','{"message":"PRIVATE"}',/XML 1.0/],
+  ]) {
+    reply={status,body,headers:{'Content-Type':type}};
+    const failed=await run(['tmx','--locale','he','-o','memory.tmx']);
+    assertFailure(failed,message);
+    assert(!failed.stderr.includes('PRIVATE'));
+    assert.equal(await read('memory.tmx'),'retained');
+  }
+});
+
 test('pull --no-clobber preserves existing files for single and bundle exports', async (t) => {
   const { run, read, write, requests } = await fixture(t, () => ({ status: 200, body: '{"export":"fixture"}' }));
   await write('existing.json', 'local work');
