@@ -209,6 +209,18 @@ try {
     flatBranch.status === 0 && flattened?.['app.title'] === 'ענף' && !Object.hasOwn(flattened, 'app') && nestedBranch?.app?.title === 'ענף');
   const flatMain = cli(['pull', '--locale', 'he', '--flat'], workDir);
   check('CLI flat stdout remains clean JSON and defaults to main', flatMain.status === 0 && JSON.parse(flatMain.out)['app.title'] === 'ראשי');
+  const fallbackBranch = 'cli-prefix-exports';
+  const fallbackScope = await call(`/projects/${proj.json.id}/branches`,{jwt,method:'POST',body:{name:fallbackBranch}});
+  const fallbackSeed = await call(`/projects/${proj.json.id}/import/he?branch=${fallbackBranch}`,{jwt,method:'POST',
+    body:{entries:{'cli.prefix':'plain root','cli.prefix.child':'literal child'}}});
+  const fallbackPull = cli(['pull','--locale','he','--branch',fallbackBranch,'-o','prefix-export.json'],workDir);
+  const fallbackServed = await fetch(`${API}/projects/${proj.json.id}/export/he?branch=${fallbackBranch}`,{headers:{'X-Api-Key':tok.json.token}});
+  const fallbackBytes = Buffer.from(await fallbackServed.arrayBuffer());
+  const fallbackData = fallbackServed.ok ? JSON.parse(fallbackBytes.toString()) : {};
+  check('default JSON CLI pull preserves exact flat fallback bytes for prefix-colliding keys',
+    fallbackScope.status===201 && fallbackSeed.status===201 && fallbackPull.status===0 && fallbackServed.ok &&
+    fallbackData['cli.prefix']==='plain root' && fallbackData['cli.prefix.child']==='literal child' &&
+    readFileSync(join(workDir,'prefix-export.json')).equals(fallbackBytes));
   // Bundle push --branch routes every locale import to the named branch.
   const pushZipBr = cli(['push', 'bundle.zip', '--branch', 'cli-br'], workDir);
   const brHe = (await call(`/projects/${proj.json.id}/export/he?flat=true&branch=cli-br`, { jwt })).json;

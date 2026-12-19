@@ -809,6 +809,24 @@ test('pull refuses invalid JSON before writing a file or stdout', async (t) => {
   assert.deepEqual(await run(['pull', '--locale', 'en', '--flat']), { code: 0, stdout: body, stderr: '' });
 });
 
+test('default JSON pull refuses non-string leaves and excessive depth without replacing a file', async t=>{
+  let body;
+  const {run,write,read}=await fixture(t,()=>({status:200,headers:{'Content-Type':'application/json'},body}));
+  await write('keep.json','previous translation export');
+  const deep = depth => '{"step":'.repeat(depth)+'{"final":"text"}'+'}'.repeat(depth);
+  for (const invalid of ['{"statusCode":503,"message":"unavailable"}','{"app":{"invalid":null}}',
+    '{"app":{"invalid":true}}','{"app":{"invalid":["text"]}}',deep(101)]) {
+    body=invalid;
+    assertFailure(await run(['pull','--locale','en','-o','keep.json']),/invalid JSON export/);
+    assert.equal(await read('keep.json'),'previous translation export');
+  }
+  for(const valid of ['{}','\uFEFF{ "app": { "__proto__": "text", "greeting": "שלום" }}\r\n',
+    '{"app":"root", "app.title":"literal fallback"}',deep(100)]) {
+    body=valid;
+    assert.deepEqual(await run(['pull','--locale','en']),{code:0,stdout:body,stderr:''});
+  }
+});
+
 test('bundle pull refuses an invalid ZIP footer before replacing a local file', async (t) => {
   let body;
   const { run, read, write } = await fixture(t, () => ({ status: 200, body }));

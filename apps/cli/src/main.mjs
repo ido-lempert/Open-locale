@@ -295,14 +295,26 @@ function validateBundleEnvelope(bytes) {
       bytes.readUInt32LE(0) !== 0x04034b50 || bytes.readUInt32LE(directoryOffset) !== 0x02014b50) invalid();
 }
 
+const isObjectMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+// Mirror the exporter's nesting limit. A complete flat fallback is also a
+// valid default response, even when some of its dotted names share a prefix.
+const MAX_JSON_EXPORT_DEPTH = 100;
+function isNestedTranslationMap(value, depth = 0) {
+  return depth <= MAX_JSON_EXPORT_DEPTH && isObjectMap(value) && Object.values(value)
+    .every(entry => typeof entry === 'string' || isNestedTranslationMap(entry, depth + 1));
+}
+
 function validateJsonExport(bytes, flat) {
   const invalid = () => fail('API returned an invalid JSON export; check the server URL and try again');
   let value;
   try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
   catch { invalid(); }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid();
+  if (!isObjectMap(value)) invalid();
   if (flat && Object.values(value).some(entry => typeof entry !== 'string')) {
     fail('API returned an invalid JSON export: expected a flat map of strings');
+  }
+  if (!flat && !isNestedTranslationMap(value)) {
+    fail('API returned an invalid JSON export: expected string values and at most 100 levels of objects');
   }
 }
 
@@ -351,7 +363,6 @@ async function pull() {
   else process.stdout.write(bytes);
 }
 
-const isObjectMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const pluralCategories = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
 const isOtaPluralPayload = payload => payload === null || (isObjectMap(payload) && Object.values(payload).every(forms =>
   isObjectMap(forms) && Object.hasOwn(forms, 'other') &&

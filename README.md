@@ -347,7 +347,9 @@ does not follow API redirects.
 Use `open-locale pull --locale he --flat` for a single-locale JSON object
 with literal dotted keys, such as `{"home.title":"Title"}`. It works with
 `--branch` and `-o`. Without `--flat`, single-locale JSON keeps the API's normal
-nested export behavior. JSON bundles already contain flat JSON, so leave
+nested export behavior. The CLI checks that JSON exports have string values
+and are no deeper than the server limit before writing the original bytes.
+JSON bundles already contain flat JSON, so leave
 `--flat` off when using `--all`. The flag is not available for other formats.
 
 A `push --dry-run` result is reported as a preview only if the server returns
