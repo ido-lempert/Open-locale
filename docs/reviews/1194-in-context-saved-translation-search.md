@@ -1,0 +1,7 @@
+# 1194: Find loaded saved translations in the in-context editor
+
+- Developer: Match case-insensitively against the key, displayed source, or confirmed edit-locale baseline. Update matches when a save commits or the editor explicitly adopts the latest server value. Do not filter on draft text.
+- Product: Find wording without knowing its key. Scope the feature to text already loaded for this branch and locale; no network search or automatic discovery on the host. When a save would hide a newer draft, clear search while preserving independent filters where possible.
+- Designer: Label the search fields and explain when a save removes a match. Preserve keyboard focus if a row disappears, and keep an active newer draft visible. Inspected desktop search and the 360px-wide embedded frame's keep-draft message.
+- Security: Match only inside the frame, not in the host or message protocol. Do not start any request for search. Keep the allowlisted-origin and optimistic write checks, and do not match saved target text while the frame is locked or editing is withdrawn.
+- QA/integration: An uncached API build, 128 Chrome/PostgreSQL editor checks, 51 Chrome/PostgreSQL embed boundary checks and five docs checks passed. Saving and adopting a server conflict value refresh the filter and keyboard focus. Disabling keep-draft behavior failed exactly the targeted test; restored and reran the full editor suite. Coverage row 26 remains partial. No worker or Compose change.

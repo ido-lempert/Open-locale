@@ -973,6 +973,99 @@ try {
     page.off('request', recordBranchRefresh);
   }
 
+  // Find by already loaded saved translations, without sending search text to the host or API.
+  const targetSearchProject = (await call('/projects',{jwt,method:'POST',body:{name:'Translation search demo',slug:`target-search-${Date.now()}`,baseLocale:'en',locales:['en','he']}})).json.id;
+  const targetSearchKey = (await call(`/projects/${targetSearchProject}/keys`,{jwt,method:'POST',body:{name:'menu.title'}})).json.id;
+  await call(`/projects/${targetSearchProject}`,{jwt,method:'PATCH',body:{embedOrigins:[HOST1]}});
+  for (const [locale,value] of [['en','Original source'],['he','Saved target phrase 😀']]) {
+    await call(`/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`,{jwt,method:'PUT',body:{locale,value}});
+  }
+  await page.goto(`${HOST1}/?pid=${targetSearchProject}&fq=${encodeURIComponent('?locale=he')}`,{waitUntil:'networkidle0'});
+  const targetSearchFrame = page.frames().find(f=>f.url().includes(`/embed/projects/${targetSearchProject}`));
+  const targetSearchRow = `li[data-key-id="${targetSearchKey}"]`;
+  await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+  await targetSearchFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
+  const targetQuery = query=>targetSearchFrame.$eval('#key-filter',(el,value)=>{
+    el.value=value; el.dispatchEvent(new Event('input',{bubbles:true}));
+  },query);
+  let targetSearchRequests = 0;
+  const recordTargetSearch = req=>{if(req.url().startsWith(API)) targetSearchRequests++;};
+  page.on('request',recordTargetSearch);
+  await targetQuery('DRAFT ONLY');
+  await targetSearchFrame.$eval(`${targetSearchRow} textarea`,el=>{
+    el.value='Draft only phrase'; el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await targetQuery('DRAFT ONLY');
+  check('saved-translation search does not index local unsaved draft text', await targetSearchFrame.$eval(targetSearchRow,row=>row.hidden));
+  await targetQuery('  TARGET PHRASE  ');
+  const foundSavedTarget = await targetSearchFrame.$eval(targetSearchRow,row=>!row.hidden && row.querySelector('textarea').value==='Draft only phrase');
+  check('search matches the loaded saved target without a network request or exposing target text to the host',foundSavedTarget && targetSearchRequests===0 &&
+    await page.evaluate(()=>!JSON.stringify(window.__received).includes('Saved target phrase')));
+  page.off('request',recordTargetSearch);
+  if (foundSavedTarget) {
+    await targetSearchFrame.$eval(`${targetSearchRow} .discard`,el=>el.click());
+    await targetSearchFrame.focus('#key-filter');
+    await page.screenshot({path:join(SHOTS,'frame-saved-translation-search.png')});
+    await targetSearchFrame.$eval(`${targetSearchRow} textarea`, el=>{
+      el.value='Updated target wording'; el.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await targetSearchFrame.focus(`${targetSearchRow} .save`);
+    await page.keyboard.press('Enter');
+    await targetSearchFrame.waitForFunction(sel=>document.querySelector(sel+' .st')?.textContent==='Saved',{timeout:8000},targetSearchRow);
+    check('saving an edit refreshes the search, explains the removed match and restores keyboard focus',
+      await targetSearchFrame.$eval(targetSearchRow,row=>row.hidden) &&
+      await targetSearchFrame.$eval('#key-filter-status',el=>el.textContent.includes('Saved. Search no longer matches')) &&
+      await targetSearchFrame.$eval('#key-filter',el=>document.activeElement===el));
+    await targetQuery('updated target');
+    check('the updated saved text is searchable without reloading the frame',await targetSearchFrame.$eval(targetSearchRow,row=>!row.hidden));
+    await targetSearchFrame.$eval(`${targetSearchRow} textarea`,el=>{
+      el.value='Another saved phrase'; el.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    let heldSearchWrite;
+    const holdSearchWrite = req=>{
+      if(req.method()==='PUT' && req.url()===`${API}/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`) {heldSearchWrite=req;return;}
+      req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request',holdSearchWrite);
+    await targetSearchFrame.click('#draft-filter');
+    await targetSearchFrame.click(`${targetSearchRow} .save`);
+    for(let n=0;n<60&&!heldSearchWrite;n++) await new Promise(r=>setTimeout(r,25));
+    if(!heldSearchWrite) throw new Error('Target search save did not start');
+    await targetSearchFrame.type(`${targetSearchRow} textarea`,' plus newer edits');
+    await heldSearchWrite.continue();
+    await page.waitForNetworkIdle({idleTime:500});
+    page.off('request',holdSearchWrite);
+    await page.setRequestInterception(false);
+    check('saved-target search clears only its own query when a newer draft would otherwise disappear',
+      await targetSearchFrame.$eval(targetSearchRow,row=>!row.hidden && row.querySelector('textarea').value==='Another saved phrase plus newer edits' &&
+        row.querySelector('textarea').defaultValue==='Another saved phrase' && row.querySelector('textarea')===document.activeElement) &&
+      await targetSearchFrame.$eval('#draft-filter',el=>el.getAttribute('aria-pressed')==='true') &&
+      await targetSearchFrame.$eval('#key-filter',el=>el.value==='') &&
+      await targetSearchFrame.$eval('#key-filter-status',el=>el.textContent.includes('keep your newer draft visible')));
+    const frameHost = await page.$('#ol');
+    await frameHost.evaluate(el=>{el.width='360';});
+    await page.setViewport({width:390,height:760});
+    await frameHost.screenshot({path:join(SHOTS,'frame-target-search-newer-draft.png')});
+    await page.setViewport({width:1100,height:800});
+    await frameHost.evaluate(el=>{el.width='560';});
+    await targetQuery('another saved');
+    await call(`/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:'Fresh server text'}});
+    await targetSearchFrame.click(`${targetSearchRow} .save`);
+    await targetSearchFrame.waitForSelector(`${targetSearchRow} .use-latest`,{visible:true});
+    await targetSearchFrame.focus(`${targetSearchRow} .use-latest`);
+    await page.keyboard.press('Enter');
+    check('using latest refreshes saved text search and moves focus if the row no longer matches',
+      await targetSearchFrame.$eval(targetSearchRow,row=>row.hidden && row.querySelector('textarea').defaultValue==='Fresh server text') &&
+      await targetSearchFrame.$eval('#key-filter-status',el=>el.textContent.includes('Loaded latest. Search no longer matches')) &&
+      await targetSearchFrame.$eval('#draft-filter',el=>document.activeElement===el));
+    await targetSearchFrame.click('#draft-filter');
+    await targetQuery('fresh server');
+    check('a confirmed conflict baseline participates in search without saving the discarded draft',
+      await targetSearchFrame.$eval(targetSearchRow,row=>!row.hidden && row.querySelector('textarea').value==='Fresh server text') &&
+      (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json[0].translations.some(t=>t.localeCode==='he' && t.value==='Fresh server text'));
+  }
+
   // ---- Part D: denied host (origin not on the allowlist) ----
   const HOST2 = 'http://127.0.0.1:4902';
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });

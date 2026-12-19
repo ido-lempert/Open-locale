@@ -309,11 +309,24 @@ const FRAME_JS = `(() => {
     const others = (key.translations || []).filter(t => t.localeCode !== state.editLocale);
     key.translations = value == null ? others : others.concat([{ localeCode: state.editLocale, value, version, rowId }]);
   };
+  const activeQuery = () => state.keyFilter.trim().toLowerCase();
+  const matchesKeyText = (row, query) => {
+    if (!query || row.querySelector('code').textContent.toLowerCase().includes(query)) return true;
+    const source = row.querySelector('.source-value[data-has-text="true"]');
+    if (source?.textContent.toLowerCase().includes(query)) return true;
+    // defaultValue is the confirmed baseline; value can contain a local draft.
+    return !state.withdrawn && (!isEmbedded || state.parentOrigin) &&
+      row.querySelector('textarea').defaultValue.toLowerCase().includes(query);
+  };
+  const focusActiveFilter = () => {
+    const fallback = state.missingOnly ? 'missing-filter' : state.draftsOnly ? 'draft-filter' : 'key-filter';
+    document.getElementById(fallback)?.focus({ preventScroll: true });
+  };
   const filterKeys = (note = '') => {
     const rows = root.querySelectorAll('li[data-key-id]');
     const status = document.getElementById('key-filter-status');
     if (!status) return;
-    const query = state.keyFilter.trim().toLowerCase();
+    const query = activeQuery();
     const reset = document.getElementById('clear-filters');
     const resetHidden = !(query || state.draftsOnly || state.missingOnly);
     const resetHadFocus = document.activeElement === reset;
@@ -322,9 +335,7 @@ const FRAME_JS = `(() => {
     let visible = 0;
     let focusHidden = false;
     for (const row of rows) {
-      const matchesName = row.querySelector('code').textContent.toLowerCase().includes(query);
-      const source = matchesName ? null : row.querySelector('.source-value[data-has-text="true"]');
-      const matchesText = matchesName || (source && source.textContent.toLowerCase().includes(query));
+      const matchesText = matchesKeyText(row, query);
       const matchesDraft = !state.draftsOnly || Object.hasOwn(state.drafts, row.dataset.keyId);
       const matchesMissing = !state.missingOnly || row.dataset.missing === 'true';
       const hide = !matchesText || !matchesDraft || !matchesMissing;
@@ -338,10 +349,7 @@ const FRAME_JS = `(() => {
     const count = visible === 0 ? empty : visible + ' of ' + rows.length + ' keys';
     const label = note ? note + ' ' + count : count;
     if (status.textContent !== label) status.textContent = label;
-    if (focusHidden) {
-      const fallback = state.missingOnly ? 'missing-filter' : state.draftsOnly ? 'draft-filter' : 'key-filter';
-      document.getElementById(fallback).focus({ preventScroll: true });
-    }
+    if (focusHidden) focusActiveFilter();
   };
   const refreshDraftFilter = () => {
     const button = document.getElementById('draft-filter');
@@ -410,7 +418,7 @@ const FRAME_JS = `(() => {
       (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
         '<div class="muted" role="status" id="source-refresh-status"></div></div>' : '') +
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">' +
-        (showSource ? 'Find a key or source text' : 'Find a key') + '</label>' +
+        (disabled ? 'Find a key' : showSource ? 'Find a key, source text, or saved translation' : 'Find a key or saved translation') + '</label>' +
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
         '<button id="missing-filter" type="button" aria-pressed="false">Only missing</button>' +
@@ -669,14 +677,23 @@ const FRAME_JS = `(() => {
           document.getElementById('missing-filter').setAttribute('aria-pressed', 'false');
         }
         const wasVisible = !current.hidden;
+        const searchStopsMatching = wasVisible && !matchesKeyText(current, activeQuery());
+        const clearSearchForDraft = newer && searchStopsMatching;
+        if (clearSearchForDraft) {
+          state.keyFilter = '';
+          document.getElementById('key-filter').value = '';
+        }
         refreshDraftFilter();
-        if (keepNewerVisible) filterKeys('Only missing was turned off to keep your newer draft visible.');
+        if (clearSearchForDraft && keepNewerVisible) filterKeys('Search and Only missing were cleared to keep your newer draft visible.');
+        else if (clearSearchForDraft) filterKeys('Search was cleared to keep your newer draft visible.');
+        else if (keepNewerVisible) filterKeys('Only missing was turned off to keep your newer draft visible.');
+        else if (activeQuery()) filterKeys(searchStopsMatching ? 'Saved. Search no longer matches this key.' : '');
         // Disabling the focused Save button may move focus to the document
         // body. Restore a useful focus point only if this save hid its row,
         // not when someone has already moved on to another control.
         if (saveHadFocus && current === li && wasVisible && current.hidden && document.hasFocus() &&
             document.activeElement === document.body) {
-          document.getElementById(state.missingOnly ? 'missing-filter' : 'draft-filter')?.focus({ preventScroll: true });
+          focusActiveFilter();
         }
       }
     } catch (e) {
@@ -706,7 +723,9 @@ const FRAME_JS = `(() => {
           rememberTranslation(key, current, currentVersion || 0, currentRowId || null);
           li.dataset.missing = String(current == null);
           delete state.drafts[keyId];
+          const searchStopsMatching = !li.hidden && !matchesKeyText(li, activeQuery());
           refreshDraftFilter();
+          if (activeQuery()) filterKeys(searchStopsMatching ? 'Loaded latest. Search no longer matches this key.' : '');
           box.remove();
           refreshDraftActions(li);
           st.textContent = 'Loaded latest. No changes saved.'; st.className = 'muted st';

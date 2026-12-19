@@ -4848,11 +4848,14 @@ summary and Tab reaches the first choice. **Use latest**
 replaces the local draft with the server version without saving. If the row
 stays visible, activating it from the keyboard returns focus to the target.
 
-The in-context frame can filter the current branch by key name. When editing
-another locale, search also matches the loaded source text, even when its
-preview is collapsed. Refreshing the source also refreshes the search results.
-Filtering does not save or discard drafts. Selecting a key on the host page
-clears the filter if it would hide that key.
+The in-context frame can filter the current branch by key name or the loaded,
+saved translation for the edit locale. When editing another locale, search
+also matches loaded source text, even when its preview is collapsed. Using
+**Refresh source text** updates source matches. Saving or choosing **Use latest**
+updates translation matches. Search runs inside the frame, does not match unsaved
+draft text, and never writes or sends the search text to the host. If a save
+would hide a row with a newer draft, the frame clears the search and keeps the
+draft visible. Selecting a key on the host clears filters if they hide that key.
 
 If the iframe URL names a locale that is not part of the project, the
 in-context frame displays a configuration error instead of showing blank
