@@ -225,6 +225,37 @@ try {
   await page.screenshot({path:'/downloads/editor-resx-utf16-import-desktop.png'});
   await page.select('[name=ioLocale]','en');
 
+  await page.select('[name=ioFormat]','android');
+  await page.select('[name=ioLocale]','he');
+  const encodedAndroid = '<?xml version="1.0" encoding="UTF-16"?><resources><string name="android_utf16">שלום 😀</string>' +
+    '<plurals name="android_utf16_count"><item quantity="one">פריט 😀</item><item quantity="other">פריטים 😀</item></plurals></resources>';
+  let androidRequests = 0;
+  const androidObserver = req=>{if(req.method()==='POST' && req.url().includes(`/api${P}/import/he`)) androidRequests++;};
+  page.on('request',androidObserver);
+  await pickEncodedXml('previewFile',false,'strings.xml',encodedAndroid,true);
+  await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('Android XML file is not valid UTF-8 or UTF-16 with a BOM'));
+  check('Android XML invalid UTF-16 stops locally with encoding guidance',androidRequests===0 &&
+    await page.$eval('.error',e=>e.textContent.includes('Nothing was sent.')));
+  await page.setViewport({width:390,height:844});
+  await page.$eval('.error',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-android-encoding-mobile.png'});
+  await page.setViewport({width:1280,height:900});
+  await pickEncodedXml('previewFile',false,'strings.xml',encodedAndroid);
+  await page.waitForFunction(()=>document.querySelector('.notice')?.textContent.includes('would create 2 keys, update 2 translations'));
+  check('UTF-16 Android XML preview counts the string and plural without writing',androidRequests===1 &&
+    !(await call(`${P}/keys`,null,token)).some(k=>k.name.startsWith('android_utf16')));
+  await pickEncodedXml('importFile',true,'strings.xml',encodedAndroid);
+  await page.waitForSelector('[aria-label="android_utf16 in he"]');
+  const androidSaved = await call(`${P}/keys`,null,token);
+  const androidTranslation = name => androidSaved.find(k=>k.name===name)?.translations.find(t=>t.localeCode==='he');
+  check('UTF-16 Android XML import saves exact Unicode in base values and plural forms',androidRequests===2 &&
+    androidTranslation('android_utf16')?.value==='שלום 😀' && androidTranslation('android_utf16_count')?.pluralForms?.one==='פריט 😀' &&
+    androidTranslation('android_utf16_count')?.pluralForms?.other==='פריטים 😀');
+  page.off('request',androidObserver);
+  await page.$eval('[aria-label="android_utf16 in he"]',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-android-utf16-import-desktop.png'});
+  await page.select('[name=ioLocale]','en');
+
   await page.select('[name=ioFormat]', 'ios');
   const iosValue = 'שלום 😀';
   const iosFile = async (picker, little) => page.evaluate(({picker, little, iosValue})=>{

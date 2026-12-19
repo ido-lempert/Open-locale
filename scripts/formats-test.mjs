@@ -1952,6 +1952,30 @@ try {
   check('RESX ZIP rejects BOM-less and malformed UTF-16 and keeps existing values',badResx.status===201 && badResx.json.imported?.length===0 &&
     badResx.json.failedLocales?.length===2 && badResx.json.failedLocales.every(l=>l.status===400 && l.error.includes('RESX')) &&
     await readResxValue('en')==='  hello 😀  ' && await readResxValue('he')==='שלום 😀');
+  const androidEncodingKey = 'android_bundle_encoding';
+  const androidPluralKey = 'android_bundle_count';
+  const encodedAndroid = (text,count) => `<?xml version="1.0" encoding="UTF-16"?><resources><string name="${androidEncodingKey}">${text}</string>` +
+    `<plurals name="${androidPluralKey}"><item quantity="other">${count}</item></plurals></resources>`;
+  const androidPair = await importEncodingZip('android',[
+    {name:'en.xml',data:Buffer.from('\uFEFF'+encodedAndroid('Hello 😀','Many 😀'),'utf16le')},
+    {name:'he.xml',data:Buffer.from('\uFEFF'+encodedAndroid('שלום 😀','רבים 😀'),'utf16le').swap16()},
+  ]);
+  const readAndroid = async () => (await call(`${encodingBase}/keys`,{token:at})).json.filter(k=>[androidEncodingKey,androidPluralKey].includes(k.name));
+  const androidBefore = await readAndroid();
+  const androidValues = androidBefore.find(k=>k.name===androidEncodingKey)?.translations;
+  const androidForms = androidBefore.find(k=>k.name===androidPluralKey)?.translations;
+  check('Android XML ZIP accepts BOM-marked UTF-16LE and UTF-16BE for exact strings and plural text', androidPair.status===201 &&
+    androidPair.json.imported?.length===2 && androidPair.json.failedLocales?.length===0 &&
+    androidValues?.some(t=>t.localeCode==='en' && t.value==='Hello 😀') && androidValues?.some(t=>t.localeCode==='he' && t.value==='שלום 😀') &&
+    androidForms?.some(t=>t.localeCode==='en' && t.pluralForms?.other==='Many 😀') && androidForms?.some(t=>t.localeCode==='he' && t.pluralForms?.other==='רבים 😀'));
+  const badAndroid = await importEncodingZip('android',[
+    {name:'en.xml',data:Buffer.from(encodedAndroid('should not overwrite','no'),'utf16le')},
+    {name:'he.xml',data:Buffer.from([0xfe,0xff,0xd8,0x00])},
+  ]);
+  check('Android XML ZIP refuses malformed and BOM-less UTF-16 and does not change existing strings or plural forms',badAndroid.status===201 &&
+    badAndroid.json.imported?.length===0 && badAndroid.json.failedLocales?.length===2 &&
+    badAndroid.json.failedLocales.every(l=>l.status===400 && l.error.includes('Android XML')) &&
+    JSON.stringify(await readAndroid())===JSON.stringify(androidBefore));
   const wrongZip = await importEncodingZip('json', [{name:'en.json',data:Buffer.from('\uFEFF{"wrong.encoding":"no"}', 'utf16le')}]);
   check('a UTF-16 JSON ZIP entry remains invalid without writing data', wrongZip.status === 201 &&
     wrongZip.json.failedLocales?.some(l => l.locale === 'en' && l.status === 400 && /UTF-8/.test(l.error)) &&

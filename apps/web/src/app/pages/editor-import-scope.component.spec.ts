@@ -59,6 +59,20 @@ describe('single-file import captured scope',()=>{
    }
    expect(api.importPayload).not.toHaveBeenCalled();
  });
+ const androidUtf16 = '<?xml version="1.0" encoding="utf-16"?><resources><string name="title">שלום 😀</string></resources>';
+ it.each([true,false])('previews BOM-marked UTF-16 Android XML (little=%s)',async little=>{
+   const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
+   await c.previewFile(bytePick(utf16(androidUtf16,little),'strings.xml'));
+   expect(api.importPayload).toHaveBeenCalledWith('p','en',{xml:androidUtf16},'main',true);
+   expect(c.notice()).toContain('nothing imported');
+ });
+ it.each([new Uint8Array([0xfe,0xff,0xd8,0x00]),utf16(androidUtf16,true).slice(2)])('refuses malformed or BOM-less UTF-16 Android XML locally',async data=>{
+   const api={importPayload:jest.fn()},c=make(api);
+   await c.previewFile(bytePick(data,'strings.xml'));
+   expect(c.error()).toContain('Android XML file is not valid UTF-8 or UTF-16 with a BOM');
+   expect(c.error()).toContain('Nothing was sent.');
+   expect(api.importPayload).not.toHaveBeenCalled();
+ });
  it('keeps UTF-16 format conflict explicit and rejects it under the wrong format',async()=>{
    const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
    const file=()=>bytePick(utf16('"hello" = "value";',true),'locale.strings');

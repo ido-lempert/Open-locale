@@ -1,0 +1,7 @@
+# 1192: Accept BOM-marked UTF-16 Android XML imports
+
+- Developer: Route Android `.xml` imports through the existing BOM-aware, fatal decoder in the editor, CLI and store-only locale ZIP import. Parser rules, plural handling, and UTF-8 output do not change.
+- Product: Preview or import supported Android string and plural resources from BOM-marked UTF-16 in either byte order without converting the file first. This is an Open-locale import change, not a claim about what Android build tools accept.
+- Designer: The invalid-encoding message names Android XML and says nothing was sent. Inspected the desktop receipt and its Hebrew string and plural cells, plus the 390px mobile encoding message.
+- Security: Reject malformed sequences and NUL instead of decoding with replacement or guessing the order of UTF-16 without a BOM. Single-file errors stop before upload, ZIP failures are scoped by locale, existing values are preserved, and the set of supported XML constructs is unchanged.
+- QA/integration: Fresh API/Angular builds, 42 editor unit, 64 CLI, 43 Chrome/PostgreSQL, 674 formats/API and five docs checks passed. Both byte orders, read-only preview, exact Unicode in string/plural values and no extra write on invalid input are covered. Disabling the editor's Android little-endian path failed exactly the targeted check; restored and reran green. No Android SDK build, Compose run or worker change.
