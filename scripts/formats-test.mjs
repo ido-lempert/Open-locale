@@ -1512,6 +1512,32 @@ try {
       roundtrip.json.translationsUpserted === 0 && values['xml.breaks'] === originalMixedBreaks);
   }
 
+  const xmlLiteralProject = await call('/projects', {token:at,method:'POST',body:{name:'XML literal text',slug:'xml-literal-text',locales:['en']}});
+  const xmlLiteralBase = `/projects/${xmlLiteralProject.json.id}`;
+  await call(`${xmlLiteralBase}/import/en`,{token:at,method:'POST',body:{entries:{real:'saved text'}}});
+  const xmlLiteralState = async () => JSON.stringify({
+    texts:(await call(`${xmlLiteralBase}/export/en?flat=true`,{token:at})).json,
+    runs:(await call(`${xmlLiteralBase}/imports`,{token:at})).json,
+  });
+  for (const [field, text] of [
+    ['xml','<resources><string name="xml.literal.android">bad\u0001value</string></resources>'],
+    ['resx','<root><data name="xml.literal.resx"><value>bad\ufffevalue</value></data></root>'],
+    ['xliff','<xliff><trans-unit id="real"><source>Safe</source><target>bad\u000bvalue</target></trans-unit></xliff>'],
+    ['stringsdict','<plist><dict><key>xml.literal.plural</key><dict><key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>other</key><string>bad\uffffvalue</string></dict></dict></plist>'],
+  ]) {
+    const before = await xmlLiteralState();
+    const body = {[field]:text};
+    const preview = await call(`${xmlLiteralBase}/import/en?dryRun=true`,{token:at,method:'POST',body});
+    const write = await call(`${xmlLiteralBase}/import/en`,{token:at,method:'POST',body});
+    check(`${field} forbidden literal XML text rejects preview and import without changing state`,
+      [preview,write].every(r=>r.status===400&&String(r.json?.message).includes('XML 1.0')) && (await xmlLiteralState())===before);
+  }
+
+  const validXmlChars = '<xliff><trans-unit id="literal.ok"><source>Safe</source><target>\tFirst\r\nSecond 😀</target></trans-unit></xliff>';
+  const validXmlCharWrite = await call(`${xmlLiteralBase}/import/en`, {token:at,method:'POST',body:{xliff:validXmlChars}});
+  check('literal XML tabs, normalized line endings and a supplementary character still import', validXmlCharWrite.status === 201 &&
+    (await call(`${xmlLiteralBase}/export/en?flat=true`,{token:at})).json?.['literal.ok'] === '\tFirst\nSecond 😀');
+
   const paddedKey = 'padded.close';
   const paddedValue = '  saved & exact  ';
   for (const [format, text] of [

@@ -673,6 +673,14 @@ export class TranslationsService {
     return { format, branch: branch ?? 'main', imported, skipped, failedLocales };
   }
 
+  private assertXmlImportCharacters(text: string) {
+    // Validate literal XML 1.0 scalars even in discarded fields. Unicode
+    // regex mode sees a valid surrogate pair as one supplementary scalar.
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(text)) {
+      throw new BadRequestException('Invalid XML 1.0 text. Remove forbidden characters, such as control characters other than tabs or line breaks, or unpaired UTF-16 surrogate code units.');
+    }
+  }
+
   // Single parse dispatch for every import format. The write path and the
   // dry-run preview share it, so both see identical parsing and identical
   // 400 rejections, in the same order (parse errors before grant checks).
@@ -686,6 +694,7 @@ export class TranslationsService {
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.xliff != null) {
+      this.assertXmlImportCharacters(dto.xliff);
       const { rows, rejected, skipped, targetLanguageMismatch } = parseXliff(dto.xliff, locale);
       if (targetLanguageMismatch === 'file') {
         throw new BadRequestException('XLIFF file target-language does not match the import locale');
@@ -699,6 +708,7 @@ export class TranslationsService {
       return { entries: Object.fromEntries(rows), untranslatedSkipped: skipped };
     }
     if (dto.resx != null) {
+      this.assertXmlImportCharacters(dto.resx);
       const { rows, rejected } = parseResx(dto.resx);
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} RESX data row(s) rejected: a missing <root>, metadata/assembly sections, typed or binary resources, inline markup and duplicate or missing names are not supported`);
@@ -740,6 +750,7 @@ export class TranslationsService {
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.xml != null) {
+      this.assertXmlImportCharacters(dto.xml);
       const { rows, plurals, rejected } = parseAndroidXml(dto.xml);
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} unsupported or unparsable element(s) in Android XML: a missing <resources> root, string-array, DOCTYPE/entity declarations, nested markup, and plurals items with a non-CLDR quantity, duplicate quantities or inner markup are not supported`);
@@ -771,6 +782,7 @@ export class TranslationsService {
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.stringsdict != null) {
+      this.assertXmlImportCharacters(dto.stringsdict);
       const { plurals, rejected } = parseStringsdict(dto.stringsdict);
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} .stringsdict ${rejected === 1 ? 'entry' : 'entries'} rejected: a missing or malformed <plist> dictionary, non-plural or unknown dict keys, duplicate dict keys, non-string values, inner markup, unsupported plural wrappers, unresolved character references, and declarations other than the standard Apple plist header are not supported`);
