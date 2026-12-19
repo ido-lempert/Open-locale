@@ -45,6 +45,28 @@ const DATA_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/data[ \t\r\n]
 const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space']);
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
 
+// The extractor recognizes only flat string records. A separate lexical walk
+// checks that none of its possible matches live inside an ignored wrapper.
+// This tracks delimiters only; it never reads schemas or resolves anything.
+function hasFlatResourceScope(body: string): boolean {
+  const stack: string[] = [];
+  const tokens = /<\?[^<>]*?\?>|<(\/?)([A-Za-z_][\w.:-]*)(?=[ \t\r\n/>])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/g;
+  let end = 0;
+  for (const token of body.matchAll(tokens)) {
+    if (body.slice(end, token.index).includes('<')) return false;
+    end = token.index + token[0].length;
+    const [, close, name, tail] = token;
+    if (!name) continue; // Processing instructions are not resource tags.
+    if (close) {
+      if (!/^[ \t\r\n]*$/.test(tail) || stack.pop() !== name) return false;
+    } else {
+      if (name === 'data' && stack.length !== 0) return false;
+      if (!tail.endsWith('/')) stack.push(name);
+    }
+  }
+  return stack.length === 0 && !body.slice(end).includes('<');
+}
+
 export function parseResx(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
   let rejected = 0;
@@ -66,6 +88,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     return { rows, rejected: 1 };
   }
   text = document.body;
+  if (!hasFlatResourceScope(text)) return { rows, rejected: 1 };
   if (/<metadata[\s>]|<assembly[\s>]/.test(text)) {
     // <metadata> sections and assembly aliases are outside the subset.
     return { rows, rejected: 1 };

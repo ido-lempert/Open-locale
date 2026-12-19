@@ -1393,6 +1393,17 @@ try {
     JSON.stringify(afterIncompleteResx.json) === JSON.stringify(resxCommentAfter) &&
     afterIncompleteResxRuns.status === 200 && JSON.stringify(afterIncompleteResxRuns.json) === JSON.stringify(afterTruncatedRuns.json));
   const quotedResx = `<root><data name = 'quoted.key' xml:space = "preserve"><value>  Exact &amp; text  </value></data></root>`;
+  const nestedResx = '<root><data name="direct"><value>Do not partially save</value></data>' +
+    '<group><data name="nested"><value>Not a root resource</value></data></group></root>';
+  const beforeNestedRuns = await call(`${resxCommentBase}/imports`, {token:at});
+  const nestedResxPreview = await call(`${resxCommentBase}/import/en?dryRun=true`, {token:at, method:'POST', body:{resx:nestedResx}});
+  const nestedResxImport = await call(`${resxCommentBase}/import/en`, {token:at, method:'POST', body:{resx:nestedResx}});
+  const afterNestedResx = await call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+  const afterNestedRuns = await call(`${resxCommentBase}/imports`, {token:at});
+  check('nested RESX resource rejects preview and import without writes or import history',
+    nestedResxPreview.status === 400 && nestedResxImport.status === 400 &&
+    JSON.stringify(afterNestedResx.json) === JSON.stringify(resxCommentAfter) &&
+    JSON.stringify(afterNestedRuns.json) === JSON.stringify(beforeNestedRuns.json));
   const quotedResult = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: quotedResx } });
   const quotedValues = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
   check('RESX import accepts a single-quoted name with XML spacing and keeps value bytes', quotedResult.status === 201 && quotedValues['quoted.key'] === '  Exact & text  ');

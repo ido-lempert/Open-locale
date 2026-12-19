@@ -161,6 +161,16 @@ describe('RESX (.NET) interchange', () => {
     });
   });
 
+  it('does not harvest nested data as a flat RESX resource', () => {
+    const good = '<data name="good"><value>Existing text</value></data>';
+    const nested = '<data name="nested"><value>Not a root resource</value></data>';
+    for (const wrapper of ['group', 'resheader', 'xsd:schema']) {
+      expect(parseResx(`<root>${good}<${wrapper}>${nested}</${wrapper}></root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+    expect(parseResx(`<root><xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema"><xsd:element name="data"/></xsd:schema>${good}</root>`))
+      .toEqual({ rows: [['good', 'Existing text']], rejected: 0 });
+  });
+
   it('rejects duplicate names, missing values and inner markup', () => {
     const dup = `<root><data name="k"><value>1</value></data><data name="k"><value>2</value></data></root>`;
     const dupBack = parseResx(dup);

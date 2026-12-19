@@ -4614,6 +4614,10 @@ An XLIFF import accepts at most one active `<file>` section. Split multi-file
 XLIFF before importing; one upload targets one Open-locale locale, and the
 importer does not merge translations across file sections.
 
+RESX imports accept flat string resources directly under `<root>`. A
+`<data>` element inside another wrapper rejects the file instead of importing
+it or partially saving other rows.
+
 Plain-text XLIFF and RESX imports accept ordinary XML spaces, tabs, and line
 breaks before the closing `>` on supported unit and text tags. This does not
 trim any spaces inside the translation itself.
