@@ -278,9 +278,23 @@ async function readExport(response) {
   catch { fail('export download was incomplete; check the connection and try again'); }
 }
 
-// Validate the store-only layout our server writes before saving. Compare
-// the duplicated entry metadata without interpreting payloads or computing CRCs.
-function validateBundleEnvelope(bytes) {
+// ZIP uses CRC-32 (IEEE), which catches accidental corruption. It does not
+// authenticate an archive. This works on the CLI's minimum Node version (20).
+const ZIP_CRC_TABLE = Uint32Array.from({ length: 256 }, (_, byte) => {
+  let crc = byte;
+  for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  return crc >>> 0;
+});
+function zipCrc32(bytes, start, end) {
+  let crc = 0xffffffff;
+  for (let offset = start; offset < end; offset++) {
+    crc = (crc >>> 8) ^ ZIP_CRC_TABLE[(crc ^ bytes[offset]) & 0xff];
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+// Validate the store-only layout and CRCs before saving original bytes.
+function validateBundleDownload(bytes) {
   const invalid = () => fail('API returned an invalid ZIP bundle; check the server URL and try again');
   const end = bytes.length - 22;
   if (end < 0 || bytes.length > 32 * 1024 * 1024 || bytes.readUInt32LE(end) !== 0x06054b50 ||
@@ -292,10 +306,12 @@ function validateBundleEnvelope(bytes) {
   let central = directoryOffset;
   let local = 0;
   const names = new Set();
+  const entries = [];
   for (let i = 0; i < count; i++) {
     if (central + 46 > end || local + 30 > directoryOffset || bytes.readUInt32LE(central) !== 0x02014b50 ||
         bytes.readUInt32LE(local) !== 0x04034b50 || bytes.readUInt32LE(central + 42) !== local) invalid();
     const flags = bytes.readUInt16LE(central + 8);
+    const crc = bytes.readUInt32LE(central + 16);
     const size = bytes.readUInt32LE(central + 24);
     const nameLen = bytes.readUInt16LE(central + 28);
     const nextCentral = central + 46 + nameLen;
@@ -305,18 +321,24 @@ function validateBundleEnvelope(bytes) {
         bytes.readUInt16LE(central + 10) !== 0 || bytes.readUInt16LE(local + 8) !== 0 ||
         bytes.readUInt16LE(central + 30) !== 0 || bytes.readUInt16LE(central + 32) !== 0 ||
         bytes.readUInt16LE(central + 34) !== 0 || bytes.readUInt16LE(local + 28) !== 0 ||
-        bytes.readUInt16LE(local + 26) !== nameLen || bytes.readUInt32LE(local + 14) !== bytes.readUInt32LE(central + 16) ||
+        bytes.readUInt16LE(local + 26) !== nameLen || bytes.readUInt32LE(local + 14) !== crc ||
         bytes.readUInt32LE(central + 20) !== size || bytes.readUInt32LE(local + 18) !== size ||
         bytes.readUInt32LE(local + 22) !== size) invalid();
     const name = bytes.subarray(central + 46, nextCentral);
     const text = name.toString('latin1');
     if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(text) || names.has(text) ||
         !name.equals(bytes.subarray(local + 30, local + 30 + nameLen))) invalid();
+    entries.push({ start: local + 30 + nameLen, end: nextLocal, crc });
     names.add(text);
     central = nextCentral;
     local = nextLocal;
   }
   if (central !== end || local !== directoryOffset) invalid();
+  for (const entry of entries) {
+    if (zipCrc32(bytes, entry.start, entry.end) !== entry.crc) {
+      fail('API returned a ZIP bundle with an invalid entry checksum; try downloading again');
+    }
+  }
 }
 
 const isObjectMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -369,7 +391,7 @@ async function pull() {
     const res = await api(`/projects/${project}/export-bundle/${format}${branchQuery()}`, { raw: true });
     if (!res.ok) fail(`export-bundle -> ${res.status}`);
     const buf = await readExport(res);
-    validateBundleEnvelope(buf);
+    validateBundleDownload(buf);
     writeExport(out, buf, noClobber);
     console.log(`wrote ${out} (${buf.length} bytes, all locales, ${format}, store-only zip)`);
     return;

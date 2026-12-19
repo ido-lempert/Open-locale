@@ -848,12 +848,13 @@ test('bundle pull refuses an invalid ZIP footer before replacing a local file', 
 test('bundle pull rejects inconsistent store-only ZIP records before replacing a file', async t=>{
   const fixtureName=Buffer.from('he.json');
   const payload=Buffer.from('{}');
+  const payloadCrc=0xa3a6bf43; // CRC-32 of the two literal payload bytes.
   const local=Buffer.alloc(30), central=Buffer.alloc(46), footer=Buffer.alloc(22);
   const centralOffset=local.length+fixtureName.length+payload.length;
   local.writeUInt32LE(0x04034b50);local.writeUInt16LE(0x0800,6);
-  local.writeUInt32LE(payload.length,18);local.writeUInt32LE(payload.length,22);local.writeUInt16LE(fixtureName.length,26);
+  local.writeUInt32LE(payloadCrc,14);local.writeUInt32LE(payload.length,18);local.writeUInt32LE(payload.length,22);local.writeUInt16LE(fixtureName.length,26);
   central.writeUInt32LE(0x02014b50);central.writeUInt16LE(0x0800,8);
-  central.writeUInt32LE(payload.length,20);central.writeUInt32LE(payload.length,24);central.writeUInt16LE(fixtureName.length,28);
+  central.writeUInt32LE(payloadCrc,16);central.writeUInt32LE(payload.length,20);central.writeUInt32LE(payload.length,24);central.writeUInt16LE(fixtureName.length,28);
   footer.writeUInt32LE(0x06054b50);footer.writeUInt16LE(1,8);footer.writeUInt16LE(1,10);
   footer.writeUInt32LE(central.length+fixtureName.length,12);footer.writeUInt32LE(centralOffset,16);
   const archive=Buffer.concat([local,fixtureName,payload,central,fixtureName,footer]);
@@ -872,6 +873,10 @@ test('bundle pull rejects inconsistent store-only ZIP records before replacing a
     assertFailure(await run(args),/invalid ZIP bundle/);
     assert.deepEqual(await readBytes('keep.zip'),archive);
   }
+  body=Buffer.from(archive);
+  body[local.length+fixtureName.length]^=1; // Entry headers still agree; only a payload byte changed.
+  assertFailure(await run(args),/ZIP bundle.*checksum/);
+  assert.deepEqual(await readBytes('keep.zip'),archive);
 });
 
 test('preview does not claim nothing was written without a confirmed preview receipt', async (t) => {

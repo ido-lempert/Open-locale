@@ -322,8 +322,9 @@ no captured entries; `pluralForms: null` means an older release did not capture
 plural data. The CLI leaves that distinction intact.
 
 Before saving a bundle, `pull --all` checks the store-only ZIP structure and
-requires its directory and entry headers to agree. It does not recalculate
-checksums or validate translation contents; bundle import checks those separately.
+recalculates every entry CRC-32 to catch corrupt bytes. A CRC-32 is not a
+signature. The download does not validate translation content; bundle import
+checks that separately.
 
 Bundle zips are store-only, as written by `pull --all`; compressed zips are
 rejected before any write. The CLI rejects files over the API’s 40 MiB request
