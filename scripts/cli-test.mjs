@@ -130,6 +130,17 @@ try {
     cliAsciiProps.status===0 && /^[\x20-\x7e\n]+$/.test(cliAsciiProps.out) &&
     cliAsciiProps.out.includes('cli.ascii=\\u05e9\\u05dc\\u05d5\\u05dd \\ud83c\\udf0d') &&
     cliUtfProps.status===0 && cliUtfProps.out.includes('cli.ascii=שלום 🌍'));
+  const asciiBundle = cli(['pull','--all','--format','properties','--ascii','-o','ascii-properties.zip'],workDir);
+  const asciiBundlePath = join(workDir,'ascii-properties.zip');
+  const asciiBundleBytes = existsSync(asciiBundlePath) ? readFileSync(asciiBundlePath) : null;
+  const asciiBundleResp = await fetch(`${API}/projects/${proj.json.id}/export-bundle/properties?encoding=ascii`,
+    {headers:{'X-Api-Key':tok.json.token}});
+  const asciiBundleExpected = Buffer.from(await asciiBundleResp.arrayBuffer());
+  const asciiBundleRound = cli(['push','ascii-properties.zip','--format','properties'],workDir);
+  const asciiKeyAfter = await call(`/projects/${proj.json.id}/export/he?flat=true`,{jwt});
+  check('CLI ASCII properties ZIP matches the API bytes and reimports the exact Unicode value unchanged',
+    asciiBundle.status===0 && asciiBundleResp.status===200 && asciiBundleBytes?.equals(asciiBundleExpected) &&
+    asciiBundleRound.status===0 && asciiBundleRound.out.includes('he: 0 upserted') && asciiKeyAfter.json?.['cli.ascii']==='שלום 🌍');
   const badFmt = cli(['pull', '--locale', 'he', '--format', 'toml'], workDir);
   check('cli pull rejects an unknown format', badFmt.status === 1 && badFmt.out.includes('unknown format'), badFmt.out.trim());
 

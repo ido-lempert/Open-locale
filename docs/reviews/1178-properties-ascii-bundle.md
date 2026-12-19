@@ -1,0 +1,7 @@
+# 1178: Export ASCII Java properties for every locale in a bundle
+
+- Developer: Pass the same opt-in encoding as a single export to each `.properties` ZIP entry. The ZIP's local and central records and CRCs continue to describe the actual encoded bytes. The CLI checks all bounded entry payloads for ASCII before saving an opted-in archive.
+- Product: `pull --all --format properties --ascii -o locales.zip` prepares every locale for Java byte-stream readers. Default and explicit UTF-8 produce the original ZIP bytes. Bundle imports still read the exact original Unicode values and need no encoding option.
+- Designer: Help, README and OpenAPI now cover both single and bundle pulls. A server that ignores the switch and returns non-ASCII bytes produces a clear error instead of replacing the archive. No visual UI change.
+- Security: The API vets encoding after project membership and rejects repeats or encoding on other bundle formats with no attachment. The CLI validates archive structure and checksums before writing and does not dump entry data on failure.
+- QA/integration: Uncached API build, 658 local format/API checks, 60 CLI subprocess tests, 61 local CLI/API checks and five docs checks passed. The real archive matched API bytes and reimported an exact Unicode value unchanged. Bypassing only the ASCII entry guard failed the preservation test; restored before final subprocess run. No coverage, worker or Compose change.

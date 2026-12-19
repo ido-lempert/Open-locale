@@ -580,7 +580,7 @@ export class TranslationsService {
   // exporters, so text formats are byte-equal to their single-locale
   // endpoints; the json entry is the flat map pretty-printed (the flat
   // endpoint body is the same map, serialized without whitespace).
-  async exportBundle(userId: string, projectId: string, format: string, branch?: unknown, mode?: unknown): Promise<{ zip: Buffer; filename: string }> {
+  async exportBundle(userId: string, projectId: string, format: string, branch?: unknown, mode?: unknown, encoding?: unknown): Promise<{ zip: Buffer; filename: string }> {
     const exporters: Record<string, { ext: string; run: (locale: string) => Promise<string> }> = {
       json: { ext: '.json', run: async (l) => JSON.stringify(await this.exportJson(userId, projectId, l, true, branch), null, 2) + '\n' },
       // Same default as the single-locale CSV export: spreadsheet-safe.
@@ -593,7 +593,7 @@ export class TranslationsService {
       pot: { ext: '.pot', run: (l) => this.exportPot(userId, projectId, l, branch) },
       xliff: { ext: '.xlf', run: (l) => this.exportXliff(userId, projectId, l, branch) },
       resx: { ext: '.resx', run: (l) => this.exportResx(userId, projectId, l, branch) },
-      properties: { ext: '.properties', run: (l) => this.exportProperties(userId, projectId, l, branch) },
+      properties: { ext: '.properties', run: (l) => this.exportProperties(userId, projectId, l, branch, encoding) },
       arb: { ext: '.arb', run: (l) => this.exportArb(userId, projectId, l, branch) },
       yaml: { ext: '.yaml', run: (l) => this.exportYaml(userId, projectId, l, branch) },
     };
@@ -605,6 +605,9 @@ export class TranslationsService {
     }
     if (mode !== undefined && typeof mode !== 'string') {
       throw new BadRequestException('mode must be a single string');
+    }
+    if (encoding !== undefined && (format !== 'properties' || (encoding !== 'utf8' && encoding !== 'ascii'))) {
+      throw new BadRequestException('encoding must be utf8 or ascii and is only supported for properties bundles');
     }
     const locales = project.locales.map((l) => l.code).sort((a, b) => a.localeCompare(b));
     const entries = [] as { name: string; data: Buffer }[];

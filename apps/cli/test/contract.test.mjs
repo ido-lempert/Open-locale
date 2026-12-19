@@ -824,8 +824,8 @@ test('properties pull can request ASCII escaping for a single branch-scoped expo
   body='greeting=שלום\n';
   assertFailure(await run([...args,'-o','output.properties']),/did not return ASCII properties/);
   assert.equal(await read('output.properties'),payload);
-  assertFailure(await run(['pull','--locale','he','--ascii']),/only.*single-locale.*properties/);
-  assertFailure(await run(['pull','--all','--format','properties','--ascii','-o','bundle.zip']),/only.*single-locale.*properties/);
+  assertFailure(await run(['pull','--locale','he','--ascii']),/only.*properties/);
+  assertFailure(await run(['pull','--all','--format','csv','--ascii','-o','bundle.zip']),/only.*properties/);
   assert.equal(requests.length,3);
 });
 
@@ -864,10 +864,9 @@ test('bundle pull refuses an invalid ZIP footer before replacing a local file', 
   }
 });
 
-test('bundle pull rejects inconsistent store-only ZIP records before replacing a file', async t=>{
-  const fixtureName=Buffer.from('he.json');
-  const payload=Buffer.from('{}');
-  const payloadCrc=0xa3a6bf43; // CRC-32 of the two literal payload bytes.
+function storeZipFixture(name, value, payloadCrc) {
+  const fixtureName=Buffer.from(name);
+  const payload=Buffer.from(value);
   const local=Buffer.alloc(30), central=Buffer.alloc(46), footer=Buffer.alloc(22);
   const centralOffset=local.length+fixtureName.length+payload.length;
   local.writeUInt32LE(0x04034b50);local.writeUInt16LE(0x0800,6);
@@ -876,7 +875,12 @@ test('bundle pull rejects inconsistent store-only ZIP records before replacing a
   central.writeUInt32LE(payloadCrc,16);central.writeUInt32LE(payload.length,20);central.writeUInt32LE(payload.length,24);central.writeUInt16LE(fixtureName.length,28);
   footer.writeUInt32LE(0x06054b50);footer.writeUInt16LE(1,8);footer.writeUInt16LE(1,10);
   footer.writeUInt32LE(central.length+fixtureName.length,12);footer.writeUInt32LE(centralOffset,16);
-  const archive=Buffer.concat([local,fixtureName,payload,central,fixtureName,footer]);
+  return { archive:Buffer.concat([local,fixtureName,payload,central,fixtureName,footer]),
+    centralOffset,payloadStart:local.length+fixtureName.length };
+}
+
+test('bundle pull rejects inconsistent store-only ZIP records before replacing a file', async t=>{
+  const {archive,centralOffset,payloadStart}=storeZipFixture('he.json','{}',0xa3a6bf43);
   let body=archive;
   const {run,readBytes,write}=await fixture(t,()=>({status:200,body}));
   const args=['pull','--all','-o','keep.zip'];
@@ -893,9 +897,25 @@ test('bundle pull rejects inconsistent store-only ZIP records before replacing a
     assert.deepEqual(await readBytes('keep.zip'),archive);
   }
   body=Buffer.from(archive);
-  body[local.length+fixtureName.length]^=1; // Entry headers still agree; only a payload byte changed.
+  body[payloadStart]^=1; // Entry headers still agree; only a payload byte changed.
   assertFailure(await run(args),/ZIP bundle.*checksum/);
   assert.deepEqual(await readBytes('keep.zip'),archive);
+});
+
+test('properties bundle ASCII opt-in checks each entry before replacing a local archive', async t=>{
+  const ascii=storeZipFixture('he.properties','ascii=yes\n',0x9e6d5115).archive;
+  const utf8=storeZipFixture('he.properties','é=é\n',0x5531d685).archive;
+  let body=ascii;
+  const {run,readBytes,requests}=await fixture(t,()=>({status:200,body}));
+  const args=['pull','--all','--format','properties','--branch','preview','--ascii','-o','keep.zip'];
+  assert.equal((await run(args)).code,0);
+  assert.deepEqual(await readBytes('keep.zip'),ascii);
+  assert.equal(requests[0]?.path,'/api/projects/env-project/export-bundle/properties?branch=preview&encoding=ascii');
+  body=utf8;
+  assertFailure(await run(args),/did not return ASCII properties/);
+  assert.deepEqual(await readBytes('keep.zip'),ascii);
+  assert.equal((await run(args.filter(flag=>flag!=='--ascii'))).code,0);
+  assert.deepEqual(await readBytes('keep.zip'),utf8);
 });
 
 test('preview does not claim nothing was written without a confirmed preview receipt', async (t) => {

@@ -31,6 +31,9 @@ const localeExport = (summary: string, xml = false) => {
 
 const BUNDLE_FORMATS = ['json', 'csv', 'android', 'ios', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
 const bundleFormat = { name: 'format', in: 'path', required: true, description: 'Bundle format; unknown values reject 400.', schema: { type: 'string', enum: BUNDLE_FORMATS } };
+const propertiesEncodingParam = { name: 'encoding', in: 'query', required: false,
+  description: 'Java properties only. Use ascii for Java Unicode escapes instead of literal UTF-8. Single value only.',
+  schema: { type: 'string', enum: ['utf8', 'ascii'], default: 'utf8' } };
 const branchParam = { name: 'branch', in: 'query', required: false, description: 'Single branch name; empty or absent uses main.', schema: { type: 'string' } };
 const otaPluralParam = { name: 'includePluralForms', in: 'query', required: false, description: 'Include published plural forms for this locale. Older publications without captured plural forms return null. Defaults to false.', schema: { type: 'boolean', default: false } };
 const XML_ENTITIES = ' Numeric character references (&#65; / &#x41;) are decoded when they name a legal XML 1.0 character within the supported lexical subset, and are decoded in a single pass. XLIFF and RESX reject entries with unresolvable references; Android XML keeps unresolvable references as literal text.';
@@ -365,14 +368,12 @@ export const OPENAPI = {
     '/api/projects/{projectId}/export/{locale}/pot': { get: localeExport('Export a locale as a POT (gettext template) with empty msgstr values') },
     '/api/projects/{projectId}/export/{locale}/properties': { get: {
       ...localeExport('Export a locale as Java .properties'),
-      parameters: [branchParam, { name: 'encoding', in: 'query', required: false,
-        description: 'Use ascii for Java Unicode escapes instead of literal UTF-8. Single value only.',
-        schema: { type: 'string', enum: ['utf8', 'ascii'], default: 'utf8' } }],
+      parameters: [branchParam, propertiesEncodingParam],
       responses: { ...localeExport('').responses, '400': { description: 'Invalid branch or encoding query value' } },
     } },
     '/api/projects/{projectId}/export/{locale}/arb': { get: localeExport('Export a locale as Flutter ARB (plural keys with stored forms emit one ICU plural message, variable name normalized to count)') },
     '/api/projects/{projectId}/export/{locale}/yaml': { get: localeExport('Export a locale as YAML (Rails-style subset; complete flat map for dot-prefix collisions, nonempty names with empty dot segments or names beyond 100 nested map levels)') },
-    '/api/projects/{projectId}/export-bundle/{format}': { get: { ...p('Export all locales as one store-only zip (one entry per locale; same read boundary as single-locale exports). Formats: ' + BUNDLE_FORMATS.join(', '), 'import/export'), responses: { ...p('', 'import/export').responses, '422': invalidXmlExport }, parameters: [bundleFormat, branchParam, { name: 'mode', in: 'query', required: false, description: 'csv only: raw opts into the lossless CSV; default is spreadsheet-safe. Single string only.', schema: { type: 'string' } }] } },
+    '/api/projects/{projectId}/export-bundle/{format}': { get: { ...p('Export all locales as one store-only zip (one entry per locale; same read boundary as single-locale exports). Formats: ' + BUNDLE_FORMATS.join(', '), 'import/export'), responses: { ...p('', 'import/export').responses, '400': { description: 'Unsupported format, branch, mode or encoding query' }, '422': invalidXmlExport }, parameters: [bundleFormat, branchParam, propertiesEncodingParam, { name: 'mode', in: 'query', required: false, description: 'csv only: raw opts into the lossless CSV; default is spreadsheet-safe. Single string only.', schema: { type: 'string' } }] } },
     '/api/projects/{projectId}/import-bundle/{format}': { post: { ...p('Import a bundle zip (application/zip body; STORE-ONLY subset - compressed/deflated archives are rejected, not decompressed): one entry per locale, per-locale partial results with skips and failures reported; entry text must be valid UTF-8, except iOS .strings entries also accept BOM-marked UTF-16 (invalid bytes report locale400, never replacement-decoded); JSON entries require valid object roots (invalid syntax/root reports locale400). Formats: ' + BUNDLE_FORMATS.join(', '), 'import/export', true), parameters: [bundleFormat, branchParam] } },
     '/api/projects/{projectId}/import/{locale}': {
       post: {

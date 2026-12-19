@@ -117,8 +117,8 @@ export class TranslationsController {
   @Get('export-bundle/:format')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/zip')
-  async exportBundle(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('format') format: string, @Query('branch') branch: unknown, @Query('mode') mode: unknown, @Res({ passthrough: true }) res: Response) {
-    const { zip, filename } = await this.translations.exportBundle(user.userId, projectId, format, branch, mode);
+  async exportBundle(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('format') format: string, @Query('branch') branch: unknown, @Query('mode') mode: unknown, @Query('encoding') encoding: unknown, @Res({ passthrough: true }) res: Response) {
+    const { zip, filename } = await this.translations.exportBundle(user.userId, projectId, format, branch, mode, encoding);
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return new StreamableFile(zip);
   }

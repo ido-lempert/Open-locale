@@ -1405,6 +1405,19 @@ try {
   check('properties ASCII export escapes Java Unicode and explicit UTF-8 matches default', propsAsciiSeed.status===201 &&
     propsAsciiResponse.status===200 && /^[\x20-\x7e\n]+$/.test(propsAsciiText) && propsAsciiText.includes('\\ud83c\\udf0d') &&
     propsUtfResponse.status===200 && propsDefaultResponse.status===200 && await propsUtfResponse.text()===await propsDefaultResponse.text());
+  const asciiBundleUrl = `${API}${propsAsciiBase}/export-bundle/properties`;
+  const asciiBundleResponse = await fetch(`${asciiBundleUrl}?encoding=ascii`, { headers: exportHeaders });
+  const utfBundleResponse = await fetch(`${asciiBundleUrl}?encoding=utf8`, { headers: exportHeaders });
+  const defaultPropertiesBundle = await fetch(asciiBundleUrl, { headers: exportHeaders });
+  const asciiBundleEntries = asciiBundleResponse.ok ? readZip(Buffer.from(await asciiBundleResponse.arrayBuffer())) : new Map();
+  const invalidPropsBundleQuery = await fetch(`${asciiBundleUrl}?encoding=ascii&encoding=utf8`, { headers: exportHeaders });
+  const invalidOtherBundleQuery = await fetch(`${API}${propsAsciiBase}/export-bundle/json?encoding=ascii`, { headers: exportHeaders });
+  check('properties bundle ASCII entry equals single-locale ASCII and explicit UTF-8 keeps default ZIP bytes',
+    asciiBundleResponse.status===200 && asciiBundleEntries.get('en.properties')?.toString()===propsAsciiText &&
+    utfBundleResponse.status===200 && defaultPropertiesBundle.status===200 &&
+    Buffer.from(await utfBundleResponse.arrayBuffer()).equals(Buffer.from(await defaultPropertiesBundle.arrayBuffer())));
+  check('bundle rejects repeats and encoding on non-properties formats without returning an attachment',
+    [invalidPropsBundleQuery,invalidOtherBundleQuery].every(response=>response.status===400&&!response.headers.has('content-disposition')));
   const propsAsciiRound = await call(`${propsAsciiBase}/import/en`, { token: at, method: 'POST', body: { properties: propsAsciiText } });
   check('properties ASCII output reimports the exact Unicode key and value unchanged', propsAsciiRound.status===201 &&
     propsAsciiRound.json?.unchangedSkipped===1 && propsAsciiRound.json?.translationsUpserted===0);

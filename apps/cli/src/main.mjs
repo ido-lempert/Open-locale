@@ -294,7 +294,11 @@ function zipCrc32(bytes, start, end) {
 }
 
 // Validate the store-only layout and CRCs before saving original bytes.
-function validateBundleDownload(bytes) {
+function requireAsciiProperties(bytes) {
+  if (bytes.some(byte => byte > 0x7f)) fail('API did not return ASCII properties; check that the server supports --ascii');
+}
+
+function validateBundleDownload(bytes, asciiProperties = false) {
   const invalid = () => fail('API returned an invalid ZIP bundle; check the server URL and try again');
   const end = bytes.length - 22;
   if (end < 0 || bytes.length > 32 * 1024 * 1024 || bytes.readUInt32LE(end) !== 0x06054b50 ||
@@ -338,6 +342,7 @@ function validateBundleDownload(bytes) {
     if (zipCrc32(bytes, entry.start, entry.end) !== entry.crc) {
       fail('API returned a ZIP bundle with an invalid entry checksum; try downloading again');
     }
+    if (asciiProperties) requireAsciiProperties(bytes.subarray(entry.start, entry.end));
   }
 }
 
@@ -380,35 +385,35 @@ async function pull() {
   const noClobber = args.includes('--no-clobber');
   const flat = args.includes('--flat');
   const ascii = args.includes('--ascii');
-  if (ascii && (format !== 'properties' || all)) fail('--ascii is only supported for single-locale properties pull');
+  if (ascii && format !== 'properties') fail('--ascii is only supported for properties pull');
   if (flat && format !== 'json') fail('--flat is only supported for JSON pull');
   if (flat && all) fail('JSON bundles already contain flat JSON; drop --flat');
   if (noClobber && !out) fail('--no-clobber needs -o <file>');
   if (noClobber && existsSync(out)) fail('output file already exists; choose a new path to keep the existing file');
   if (!FORMATS.has(format)) fail(`unknown format ${format} (${[...FORMATS].join('|')})`);
   const { project } = config();
+  const branch = branchQuery();
+  const option = flat ? 'flat=true' : ascii ? 'encoding=ascii' : '';
+  const scope = option ? `${branch}${branch ? '&' : '?'}${option}` : branch;
   if (all) {
     if (locale) fail('pull --all exports every locale into one zip; drop --locale');
     if (!out) fail('pull --all needs -o <file.zip> (binary output)');
-    const res = await api(`/projects/${project}/export-bundle/${format}${branchQuery()}`, { raw: true });
+    const res = await api(`/projects/${project}/export-bundle/${format}${scope}`, { raw: true });
     if (!res.ok) fail(`export-bundle -> ${res.status}`);
     const buf = await readExport(res);
-    validateBundleDownload(buf);
+    validateBundleDownload(buf, ascii);
     writeExport(out, buf, noClobber);
     console.log(`wrote ${out} (${buf.length} bytes, all locales, ${format}, store-only zip)`);
     return;
   }
   if (!locale) fail('pull needs --locale <code> (or --all for a bundle zip)');
   const suffix = format === 'json' ? '' : `/${format}`;
-  const branch = branchQuery();
-  const option = flat ? 'flat=true' : ascii ? 'encoding=ascii' : '';
-  const scope = option ? `${branch}${branch ? '&' : '?'}${option}` : branch;
   const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${scope}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
   // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
   const bytes = await readExport(res);
   if (format === 'json') validateJsonExport(bytes, flat);
-  if (ascii && bytes.some(byte => byte > 0x7f)) fail('API did not return ASCII properties; check that the server supports --ascii');
+  if (ascii) requireAsciiProperties(bytes);
   if (out) { writeExport(out, bytes, noClobber); console.log(`wrote ${out} (${locale}, ${format})`); }
   else process.stdout.write(bytes);
 }
@@ -601,7 +606,7 @@ const usage = `open-locale <command>
   pull --locale <code> [--format f] [-o file]   export translations (json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx)
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
   pull --locale <code> --flat           export single-locale JSON with literal dotted keys
-  pull --locale <code> --format properties --ascii   escape non-ASCII for Java byte-stream readers
+  pull --format properties --ascii     escape Unicode for Java (single locale or --all)
   pull with -o and --no-clobber         refuse to overwrite an existing file
   ota-list                               list retained OTA publications as JSON
   ota-pull --locale <code> [--version N] [--publication-id ID] [-o file] [--no-clobber]
