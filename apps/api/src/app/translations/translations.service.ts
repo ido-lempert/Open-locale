@@ -396,8 +396,18 @@ export class TranslationsService {
     return this.exportJson(userId, projectId, locale, flat === 'true' || format === 'flat', branch);
   }
 
+  private async projectForLocaleExport(userId: string, projectId: string, locale: string) {
+    const project = await this.projects.getFor(userId, projectId);
+    // Keep missing configurations distinct from configured locales with no
+    // translations. A successful empty export can overwrite a real file.
+    if (!project.locales.some(({ code }) => code === locale)) {
+      throw new NotFoundException('Locale is not configured for this project');
+    }
+    return project;
+  }
+
   async exportJson(userId: string, projectId: string, locale: string, flat: boolean, branch?: unknown) {
-    await this.projects.getFor(userId, projectId);
+    await this.projectForLocaleExport(userId, projectId, locale);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }
@@ -421,7 +431,7 @@ export class TranslationsService {
   }
 
   async exportAndroid(userId: string, projectId: string, locale: string, branch?: unknown) {
-    await this.projects.getFor(userId, projectId);
+    await this.projectForLocaleExport(userId, projectId, locale);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }
@@ -445,7 +455,7 @@ export class TranslationsService {
   }
 
   async exportStringsdict(userId: string, projectId: string, locale: string, branch?: unknown) {
-    await this.projects.getFor(userId, projectId);
+    await this.projectForLocaleExport(userId, projectId, locale);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }
@@ -471,7 +481,7 @@ export class TranslationsService {
   }
 
   async exportPo(userId: string, projectId: string, locale: string, branch?: unknown) {
-    await this.projects.getFor(userId, projectId);
+    await this.projectForLocaleExport(userId, projectId, locale);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }
@@ -500,7 +510,7 @@ export class TranslationsService {
   }
 
   async exportXliff(userId: string, projectId: string, locale: string, branch?: unknown) {
-    const project = await this.projects.getFor(userId, projectId);
+    const project = await this.projectForLocaleExport(userId, projectId, locale);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }
@@ -531,7 +541,7 @@ export class TranslationsService {
   }
 
   async exportArb(userId: string, projectId: string, locale: string, branch?: unknown) {
-    await this.projects.getFor(userId, projectId);
+    await this.projectForLocaleExport(userId, projectId, locale);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }

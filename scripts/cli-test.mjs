@@ -345,6 +345,15 @@ try {
   const foreignLocales = cli(['locales'],outsiderDir);
   check('CLI locales does not expose project metadata to a token outside the team',
     foreignLocales.status===1 && foreignLocales.out.includes('404') && !foreignLocales.out.includes('pt-BR'));
+  const retainedPath = join(workDir,'retained-locale.json');
+  const retainedLocale = '{"seed":"keep existing export"}';
+  writeFileSync(retainedPath,retainedLocale);
+  const typoLocale = cli(['pull','--locale','HE','-o','retained-locale.json'],workDir);
+  check('CLI pull rejects an unconfigured locale instead of overwriting an existing export with an empty map',
+    typoLocale.status===1 && typoLocale.out.includes('404') && readFileSync(retainedPath,'utf8')===retainedLocale);
+  const emptyConfiguredLocale = cli(['pull','--locale','pt-BR'],workDir);
+  check('CLI pull still returns an empty map for a configured locale with no translations',
+    emptyConfiguredLocale.status===0 && emptyConfiguredLocale.out==='{}');
   const roPush = cli(['push', 'he.json', '--locale', 'he'], workDir);
   check('cli push with read-only token fails with 403 message', roPush.status === 1 && roPush.out.includes('403'), roPush.out.trim());
   const tmKey = (await call(`/projects/${proj.json.id}/keys`,{jwt,method:'POST',body:{name:'cli.tmx.fixture'}})).json;

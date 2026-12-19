@@ -307,7 +307,10 @@ with a read token and lists retained releases across branches: IDs, versions,
 locales, timestamps and translation counts, without downloading bundles.
 `locales` uses a read token to return `baseLocale` and a sorted `locales`
 array of code strings. It lists configured project locales, not the branches
-or the locales this token can edit. Use an exact code for `pull` or `push`.
+or the locales this token can edit. Use an exact code for `pull` or `push`. A
+single-locale export returns 404 if the locale is not configured, rather
+than exporting an empty file. Configured locales with no translations still
+export successfully.
 `ota-pull` downloads the latest release unless you specify `--version`. Use
 `--branch` for a non-main branch, and pass `--publication-id` from `ota-list`
 to pin the exact release even when a branch has reused a version number. The

@@ -46,6 +46,13 @@ try {
   const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
   const exportHeaders = { Authorization: `Bearer ${at}` };
   const exportPaths = ['/export/en', ...formatExports.map(f => `/export/en/${f}`), '/export-bundle/json', '/tm/he/tmx'];
+  for (const suffix of ['', ...formatExports.map(format => `/${format}`)]) {
+    const wrongLocale = await call(`${P}/export/EN${suffix}`, { token: at });
+    const denied = await call(`${P}/export/EN${suffix}`, { token: bt });
+    check(`single-locale export rejects an unconfigured exact code (${suffix || 'json'})`,
+      wrongLocale.status===404 && wrongLocale.json?.message==='Locale is not configured for this project' &&
+      denied.status===404 && denied.json?.message==='Project not found', `${wrongLocale.status}/${denied.status}`);
+  }
   const badCachePaths = [];
   for (const path of exportPaths) {
     const response = await fetch(`${API}${P}${path}`, { headers: exportHeaders });
