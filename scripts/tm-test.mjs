@@ -109,10 +109,20 @@ try {
   const k3 = (await call(`/projects/${proj.id}/keys`, { token: at, method: 'POST', body: { name: 'special.chars' } })).json;
   await put(k3.id, 'en', 'A & B <C>');
   await put(k3.id, 'he', 'say "hi" & <b>');
+  const mixedLines = (await call(`/projects/${proj.id}/keys`, {token:at,method:'POST',body:{name:'tmx.line.endings'}})).json;
+  const sourceMixed = 'First\r\nSecond\rThird &#13;';
+  const targetMixed = 'Target\rNext\nLast\r\n';
+  await put(mixedLines.id,'en',sourceMixed);
+  await put(mixedLines.id,'he',targetMixed);
   const tmxRes = await fetch(`${API}/projects/${proj.id}/tm/he/tmx`, { headers: { Authorization: `Bearer ${at}` } });
   const tmx = await tmxRes.text();
   check('TMX export: 1.4 header, srclang and a known he pair', tmxRes.status === 200 && tmx.includes('<tmx version="1.4">') && tmx.includes('srclang="en"') && tmx.includes('<tuv xml:lang="en"><seg>Welcome to the shop</seg></tuv>') && tmx.includes('<tuv xml:lang="he"><seg>ברוכים הבאים לחנות!</seg></tuv>'), tmx.split('\n').find((l) => l.includes('ברוכים')) ?? '');
   check('TMX export escapes markup and quotes in segments', tmx.includes('<seg>A &amp; B &lt;C&gt;</seg>') && tmx.includes('<seg>say "hi" &amp; &lt;b&gt;</seg>'), tmx.split('\n').find((l) => l.includes('amp')) ?? '');
+  const storedMixed = await suggest('he', sourceMixed);
+  check('TMX escapes carriage returns in the stored pair without changing actual memory text',
+    tmxRes.status === 200 && !tmx.includes('\r') && tmx.includes('<seg>First&#13;\nSecond&#13;Third &amp;#13;</seg>') &&
+    tmx.includes('<seg>Target&#13;Next\nLast&#13;\n</seg>') &&
+    storedMixed.json.suggestions[0]?.sourceText === sourceMixed && storedMixed.json.suggestions[0]?.targetText === targetMixed);
   const tmxDe = await (await fetch(`${API}/projects/${proj.id}/tm/de/tmx`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('TMX export is per-locale (de pair only)', tmxDe.includes('Willkommen im Shop') && !tmxDe.includes('ברוכים הבאים'), '');
   const tmxBase = await call(`/projects/${proj.id}/tm/en/tmx`, { token: at });
