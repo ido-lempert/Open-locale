@@ -141,6 +141,20 @@ try {
   check('CLI ASCII properties ZIP matches the API bytes and reimports the exact Unicode value unchanged',
     asciiBundle.status===0 && asciiBundleResp.status===200 && asciiBundleBytes?.equals(asciiBundleExpected) &&
     asciiBundleRound.status===0 && asciiBundleRound.out.includes('he: 0 upserted') && asciiKeyAfter.json?.['cli.ascii']==='שלום 🌍');
+  const rawCsvSeed = await call(`/projects/${proj.json.id}/import/he`,{jwt,method:'POST',body:{entries:{'cli.csv.raw':'+Sample label'}}});
+  const standardCsv = cli(['pull','--locale','he','--format','csv'],workDir);
+  const rawCsv = cli(['pull','--locale','he','--format','csv','--raw-csv','-o','raw.csv'],workDir);
+  const rawPath = join(workDir,'raw.csv');
+  const rawCsvBundle = cli(['pull','--all','--format','csv','--raw-csv','-o','raw-csv.zip'],workDir);
+  const rawCsvArchive = join(workDir,'raw-csv.zip');
+  const rawCsvBundleRes = await fetch(`${API}/projects/${proj.json.id}/export-bundle/csv?mode=raw`,{headers:{'X-Api-Key':tok.json.token}});
+  const rawCsvBundleBytes = Buffer.from(await rawCsvBundleRes.arrayBuffer());
+  check('CLI raw CSV preserves a leading plus while ordinary pulls keep spreadsheet-safe output',rawCsvSeed.status===201 &&
+    standardCsv.status===0 && standardCsv.out.includes("cli.csv.raw,'+Sample label") && rawCsv.status===0 &&
+    readFileSync(rawPath,'utf8').includes('cli.csv.raw,+Sample label'));
+  check('CLI raw CSV bundle matches API bytes and retains raw values',rawCsvBundle.status===0 && rawCsvBundleRes.status===200 &&
+    rawCsvBundleRes.headers.get('X-OpenLocale-CSV-Mode')==='raw' && readFileSync(rawCsvArchive).equals(rawCsvBundleBytes) &&
+    rawCsvBundleBytes.includes(Buffer.from('cli.csv.raw,+Sample label')));
   const badFmt = cli(['pull', '--locale', 'he', '--format', 'toml'], workDir);
   check('cli pull rejects an unknown format', badFmt.status === 1 && badFmt.out.includes('unknown format'), badFmt.out.trim());
 

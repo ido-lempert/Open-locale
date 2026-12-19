@@ -73,7 +73,7 @@ const opt = (name, dflt) => {
 
 const commandFlags = {
   push: { values: ['--locale', '--branch', '--format'], switches: ['--dry-run', '--fail-on-skipped'] },
-  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat', '--ascii'] },
+  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat', '--ascii', '--raw-csv'] },
   keys: { values: ['--search', '--branch'], switches: [] },
   locales: { values: [], switches: [] },
   tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
@@ -385,6 +385,8 @@ async function pull() {
   const noClobber = args.includes('--no-clobber');
   const flat = args.includes('--flat');
   const ascii = args.includes('--ascii');
+  const rawCsv = args.includes('--raw-csv');
+  if (rawCsv && format !== 'csv') fail('--raw-csv is only supported for CSV pull');
   if (ascii && format !== 'properties') fail('--ascii is only supported for properties pull');
   if (flat && format !== 'json') fail('--flat is only supported for JSON pull');
   if (flat && all) fail('JSON bundles already contain flat JSON; drop --flat');
@@ -393,28 +395,36 @@ async function pull() {
   if (!FORMATS.has(format)) fail(`unknown format ${format} (${[...FORMATS].join('|')})`);
   const { project } = config();
   const branch = branchQuery();
-  const option = flat ? 'flat=true' : ascii ? 'encoding=ascii' : '';
+  const option = flat ? 'flat=true' : ascii ? 'encoding=ascii' : rawCsv ? 'mode=raw' : '';
   const scope = option ? `${branch}${branch ? '&' : '?'}${option}` : branch;
+  const confirmRawCsv = res => {
+    if (rawCsv && res.headers.get('X-OpenLocale-CSV-Mode') !== 'raw') {
+      fail('API did not confirm raw CSV; check that the server supports --raw-csv');
+    }
+  };
+  const exportLabel = rawCsv ? 'raw CSV (interchange only; do not open in a spreadsheet)' : format;
   if (all) {
     if (locale) fail('pull --all exports every locale into one zip; drop --locale');
     if (!out) fail('pull --all needs -o <file.zip> (binary output)');
     const res = await api(`/projects/${project}/export-bundle/${format}${scope}`, { raw: true });
     if (!res.ok) fail(`export-bundle -> ${res.status}`);
+    confirmRawCsv(res);
     const buf = await readExport(res);
     validateBundleDownload(buf, ascii);
     writeExport(out, buf, noClobber);
-    console.log(`wrote ${out} (${buf.length} bytes, all locales, ${format}, store-only zip)`);
+    console.log(`wrote ${out} (${buf.length} bytes, all locales, ${exportLabel}, store-only zip)`);
     return;
   }
   if (!locale) fail('pull needs --locale <code> (or --all for a bundle zip)');
   const suffix = format === 'json' ? '' : `/${format}`;
   const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${scope}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
+  confirmRawCsv(res);
   // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
   const bytes = await readExport(res);
   if (format === 'json') validateJsonExport(bytes, flat);
   if (ascii) requireAsciiProperties(bytes);
-  if (out) { writeExport(out, bytes, noClobber); console.log(`wrote ${out} (${locale}, ${format})`); }
+  if (out) { writeExport(out, bytes, noClobber); console.log(`wrote ${out} (${locale}, ${exportLabel})`); }
   else process.stdout.write(bytes);
 }
 
@@ -607,6 +617,7 @@ const usage = `open-locale <command>
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
   pull --locale <code> --flat           export single-locale JSON with literal dotted keys
   pull --format properties --ascii     escape Unicode for Java (single locale or --all)
+  pull --format csv --raw-csv          lossless interchange CSV; do not open in a spreadsheet
   pull with -o and --no-clobber         refuse to overwrite an existing file
   ota-list                               list retained OTA publications as JSON
   ota-pull --locale <code> [--version N] [--publication-id ID] [-o file] [--no-clobber]

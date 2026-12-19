@@ -879,6 +879,34 @@ function storeZipFixture(name, value, payloadCrc) {
     centralOffset,payloadStart:local.length+fixtureName.length };
 }
 
+test('raw CSV opts into exact single-file and bundle downloads without changing the default', async t=>{
+  const raw='key,value\r\nlabel,+Sample label\r\n';
+  const safe="key,value\r\nlabel,'+Sample label\r\n";
+  const archive=storeZipFixture('he.csv','ascii=yes\n',0x9e6d5115).archive;
+  let confirm=true;
+  const {run,read,readBytes,write,requests}=await fixture(t,({path})=>{
+    const url=new URL(path,'https://example.invalid');
+    const rawMode=url.searchParams.get('mode')==='raw';
+    return {status:200,body:url.pathname.includes('/export-bundle/') ? archive : rawMode ? raw : safe,
+      headers:rawMode&&confirm ? {'X-OpenLocale-CSV-Mode':'raw'} : {}};
+  });
+  const opts=['pull','--format','csv','--branch','preview'];
+  assert.deepEqual(await run([...opts,'--locale','he']),{code:0,stdout:safe,stderr:''});
+  assert.deepEqual(await run([...opts,'--locale','he','--raw-csv']),{code:0,stdout:raw,stderr:''});
+  assert.equal(requests[1].path,'/api/projects/env-project/export/he/csv?branch=preview&mode=raw');
+  assert.equal((await run([...opts,'--all','--raw-csv','-o','csv.zip'])).code,0);
+  assert.equal(requests[2].path,'/api/projects/env-project/export-bundle/csv?branch=preview&mode=raw');
+  assert.deepEqual(await readBytes('csv.zip'),archive);
+  confirm=false;
+  await write('keep.csv','previous CSV');
+  assertFailure(await run([...opts,'--locale','he','--raw-csv','-o','keep.csv']),/did not confirm raw CSV/);
+  assertFailure(await run([...opts,'--all','--raw-csv','-o','csv.zip']),/did not confirm raw CSV/);
+  assert.equal(await read('keep.csv'),'previous CSV');
+  assert.deepEqual(await readBytes('csv.zip'),archive);
+  assertFailure(await run(['pull','--locale','he','--raw-csv']),/only.*CSV/);
+  assert.equal(requests.length,5);
+});
+
 test('bundle pull rejects inconsistent store-only ZIP records before replacing a file', async t=>{
   const {archive,centralOffset,payloadStart}=storeZipFixture('he.json','{}',0xa3a6bf43);
   let body=archive;

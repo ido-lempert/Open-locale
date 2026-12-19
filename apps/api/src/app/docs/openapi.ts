@@ -31,6 +31,13 @@ const localeExport = (summary: string, xml = false) => {
 
 const BUNDLE_FORMATS = ['json', 'csv', 'android', 'ios', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
 const bundleFormat = { name: 'format', in: 'path', required: true, description: 'Bundle format; unknown values reject 400.', schema: { type: 'string', enum: BUNDLE_FORMATS } };
+const rawCsvReceipt = {
+  'X-OpenLocale-CSV-Mode': { schema: { type: 'string', enum: ['raw'] },
+    description: 'Present on a successful CSV or CSV ZIP export requested with mode=raw.' },
+};
+const csvModeParam = { name: 'mode', in: 'query', required: false,
+  description: 'CSV only: raw is for lossless interchange, not spreadsheet use. Default is spreadsheet-safe. Single string only.',
+  schema: { type: 'string' } };
 const propertiesEncodingReceipt = {
   'X-OpenLocale-Properties-Encoding': { schema: { type: 'string', enum: ['ascii'] },
     description: 'Present on successful ASCII properties file or ZIP exports. Available to cross-origin browser clients.' },
@@ -362,7 +369,11 @@ export const OPENAPI = {
       get: p('Translation history for a key and locale', 'translations'),
     },
     '/api/projects/{projectId}/export/{locale}': { get: localeExport('Export a locale as nested JSON; if a stored key is a dot-prefix of another or nesting would exceed100 levels, returns the complete flat map to avoid data loss (flat=true or format=flat always returns flat)') },
-    '/api/projects/{projectId}/export/{locale}/csv': { get: localeExport('Export a locale as CSV') },
+    '/api/projects/{projectId}/export/{locale}/csv': { get: {
+      ...localeExport('Export a locale as CSV'), parameters: [branchParam, csvModeParam],
+      responses: { ...localeExport('').responses, '2XX': { description: 'CSV export', headers: rawCsvReceipt,
+        content: { 'text/csv': { schema: { type: 'string' } } } } },
+    } },
     '/api/projects/{projectId}/export/{locale}/android': { get: localeExport('Export a locale as Android strings.xml (plural keys with stored forms as <plurals> CLDR-quantity items; plural keys without forms as plain <string>)', true) },
     '/api/projects/{projectId}/export/{locale}/stringsdict': { get: localeExport('Export plural keys with stored forms as an iOS .stringsdict (one-level NSStringPluralRuleType entries; plural keys without forms are omitted)', true) },
     '/api/projects/{projectId}/export/{locale}/ios': { get: localeExport('Export a locale as iOS .strings') },
@@ -378,7 +389,7 @@ export const OPENAPI = {
     } },
     '/api/projects/{projectId}/export/{locale}/arb': { get: localeExport('Export a locale as Flutter ARB (plural keys with stored forms emit one ICU plural message, variable name normalized to count)') },
     '/api/projects/{projectId}/export/{locale}/yaml': { get: localeExport('Export a locale as YAML (Rails-style subset; complete flat map for dot-prefix collisions, nonempty names with empty dot segments or names beyond 100 nested map levels)') },
-    '/api/projects/{projectId}/export-bundle/{format}': { get: { ...p('Export all locales as one store-only zip (one entry per locale; same read boundary as single-locale exports). Formats: ' + BUNDLE_FORMATS.join(', '), 'import/export'), responses: { ...p('', 'import/export').responses, '2XX': { description: 'Store-only ZIP', headers: propertiesEncodingReceipt, content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } } }, '400': { description: 'Unsupported format, branch, mode or encoding query' }, '422': invalidXmlExport }, parameters: [bundleFormat, branchParam, propertiesEncodingParam, { name: 'mode', in: 'query', required: false, description: 'csv only: raw opts into the lossless CSV; default is spreadsheet-safe. Single string only.', schema: { type: 'string' } }] } },
+    '/api/projects/{projectId}/export-bundle/{format}': { get: { ...p('Export all locales as one store-only zip (one entry per locale; same read boundary as single-locale exports). Formats: ' + BUNDLE_FORMATS.join(', '), 'import/export'), responses: { ...p('', 'import/export').responses, '2XX': { description: 'Store-only ZIP', headers: { ...propertiesEncodingReceipt, ...rawCsvReceipt }, content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } } }, '400': { description: 'Unsupported format, branch, mode or encoding query' }, '422': invalidXmlExport }, parameters: [bundleFormat, branchParam, propertiesEncodingParam, csvModeParam] } },
     '/api/projects/{projectId}/import-bundle/{format}': { post: { ...p('Import a bundle zip (application/zip body; STORE-ONLY subset - compressed/deflated archives are rejected, not decompressed): one entry per locale, per-locale partial results with skips and failures reported; entry text must be valid UTF-8, except iOS .strings entries also accept BOM-marked UTF-16 (invalid bytes report locale400, never replacement-decoded); JSON entries require valid object roots (invalid syntax/root reports locale400). Formats: ' + BUNDLE_FORMATS.join(', '), 'import/export', true), parameters: [bundleFormat, branchParam] } },
     '/api/projects/{projectId}/import/{locale}': {
       post: {

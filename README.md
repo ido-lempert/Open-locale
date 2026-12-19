@@ -325,6 +325,11 @@ release's captured plural categories. `pluralForms: {}` means this locale has
 no captured entries; `pluralForms: null` means an older release did not capture
 plural data. The CLI leaves that distinction intact.
 
+CSV defaults to spreadsheet-safe. Use `pull --locale he --format csv --raw-csv`
+for lossless interchange, or `pull --all --format csv --raw-csv -o locales.zip`
+for all locales. Do not open raw CSV in a spreadsheet: cells can be interpreted
+as formulas. The CLI requires the server to confirm the raw representation.
+
 Before saving a bundle, `pull --all` checks the store-only ZIP structure and
 recalculates every entry CRC-32 to catch corrupt bytes. A CRC-32 is not a
 signature. The download does not validate translation content; bundle import
