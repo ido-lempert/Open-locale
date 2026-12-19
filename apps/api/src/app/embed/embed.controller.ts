@@ -90,6 +90,12 @@ form{display:flex;flex-direction:column;gap:.6rem;max-width:260px;margin-top:.5r
 .signin-field label{font-size:.9rem;font-weight:600}
 .signin-field input{min-width:0;box-sizing:border-box;padding:.35rem .45rem}
 .discard-undo[hidden]{display:none}
+.draft-copy{margin:.5rem 0}
+.draft-copy-panel{margin:.35rem 0;padding:.45rem;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb}
+.draft-copy-panel label{display:block;font-weight:600}
+.draft-copy-panel p{margin:.25rem 0}
+.draft-copy-panel textarea{display:block;box-sizing:border-box;width:100%;margin:.35rem 0;resize:vertical;font:inherit;font-family:monospace}
+
 input,button{font:inherit}
 `;
 
@@ -278,6 +284,8 @@ const FRAME_JS = `(() => {
   };
   const localePauseMessage = () => 'Locale ' + state.editLocale + ' is no longer in this project. ' +
     'Editing is paused; you can still select and copy unsaved text.';
+  const canPrepareDraftCopy = () => (!isEmbedded || state.parentOrigin) &&
+    (!state.withdrawn || state.withdrawn === localePauseMessage());
   const confirmEditLocale = project => {
     if (project.locales?.some(item => item.code === state.editLocale)) return true;
     const reason = localePauseMessage();
@@ -354,7 +362,13 @@ const FRAME_JS = `(() => {
   const refreshDraftFilter = () => {
     const button = document.getElementById('draft-filter');
     if (!button) return;
-    const text = 'Only unsaved (' + Object.keys(state.drafts).length + ')';
+    const draftCount = Object.keys(state.drafts).length;
+    const prepare = document.getElementById('prepare-draft-copy');
+    if (prepare) {
+      prepare.disabled = draftCount === 0;
+      prepare.hidden = draftCount === 0 && document.getElementById('draft-copy-panel').hidden;
+    }
+    const text = 'Only unsaved (' + draftCount + ')';
     if (button.textContent !== text) button.textContent = text;
     button.setAttribute('aria-pressed', String(state.draftsOnly));
     if (state.draftsOnly || state.missingOnly) filterKeys();
@@ -417,6 +431,9 @@ const FRAME_JS = `(() => {
       (localePaused ? '' : '<p class="muted" id="conn">' + esc(connectionText) + '</p>') +
       (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
         '<div class="muted" role="status" id="source-refresh-status"></div></div>' : '') +
+      (canPrepareDraftCopy() && state.keys.length ? '<div class="draft-copy">' +
+        '<button type="button" id="prepare-draft-copy" aria-controls="draft-copy-panel" aria-expanded="false" hidden>Prepare draft copy</button>' +
+        '<div class="draft-copy-panel" id="draft-copy-panel" hidden></div></div>' : '') +
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">' +
         (disabled ? 'Find a key' : showSource ? 'Find a key, source text, or saved translation' : 'Find a key or saved translation') + '</label>' +
         '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
@@ -427,6 +444,34 @@ const FRAME_JS = `(() => {
       (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
         '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
+    const prepare = document.getElementById('prepare-draft-copy');
+    if (prepare) prepare.addEventListener('click', () => {
+      if (!prepare.isConnected || prepare.disabled || !canPrepareDraftCopy()) return;
+      const drafts = state.keys.filter(key => Object.hasOwn(state.drafts, key.id))
+        .map(key => ({ key: key.name, text: state.drafts[key.id] }));
+      if (!drafts.length) return;
+      const panel = document.getElementById('draft-copy-panel');
+      panel.innerHTML = '<label for="draft-copy-text">Local draft copy</label>' +
+        '<p class="muted" id="draft-copy-hint">Copy the selected text before leaving. Prepare again after editing. ' +
+        'Nothing was saved or sent. A pending save may still finish. Not an import file.</p>' +
+        '<textarea id="draft-copy-text" aria-describedby="draft-copy-hint" rows="6" readonly spellcheck="false"></textarea>' +
+        '<button type="button" id="close-draft-copy">Close draft copy</button>';
+      panel.querySelector('label').textContent = 'Local draft copy (' + drafts.length + (drafts.length === 1 ? ' draft)' : ' drafts)');
+      const text = panel.querySelector('textarea');
+      text.value = JSON.stringify({ kind: 'open-locale-in-context-draft-copy', version: 1,
+        branch: state.branch, locale: state.editLocale, drafts }, null, 2);
+      panel.hidden = false;
+      prepare.setAttribute('aria-expanded', 'true');
+      panel.querySelector('#close-draft-copy').addEventListener('click', () => {
+        panel.replaceChildren();
+        panel.hidden = true;
+        prepare.setAttribute('aria-expanded', 'false');
+        refreshDraftFilter();
+        (prepare.disabled ? document.getElementById('key-filter') : prepare)?.focus({ preventScroll: true });
+      });
+      text.focus({ preventScroll: true });
+      text.select();
+    });
     const checkLocale = document.getElementById('check-locale');
     if (checkLocale) checkLocale.addEventListener('click', async () => {
       const status = document.getElementById('locale-check-status');

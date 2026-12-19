@@ -673,6 +673,14 @@ try {
       await localeFrame.$eval('textarea', el => el.readOnly && !el.disabled && el.value === 'Unsaved locale draft') &&
       await localeFrame.$eval('.save', el => el.disabled) && localePuts.length === 0);
     await page.screenshot({ path: join(SHOTS, 'frame-removed-locale-draft.png') });
+    const pausedCopy = await localeFrame.$('#prepare-draft-copy');
+    if (pausedCopy) await localeFrame.click('#prepare-draft-copy');
+    check('an unavailable locale still permits a local copy of its retained drafts without saving', !!pausedCopy &&
+      await localeFrame.$eval('#draft-copy-text',field=>{
+        const snapshot=JSON.parse(field.value);
+        return field.readOnly && snapshot.locale==='fr' && snapshot.drafts.length===1 && snapshot.drafts[0].text==='Unsaved locale draft';
+      }) && localePuts.length===0);
+    if (pausedCopy) await localeFrame.click('#close-draft-copy');
     let heldRetry;
     const holdRetry = req => {
       if (req.method() === 'GET' && req.url() === `${API}/projects/${localeProject}` && !heldRetry) { heldRetry = req; return; }
@@ -1064,6 +1072,64 @@ try {
     check('a confirmed conflict baseline participates in search without saving the discarded draft',
       await targetSearchFrame.$eval(targetSearchRow,row=>!row.hidden && row.querySelector('textarea').value==='Fresh server text') &&
       (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json[0].translations.some(t=>t.localeCode==='he' && t.value==='Fresh server text'));
+  }
+
+  // A recovery copy includes drafts hidden by a search, not the loaded server baselines.
+  const copyKey = (await call(`/projects/${targetSearchProject}/keys`,{jwt,method:'POST',body:{name:'menu.subtitle'}})).json.id;
+  await call(`/projects/${targetSearchProject}/keys/${copyKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:'Saved subtitle to clear'}});
+  await page.goto(`${HOST1}/?pid=${targetSearchProject}&fq=${encodeURIComponent('?locale=he')}`,{waitUntil:'networkidle0'});
+  const copyFrame=page.frames().find(f=>f.url().includes(`/embed/projects/${targetSearchProject}`));
+  await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+  await copyFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
+  const copySubtitle = `li[data-key-id="${copyKey}"]`;
+  const draftText = '  טיוטה 😀 <b>\nSecond line  ';
+  const changeDraft = (row,value)=>copyFrame.$eval(`${row} textarea`,(el,text)=>{
+    el.value=text;el.dispatchEvent(new Event('input',{bubbles:true}));
+  },value);
+  const prepareButton = await copyFrame.$('#prepare-draft-copy');
+  check('the in-context frame offers a local recovery copy only when drafts exist', !!prepareButton &&
+    await prepareButton.evaluate(el=>el.hidden || el.disabled));
+  if (prepareButton) {
+    let copyRequests=0;
+    const watchCopies = req=>{if(req.url().startsWith(API)) copyRequests++;};
+    page.on('request',watchCopies);
+    await changeDraft(targetSearchRow,draftText);
+    await changeDraft(copySubtitle,'');
+    await copyFrame.type('#key-filter','menu.title');
+    await copyFrame.focus('#prepare-draft-copy');
+    await page.keyboard.press('Enter');
+    const snapshot = await copyFrame.$eval('#draft-copy-text',el=>({value:el.value,selection:el.readOnly && el.selectionStart===0 &&
+      el.selectionEnd===el.value.length && document.activeElement===el}));
+    const parsed = JSON.parse(snapshot.value);
+    check('draft copy contains both visible and filtered-out edits, including a blank draft, without sending anything',
+      parsed.kind==='open-locale-in-context-draft-copy' && parsed.branch==='main' && parsed.locale==='he' &&
+      parsed.drafts.length===2 && parsed.drafts.some(d=>d.key==='menu.title' && d.text===draftText) &&
+      parsed.drafts.some(d=>d.key==='menu.subtitle' && d.text==='') && !snapshot.value.includes('Saved subtitle to clear') &&
+      await copyFrame.$eval(copySubtitle,row=>row.hidden) && copyRequests===0 &&
+      await page.evaluate(()=>!JSON.stringify(window.__received).includes('open-locale-in-context-draft-copy')));
+    check('recovery copy is labelled and selected for manual keyboard copying',snapshot.selection &&
+      await copyFrame.$eval('#draft-copy-panel',el=>el.textContent.includes('Not an import file') && el.textContent.includes('Nothing was saved')));
+    const copyHost=await page.$('#ol');
+    await copyHost.screenshot({path:join(SHOTS,'frame-draft-copy-desktop.png')});
+    await changeDraft(targetSearchRow,'Newer draft text');
+    check('changing a draft does not silently change the prepared copy',await copyFrame.$eval('#draft-copy-text',(el,original)=>el.value===original,snapshot.value));
+    await copyFrame.click('#prepare-draft-copy');
+    check('preparing again captures the latest draft without a request',copyRequests===0 &&
+      await copyFrame.$eval('#draft-copy-text',el=>JSON.parse(el.value).drafts.some(d=>d.text==='Newer draft text')));
+    await page.setViewport({width:390,height:760});
+    await copyHost.evaluate(frame=>{frame.width='360';});
+    await copyHost.screenshot({path:join(SHOTS,'frame-draft-copy-mobile.png')});
+    await page.setViewport({width:1100,height:800});
+    await copyHost.evaluate(frame=>{frame.width='560';});
+    await copyFrame.click('#close-draft-copy');
+    check('closing a recovery copy removes the snapshot but leaves the drafts and restores button focus',copyRequests===0 &&
+      !await copyFrame.$('#draft-copy-text') && await copyFrame.$eval('#prepare-draft-copy',el=>document.activeElement===el) &&
+      await copyFrame.$eval(`${targetSearchRow} textarea`,el=>el.value==='Newer draft text'));
+    page.off('request',watchCopies);
+    await call(`/projects/${targetSearchProject}`,{jwt,method:'PATCH',body:{embedOrigins:[]}});
+    await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+    await copyFrame.waitForSelector('#withdrawn');
+    check('a withdrawn host does not get a draft-copy control or snapshot',!await copyFrame.$('#prepare-draft-copy') && !await copyFrame.$('#draft-copy-text'));
   }
 
   // ---- Part D: denied host (origin not on the allowlist) ----

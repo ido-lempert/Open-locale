@@ -4882,8 +4882,14 @@ the frame. This stops the SDK listeners and releases that handle's outlines.
 Calling `init` again for the same mounted frame returns its existing handle.
 Destroy and re-initialize the handle when changing the frame's destination.
 
-The in-context frame also shows the number of unsaved keys. Choose
-`Only unsaved` to narrow the list to the drafts in this frame. **Discard draft**
+The in-context frame also shows the number of unsaved keys. Use **Prepare draft
+copy** to select a local text snapshot of all unsaved translations in the frame,
+including rows hidden by filters. Copy it manually before leaving. It includes
+the branch and edit locale, sends nothing, and is not an import file. Prepare
+again after changing a draft. A pending save can still finish. The copy remains
+available while a removed locale pauses editing, but not if access to the
+project or host has been withdrawn. Choose `Only unsaved` to narrow the list to
+the drafts in this frame. **Discard draft**
 restores the last loaded or saved value for that row without writing anything.
 **Undo discard** restores the last discarded local draft in this frame; it
 is not a save and does not survive reloading the page.
