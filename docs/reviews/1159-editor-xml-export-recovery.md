@@ -1,0 +1,7 @@
+# 1159: Explain why an XML download was blocked
+
+- Developer: The three export read methods preserve HTTP status without handing server response text to the editor. An export rejected with 422 in an XML format shows fixed format-specific recovery guidance only while the captured scope is still current. Other failures keep the generic message.
+- Product: A blocked XML file or ZIP no longer looks like a connection issue. The editor suggests JSON as an alternative for saved translation values. TMX names the translation-memory limitation without implying that JSON contains that memory. No automatic download, retry or value change.
+- Designer: Inspected the desktop and 390 px mobile error in the actual editor. The guidance is readable near the export controls, and the format change clears it before a successful JSON download.
+- Security: No server error body, affected translation or key name is displayed in the error. No change to authorization, stored values, local drafts or unrelated feedback. Stale export outcomes remain suppressed.
+- QA/integration: Three new component checks failed on the previous UI. Passed all 24 component tests, 11 local Chrome/PostgreSQL checks and the uncached Angular production build with its initial-bundle warning. Real RESX file and ZIP 422s did not start downloads; selecting JSON downloaded the original value unchanged. No Compose, worker or coverage change.

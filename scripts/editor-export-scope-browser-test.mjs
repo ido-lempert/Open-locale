@@ -42,6 +42,31 @@ try {
   await page.click('[name=exportFile]');await waitHeld();await page.waitForSelector('[name=exportPending]');check('all export controls disabled during one held request',await page.$eval('[name=exportFile]',e=>e.disabled)&&await page.$eval('[name=exportBundle]',e=>e.disabled)&&await page.$eval('[name=exportTmx]',e=>e.disabled));await page.screenshot({path:'/downloads/editor-export-pending.png',fullPage:false});await page.select('[name=ioLocale]','he');await held.continue();held=null;await page.waitForFunction(()=>!document.querySelector('[name=exportPending]'));check('late EN export after HE selection creates no download or stale feedback',requests===1&&await page.evaluate(()=>window.__downloads.length===0)&&!await page.$('[name=exportNotice]'));
   await page.select('[name=ioLocale]','en');await page.$eval('[aria-label="alpha in en"]',e=>{e.value='Unsaved draft';e.dispatchEvent(new Event('input',{bubbles:true}));});await page.click('[name=exportFile]');await waitHeld();const scope=new URL(held.url());await held.continue();held=null;await page.waitForSelector('[name=exportNotice]');check('explicit current export downloads captured EN filename despite local draft',scope.pathname.endsWith('/export/en')&&scope.searchParams.get('branch')==='main'&&await page.evaluate(()=>window.__downloads.length===1&&window.__downloads[0].filename==='sync-browser.en.json')&&await page.evaluate(async()=>JSON.parse(await window.__downloads[0].blob.text()).alpha==='Saved server')&&await page.$eval('[aria-label="alpha in en"]',e=>e.value==='Unsaved draft')&&await page.$eval('main',e=>e.innerText.includes('saved server values only')));await page.screenshot({path:'/downloads/editor-export-confirmed.png',fullPage:false});
   fail=true;await page.click('[name=exportFile]');await page.waitForSelector('[name=exportError]');check('export failure is fixed and does not start a download',await page.evaluate(()=>window.__downloads.length===1)&&!(await page.$eval('main',e=>e.innerText)).includes('PRIVATE_'));fail=false;await page.click('[name=exportFile]');await waitHeld();await page.waitForSelector('[name=exportPending]');await page.select('[name=ioFormat]','po');await held.continue();held=null;await page.waitForFunction(()=>!document.querySelector('[name=exportPending]'));await page.waitForFunction(()=>!document.querySelector('[name=exportError]')&&!document.querySelector('[name=exportNotice]'));check('format change discards pending old-format download',await page.evaluate(()=>window.__downloads.length===1)&&!await page.$('[name=exportError]')&&!await page.$('[name=exportNotice]'));
+  page.removeAllListeners('request');
+  await page.setRequestInterception(false);
+  await call(`${P}/import/en`,{entries:{'forbidden.text':'Saved\u0001 text'}},token);
+  const savedBeforeXml=JSON.stringify(await call(`${P}/export/en?flat=true`,null,token));
+  await page.select('[name=ioFormat]','resx');
+  for(const control of ['exportFile','exportBundle']) {
+    const rejected=page.waitForResponse(r=>r.url().includes(control==='exportFile'?'/export/en/resx':'/export-bundle/resx'));
+    await page.click(`[name=${control}]`);
+    const response=await rejected;
+    await page.waitForSelector('[name=exportError]');
+    check(`real ${control} XML block suggests JSON without downloading or changing saved data`,response.status()===422&&
+      await page.$eval('[name=exportError]',e=>e.textContent.includes('XML 1.0')&&e.textContent.includes('JSON')&&!e.textContent.includes('forbidden.text'))&&
+      await page.evaluate(()=>window.__downloads.length===1)&&JSON.stringify(await call(`${P}/export/en?flat=true`,null,token))===savedBeforeXml);
+  }
+  for (const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]) {
+    await page.setViewport({width,height});
+    await page.$eval('[name=exportError]',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:`/downloads/editor-xml-export-block-${size}.png`});
+    check(`XML export recovery hint fits ${size}`,await page.$eval('[name=exportError]',e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth;}));
+  }
+  await page.select('[name=ioFormat]','json');
+  await page.click('[name=exportFile]');
+  await page.waitForSelector('[name=exportNotice]');
+  check('changing to JSON clears the block and downloads the saved value unchanged',!await page.$('[name=exportError]')&&
+    await page.evaluate(async()=>window.__downloads.length===2&&JSON.parse(await window.__downloads.at(-1).blob.text()).forbidden?.text==='Saved\u0001 text'));
   check('no export continuation runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

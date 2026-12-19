@@ -1,11 +1,11 @@
 import { DatePipe } from '@angular/common';
-import { Component, Inject, LOCALE_ID, OnDestroy, OnInit, Optional, signal, WritableSignal } from '@angular/core';
+import { Component, computed, Inject, LOCALE_ID, OnDestroy, OnInit, Optional, signal, WritableSignal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { ApiService, BranchInfo, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
+import { ApiService, BranchInfo, ExportRequestError, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -156,7 +156,7 @@ interface CellState {
           }
           <div class="muted csv-note">Exports contain saved server values only, not unsaved local drafts. TMX exports project translation memory for the selected locale, not just this branch.</div>
           @if (exportPending()) { <span role="status" name="exportPending">Export request pending. Changing branch, locale or format discards its download, not the request already sent.</span> }
-          @if (exportError()) { <span class="error" role="alert" name="exportError">Export unavailable. Check your access or connection, then try again.</span> }
+          @if (exportError()) { <span class="error" role="alert" name="exportError">{{ exportErrorMessage() }}</span> }
           @if (exportNotice()) { <span role="status" name="exportNotice">{{ exportNotice() }}</span> }
           @if (importPending()) { <span role="status" name="importPending">Import request pending. Changing scope does not cancel a request already sent.</span> }
           @if (importConflict(); as c) {
@@ -484,7 +484,8 @@ export class EditorComponent implements OnInit, OnDestroy {
   private mergeGeneration = 0; private mergePreviewKeysGeneration = -1;
   mergePreview = signal<{ branchId: string; from: string; lines: string[]; previewAt: string } | null>(null); ioFormat = signal<'json' | 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx'>('json');
   ioFormatTouched = signal(false);
-  exportPending = signal(false); exportError = signal(false); exportNotice = signal('');
+  exportPending = signal(false); exportErrorMessage = signal(''); exportNotice = signal('');
+  exportError = computed(() => this.exportErrorMessage() !== '');
   private exportGeneration = 0;
   importWritePending = signal(false);
   importPending = signal(false); private importGeneration = 0;
@@ -1221,7 +1222,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     finally { if (!this.destroyed) this.localeCreating.set(false); }
   }
   async exportJson() { await this.downloadExport('file', 'json'); }
-  private invalidateExport() { ++this.exportGeneration; this.exportError.set(false); this.exportNotice.set(''); }
+  private invalidateExport() { ++this.exportGeneration; this.exportErrorMessage.set(''); this.exportNotice.set(''); }
   canSwitchBranch() {
     return !this.destroyed && ![...this.cells.values()].some(sig=>{
       const c=sig();return c.needsReload || c.reviewing || c.status==='saving'
@@ -1425,7 +1426,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     const current = () => !this.destroyed && scope.generation === this.exportGeneration
       && scope.projectGeneration === this.projectGeneration && scope.branch === this.branch()
       && scope.locale === this.ioLocale() && scope.format === this.ioFormat();
-    this.exportPending.set(true); this.exportError.set(false); this.exportNotice.set('');
+    this.exportPending.set(true); this.exportErrorMessage.set(''); this.exportNotice.set('');
     try {
       let blob: Blob, filename: string, message: string;
       if (kind === 'bundle') {
@@ -1458,7 +1459,17 @@ export class EditorComponent implements OnInit, OnDestroy {
       try { const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); }
       finally { URL.revokeObjectURL(url); }
       this.exportNotice.set(message);
-    } catch { if (current()) this.exportError.set(true); }
+    } catch (error) {
+      if (current()) {
+        const xml = kind === 'tmx' || fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict';
+        const message = xml && error instanceof ExportRequestError && error.status === 422
+          ? kind === 'tmx'
+            ? 'TMX export unavailable. Translation memory contains text XML 1.0 cannot represent. No file was downloaded.'
+            : 'XML export unavailable. Saved text contains characters XML 1.0 cannot represent. Try JSON to download the saved values.'
+          : 'Export unavailable. Check your access or connection, then try again.';
+        this.exportErrorMessage.set(message);
+      }
+    }
     finally { if (!this.destroyed) this.exportPending.set(false); }
   }
   labelFor(fmt: IoFormat): string {

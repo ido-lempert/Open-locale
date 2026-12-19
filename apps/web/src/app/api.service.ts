@@ -189,6 +189,12 @@ export interface CommentEntry {
 
 const TOKEN_KEY = 'ol_token';
 
+export class ExportRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Export failed (HTTP ${status})`);
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private base = '/api';
@@ -501,21 +507,21 @@ export class ApiService {
     const res = await fetch(`${this.base}/projects/${projectId}/export-bundle/${format}${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok) throw new Error(`Bundle export failed (HTTP ${res.status})`);
+    if (!res.ok) throw new ExportRequestError(res.status);
     return res.blob();
   }
   async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx', branch?: string) {
     const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
+    if (!res.ok) throw new ExportRequestError(res.status);
     return res.text();
   }
   async exportTmx(projectId: string, locale: string) {
     const res = await fetch(`${this.base}/projects/${projectId}/tm/${encodeURIComponent(locale)}/tmx`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.message ?? `Export failed (${res.status})`);
+    if (!res.ok) throw new ExportRequestError(res.status);
     return res.text();
   }
 
