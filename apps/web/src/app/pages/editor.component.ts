@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { ApiService, BranchInfo, ExportRequestError, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
+import { ApiService, BranchInfo, ExportEncodingError, ExportRequestError, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -44,6 +44,8 @@ interface CellState {
   .tag-rules { flex-basis:100%; white-space:normal; overflow-wrap:anywhere; }
   .toolbar[hidden] { display:none; }
   .toolbar [name=branch] { max-width:100%; }
+  .export-encoding { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.35rem .5rem; max-width:100%; }
+  .export-encoding select { max-width:100%; }
   .toolbar [name=newLocaleInvalid],.toolbar [name=newBranchInvalid] { flex-basis:100%; }
   .grid td.key { white-space: normal; max-width: 22rem; }
   @media (max-width: 760px) {
@@ -144,6 +146,14 @@ interface CellState {
             <option value="ios">iOS strings</option>
             <option value="stringsdict">iOS .stringsdict (plurals)</option>
           </select>
+          @if (ioFormat() === 'properties') {
+            <label class="export-encoding">Properties export encoding
+              <select name="propertiesEncoding" [ngModel]="propertiesEncoding()" (ngModelChange)="onPropertiesEncodingPick($event)">
+                <option value="utf8">UTF-8 (default)</option>
+                <option value="ascii">ASCII (Java escapes)</option>
+              </select>
+            </label>
+          }
           <button name="exportFile" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportFile()">Export {{ formatLabel() }}</button>
           <button name="exportBundle" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportBundleFile()" title="Download every locale as one zip in the selected format">Export all (.zip)</button>
           <button name="exportTmx" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportTmxFile()" title="Download the translation memory for the selected locale as TMX 1.4 (export-only)">Export TM (TMX)</button>
@@ -1419,13 +1429,21 @@ export class EditorComponent implements OnInit, OnDestroy {
     } }
     finally { if (!this.destroyed) { this.importPending.set(false); this.importWritePending.set(false); } }
   }
+  propertiesEncoding = signal<'utf8' | 'ascii'>('utf8');
+  onPropertiesEncodingPick(value: unknown) {
+    if (value !== 'utf8' && value !== 'ascii') return;
+    if (value === this.propertiesEncoding()) return;
+    this.propertiesEncoding.set(value);
+    this.invalidateExport();
+  }
   async exportBundleFile() { await this.downloadExport('bundle'); }
   async exportTmxFile() { await this.downloadExport('tmx'); }
   async exportFile() { await this.downloadExport('file'); }
   private async downloadExport(kind: 'file' | 'bundle' | 'tmx', fmt = this.ioFormat()) {
     if (this.destroyed || this.exportPending()) return;
     const scope = { generation: this.exportGeneration, projectGeneration: this.projectGeneration,
-      branch: this.branch(), locale: this.ioLocale(), format: this.ioFormat(), slug: this.project()?.slug ?? 'export' };
+      branch: this.branch(), locale: this.ioLocale(), format: this.ioFormat(), slug: this.project()?.slug ?? 'export',
+      encoding: kind !== 'tmx' && fmt === 'properties' && this.propertiesEncoding() === 'ascii' ? 'ascii' as const : undefined };
     const current = () => !this.destroyed && scope.generation === this.exportGeneration
       && scope.projectGeneration === this.projectGeneration && scope.branch === this.branch()
       && scope.locale === this.ioLocale() && scope.format === this.ioFormat();
@@ -1433,9 +1451,9 @@ export class EditorComponent implements OnInit, OnDestroy {
     try {
       let blob: Blob, filename: string, message: string;
       if (kind === 'bundle') {
-        blob = await this.api.exportBundle(this.projectId, fmt, scope.branch);
+        blob = await this.api.exportBundle(this.projectId, fmt, scope.branch, scope.encoding);
         filename = `${scope.slug}-${fmt}.zip`;
-        message = `All locales exported as one zip (${this.labelFor(fmt)}${fmt === 'csv' ? ', spreadsheet-safe' : ''}, branch ${scope.branch}).`;
+        message = `All locales exported as one zip (${this.labelFor(fmt)}${fmt === 'csv' ? ', spreadsheet-safe' : scope.encoding ? ', ASCII escapes' : ''}, branch ${scope.branch}).`;
       } else if (kind === 'tmx') {
         const content = await this.api.exportTmx(this.projectId, scope.locale);
         blob = new Blob([content], { type: 'application/x-tmx+xml' });
@@ -1450,12 +1468,12 @@ export class EditorComponent implements OnInit, OnDestroy {
           content = await this.api.exportCsv(this.projectId, scope.locale, undefined, scope.branch);
           type = 'text/csv'; ext = 'csv';
         } else {
-          content = await this.api.exportText(this.projectId, scope.locale, fmt, scope.branch);
+          content = await this.api.exportText(this.projectId, scope.locale, fmt, scope.branch, scope.encoding);
           type = fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict' ? 'text/xml' : fmt === 'arb' ? 'application/json' : fmt === 'yaml' ? 'text/yaml' : 'text/plain';
           ext = fmt === 'android' ? 'xml' : fmt === 'po' ? 'po' : fmt === 'pot' ? 'pot' : fmt === 'xliff' ? 'xlf' : fmt === 'properties' ? 'properties' : fmt === 'arb' ? 'arb' : fmt === 'yaml' ? 'yaml' : fmt === 'resx' ? 'resx' : fmt === 'stringsdict' ? 'stringsdict' : 'strings';
         }
         blob = new Blob([content], { type }); filename = `${scope.slug}.${scope.locale}.${ext}`;
-        message = `${this.labelFor(fmt)} exported for ${scope.locale} on branch ${scope.branch}.${fmt === 'csv' ? ' Spreadsheet-safe. For a lossless roundtrip export use the API with mode=raw.' : ''}`;
+        message = `${this.labelFor(fmt)} exported for ${scope.locale} on branch ${scope.branch}.${fmt === 'csv' ? ' Spreadsheet-safe. For a lossless roundtrip export use the API with mode=raw.' : scope.encoding ? ' ASCII Java escapes.' : ''}`;
       }
       if (!current()) return;
       const url = URL.createObjectURL(blob);
@@ -1469,7 +1487,9 @@ export class EditorComponent implements OnInit, OnDestroy {
           ? kind === 'tmx'
             ? 'TMX export unavailable. Translation memory contains text XML 1.0 cannot represent. No file was downloaded.'
             : 'XML export unavailable. Saved text contains characters XML 1.0 cannot represent. Try JSON to download the saved values.'
-          : 'Export unavailable. Check your access or connection, then try again.';
+          : error instanceof ExportEncodingError
+            ? 'The server did not confirm ASCII properties. No file was downloaded. Choose UTF-8 to try again.'
+            : 'Export unavailable. Check your access or connection, then try again.';
         this.exportErrorMessage.set(message);
       }
     }

@@ -96,8 +96,10 @@ export class TranslationsController {
   @Get('export/:locale/properties')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/x-java-properties; charset=utf-8')
-  exportProperties(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown, @Query('encoding') encoding?: unknown) {
-    return this.translations.exportProperties(user.userId, projectId, locale, branch, encoding);
+  async exportProperties(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: unknown, @Query('encoding') encoding: unknown, @Res({ passthrough: true }) res: Response) {
+    const content = await this.translations.exportProperties(user.userId, projectId, locale, branch, encoding);
+    if (encoding === 'ascii') res.setHeader('X-OpenLocale-Properties-Encoding', 'ascii');
+    return content;
   }
 
   @Get('export/:locale/arb')
@@ -119,6 +121,7 @@ export class TranslationsController {
   @Header('Content-Type', 'application/zip')
   async exportBundle(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('format') format: string, @Query('branch') branch: unknown, @Query('mode') mode: unknown, @Query('encoding') encoding: unknown, @Res({ passthrough: true }) res: Response) {
     const { zip, filename } = await this.translations.exportBundle(user.userId, projectId, format, branch, mode, encoding);
+    if (format === 'properties' && encoding === 'ascii') res.setHeader('X-OpenLocale-Properties-Encoding', 'ascii');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return new StreamableFile(zip);
   }

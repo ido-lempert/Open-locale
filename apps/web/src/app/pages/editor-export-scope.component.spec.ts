@@ -24,5 +24,19 @@ describe('captured export continuation',()=>{
    c.onFormatPick('json');expect(c.exportErrorMessage()).toBe('');
  });
  it('download failure revokes object URL and releases pending',async()=>{const c=make({exportJson:jest.fn().mockResolvedValue({})});click.mockImplementation(()=>{throw new Error('PRIVATE');});await c.exportFile();expect(revoke).toHaveBeenCalledWith('blob:test');expect(c.exportError()).toBe(true);expect(c.exportPending()).toBe(false);});
+ it('encoding change discards a late ASCII export and does not reuse it in another format',async()=>{
+  const held=wait();
+  const api={exportText:jest.fn().mockReturnValueOnce(held.promise).mockResolvedValue('unchanged'),exportBundle:jest.fn().mockResolvedValue(new Blob(['bundle']))};
+  const c=make(api);
+  c.onFormatPick('properties'); c.onPropertiesEncodingPick('ascii');
+  const pending=c.exportFile();
+  expect(api.exportText).toHaveBeenCalledWith('p','en','properties','main','ascii');
+  c.onPropertiesEncodingPick('utf8'); held.resolve('late ASCII'); await pending;
+  expect(click).not.toHaveBeenCalled(); expect(c.exportNotice()).toBe('');
+  c.onPropertiesEncodingPick('ascii'); await c.exportBundleFile();
+  expect(api.exportBundle).toHaveBeenCalledWith('p','properties','main','ascii');
+  c.onFormatPick('po'); await c.exportFile();
+  expect(api.exportText).toHaveBeenLastCalledWith('p','en','po','main',undefined);
+ });
  it('CSV safety guidance and TMX project-wide scope remain explicit',async()=>{const c=make({exportCsv:jest.fn().mockResolvedValue('a'),exportTmx:jest.fn().mockResolvedValue('tm')});c.onFormatPick('csv');await c.exportFile();expect(c.exportNotice()).toContain('Spreadsheet-safe');await c.exportTmxFile();expect(c.exportNotice()).toContain('project-wide, export-only');});
 });

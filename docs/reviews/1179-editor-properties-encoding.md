@@ -1,0 +1,7 @@
+# 1179: Choose Java properties output encoding in the editor
+
+- Developer: Add a properties-only encoding selector. Send `encoding=ascii` on the current branch for a file or all-locale ZIP, and require the server's ASCII response header before starting a requested ASCII download. Other formats and default requests send no encoding parameter.
+- Product: UTF-8 remains the default. The ASCII selection applies to exports only, not to imports or translation values. Changing the encoding while a request is pending prevents the old representation from downloading later.
+- Designer: Inspected actual desktop and 390px mobile screenshots. The selector stays next to Java properties on desktop and wraps above the two export buttons on mobile without clipping. If an older server does not confirm ASCII, the editor states no file was downloaded and offers UTF-8 as the next step.
+- Security: Return the encoding header only after a successful opted-in properties export. The browser checks that receipt before creating a download and never surfaces the unverified body as an error. Access and branch checks remain unchanged.
+- QA/integration: Uncached API and Angular builds, 25 editor unit tests, 17 real Chrome/PostgreSQL checks, 658 API format checks and five docs checks passed. The browser checked Java escapes in the file and exact ZIP bytes, and rejected a success response without the receipt. Removing change invalidation failed only the stale ASCII unit test; final runs used the restored code. No coverage, Compose or worker change.

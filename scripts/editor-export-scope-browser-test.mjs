@@ -67,6 +67,54 @@ try {
   await page.waitForSelector('[name=exportNotice]');
   check('changing to JSON clears the block and downloads the saved value unchanged',!await page.$('[name=exportError]')&&
     await page.evaluate(async()=>window.__downloads.length===2&&JSON.parse(await window.__downloads.at(-1).blob.text()).forbidden?.text==='Saved\u0001 text'));
+  await call(`${P}/import/en`,{entries:{'ascii.browser':'café 🌍'}},token);
+  await page.select('[name=ioFormat]','properties');
+  await page.waitForSelector('[name=propertiesEncoding]',{timeout:3000});
+  check('new Java properties exports default to UTF-8',await page.$eval('[name=propertiesEncoding]',el=>el.value==='utf8'));
+  await page.select('[name=propertiesEncoding]','ascii');
+  await page.setViewport({width:1280,height:900});
+  await page.$eval('[name=propertiesEncoding]',el=>el.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-properties-ascii-desktop.png'});
+  await page.setViewport({width:390,height:844});
+  await page.$eval('[name=propertiesEncoding]',el=>el.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-properties-ascii-mobile.png'});
+  check('Properties encoding and label fit the mobile viewport',await page.$eval('[name=propertiesEncoding]',el=>{
+    const rect=el.closest('label').getBoundingClientRect();return rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight;
+  }));
+  await page.setViewport({width:1280,height:900});
+  const asciiFileResponse = page.waitForResponse(r=>r.url().includes('/export/en/properties?'));
+  await page.click('[name=exportFile]');
+  const asciiFile = await asciiFileResponse;
+  await page.waitForSelector('[name=exportNotice]');
+  check('browser ASCII file contains Java escapes and only ASCII bytes',
+    new URL(asciiFile.url()).searchParams.get('encoding')==='ascii'&&asciiFile.headers()['x-openlocale-properties-encoding']==='ascii'&&
+    await page.evaluate(async()=>{const data=await window.__downloads.at(-1).blob.text();
+      return /^[\x00-\x7f]+$/.test(data)&&data.includes('ascii.browser=caf\\u00e9 \\ud83c\\udf0d');}));
+  const beforeZip = await page.evaluate(()=>window.__downloads.length);
+  const asciiZipResponse = page.waitForResponse(r=>r.url().includes('/export-bundle/properties?'));
+  await page.click('[name=exportBundle]');
+  const asciiZip = await asciiZipResponse;
+  await page.waitForFunction(n=>window.__downloads.length===n+1,{timeout:5000},beforeZip);
+  const actualZip=await page.evaluate(async()=>Array.from(new Uint8Array(await window.__downloads.at(-1).blob.arrayBuffer())));
+  // CDP can decode binary response bytes when asked for its body; compare the
+  // download with a direct HTTP response from the built API instead.
+  const zipQuery=new URL(asciiZip.url()).search;
+  const expectedZip=await fetch(`${API}${P}/export-bundle/properties${zipQuery}`,{headers:{Authorization:`Bearer ${token}`}});
+  check('browser ASCII ZIP matches exact server bytes and confirms the representation',
+    new URL(asciiZip.url()).searchParams.get('encoding')==='ascii'&&asciiZip.headers()['x-openlocale-properties-encoding']==='ascii'&&
+    expectedZip.status===200&&Buffer.from(await expectedZip.arrayBuffer()).equals(Buffer.from(actualZip)));
+  const nDownloads=await page.evaluate(()=>window.__downloads.length);
+  await page.setRequestInterception(true);
+  page.on('request',req=>req.url().includes('/export-bundle/properties?')
+    ? req.respond({status:200,contentType:'application/zip',body:Buffer.from(actualZip)}) : req.continue());
+  await page.click('[name=exportBundle]');
+  await page.waitForSelector('[name=exportError]');
+  check('unconfirmed ASCII representation does not start a download',await page.evaluate(()=>window.__downloads.length)===nDownloads&&
+    await page.$eval('[name=exportError]',el=>el.textContent.includes('UTF-8')));
+  page.removeAllListeners('request');
+  await page.setRequestInterception(false);
+  await page.select('[name=ioFormat]','json');
+  check('encoding control does not apply to other formats',!await page.$('[name=propertiesEncoding]'));
   check('no export continuation runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

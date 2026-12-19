@@ -195,6 +195,18 @@ export class ExportRequestError extends Error {
   }
 }
 
+export class ExportEncodingError extends Error {
+  constructor() { super('The export response did not confirm ASCII properties'); }
+}
+
+const exportEncodingQuery = (branch?: string, encoding?: 'ascii') => {
+  const parts = [branch ? `branch=${encodeURIComponent(branch)}` : '', encoding === 'ascii' ? 'encoding=ascii' : ''].filter(Boolean);
+  return parts.length ? `?${parts.join('&')}` : '';
+};
+const requireExportEncoding = (res: Response, encoding?: 'ascii') => {
+  if (encoding === 'ascii' && res.headers.get('X-OpenLocale-Properties-Encoding') !== 'ascii') throw new ExportEncodingError();
+};
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private base = '/api';
@@ -503,18 +515,20 @@ export class ApiService {
     if (!res.ok) throw new Error(body?.message ?? `Bundle import failed (HTTP ${res.status})`);
     return body as { format: string; branch: string; imported: Array<{ locale: string; keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; untranslatedSkipped?: number }>; skipped: Array<{ name: string; reason: string }>; failedLocales: Array<{ locale: string; status: number; error: string }> };
   }
-  async exportBundle(projectId: string, format: string, branch?: string) {
-    const res = await fetch(`${this.base}/projects/${projectId}/export-bundle/${format}${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`, {
+  async exportBundle(projectId: string, format: string, branch?: string, encoding?: 'ascii') {
+    const res = await fetch(`${this.base}/projects/${projectId}/export-bundle/${format}${exportEncodingQuery(branch, encoding)}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
     if (!res.ok) throw new ExportRequestError(res.status);
+    requireExportEncoding(res, encoding);
     return res.blob();
   }
-  async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx', branch?: string) {
-    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`, {
+  async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx', branch?: string, encoding?: 'ascii') {
+    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${exportEncodingQuery(branch, encoding)}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
     if (!res.ok) throw new ExportRequestError(res.status);
+    requireExportEncoding(res, encoding);
     return res.text();
   }
   async exportTmx(projectId: string, locale: string) {

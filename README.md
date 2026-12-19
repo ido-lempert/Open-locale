@@ -347,7 +347,8 @@ For a single `.properties` file, use
 `open-locale pull --locale he --format properties --ascii` to escape Unicode
 for Java readers that load bytes as ISO-8859-1. To apply the same encoding to
 every locale in a ZIP, use `pull --all --format properties --ascii -o locales.zip`.
-Both use UTF-8 by default without `--ascii`.
+Both use UTF-8 by default without `--ascii`. In the editor, choose Java
+properties and set Properties export encoding before downloading a file or ZIP.
 Set `OPENLOCALE_URL` or the config file `url` to the final server URL; the CLI
 does not follow API redirects.
 Use `open-locale pull --locale he --flat` for a single-locale JSON object
