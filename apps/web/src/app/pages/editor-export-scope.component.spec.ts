@@ -38,5 +38,19 @@ describe('captured export continuation',()=>{
   c.onFormatPick('po'); await c.exportFile();
   expect(api.exportText).toHaveBeenLastCalledWith('p','en','po','main',undefined);
  });
+ it('changing CSV mode discards a pending raw download and changing formats resets safe mode',async()=>{
+  const held=wait();
+  const api={exportCsv:jest.fn().mockReturnValueOnce(held.promise).mockResolvedValue('safe output')};
+  const c=make(api);
+  c.onFormatPick('csv'); c.onCsvModePick('raw');
+  const pending=c.exportFile();
+  expect(api.exportCsv).toHaveBeenCalledWith('p','en','raw','main');
+  c.onCsvModePick('safe'); held.resolve('late raw'); await pending;
+  expect(click).not.toHaveBeenCalled(); expect(c.exportNotice()).toBe('');
+  c.onCsvModePick('raw'); c.onFormatPick('json'); c.onFormatPick('csv');
+  await c.exportFile();
+  expect(api.exportCsv).toHaveBeenLastCalledWith('p','en',undefined,'main');
+  expect(c.csvExportMode()).toBe('safe');
+ });
  it('CSV safety guidance and TMX project-wide scope remain explicit',async()=>{const c=make({exportCsv:jest.fn().mockResolvedValue('a'),exportTmx:jest.fn().mockResolvedValue('tm')});c.onFormatPick('csv');await c.exportFile();expect(c.exportNotice()).toContain('Spreadsheet-safe');await c.exportTmxFile();expect(c.exportNotice()).toContain('project-wide, export-only');});
 });

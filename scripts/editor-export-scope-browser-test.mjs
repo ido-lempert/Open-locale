@@ -115,6 +115,58 @@ try {
   await page.setRequestInterception(false);
   await page.select('[name=ioFormat]','json');
   check('encoding control does not apply to other formats',!await page.$('[name=propertiesEncoding]'));
+  await call(`${P}/import/en`,{entries:{'csv.browser':'+Sample label'}},token);
+  await page.select('[name=ioFormat]','csv');
+  await page.waitForSelector('[name=csvExportMode]',{timeout:3000});
+  check('editor CSV defaults to spreadsheet-safe and does not show the raw warning',
+    await page.$eval('[name=csvExportMode]',el=>el.value==='safe')&&!await page.$('[name=csvRawWarning]'));
+  const safeCount=await page.evaluate(()=>window.__downloads.length);
+  await page.click('[name=exportFile]');
+  await page.waitForFunction(n=>window.__downloads.length===n+1,{timeout:5000},safeCount);
+  check('ordinary browser CSV still adds the spreadsheet-safe prefix',await page.evaluate(async()=>
+    (await window.__downloads.at(-1).blob.text()).includes("csv.browser,'+Sample label")));
+  await page.select('[name=csvExportMode]','raw');
+  for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]) {
+    await page.setViewport({width,height});
+    await page.$eval('[name=csvExportMode]',el=>el.scrollIntoView({block:'center'}));
+    await page.screenshot({path:`/downloads/editor-raw-csv-${size}.png`});
+    check(`raw CSV warning is above the fold at ${size}`,await page.$eval('[name=csvRawWarning]',el=>{
+      const rect=el.getBoundingClientRect();
+      return rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight&&el.textContent.includes('Do not open');
+    }));
+  }
+  await page.setViewport({width:1280,height:900});
+  const rawCount=await page.evaluate(()=>window.__downloads.length);
+  const rawFileResponse=page.waitForResponse(r=>r.url().includes('/export/en/csv?')&&new URL(r.url()).searchParams.get('mode')==='raw');
+  await page.click('[name=exportFile]');
+  const rawFile=await rawFileResponse;
+  await page.waitForFunction(n=>window.__downloads.length===n+1,{timeout:5000},rawCount);
+  check('raw browser CSV preserves the exact value with a distinguishable filename and confirmed mode',
+    rawFile.headers()['x-openlocale-csv-mode']==='raw'&&await page.evaluate(async()=>{
+      const last=window.__downloads.at(-1);return last.filename==='sync-browser.en.raw.csv'&&(await last.blob.text()).includes('csv.browser,+Sample label');
+    }));
+  const rawZipCount=await page.evaluate(()=>window.__downloads.length);
+  const rawZipResponse=page.waitForResponse(r=>r.url().includes('/export-bundle/csv?')&&new URL(r.url()).searchParams.get('mode')==='raw');
+  await page.click('[name=exportBundle]');
+  const rawZip=await rawZipResponse;
+  await page.waitForFunction(n=>window.__downloads.length===n+1,{timeout:5000},rawZipCount);
+  const storedRawZip=await page.evaluate(async()=>{const last=window.__downloads.at(-1);return {name:last.filename,bytes:Array.from(new Uint8Array(await last.blob.arrayBuffer()))};});
+  const servedRawZip=await fetch(`${API}${P}/export-bundle/csv${new URL(rawZip.url()).search}`,{headers:{Authorization:`Bearer ${token}`}});
+  check('browser raw ZIP matches the real API and uses a raw filename',rawZip.headers()['x-openlocale-csv-mode']==='raw'&&
+    storedRawZip.name==='sync-browser-csv-raw.zip'&&servedRawZip.status===200&&Buffer.from(await servedRawZip.arrayBuffer()).equals(Buffer.from(storedRawZip.bytes)));
+  const beforeUnconfirmed=await page.evaluate(()=>window.__downloads.length);
+  await page.setRequestInterception(true);
+  page.on('request',req=>req.url().includes('/export-bundle/csv?')
+    ? req.respond({status:200,contentType:'application/zip',body:Buffer.from(storedRawZip.bytes)}) : req.continue());
+  await page.click('[name=exportBundle]');
+  await page.waitForSelector('[name=exportError]');
+  check('raw CSV without server confirmation offers a safe fallback and starts no download',
+    await page.evaluate(()=>window.__downloads.length)===beforeUnconfirmed&&await page.$eval('[name=exportError]',el=>el.textContent.includes('spreadsheet-safe')));
+  page.removeAllListeners('request');
+  await page.setRequestInterception(false);
+  await page.select('[name=ioFormat]','json');
+  await page.select('[name=ioFormat]','csv');
+  check('returning to CSV after a format change resets the safety default',await page.$eval('[name=csvExportMode]',el=>el.value==='safe'));
   check('no export continuation runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

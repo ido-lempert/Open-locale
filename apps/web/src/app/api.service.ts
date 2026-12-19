@@ -195,16 +195,19 @@ export class ExportRequestError extends Error {
   }
 }
 
-export class ExportEncodingError extends Error {
-  constructor() { super('The export response did not confirm ASCII properties'); }
+type ExportRepresentation = 'ascii' | 'raw';
+export class ExportRepresentationError extends Error {
+  constructor(readonly representation: ExportRepresentation) { super('The server did not confirm the requested export representation'); }
 }
 
-const exportEncodingQuery = (branch?: string, encoding?: 'ascii') => {
-  const parts = [branch ? `branch=${encodeURIComponent(branch)}` : '', encoding === 'ascii' ? 'encoding=ascii' : ''].filter(Boolean);
+const exportQuery = (branch?: string, representation?: ExportRepresentation) => {
+  const formatQuery = representation === 'ascii' ? 'encoding=ascii' : representation === 'raw' ? 'mode=raw' : '';
+  const parts = [branch ? `branch=${encodeURIComponent(branch)}` : '', formatQuery].filter(Boolean);
   return parts.length ? `?${parts.join('&')}` : '';
 };
-const requireExportEncoding = (res: Response, encoding?: 'ascii') => {
-  if (encoding === 'ascii' && res.headers.get('X-OpenLocale-Properties-Encoding') !== 'ascii') throw new ExportEncodingError();
+const requireExportRepresentation = (res: Response, representation?: ExportRepresentation) => {
+  const header = representation === 'ascii' ? 'X-OpenLocale-Properties-Encoding' : 'X-OpenLocale-CSV-Mode';
+  if (representation && res.headers.get(header) !== representation) throw new ExportRepresentationError(representation);
 };
 
 @Injectable({ providedIn: 'root' })
@@ -491,14 +494,11 @@ export class ApiService {
       `/projects/${projectId}/tm/suggest?locale=${encodeURIComponent(locale)}&source=${encodeURIComponent(source)}`);
   }
   async exportCsv(projectId: string, locale: string, mode?: 'raw', branch?: string) {
-    const params = new URLSearchParams();
-    if (mode) params.set('mode', mode);
-    if (branch) params.set('branch', branch);
-    const qs = params.toString();
-    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/csv${qs ? `?${qs}` : ''}`, {
+    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/csv${exportQuery(branch, mode)}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
+    if (!res.ok) throw new ExportRequestError(res.status);
+    requireExportRepresentation(res, mode);
     return res.text();
   }
   importCsv(projectId: string, locale: string, csv: string, branch?: string) {
@@ -515,20 +515,20 @@ export class ApiService {
     if (!res.ok) throw new Error(body?.message ?? `Bundle import failed (HTTP ${res.status})`);
     return body as { format: string; branch: string; imported: Array<{ locale: string; keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; untranslatedSkipped?: number }>; skipped: Array<{ name: string; reason: string }>; failedLocales: Array<{ locale: string; status: number; error: string }> };
   }
-  async exportBundle(projectId: string, format: string, branch?: string, encoding?: 'ascii') {
-    const res = await fetch(`${this.base}/projects/${projectId}/export-bundle/${format}${exportEncodingQuery(branch, encoding)}`, {
+  async exportBundle(projectId: string, format: string, branch?: string, representation?: ExportRepresentation) {
+    const res = await fetch(`${this.base}/projects/${projectId}/export-bundle/${format}${exportQuery(branch, representation)}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
     if (!res.ok) throw new ExportRequestError(res.status);
-    requireExportEncoding(res, encoding);
+    requireExportRepresentation(res, representation);
     return res.blob();
   }
   async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx', branch?: string, encoding?: 'ascii') {
-    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${exportEncodingQuery(branch, encoding)}`, {
+    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${exportQuery(branch, encoding)}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
     if (!res.ok) throw new ExportRequestError(res.status);
-    requireExportEncoding(res, encoding);
+    requireExportRepresentation(res, encoding);
     return res.text();
   }
   async exportTmx(projectId: string, locale: string) {

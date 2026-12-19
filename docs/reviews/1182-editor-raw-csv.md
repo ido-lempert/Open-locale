@@ -1,0 +1,7 @@
+# 1182: Choose lossless CSV interchange mode in the editor
+
+- Developer: Add a CSV-only selector. Send raw mode to the file or ZIP endpoint only for that choice, and require the raw response receipt. Changing the choice invalidates any in-flight download for the old selection.
+- Product: Start with spreadsheet-safe output and reset to it after changing formats. Raw exports preserve exact values and use visibly different filenames. The selection does not affect imports or saved translations.
+- Designer: Put the raw-mode warning before both export buttons. Inspected actual desktop and 390px mobile captures: the selector, warning and controls are legible with no clipping. If the server does not confirm raw, the editor says no file was downloaded and offers spreadsheet-safe output.
+- Security: Warn against opening raw CSV in a spreadsheet because saved text may be interpreted as formulas. Browser tests use a benign leading plus and do not open the data in a spreadsheet. Receipt failures do not expose file contents or start a download.
+- QA/integration: Uncached Angular build, 26 editor unit tests and 25 real Chrome/PostgreSQL checks passed. Browser coverage confirms untouched safe defaults, exact raw file and ZIP, missing-receipt fallback and reset on leaving CSV. Removing mode invalidation failed only the targeted stale-download test; restored and reran. No coverage, Compose or worker change.

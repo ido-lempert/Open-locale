@@ -329,6 +329,9 @@ CSV defaults to spreadsheet-safe. Use `pull --locale he --format csv --raw-csv`
 for lossless interchange, or `pull --all --format csv --raw-csv -o locales.zip`
 for all locales. Do not open raw CSV in a spreadsheet: cells can be interpreted
 as formulas. The CLI requires the server to confirm the raw representation.
+In the editor, select CSV and choose Raw under CSV export mode for a file or ZIP.
+Raw downloads are labeled in the filename, and the editor returns to
+spreadsheet-safe when you switch formats.
 
 Before saving a bundle, `pull --all` checks the store-only ZIP structure and
 recalculates every entry CRC-32 to catch corrupt bytes. A CRC-32 is not a

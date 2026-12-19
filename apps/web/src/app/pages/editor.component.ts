@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { ApiService, BranchInfo, ExportEncodingError, ExportRequestError, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
+import { ApiService, BranchInfo, ExportRepresentationError, ExportRequestError, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -134,7 +134,7 @@ interface CellState {
           @if (localeRecoveryCodes(); as codes) { <p class="muted" name="localeRecoveryCodes">Locale codes from the last check: {{ codes.join(', ') || '(none returned)' }}. Editor columns and local values were kept and may differ. This is not automatic refresh or confirmation of which request added a locale.</p> }
           <select [ngModel]="ioFormat()" (ngModelChange)="onFormatPick($event)" name="ioFormat" aria-label="Import/export format">
             <option value="json">JSON</option>
-            <option value="csv">CSV (spreadsheet-safe)</option>
+            <option value="csv">CSV</option>
             <option value="android">Android XML</option>
             <option value="po">PO (gettext)</option>
             <option value="pot">POT (gettext template)</option>
@@ -154,6 +154,17 @@ interface CellState {
               </select>
             </label>
           }
+          @if (ioFormat() === 'csv') {
+            <label class="export-encoding">CSV export mode
+              <select name="csvExportMode" [ngModel]="csvExportMode()" (ngModelChange)="onCsvModePick($event)" aria-describedby="csvExportGuidance">
+                <option value="safe">Spreadsheet-safe (default)</option>
+                <option value="raw">Raw (lossless interchange)</option>
+              </select>
+            </label>
+          }
+          @if (ioFormat() === 'csv' && csvExportMode() === 'raw') {
+            <div class="csv-note" name="csvRawWarning" id="csvExportGuidance" role="status"><strong>Do not open raw CSV in a spreadsheet.</strong> Raw files are for interchange. A spreadsheet may interpret some saved values as formulas.</div>
+          }
           <button name="exportFile" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportFile()">Export {{ formatLabel() }}</button>
           <button name="exportBundle" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportBundleFile()" title="Download every locale as one zip in the selected format">Export all (.zip)</button>
           <button name="exportTmx" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportTmxFile()" title="Download the translation memory for the selected locale as TMX 1.4 (export-only)">Export TM (TMX)</button>
@@ -161,11 +172,11 @@ interface CellState {
           <label class="import">Preview import <input type="file" name="previewFile" [disabled]="importPending()" accept=".json,.csv,.xml,.strings,.stringsdict,.po,.pot,.xlf,.xliff,.properties,.arb,.yaml,.yml,.resx" (change)="previewFile($event)" hidden /></label>
           <label class="import" title="Upload a store-only zip from Export all (.zip); compressed zips from other tools are rejected. Each locale imports independently: skipped entries and failed locales are reported, not rolled back.">Import bundle (.zip) <input type="file" name="bundleFile" [disabled]="importPending()" accept=".zip" (change)="bundleFile($event)" hidden /></label>
           <div class="muted csv-note">.zip bundles: store-only archives from Export all (.zip) only - compressed zips are rejected. Each locale imports independently; skipped entries and failed locales are reported, not rolled back.</div>
-          @if (ioFormat() === 'csv') {
-            <div class="muted csv-note">CSV exports are spreadsheet-safe: values starting with formula characters get a protective prefix, so re-importing a safe export keeps those prefixes and changes stored values. For a lossless roundtrip use the API with <code>mode=raw</code>.</div>
+          @if (ioFormat() === 'csv' && csvExportMode() === 'safe') {
+            <div class="muted csv-note" id="csvExportGuidance">Spreadsheet-safe CSV adds protective prefixes to formula-like values. Reimporting it keeps those prefixes. Choose Raw for lossless interchange.</div>
           }
           <div class="muted csv-note">Exports contain saved server values only, not unsaved local drafts. TMX exports project translation memory for the selected locale, not just this branch.</div>
-          @if (exportPending()) { <span role="status" name="exportPending">Export request pending. Changing branch, locale or format discards its download, not the request already sent.</span> }
+          @if (exportPending()) { <span role="status" name="exportPending">Export request pending. Changing branch, locale, format or export options discards its download, not the request already sent.</span> }
           @if (exportError()) { <span class="error" role="alert" name="exportError">{{ exportErrorMessage() }}</span> }
           @if (exportNotice()) { <span role="status" name="exportNotice">{{ exportNotice() }}</span> }
           @if (importPending()) { <span role="status" name="importPending">Import request pending. Changing scope does not cancel a request already sent.</span> }
@@ -1429,6 +1440,13 @@ export class EditorComponent implements OnInit, OnDestroy {
     } }
     finally { if (!this.destroyed) { this.importPending.set(false); this.importWritePending.set(false); } }
   }
+  csvExportMode = signal<'safe' | 'raw'>('safe');
+  onCsvModePick(value: unknown) {
+    if (value !== 'safe' && value !== 'raw') return;
+    if (value === this.csvExportMode()) return;
+    this.csvExportMode.set(value);
+    this.invalidateExport();
+  }
   propertiesEncoding = signal<'utf8' | 'ascii'>('utf8');
   onPropertiesEncodingPick(value: unknown) {
     if (value !== 'utf8' && value !== 'ascii') return;
@@ -1443,7 +1461,8 @@ export class EditorComponent implements OnInit, OnDestroy {
     if (this.destroyed || this.exportPending()) return;
     const scope = { generation: this.exportGeneration, projectGeneration: this.projectGeneration,
       branch: this.branch(), locale: this.ioLocale(), format: this.ioFormat(), slug: this.project()?.slug ?? 'export',
-      encoding: kind !== 'tmx' && fmt === 'properties' && this.propertiesEncoding() === 'ascii' ? 'ascii' as const : undefined };
+      encoding: kind !== 'tmx' && fmt === 'properties' && this.propertiesEncoding() === 'ascii' ? 'ascii' as const : undefined,
+      csvMode: kind !== 'tmx' && fmt === 'csv' && this.csvExportMode() === 'raw' ? 'raw' as const : undefined };
     const current = () => !this.destroyed && scope.generation === this.exportGeneration
       && scope.projectGeneration === this.projectGeneration && scope.branch === this.branch()
       && scope.locale === this.ioLocale() && scope.format === this.ioFormat();
@@ -1451,9 +1470,9 @@ export class EditorComponent implements OnInit, OnDestroy {
     try {
       let blob: Blob, filename: string, message: string;
       if (kind === 'bundle') {
-        blob = await this.api.exportBundle(this.projectId, fmt, scope.branch, scope.encoding);
-        filename = `${scope.slug}-${fmt}.zip`;
-        message = `All locales exported as one zip (${this.labelFor(fmt)}${fmt === 'csv' ? ', spreadsheet-safe' : scope.encoding ? ', ASCII escapes' : ''}, branch ${scope.branch}).`;
+        blob = await this.api.exportBundle(this.projectId, fmt, scope.branch, scope.csvMode ?? scope.encoding);
+        filename = `${scope.slug}-${fmt}${scope.csvMode ? '-raw' : ''}.zip`;
+        message = `All locales exported as one zip (${this.labelFor(fmt)}${fmt === 'csv' ? (scope.csvMode ? ', raw for interchange' : ', spreadsheet-safe') : scope.encoding ? ', ASCII escapes' : ''}, branch ${scope.branch}).`;
       } else if (kind === 'tmx') {
         const content = await this.api.exportTmx(this.projectId, scope.locale);
         blob = new Blob([content], { type: 'application/x-tmx+xml' });
@@ -1465,15 +1484,15 @@ export class EditorComponent implements OnInit, OnDestroy {
           content = JSON.stringify(await this.api.exportJson(this.projectId, scope.locale, scope.branch), null, 2);
           type = 'application/json'; ext = 'json';
         } else if (fmt === 'csv') {
-          content = await this.api.exportCsv(this.projectId, scope.locale, undefined, scope.branch);
+          content = await this.api.exportCsv(this.projectId, scope.locale, scope.csvMode, scope.branch);
           type = 'text/csv'; ext = 'csv';
         } else {
           content = await this.api.exportText(this.projectId, scope.locale, fmt, scope.branch, scope.encoding);
           type = fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict' ? 'text/xml' : fmt === 'arb' ? 'application/json' : fmt === 'yaml' ? 'text/yaml' : 'text/plain';
           ext = fmt === 'android' ? 'xml' : fmt === 'po' ? 'po' : fmt === 'pot' ? 'pot' : fmt === 'xliff' ? 'xlf' : fmt === 'properties' ? 'properties' : fmt === 'arb' ? 'arb' : fmt === 'yaml' ? 'yaml' : fmt === 'resx' ? 'resx' : fmt === 'stringsdict' ? 'stringsdict' : 'strings';
         }
-        blob = new Blob([content], { type }); filename = `${scope.slug}.${scope.locale}.${ext}`;
-        message = `${this.labelFor(fmt)} exported for ${scope.locale} on branch ${scope.branch}.${fmt === 'csv' ? ' Spreadsheet-safe. For a lossless roundtrip export use the API with mode=raw.' : scope.encoding ? ' ASCII Java escapes.' : ''}`;
+        blob = new Blob([content], { type }); filename = `${scope.slug}.${scope.locale}${scope.csvMode ? '.raw' : ''}.${ext}`;
+        message = `${this.labelFor(fmt)} exported for ${scope.locale} on branch ${scope.branch}.${fmt === 'csv' ? (scope.csvMode ? ' Raw for interchange. Do not open in a spreadsheet.' : ' Spreadsheet-safe.') : scope.encoding ? ' ASCII Java escapes.' : ''}`;
       }
       if (!current()) return;
       const url = URL.createObjectURL(blob);
@@ -1487,8 +1506,10 @@ export class EditorComponent implements OnInit, OnDestroy {
           ? kind === 'tmx'
             ? 'TMX export unavailable. Translation memory contains text XML 1.0 cannot represent. No file was downloaded.'
             : 'XML export unavailable. Saved text contains characters XML 1.0 cannot represent. Try JSON to download the saved values.'
-          : error instanceof ExportEncodingError
-            ? 'The server did not confirm ASCII properties. No file was downloaded. Choose UTF-8 to try again.'
+          : error instanceof ExportRepresentationError
+            ? error.representation === 'raw'
+              ? 'The server did not confirm raw CSV. No file was downloaded. Choose spreadsheet-safe to try again.'
+              : 'The server did not confirm ASCII properties. No file was downloaded. Choose UTF-8 to try again.'
             : 'Export unavailable. Check your access or connection, then try again.';
         this.exportErrorMessage.set(message);
       }
@@ -1503,6 +1524,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   }
   onFormatPick(fmt: IoFormat) {
     this.invalidateExport();
+    if (fmt !== this.ioFormat()) this.csvExportMode.set('safe');
     this.cancelImportPick(); this.ioFormat.set(fmt);
     this.ioFormatTouched.set(true);
   }
@@ -1559,7 +1581,7 @@ export class EditorComponent implements OnInit, OnDestroy {
         : 'Translation file is not valid UTF-8. Save it as UTF-8 and try again. Nothing was sent.');
       return;
     }
-    if (format !== scope.format) { this.invalidateExport(); this.ioFormat.set(format); }
+    if (format !== scope.format) { this.invalidateExport(); this.csvExportMode.set('safe'); this.ioFormat.set(format); }
     if (explicit) this.ioFormatTouched.set(true);
     await this.runImport(text, dryRun, { ...scope, format });
   }
