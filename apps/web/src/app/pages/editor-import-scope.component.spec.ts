@@ -59,7 +59,7 @@ describe('single-file import captured scope',()=>{
  it.each([
   ['android','input.xml','<resources/>','directly inside <resources>'],
   ['resx','input.resx','<root></root>','directly inside <root>'],
-  ['xliff','input.xlf','<xliff></xliff>','no extra wrappers'],
+  ['xliff','input.xlf','<xliff></xliff>','Keep groups inside the body'],
  ] as const)('a failed %s XML preview explains supported structure without echoing server text',async(fmt,name,text,hint)=>{
    const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE')),listKeys:jest.fn()}, c=make(api);
    c.onFormatPick(fmt);

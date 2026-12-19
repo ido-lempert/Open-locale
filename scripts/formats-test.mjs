@@ -752,14 +752,31 @@ try {
   check('XLIFF wrapped target rejects preview and import without changes or history', xlWrappedPreview.status === 400 &&
     xlWrappedWrite.status === 400 && JSON.stringify(await emptySourceExport()) === JSON.stringify(xlBeforeNested) &&
     JSON.stringify(xlWrappedRuns.json) === JSON.stringify(xlBeforeNestedRuns.json));
-  const xlBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
-  const xlGroup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><group id="g"><trans-unit id="xliff.grouped"><source>s</source><target>should not land</target></trans-unit></group></body></file></xliff>' } });
-  const xlAfterGroup = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  const xlBefore = await emptySourceExport();
+  const groupedXliff = {xliff:`<xliff version="1.2"><file><body><group id="g" translate="no">` +
+    `<trans-unit id="xliff.title"><source>s</source><target>Do not overwrite</target></trans-unit>` +
+    `<group translate="yes"><trans-unit id="xliff.grouped"><source>s</source><target>Grouped save</target></trans-unit>` +
+    `</group></group></body></file></xliff>`};
+  const xlGroupPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:groupedXliff});
+  const xlGroupBeforeWrite = await emptySourceExport();
+  const xlGroup = await call(`${P}/import/he`,{token:at,method:'POST',body:groupedXliff});
+  const xlAfterGroup = await emptySourceExport();
   const xlNoRootBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlNoRoot = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<?xml version="1.0"?><resources><string name="xliff.noroot">x</string></resources>' } });
   const xlNoRootAfter = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   check('XLIFF document without an <xliff> root rejected (400), keys unchanged', xlNoRoot.status === 400 && JSON.stringify(xlNoRootBefore) === JSON.stringify(xlNoRootAfter) && xlNoRootAfter['xliff.noroot'] === undefined, String(xlNoRoot.status));
-  check('XLIFF group nesting rejected (400) and leaves keys unchanged', xlGroup.status === 400 && JSON.stringify(xlBefore) === JSON.stringify(xlAfterGroup) && xlAfterGroup['xliff.grouped'] === undefined, String(xlGroup.status));
+  check('XLIFF grouped preview and write honor inherited do-not-translate and allow an explicit nested override',
+    [xlGroupPreview,xlGroup].every(r=>r.status===201&&r.json?.nonTranslatableSkipped===1&&r.json?.translationsUpserted===1) &&
+    JSON.stringify(xlBefore)===JSON.stringify(xlGroupBeforeWrite) && xlAfterGroup['xliff.grouped']==='Grouped save' &&
+    xlAfterGroup['xliff.title']===xlBefore['xliff.title']);
+  const badGroup = {xliff:'<xliff><file><body><group><trans-unit id="xliff.grouped"><source>s</source><target>Wrong</target></trans-unit></group>' +
+    '<group><trans-unit id="xliff.group&#101;d" translate="no"><source>s</source><target>Duplicate</target></trans-unit></group></body></file></xliff>'};
+  const xlGroupRunsBefore = (await call(`${P}/imports`,{token:at})).json;
+  const xlBadGroupPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:badGroup});
+  const xlBadGroupWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:badGroup});
+  check('XLIFF decoded IDs remain unique across groups, with atomic rejection and no extra history',
+    xlBadGroupPreview.status===400 && xlBadGroupWrite.status===400 && JSON.stringify(xlAfterGroup)===JSON.stringify(await emptySourceExport()) &&
+    JSON.stringify(xlGroupRunsBefore)===JSON.stringify((await call(`${P}/imports`,{token:at})).json));
   const xlMarkup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.markup"><source>a<g id="1">bad</g></source><target>x</target></trans-unit></body></file></xliff>' } });
   check('XLIFF inline markup rejected (400)', xlMarkup.status === 400, String(xlMarkup.status));
   const xlDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();

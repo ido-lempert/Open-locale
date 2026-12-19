@@ -307,6 +307,9 @@ marked `translate="no"` without changing saved values; previews and receipts cou
 those separately from units with no target. A single XLIFF 1.2 import can
 contain multiple direct `<file>` sections when they target the same locale and
 unit IDs are unique across the document. Import still targets one locale at a time.
+Plain XLIFF groups inside `<body>` can set a default `translate` value for
+child groups and units. Group IDs do not become prefixes and the grouping
+itself is not kept on export.
 `push`, `pull` and `keys` accept `--branch <name>` to scope
 the read or write to a branch instead of main; import runs are not
 branch-scoped. `tmx` uses a target locale and is also project-wide. Omit `-o`

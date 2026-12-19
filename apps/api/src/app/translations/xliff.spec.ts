@@ -133,8 +133,30 @@ describe('XLIFF 1.2 interchange', () => {
     expect(back.rejected).toBe(2);
   });
 
-  it('rejects group nesting, alt-trans and duplicate or missing ids', () => {
-    expect(parseXliff('<xliff><file><body><group id="g"><trans-unit id="a"><source>s</source><target>t</target></trans-unit></group></body></file></xliff>').rejected).toBe(1);
+  it('reads nested groups with inherited translate settings and a unit override', () => {
+    const unit = (id: string, flag = '') => `<trans-unit id="${id}" ${flag}><source>s</source><target><![CDATA[${id} <t>]]></target></trans-unit>`;
+    const body = `<group id="outer" translate="no">${unit('blocked')}<group>${unit('override','translate="yes"')}${unit('still-blocked')}</group>` +
+      `<group translate="yes">${unit('inner')}</group></group>${unit('outside')}`;
+    expect(parseXliff(`<xliff><file><body>${body}</body></file></xliff>`)).toEqual({
+      rows:[['override','override <t>'],['inner','inner <t>'],['outside','outside <t>']],rejected:0,skipped:0,nonTranslatableSkipped:2,
+    });
+  });
+  it('rejects misplaced, unsupported or malformed groups without widening unit scope', () => {
+    const unit = '<trans-unit id="k"><source>s</source><target>T</target></trans-unit>';
+    for (const xml of [`<xliff><file><group>${unit}</group></file></xliff>`,
+      `<xliff><file><body><group translate="maybe">${unit}</group></body></file></xliff>`,
+      `<xliff><file><body><group><unknown>${unit}</unknown></group></body></file></xliff>`,
+      `<xliff><file><body><group merged-trans="yes">${unit}</group></body></file></xliff>`,
+      `<xliff><file><body><group xmlns="urn:foreign">${unit}</group></body></file></xliff>`,
+      `<xliff><file><body>${unit}</body><group/></file></xliff>`,
+      `<xliff><body><group>${unit}</group></body></xliff>`,
+      `<xliff><file><body>${'<group>'.repeat(101)}${unit}${'</group>'.repeat(101)}</body></file></xliff>`,
+      `<xliff><file><body><group>${unit}</body></file></xliff>`]) {
+      expect(parseXliff(xml)).toEqual({rows:[],rejected:1,skipped:0});
+    }
+  });
+
+  it('rejects alt-trans and duplicate or missing ids', () => {
     const alt = parseXliff('<xliff><file><body><trans-unit id="a"><source>s</source><target>t</target><alt-trans><target>u</target></alt-trans></trans-unit></body></file></xliff>');
     expect(alt.rows).toEqual([]);
     expect(alt.rejected).toBe(1);

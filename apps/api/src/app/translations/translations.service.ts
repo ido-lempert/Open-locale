@@ -750,7 +750,7 @@ export class TranslationsService {
         throw new BadRequestException('XLIFF target xml:lang does not match the import locale');
       }
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, all file sections in the same target locale, unique unit ids across the document and yes/no values for translate. Other declared versions or namespaces, group nesting, inline markup and alt-trans/seg-source are not supported`);
+        throw new BadRequestException(`${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, all file sections in the same target locale, unique unit ids across the document and yes/no values for translate. Other declared versions or namespaces, unsupported group attributes or wrappers, inline markup and alt-trans/seg-source are not supported`);
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: skipped, nonTranslatableSkipped };
     }

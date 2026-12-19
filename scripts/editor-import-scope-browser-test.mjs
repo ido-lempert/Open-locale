@@ -119,6 +119,23 @@ try {
   }
   await page.setViewport({width:1280,height:900});
 
+  const groupedXlf = '<xliff version="1.2"><file><body><group id="menu" translate="no">' +
+    '<trans-unit id="alpha"><source>Original</source><target>Do not overwrite</target></trans-unit>' +
+    '<group translate="yes"><trans-unit id="group.browser"><source>Source</source><target>Grouped translation</target></trans-unit>' +
+    '</group></group></body></file></xliff>';
+  await pickXliff(groupedXlf);
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') &&
+    document.querySelector('.notice')?.textContent.includes('1 unit marked do not translate would be skipped'));
+  check('grouped XLIFF preview preserves existing keys and reports one proposed save plus one inherited protected unit',
+    await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged')) &&
+    JSON.stringify(await call(`${P}/keys`,null,token))===xliffBefore && (await call(`${P}/imports`,null,token)).length===xliffRuns);
+  for (const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]) {
+    await page.setViewport({width,height});
+    await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:`/downloads/editor-xliff-group-preview-${size}.png`});
+  }
+  await page.setViewport({width:1280,height:900});
+
   const xlfSkipText = '<xliff version="1.2"><file><body><trans-unit id="alpha"><source>Only source</source></trans-unit>' +
     '<trans-unit id="xliff.protected" translate="no"><source>Source</source><target>Do not write</target></trans-unit>' +
     '<trans-unit id="xliff.saved"><source>Source</source><target>Applied translation</target></trans-unit></body></file></xliff>';
