@@ -133,6 +133,10 @@ try {
   const bundleBuf = existsSync(join(workDir, 'bundle.zip')) ? readFileSync(join(workDir, 'bundle.zip')) : Buffer.alloc(0);
   const entryCount = bundleBuf.length > 22 && bundleBuf.readUInt32LE(bundleBuf.length - 22) === 0x06054b50 ? bundleBuf.readUInt16LE(bundleBuf.length - 12) : 0;
   check('cli pull --all writes a store-only zip with one entry per locale', pullAll.status === 0 && entryCount === 2, pullAll.out.trim());
+  const bundleServed = await fetch(`${API}/projects/${proj.json.id}/export-bundle/json`,{headers:{'X-Api-Key':tok.json.token}});
+  const servedBundleBytes = Buffer.from(await bundleServed.arrayBuffer());
+  check('CLI validates and saves the exact multi-entry ZIP response bytes',
+    pullAll.status===0 && bundleServed.status===200 && bundleBuf.equals(servedBundleBytes));
   const pushZip = cli(['push', 'bundle.zip'], workDir);
   check('cli push bundle imports every locale with a per-locale summary', pushZip.status === 0 && pushZip.out.includes('en:') && pushZip.out.includes('he:') && pushZip.out.includes('store-only'), pushZip.out.trim().slice(0, 200));
   const tamperedZip = Buffer.from(bundleBuf);

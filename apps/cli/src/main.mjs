@@ -278,21 +278,45 @@ async function readExport(response) {
   catch { fail('export download was incomplete; check the connection and try again'); }
 }
 
-// The server writes a single-disk ZIP with no archive comment. Check its
-// envelope before saving. Entry validation and CRC checks belong to import.
+// Validate the store-only layout our server writes before saving. Compare
+// the duplicated entry metadata without interpreting payloads or computing CRCs.
 function validateBundleEnvelope(bytes) {
   const invalid = () => fail('API returned an invalid ZIP bundle; check the server URL and try again');
   const end = bytes.length - 22;
-  if (end < 0 || bytes.readUInt32LE(end) !== 0x06054b50 ||
+  if (end < 0 || bytes.length > 32 * 1024 * 1024 || bytes.readUInt32LE(end) !== 0x06054b50 ||
       bytes.readUInt32LE(end + 4) !== 0 || bytes.readUInt16LE(end + 20) !== 0) invalid();
   const count = bytes.readUInt16LE(end + 10);
   const directorySize = bytes.readUInt32LE(end + 12);
   const directoryOffset = bytes.readUInt32LE(end + 16);
-  if (bytes.readUInt16LE(end + 8) !== count || directoryOffset + directorySize !== end) invalid();
-  if (count === 0) {
-    if (end !== 0) invalid();
-  } else if (directoryOffset < 30 || directorySize < 46 * count ||
-      bytes.readUInt32LE(0) !== 0x04034b50 || bytes.readUInt32LE(directoryOffset) !== 0x02014b50) invalid();
+  if (count > 256 || bytes.readUInt16LE(end + 8) !== count || directoryOffset + directorySize !== end) invalid();
+  let central = directoryOffset;
+  let local = 0;
+  const names = new Set();
+  for (let i = 0; i < count; i++) {
+    if (central + 46 > end || local + 30 > directoryOffset || bytes.readUInt32LE(central) !== 0x02014b50 ||
+        bytes.readUInt32LE(local) !== 0x04034b50 || bytes.readUInt32LE(central + 42) !== local) invalid();
+    const flags = bytes.readUInt16LE(central + 8);
+    const size = bytes.readUInt32LE(central + 24);
+    const nameLen = bytes.readUInt16LE(central + 28);
+    const nextCentral = central + 46 + nameLen;
+    const nextLocal = local + 30 + nameLen + size;
+    if (!nameLen || nextCentral > end || nextLocal > directoryOffset ||
+        (flags !== 0 && flags !== 0x0800) || bytes.readUInt16LE(local + 6) !== flags ||
+        bytes.readUInt16LE(central + 10) !== 0 || bytes.readUInt16LE(local + 8) !== 0 ||
+        bytes.readUInt16LE(central + 30) !== 0 || bytes.readUInt16LE(central + 32) !== 0 ||
+        bytes.readUInt16LE(central + 34) !== 0 || bytes.readUInt16LE(local + 28) !== 0 ||
+        bytes.readUInt16LE(local + 26) !== nameLen || bytes.readUInt32LE(local + 14) !== bytes.readUInt32LE(central + 16) ||
+        bytes.readUInt32LE(central + 20) !== size || bytes.readUInt32LE(local + 18) !== size ||
+        bytes.readUInt32LE(local + 22) !== size) invalid();
+    const name = bytes.subarray(central + 46, nextCentral);
+    const text = name.toString('latin1');
+    if (!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(text) || names.has(text) ||
+        !name.equals(bytes.subarray(local + 30, local + 30 + nameLen))) invalid();
+    names.add(text);
+    central = nextCentral;
+    local = nextLocal;
+  }
+  if (central !== end || local !== directoryOffset) invalid();
 }
 
 const isObjectMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);

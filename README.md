@@ -321,9 +321,9 @@ release's captured plural categories. `pluralForms: {}` means this locale has
 no captured entries; `pluralForms: null` means an older release did not capture
 plural data. The CLI leaves that distinction intact.
 
-Before saving a bundle, `pull --all` checks the basic ZIP structure expected
-from this server. It does not check entry contents or checksums; bundle import
-still validates the archive separately.
+Before saving a bundle, `pull --all` checks the store-only ZIP structure and
+requires its directory and entry headers to agree. It does not recalculate
+checksums or validate translation contents; bundle import checks those separately.
 
 Bundle zips are store-only, as written by `pull --all`; compressed zips are
 rejected before any write. The CLI rejects files over the API’s 40 MiB request

@@ -47,6 +47,7 @@ async function fixture(t, reply = () => json({ message: 'unexpected request' }, 
   const url = `http://127.0.0.1:${server.address().port}`;
   const write = (name, contents) => writeFile(join(cwd, name), contents);
   const read = (name) => readFile(join(cwd, name), 'utf8');
+  const readBytes = (name) => readFile(join(cwd, name));
 
   async function run(args, overrides = {}) {
     // Never inherit a real OPENLOCALE_TOKEN, URL, proxy, or NODE_OPTIONS.
@@ -65,7 +66,7 @@ async function fixture(t, reply = () => json({ message: 'unexpected request' }, 
     return result;
   }
 
-  return { requests, url, write, read, run };
+  return { requests, url, write, read, readBytes, run };
 }
 
 function assertFailure(result, message) {
@@ -841,6 +842,35 @@ test('bundle pull refuses an invalid ZIP footer before replacing a local file', 
     body = bad;
     assertFailure(await run(['pull', '--all', '-o', 'keep.zip']), /invalid ZIP bundle/);
     assert.equal(await read('keep.zip'), 'local archive');
+  }
+});
+
+test('bundle pull rejects inconsistent store-only ZIP records before replacing a file', async t=>{
+  const fixtureName=Buffer.from('he.json');
+  const payload=Buffer.from('{}');
+  const local=Buffer.alloc(30), central=Buffer.alloc(46), footer=Buffer.alloc(22);
+  const centralOffset=local.length+fixtureName.length+payload.length;
+  local.writeUInt32LE(0x04034b50);local.writeUInt16LE(0x0800,6);
+  local.writeUInt32LE(payload.length,18);local.writeUInt32LE(payload.length,22);local.writeUInt16LE(fixtureName.length,26);
+  central.writeUInt32LE(0x02014b50);central.writeUInt16LE(0x0800,8);
+  central.writeUInt32LE(payload.length,20);central.writeUInt32LE(payload.length,24);central.writeUInt16LE(fixtureName.length,28);
+  footer.writeUInt32LE(0x06054b50);footer.writeUInt16LE(1,8);footer.writeUInt16LE(1,10);
+  footer.writeUInt32LE(central.length+fixtureName.length,12);footer.writeUInt32LE(centralOffset,16);
+  const archive=Buffer.concat([local,fixtureName,payload,central,fixtureName,footer]);
+  let body=archive;
+  const {run,readBytes,write}=await fixture(t,()=>({status:200,body}));
+  const args=['pull','--all','-o','keep.zip'];
+  assert.equal((await run(args)).code,0);
+  assert.deepEqual(await readBytes('keep.zip'),archive);
+  for(const mutate of [b=>b.writeUInt32LE(0,centralOffset),b=>b.writeUInt16LE(8,centralOffset+10),
+    b=>b.writeUInt32LE(1,centralOffset+42),b=>b.writeUInt32LE(1,centralOffset+16),
+    b=>b.writeUInt32LE(1,centralOffset+20),b=>b.writeUInt16LE(65535,centralOffset+28),
+    b=>b[centralOffset+46]^=1,b=>{ b.writeUInt32LE(1,18);b.writeUInt32LE(1,22);
+      b.writeUInt32LE(1,centralOffset+20);b.writeUInt32LE(1,centralOffset+24); }]) {
+    body=Buffer.from(archive);
+    mutate(body);
+    assertFailure(await run(args),/invalid ZIP bundle/);
+    assert.deepEqual(await readBytes('keep.zip'),archive);
   }
 });
 
