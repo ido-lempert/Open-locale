@@ -1570,16 +1570,17 @@ export class EditorComponent implements OnInit, OnDestroy {
     const head = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
     const utf16le = head[0] === 0xff && head[1] === 0xfe;
     const utf16be = head[0] === 0xfe && head[1] === 0xff;
-    const encoding = format === 'ios' && (utf16le || utf16be) ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
+    const bomUtf16Allowed = format === 'ios' || format === 'xliff';
+    const encoding = bomUtf16Allowed && (utf16le || utf16be) ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
     let text: string;
     try {
       text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
       // NUL is not valid translation text. It also catches common BOM-less
       // UTF-16 files that would otherwise decode as UTF-8 plus NUL bytes.
-      if (format === 'ios' && text.includes('\0')) throw new Error('NUL in iOS strings text');
+      if (bomUtf16Allowed && text.includes('\0')) throw new Error('NUL in translation text');
     } catch {
-      this.error.set(format === 'ios'
-        ? 'The iOS strings file is not valid UTF-8 or UTF-16 with a BOM. Save it in either encoding and try again. Nothing was sent.'
+      this.error.set(bomUtf16Allowed
+        ? `The ${format === 'ios' ? 'iOS strings' : 'XLIFF'} file is not valid UTF-8 or UTF-16 with a BOM. Save it in either encoding and try again. Nothing was sent.`
         : 'Translation file is not valid UTF-8. Save it as UTF-8 and try again. Nothing was sent.');
       return;
     }

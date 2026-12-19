@@ -694,16 +694,17 @@ export class TranslationsService {
       if (!locale) { skipped.push({ name: entry.name, reason: 'no project locale matches the entry name' }); continue; }
       const little = entry.data[0] === 0xff && entry.data[1] === 0xfe;
       const big = entry.data[0] === 0xfe && entry.data[1] === 0xff;
-      const encoding = format === 'ios' && (little || big) ? (little ? 'utf-16le' : 'utf-16be') : 'utf-8';
+      const bomUtf16Allowed = format === 'ios' || format === 'xliff';
+      const encoding = bomUtf16Allowed && (little || big) ? (little ? 'utf-16le' : 'utf-16be') : 'utf-8';
       let text: string;
       try {
-        // Preserve each UTF-8 parser's BOM policy; for UTF-16 .strings, use
+        // Preserve each UTF-8 parser's BOM policy; for UTF-16 imports, use
         // the BOM to choose byte order and let the decoder consume it.
         text = new TextDecoder(encoding, { fatal: true, ignoreBOM: encoding === 'utf-8' }).decode(entry.data);
-        if (format === 'ios' && text.includes('\0')) throw new Error('NUL in iOS strings text');
+        if (bomUtf16Allowed && text.includes('\0')) throw new Error('NUL in translation text');
       } catch {
-        const error = format === 'ios'
-          ? 'iOS strings bundle entry must contain valid UTF-8 or UTF-16 with a BOM'
+        const error = bomUtf16Allowed
+          ? `${format === 'ios' ? 'iOS strings' : 'XLIFF'} bundle entry must contain valid UTF-8 or UTF-16 with a BOM`
           : 'Bundle entry must contain valid UTF-8 text';
         failedLocales.push({ locale, status: 400, error });
         continue;

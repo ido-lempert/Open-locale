@@ -224,16 +224,17 @@ async function push() {
   const bytes = readTranslationFile(file);
   const utf16le = bytes[0] === 0xff && bytes[1] === 0xfe;
   const utf16be = bytes[0] === 0xfe && bytes[1] === 0xff;
-  const encoding = ext === 'strings' && (utf16le || utf16be) ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
+  const bomUtf16Allowed = ext === 'strings' || ext === 'xliff';
+  const encoding = bomUtf16Allowed && (utf16le || utf16be) ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
   let text;
-  // Keep UTF-8 BOM handling per format. For UTF-16 .strings only, the BOM
+  // Keep UTF-8 BOM handling per format. For supported UTF-16 imports, the BOM
   // determines byte order and is consumed by the decoder.
   try {
     text = new TextDecoder(encoding, { fatal: true, ignoreBOM: encoding === 'utf-8' }).decode(bytes);
-    if (ext === 'strings' && text.includes('\0')) throw new Error('NUL in iOS strings text');
+    if (bomUtf16Allowed && text.includes('\0')) throw new Error('NUL in translation text');
   } catch {
-    fail(ext === 'strings'
-      ? 'iOS strings file is not valid UTF-8 or UTF-16 with a BOM; save it in either encoding and try again'
+    fail(bomUtf16Allowed
+      ? `${ext === 'strings' ? 'iOS strings' : 'XLIFF'} file is not valid UTF-8 or UTF-16 with a BOM; save it in either encoding and try again`
       : 'translation file is not valid UTF-8; save it as UTF-8 and try again');
   }
   let body;

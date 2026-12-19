@@ -1917,6 +1917,24 @@ try {
     iosMixed.json.imported?.some(l => l.locale === 'he') &&
     (await call(`${encodingBase}/export/en?flat=true`, {token:at})).json?.[iosEncodingKey] === 'hello 😀' &&
     (await call(`${encodingBase}/export/he?flat=true`, {token:at})).json?.[iosEncodingKey] === 'neighbor remains valid 😀');
+  const xlfEncodingKey = 'xliff.bundle.encoding';
+  const encodedXlf = (locale, value) => `<?xml version="1.0" encoding="UTF-16"?><xliff version="1.2"><file target-language="${locale}"><body><trans-unit id="${xlfEncodingKey}"><source>Hello</source><target>${value}</target></trans-unit></body></file></xliff>`;
+  const xlfPair = await importEncodingZip('xliff', [
+    {name:'en.xlf', data:Buffer.from('\uFEFF'+encodedXlf('en','hello 😀'),'utf16le')},
+    {name:'he.xlf', data:Buffer.from('\uFEFF'+encodedXlf('he','שלום 😀'),'utf16le').swap16()},
+  ]);
+  const readXlfValue = async locale => (await call(`${encodingBase}/export/${locale}?flat=true`,{token:at})).json?.[xlfEncodingKey];
+  check('XLIFF ZIP decodes BOM-marked UTF-16 in both byte orders', xlfPair.status === 201 &&
+    xlfPair.json.imported?.length === 2 && xlfPair.json.failedLocales?.length === 0 &&
+    await readXlfValue('en') === 'hello 😀' && await readXlfValue('he') === 'שלום 😀');
+  const wrongXlf = await importEncodingZip('xliff', [
+    {name:'en.xlf',data:Buffer.from(encodedXlf('en','must not overwrite'),'utf16le')},
+    {name:'he.xlf',data:Buffer.from([0xfe,0xff,0xd8,0x00])},
+  ]);
+  check('XLIFF ZIP refuses BOM-less and malformed UTF-16 with locale errors without updating either locale', wrongXlf.status === 201 &&
+    wrongXlf.json.imported?.length === 0 && wrongXlf.json.failedLocales?.length === 2 &&
+    wrongXlf.json.failedLocales.every(l=>l.status===400 && l.error.includes('UTF-16 with a BOM')) &&
+    await readXlfValue('en') === 'hello 😀' && await readXlfValue('he') === 'שלום 😀');
   const wrongZip = await importEncodingZip('json', [{name:'en.json',data:Buffer.from('\uFEFF{"wrong.encoding":"no"}', 'utf16le')}]);
   check('a UTF-16 JSON ZIP entry remains invalid without writing data', wrongZip.status === 201 &&
     wrongZip.json.failedLocales?.some(l => l.locale === 'en' && l.status === 400 && /UTF-8/.test(l.error)) &&

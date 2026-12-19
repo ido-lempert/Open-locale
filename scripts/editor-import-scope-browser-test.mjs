@@ -161,6 +161,42 @@ try {
     await page.$eval('.notice',e=>e.textContent.includes('1 unit without a target was skipped')&&e.textContent.includes('1 unit marked do not translate was skipped')&&!e.classList.contains('import-warning')) &&
     afterXliffSkip.alpha === 'Original' && afterXliffSkip['xliff.saved'] === 'Applied translation' && afterXliffSkip['xliff.protected'] === undefined);
 
+  const encodedXliff = `<?xml version="1.0" encoding="UTF-16"?><xliff version="1.2"><file><body>` +
+    `<trans-unit id="xliff.encoded"><source>Greeting</source><target>שלום 😀</target></trans-unit></body></file></xliff>`;
+  const pickEncodedXliff = (picker, little, malformed = false) => page.evaluate(({picker, little, malformed, encodedXliff}) => {
+    const bytes = malformed ? new Uint8Array([0xfe,0xff,0xd8,0x00]) : new Uint8Array(2 + encodedXliff.length * 2);
+    if (!malformed) {
+      const view = new DataView(bytes.buffer);
+      view.setUint16(0,0xfeff,little);
+      for(let i=0;i<encodedXliff.length;i++) view.setUint16(2+i*2,encodedXliff.charCodeAt(i),little);
+    }
+    const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
+    data.items.add(new File([bytes],'language.xlf',{type:'text/xml'}));
+    input.files=data.files; input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,little,malformed,encodedXliff});
+  let xliffEncodingRequests = 0;
+  const encodingObserver = req => {if (req.method()==='POST' && req.url().includes(`/api${P}/import/en`)) xliffEncodingRequests++;};
+  page.on('request',encodingObserver);
+  await pickEncodedXliff('previewFile',false,true);
+  await page.waitForFunction(() => document.querySelector('.error')?.textContent.includes('UTF-16 with a BOM'));
+  check('malformed UTF-16 XLIFF gives local encoding guidance without an import request',
+    await page.$eval('.error',e=>e.textContent.includes('Nothing was sent.')) && xliffEncodingRequests===0);
+  await page.setViewport({width:390,height:844});
+  await page.$eval('.error',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-xliff-encoding-error-mobile.png'});
+  await page.setViewport({width:1280,height:900});
+  await pickEncodedXliff('previewFile',false);
+  await page.waitForFunction(()=>document.querySelector('.notice')?.textContent.includes('would create 1 key, update 1 translation'));
+  check('BOM-marked UTF-16 XLIFF preview is read-only', xliffEncodingRequests===1 &&
+    (await call(`${P}/export/en?flat=true`,null,token))['xliff.encoded']===undefined);
+  await pickEncodedXliff('importFile',true);
+  await page.waitForSelector('[aria-label="xliff.encoded in en"]');
+  check('BOM-marked UTF-16 XLIFF imports exact Unicode through the real editor',xliffEncodingRequests===2 &&
+    (await call(`${P}/export/en?flat=true`,null,token))['xliff.encoded']==='שלום 😀');
+  page.off('request',encodingObserver);
+  await page.$eval('[aria-label="xliff.encoded in en"]',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-xliff-utf16-import-desktop.png'});
+
   await page.select('[name=ioFormat]', 'ios');
   const iosValue = 'שלום 😀';
   const iosFile = async (picker, little) => page.evaluate(({picker, little, iosValue})=>{

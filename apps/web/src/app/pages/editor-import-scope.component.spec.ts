@@ -25,6 +25,23 @@ describe('single-file import captured scope',()=>{
    expect(api.importPayload).toHaveBeenCalledWith('p','en',{strings:text},'main',true);
    expect(c.notice()).toContain('nothing imported');
  });
+ it.each([true,false])('previews BOM-marked UTF-16 XLIFF with exact Unicode (little=%s)',async little=>{
+   const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
+   const text='<?xml version="1.0" encoding="UTF-16"?><xliff><file><body><trans-unit id="hello"><source>Hello</source><target>שלום 😀</target></trans-unit></body></file></xliff>';
+   await c.previewFile(bytePick(utf16(text,little),little?'locale.xlf':'locale.xliff'));
+   expect(api.importPayload).toHaveBeenCalledWith('p','en',{xliff:text},'main',true);
+   expect(c.notice()).toContain('nothing imported');
+ });
+ it('rejects malformed or BOM-less UTF-16 XLIFF locally, without quoting file data',async()=>{
+   const api={importPayload:jest.fn()},c=make(api);
+   for (const data of [new Uint8Array([0xff,0xfe,0x00,0xd8]), new Uint8Array([0xfe,0xff,0x00]), utf16('<xliff>PRIVATE</xliff>',true).slice(2)]) {
+     await c.previewFile(bytePick(data,'invalid.xlf'));
+     expect(c.error()).toContain('UTF-16 with a BOM');
+     expect(c.error()).toContain('Nothing was sent.');
+     expect(c.error()).not.toContain('PRIVATE');
+   }
+   expect(api.importPayload).not.toHaveBeenCalled();
+ });
  it('keeps UTF-16 format conflict explicit and rejects it under the wrong format',async()=>{
    const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
    const file=()=>bytePick(utf16('"hello" = "value";',true),'locale.strings');
