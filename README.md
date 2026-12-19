@@ -309,6 +309,10 @@ locales, timestamps and translation counts, without downloading bundles.
 to pin the exact release even when a branch has reused a version number. The
 CLI checks the response scope, shape and SHA-256 before writing the original
 JSON bytes to stdout or `-o`. The digest is an integrity check, not a signature.
+The default response is flat. Add `--include-plural-forms` to request the
+release's captured plural categories. `pluralForms: {}` means this locale has
+no captured entries; `pluralForms: null` means an older release did not capture
+plural data. The CLI leaves that distinction intact.
 
 Before saving a bundle, `pull --all` checks the basic ZIP structure expected
 from this server. It does not check entry contents or checksums; bundle import

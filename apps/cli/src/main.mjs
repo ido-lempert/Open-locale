@@ -77,7 +77,8 @@ const commandFlags = {
   tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
   'tm-suggest': { values: ['--locale', '--source'], switches: [] },
   'ota-list': { values: [], switches: [] },
-  'ota-pull': { values: ['--locale', '--branch', '--version', '--publication-id', '-o', '--o'], switches: ['--no-clobber'] },
+  'ota-pull': { values: ['--locale', '--branch', '--version', '--publication-id', '-o', '--o'],
+    switches: ['--no-clobber', '--include-plural-forms'] },
   imports: { values: ['--limit', '--branch'], switches: [] },
   docs: { values: [], switches: [] },
 };
@@ -348,6 +349,12 @@ async function pull() {
   else process.stdout.write(bytes);
 }
 
+const isObjectMap = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const pluralCategories = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
+const isOtaPluralPayload = payload => payload === null || (isObjectMap(payload) && Object.values(payload).every(forms =>
+  isObjectMap(forms) && Object.hasOwn(forms, 'other') &&
+  Object.entries(forms).every(([category, value]) => pluralCategories.has(category) && typeof value === 'string')));
+
 async function otaPull() {
   const locale = opt('locale');
   const branch = opt('branch', 'main');
@@ -355,6 +362,7 @@ async function otaPull() {
   const publicationId = opt('publication-id');
   const out = opt('o');
   const noClobber = args.includes('--no-clobber');
+  const includePluralForms = args.includes('--include-plural-forms');
   if (!locale) fail('ota-pull needs --locale <code>');
   const validVersion = n => Number.isInteger(n) && n > 0 && n <= 2147483647;
   if (version !== undefined && (!/^[1-9][0-9]*$/.test(version) || !validVersion(Number(version)))) {
@@ -363,7 +371,8 @@ async function otaPull() {
   if (noClobber && !out) fail('--no-clobber needs -o <file>');
   if (noClobber && existsSync(out)) fail('output file already exists; choose a new path to keep the existing file');
   const { project } = config();
-  const scope = queryString({ locale: version === undefined ? locale : undefined, publicationId });
+  const scope = queryString({ locale: version === undefined ? locale : undefined, publicationId,
+    includePluralForms: includePluralForms ? 'true' : undefined });
   const path = version === undefined ? 'latest' : `${version}/${pathSegment(locale, 'locale')}`;
   const res = await api(`/projects/${project}/ota/${path}${scope}`, { raw: true });
   if (res.status !== 200) fail(`OTA bundle download -> ${res.status}`);
@@ -380,10 +389,12 @@ async function otaPull() {
   try { bundle = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
   catch { fail('OTA bundle contains invalid UTF-8 JSON'); }
   if (!bundle || !validVersion(bundle.version) || bundle.branch !== branch || bundle.locale !== locale ||
-      (version !== undefined && bundle.version !== Number(version)) || !bundle.translations ||
-      typeof bundle.translations !== 'object' || Array.isArray(bundle.translations) ||
+      (version !== undefined && bundle.version !== Number(version)) || !isObjectMap(bundle.translations) ||
       !Object.values(bundle.translations).every(value => typeof value === 'string')) {
     fail('OTA bundle did not match the requested scope or translation shape');
+  }
+  if ((includePluralForms || Object.hasOwn(bundle, 'pluralForms')) && !isOtaPluralPayload(bundle.pluralForms)) {
+    fail('OTA bundle did not include valid plural forms');
   }
   if (out) {
     writeExport(out, bytes, noClobber);
@@ -512,6 +523,7 @@ const usage = `open-locale <command>
   ota-list                               list retained OTA publications as JSON
   ota-pull --locale <code> [--version N] [--publication-id ID] [-o file] [--no-clobber]
                                          download verified OTA JSON (latest by default)
+  ota-pull --include-plural-forms        include captured plural categories
   tm-suggest --locale <target> --source <text>  look up project-wide saved memory as JSON
   tmx --locale <target> [-o file] [--no-clobber]  export project-wide translation memory (TMX 1.4)
   keys [--search term]                   list keys

@@ -503,6 +503,43 @@ test('ota-pull refuses invalid success receipts without overwriting a file',asyn
   }
 });
 
+test('ota-pull opts into immutable plural forms and preserves distinct empty and legacy shapes', async t=>{
+  const base={version:1,branch:'main',locale:'he',translations:{cart:'many items'}};
+  let bundle=base;
+  const {run,requests}=await fixture(t,()=>{
+    const body=JSON.stringify(bundle,null,1)+'\n';
+    return {status:200,body,headers:{'Content-Type':'application/json',
+      'X-OpenLocale-Bundle-SHA256':createHash('sha256').update(body).digest('hex')}};
+  });
+  assert.deepEqual(await run(['ota-pull','--locale','he']),{code:0,stdout:JSON.stringify(base,null,1)+'\n',stderr:''});
+  assert.equal(new URL(requests[0].path,'https://example.invalid').searchParams.has('includePluralForms'),false);
+  for (const forms of [{cart:{one:'one item',other:'many items'}},{},null]) {
+    bundle={...base,pluralForms:forms};
+    assert.deepEqual(await run(['ota-pull','--locale','he','--include-plural-forms']),
+      {code:0,stdout:JSON.stringify(bundle,null,1)+'\n',stderr:''});
+    assert.equal(new URL(requests.at(-1).path,'https://example.invalid').searchParams.get('includePluralForms'),'true');
+  }
+});
+
+test('ota-pull refuses missing or invalid opted-in plural forms before replacing output', async t=>{
+  const base={version:1,branch:'main',locale:'he',translations:{cart:'many items'}};
+  let bundle;
+  const {run,write,read,requests}=await fixture(t,()=>{
+    const body=JSON.stringify(bundle);
+    return {status:200,body,headers:{'Content-Type':'application/json',
+      'X-OpenLocale-Bundle-SHA256':createHash('sha256').update(body).digest('hex')}};
+  });
+  await write('current.json','retained');
+  const args=['ota-pull','--locale','he','--version','1','--include-plural-forms','-o','current.json'];
+  for (const forms of [undefined, [], {cart:null}, {cart:{one:'one'}}, {cart:{other:2}}, {cart:{one:1,other:'ok'}},
+    {cart:{other:'ok',unknown:'not a plural category'}}]) {
+    bundle={...base,pluralForms:forms};
+    assertFailure(await run(args),/OTA bundle.*plural forms/);
+    assert.equal(await read('current.json'),'retained');
+  }
+  assert.equal(requests[0]?.path,'/api/projects/env-project/ota/1/he?includePluralForms=true');
+});
+
 test('tm-suggest sends exact source text and prints ordered JSON without status lines', async (t) => {
   const source = '  Café & a question? #text  ';
   const candidates = [{sourceText:source,targetText:'  saved value  ',score:1},{sourceText:'Café',targetText:'Other',score:0.75}];

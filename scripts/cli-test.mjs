@@ -353,7 +353,16 @@ try {
   const cliOtaBefore = cli(['ota-list'],workDir);
   const mainPublication = await call(`/projects/${proj.json.id}/ota/publish`,{jwt,method:'POST',body:{}});
   const testOtaBranch = await call(`/projects/${proj.json.id}/branches`,{jwt,method:'POST',body:{name:'cli-ota-preview'}});
+  const branchPluralPath = `/projects/${proj.json.id}/import/he?branch=cli-ota-preview`;
+  const branchPlural = await call(branchPluralPath,{jwt,method:'POST',body:{stringsdict:plist}});
+  if (branchPlural.status!==201) throw new Error(`could not seed OTA preview branch plural: ${branchPlural.status}`);
   const branchPublication = await call(`/projects/${proj.json.id}/ota/publish`,{jwt,method:'POST',body:{branch:'cli-ota-preview'}});
+  const changedPlural = await call(branchPluralPath,{jwt,method:'POST',body:{stringsdict:plist.replace('many&#x20;items','live edit')}});
+  const liveBranch = await call(`/projects/${proj.json.id}/keys?branch=cli-ota-preview`,{jwt});
+  const liveForms = liveBranch.json?.find(k=>k.name==='cli.plural')?.translations?.find(t=>t.localeCode==='he')?.pluralForms;
+  if (changedPlural.status!==201 || liveForms?.other!=='live edit') {
+    throw new Error(`could not verify live branch plural changed after OTA publish: ${changedPlural.status}`);
+  }
   const cliOta = cli(['ota-list'],workDir);
   const publications = cliOta.status===0 ? JSON.parse(cliOta.out) : [];
   check('read-only CLI lists retained OTA releases across branches without fetching bundles',
@@ -373,6 +382,17 @@ try {
   const wrongOta = cli(['ota-pull','--locale','he','--branch','cli-ota-preview','--version','1','--publication-id',mainPublication.json.id,'-o','pinned.json'],workDir);
   check('CLI OTA refuses a same-version pin from another branch without replacing the file',wrongOta.status===1&&wrongOta.out.includes('404')&&
     existsSync(pinnedPath)&&readFileSync(pinnedPath).equals(pinnedLive));
+  const withPlurals = cli([...pinnedOtaArgs,'--include-plural-forms'],workDir);
+  const pluralReceipt = withPlurals.status===0 ? JSON.parse(withPlurals.out) : null;
+  const expectedForms = pluralReceipt?.pluralForms?.['cli.plural'];
+  check('read-only CLI pulls captured rather than live plural categories on a pinned branch while default stays flat',
+    withPlurals.status===0 && expectedForms?.one==='one item' && expectedForms?.other==='many items' &&
+    Object.keys(expectedForms).length===2 && !Object.hasOwn(JSON.parse(pinnedLive.toString()),'pluralForms'));
+  // Simulate a pre-migration release, which did not capture plural data.
+  await prisma.$executeRaw`UPDATE ota_publications SET plural_payload = NULL WHERE id = ${mainPublication.json.id}::uuid`;
+  const legacyOta = cli(['ota-pull','--locale','he','--version','1','--publication-id',mainPublication.json.id,'--include-plural-forms'],workDir);
+  check('CLI preserves null plural forms on an older publication rather than inventing empty forms',
+    legacyOta.status===0 && JSON.parse(legacyOta.out).pluralForms===null);
   const badTok = cli(['keys'], mkdtempSync(join(tmpdir(), 'ol-cli-nocfg-')));
   check('cli without config fails with guidance', badTok.status === 1 && badTok.out.includes('OPENLOCALE_TOKEN'));
 } catch (err) {
