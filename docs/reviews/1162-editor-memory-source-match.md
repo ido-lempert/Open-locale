@@ -1,0 +1,7 @@
+# 1162: Keep the editor's exact translation-memory source
+
+- Developer: Send the full source text to translation memory without trimming. Still skip a wholly blank source, and compare the full captured value before displaying or applying results. Track suggestions by their unique source text, not by potentially shared target text.
+- Product: An exact pair can be found even when the source has leading or trailing space. The editor labels equality as Exact source and gives similar sources a separate score, so case-only matches at 100% do not look exact. Applying a suggestion still needs an explicit choice.
+- Designer: Inspected real desktop and 390 px mobile captures. Both labels fit beside their translations and the control keeps keyboard selection. The label explains that the comparison is between sources, not translation quality.
+- Security: No new data, scope or request types. Capture, freshness and write guards still apply, including an edit that changes only source whitespace. A lookup still does not save anything.
+- QA/integration: The previous editor failed the full-source regression. Passed 61 component tests, 10 Chrome/PostgreSQL checks and an uncached Angular production build with its existing initial-bundle warning. Chrome shows an older padded exact entry above a case-only 100% result, then confirms explicit keyboard apply as UNVERIFIED. No Compose, coverage or worker change.

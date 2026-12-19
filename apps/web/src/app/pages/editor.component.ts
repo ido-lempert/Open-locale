@@ -249,11 +249,11 @@ interface CellState {
                     @if (suggestFor() === k.id + ':' + l.code && suggestions().length > 0) {
                       @if (!canApplySuggestion(k, l.code)) { <p class="muted" name="tmApplyBlocked">Memory apply unavailable. Save local target drafts and wait for pending work, or copy retained values before reloading an unconfirmed result.</p> }
                       <div class="tm-suggest">
-                        @for (sg of suggestions(); track sg.targetText) {
+                        @for (sg of suggestions(); track sg.sourceText) {
                           <button type="button" class="tm-pick" [disabled]="!canApplySuggestion(k, l.code)"
                             (mousedown)="$event.preventDefault()" (click)="applySuggestion(k, l.code, sg.targetText)">
                             <span [attr.dir]="isRtl(l.code) ? 'rtl' : 'ltr'">{{ sg.targetText }}</span>
-                            <span class="muted">memory {{ Math.round(sg.score * 100) }}%</span>
+                            <span class="muted" title="Compares source text, not translation quality">{{ tmSourceLabel(sg) }}</span>
                           </button>
                         }
                       </div>
@@ -910,17 +910,20 @@ export class EditorComponent implements OnInit, OnDestroy {
     if (this.destroyed || this.keysLoading() || this.keysError()) return;
     const base = this.project()?.baseLocale;
     if (!base || locale === base || this.cell(k.id, locale)().value.trim()) return;
-    const source = this.cell(k.id, base)().value.trim();
-    if (!source) return;
+    const source = this.cell(k.id, base)().value;
+    if (!source.trim()) return;
     const id = `${k.id}:${locale}`, generation = this.tmGeneration;
     const current = () => !this.destroyed && generation === this.tmGeneration && this.suggestFor() === id
-      && this.cell(k.id, base)().value.trim() === source && !this.cell(k.id, locale)().value.trim();
+      && this.cell(k.id, base)().value === source && !this.cell(k.id, locale)().value.trim();
     this.suggestFor.set(id); this.tmSource = source; this.tmLoading.set(true);
     try {
       const res = await this.api.suggestTm(this.projectId, locale, source);
       if (current()) this.suggestions.set(res.suggestions.slice(0, 3));
     } catch { if (current()) this.tmError.set(true); }
     finally { if (current()) this.tmLoading.set(false); }
+  }
+  tmSourceLabel(suggestion: TmSuggestion) {
+    return suggestion.sourceText === this.tmSource ? 'Exact source' : `${Math.round(suggestion.score * 100)}% source similarity`;
   }
   tmRefreshReady(k:Key,locale:string) { return this.keys().some(key=>key.id===k.id) && this.canApplySuggestion(k,locale); }
   refreshTm(k:Key,locale:string) { if(this.tmRefreshReady(k,locale))return this.onCellFocus(k,locale);return Promise.resolve(); }
@@ -932,7 +935,7 @@ export class EditorComponent implements OnInit, OnDestroy {
       || this.keyDeleting().includes(k.id) || this.keyDeleteErrorFor().includes(k.id)) return false;
     const base = this.project()?.baseLocale;
     if (!base || locale === base || this.suggestFor() !== `${k.id}:${locale}` || this.tmLoading() || (!allowReadError && this.tmError())
-      || this.cell(k.id, base)().value.trim() !== this.tmSource) return false;
+      || this.cell(k.id, base)().value !== this.tmSource) return false;
     const c = this.cell(k.id, locale)();
     return !c.value.trim() && c.value === c.saved && this.sameForms(c.forms, c.savedForms)
       && c.status !== 'saving' && !c.reviewing && !c.needsReload
