@@ -48,6 +48,28 @@ try {
   }
   if (!up) throw new Error('API did not start');
 
+  const openapi = await call('/openapi.json');
+  const otaDoc = '/api/projects/{projectId}/ota';
+  const params = (op, name, location) => op?.parameters?.find(p => p.name === name && p.in === location);
+  const docs = openapi.json?.paths ?? {};
+  const latestSpec = docs[`${otaDoc}/latest`]?.get;
+  const versionSpec = docs[`${otaDoc}/{version}/{locale}`]?.get;
+  const listSpec = docs[otaDoc]?.get;
+  const publishSpec = docs[`${otaDoc}/publish`]?.post;
+  check('live OTA spec documents exact pull scope, cache validators and bodyless 304', openapi.status === 200 &&
+    params(latestSpec, 'locale', 'query')?.required && params(versionSpec, 'locale', 'path')?.required &&
+    params(versionSpec, 'version', 'path')?.schema?.maximum === 2147483647 &&
+    [latestSpec, versionSpec].every(op => params(op, 'publicationId', 'query') && params(op, 'If-None-Match', 'header') &&
+      op?.responses?.['200']?.headers?.['X-OpenLocale-Bundle-SHA256'] &&
+      op?.responses?.['304']?.headers?.['X-OpenLocale-Publication-Id'] && !op.responses['304'].content));
+  const schemaOf = (op, status) => op?.responses?.[status]?.content?.['application/json']?.schema;
+  check('live OTA spec distinguishes listing, session-only publication and bundle content',
+    schemaOf(listSpec,'200')?.items?.properties?.translations?.type === 'integer' &&
+    schemaOf(publishSpec,'201')?.properties?.createdAt?.format === 'date-time' &&
+    JSON.stringify(publishSpec?.security) === '[{"bearerAuth":[]}]' &&
+    schemaOf(latestSpec,'200')?.properties?.translations?.additionalProperties?.type === 'string' &&
+    schemaOf(versionSpec,'200')?.properties?.pluralForms?.nullable === true);
+
   const owner = (await call('/auth/signup', { method: 'POST', body: { email: `ota${Date.now()}@t.dev`, password: 'pass1234', displayName: 'ota' } })).json;
   const member = (await call('/auth/signup', { method: 'POST', body: { email: `otam${Date.now()}@t.dev`, password: 'pass1234', displayName: 'otam' } })).json;
   const jwt = owner.accessToken;

@@ -25,6 +25,44 @@ const branchParam = { name: 'branch', in: 'query', required: false, description:
 const otaPluralParam = { name: 'includePluralForms', in: 'query', required: false, description: 'Include published plural forms for this locale. Older publications without captured plural forms return null. Defaults to false.', schema: { type: 'boolean', default: false } };
 const XML_ENTITIES = ' Numeric character references (&#65; / &#x41;) are decoded when they name a legal XML 1.0 character within the supported lexical subset, and are decoded in a single pass. XLIFF and RESX reject entries with unresolvable references; Android XML keeps unresolvable references as literal text.';
 
+const otaProjectParam = { name: 'projectId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } };
+const otaVersionSchema = { type: 'integer', format: 'int32', minimum: 1, maximum: 2147483647 };
+const otaPublicationSchema = {
+  type: 'object', required: ['id', 'version', 'branch', 'createdAt', 'locales', 'translations'],
+  properties: {
+    id: { type: 'string', format: 'uuid' }, version: otaVersionSchema, branch: { type: 'string' },
+    createdAt: { type: 'string', format: 'date-time' }, locales: { type: 'array', items: { type: 'string' } },
+    translations: { type: 'integer', minimum: 0, description: 'Count across the locales stored in this release, not bundle contents.' },
+  },
+};
+const otaSharedPullParams = [
+  branchParam, otaPluralParam,
+  { name: 'publicationId', in: 'query', required: false, schema: { type: 'string' }, description: 'Pin the exact publication ID from a release listing or a pull response. An empty or mismatched pin does not select a bundle.' },
+  { name: 'If-None-Match', in: 'header', required: false, schema: { type: 'string' }, description: 'Revalidate using a previously returned ETag. Access and any publication pin are checked before a 304.' },
+];
+const otaResponseHeaders = {
+  ETag: { schema: { type: 'string' }, description: 'Weak validator for this project, branch, version, locale and representation.' },
+  'X-OpenLocale-Bundle-SHA256': { schema: { type: 'string', pattern: '^[0-9a-f]{64}$' }, description: 'SHA-256 of the exact JSON bytes served for this representation. Not an authenticity signature.' },
+  'X-OpenLocale-Publication-Id': { schema: { type: 'string', format: 'uuid' }, description: 'ID of the selected publication, present on 200 and 304.' },
+  'Cache-Control': { schema: { type: 'string', enum: ['private, no-cache'] }, description: 'Private cache only, with server revalidation before reuse.' },
+};
+const otaPullResponses = {
+  '200': { description: 'Immutable bundle for the selected publication and locale', headers: otaResponseHeaders, content: { 'application/json': { schema: {
+    type: 'object', required: ['project', 'branch', 'locale', 'version', 'publishedAt', 'translations'],
+    properties: {
+      project: { type: 'string', description: 'Project slug' }, branch: { type: 'string' }, locale: { type: 'string' },
+      version: otaVersionSchema, publishedAt: { type: 'string', format: 'date-time' },
+      translations: { type: 'object', additionalProperties: { type: 'string' } },
+      pluralForms: { type: 'object', nullable: true, additionalProperties: { type: 'object', additionalProperties: { type: 'string' } }, description: 'Only included on request. Null means the release did not store plural forms; an empty map means none exist for this locale.' },
+    },
+  } } } },
+  '304': { description: 'Not modified; no response body. Validators describe the selected representation.', headers: otaResponseHeaders },
+  '400': { description: 'Invalid project ID, version or query shape' },
+  '401': { description: 'Missing or invalid credentials' },
+  '403': { description: 'Authenticated but not permitted' },
+  '404': { description: 'Project, branch, locale or pinned publication unavailable' },
+};
+
 const mtProviderConfig = {
   type: 'object',
   description: 'These settings apply to the offline glossary provider. Both are optional.',
@@ -236,16 +274,36 @@ export const OPENAPI = {
       },
     },
     '/api/projects/{projectId}/ota': {
-      get: p('List OTA publications (version, branch, locales, counts)', 'ota'),
+      get: {
+        ...p('List OTA publications (version, branch, locales, counts)', 'ota'), parameters: [otaProjectParam],
+        description: 'Lists retained publication metadata across all branches of the project; does not retrieve translation bundles.',
+        responses: { ...p('', 'ota').responses, '200': { description: 'Retained publications', content: { 'application/json': { schema: { type: 'array', items: otaPublicationSchema } } } } },
+      },
     },
     '/api/projects/{projectId}/ota/publish': {
-      post: p('Publish an immutable OTA bundle for a branch (admin, session only)', 'ota', true),
+      post: {
+        ...p('Publish an immutable OTA bundle for a branch (admin, session only)', 'ota', true), parameters: [otaProjectParam],
+        security: [{ bearerAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: {
+          type: 'object', properties: { branch: { type: 'string', maxLength: 40, default: 'main' } },
+        } } } },
+        responses: { ...p('', 'ota').responses, '201': { description: 'New publication metadata', content: { 'application/json': { schema: otaPublicationSchema } } } },
+      },
     },
     '/api/projects/{projectId}/ota/latest': {
-      get: { ...p('Pull the latest OTA bundle for a locale/branch (ETag, 304 on If-None-Match; authenticated, never public)', 'ota'), parameters: [otaPluralParam] },
+      get: {
+        ...p('Pull the latest OTA bundle for a locale/branch (ETag, 304 on If-None-Match; authenticated, never public)', 'ota'),
+        parameters: [otaProjectParam, { name: 'locale', in: 'query', required: true, schema: { type: 'string' } }, ...otaSharedPullParams],
+        responses: otaPullResponses,
+      },
     },
     '/api/projects/{projectId}/ota/{version}/{locale}': {
-      get: { ...p('Pull a specific OTA bundle version for a locale (immutable)', 'ota'), parameters: [otaPluralParam] },
+      get: {
+        ...p('Pull a specific OTA bundle version for a locale (immutable)', 'ota'),
+        parameters: [otaProjectParam, { name: 'version', in: 'path', required: true, schema: otaVersionSchema },
+          { name: 'locale', in: 'path', required: true, schema: { type: 'string' } }, ...otaSharedPullParams],
+        responses: otaPullResponses,
+      },
     },
     '/api/projects/{projectId}/reports/progress': {
       get: p('Translation progress per locale for a branch: translated/untranslated counts, percent, and per-status breakdown (read scope)', 'reports'),
