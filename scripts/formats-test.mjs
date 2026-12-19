@@ -965,6 +965,25 @@ try {
   check('YAML locked key keeps its value, unlocked key imported', heAfterYamlLock['yaml.title'] === 'My App ✓' && heAfterYamlLock['yaml.unlocked'] === 'lands', JSON.stringify({ title: heAfterYamlLock['yaml.title'], unlocked: heAfterYamlLock['yaml.unlocked'] }));
 
   // --- RESX (.NET XML resources) ---
+  const cdataProject = (await call('/projects', { token: at, method: 'POST', body: {name:'RESX CDATA',slug:'resx-cdata',locales:['en']} })).json;
+  const cdataScope = `/projects/${cdataProject.id}`;
+  const cdataText = '<root><data name="cdata.key"><value>prefix &amp; <![CDATA[<&amp;\r\n</value>]]> &lt;end&gt;</value></data></root>';
+  const cdataPreview = await call(`${cdataScope}/import/en?dryRun=true`,{token:at,method:'POST',body:{resx:cdataText}});
+  const cdataBefore = await call(`${cdataScope}/export/en?flat=true`,{token:at});
+  const cdataWrite = await call(`${cdataScope}/import/en`,{token:at,method:'POST',body:{resx:cdataText}});
+  const cdataStored = await call(`${cdataScope}/export/en?flat=true`,{token:at});
+  check('RESX preview and import agree on literal CDATA without exposing content as markup',cdataPreview.json?.translationsUpserted===1 &&
+    cdataBefore.json?.['cdata.key']===undefined && cdataWrite.json?.translationsUpserted===1 &&
+    cdataStored.json?.['cdata.key']==='prefix & <&amp;\n</value> <end>');
+  const cdataExport = await fetch(`${API}${cdataScope}/export/en/resx`,{headers:exportHeaders}).then(r=>r.text());
+  const cdataRound = await call(`${cdataScope}/import/en`,{token:at,method:'POST',body:{resx:cdataExport}});
+  check('RESX CDATA values export as ordinary escaped XML and reimport unchanged',
+    !cdataExport.includes('<![CDATA[')&&cdataExport.includes('&lt;&amp;amp;')&&cdataRound.json?.unchangedSkipped===1);
+  const misplacedCdata = await call(`${cdataScope}/import/en`,{token:at,method:'POST',
+    body:{resx:'<root><![CDATA[ignored]]><data name="new.key"><value>must not be saved</value></data></root>'}});
+  const afterMisplaced = await call(`${cdataScope}/export/en?flat=true`,{token:at});
+  check('RESX rejects CDATA outside string values without replacing saved data',misplacedCdata.status===400&&
+    JSON.stringify(afterMisplaced.json)===JSON.stringify(cdataStored.json));
   const resxImp = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.title" xml:space="preserve"><value>My App ✓</value></data><data name="resx.chars"><value>A &amp; B &lt;C&gt;</value></data></root>' } });
   check('RESX import lands values with unescaping', resxImp.status === 201 && resxImp.json.translationsUpserted === 2, JSON.stringify(resxImp.json));
   const heAfterResx = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

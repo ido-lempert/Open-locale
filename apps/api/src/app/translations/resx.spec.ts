@@ -19,6 +19,25 @@ describe('RESX (.NET) interchange', () => {
     for (const comment of ['<!-- unfinished', '<!-- bad -- body -->', '<!-- bad --->', '-->']) expect(parseResx(`<root><data name="real"><value>ok</value></data>${comment}</root>`).rejected).toBeGreaterThan(0);
   });
 
+  it('reads CDATA in direct string values as literal text and normalizes literal line endings', () => {
+    const xml = '<root><data name="k"><value>prefix &amp; <![CDATA[<&amp;\r\n</value><!-- literal -->]]><![CDATA[ &tail;]]> &#13;</value></data></root>';
+    const result = parseResx(xml);
+    expect(result).toEqual({ rows: [['k', 'prefix & <&amp;\n</value><!-- literal --> &tail; \r']], rejected: 0 });
+    expect(parseResx(toResx(result.rows))).toEqual(result);
+  });
+
+  it('keeps the lexical scope closed for malformed or misplaced CDATA', () => {
+    for (const text of [
+      '<root><![CDATA[<data name="k"><value>no</value></data>]]></root>',
+      '<root><data name="<![CDATA[key]]>"><value>no</value></data></root>',
+      '<root><data name="k"><value><![CDATA[unfinished</value></data></root>',
+      '<root><data name="k"><value><![CDATA[bad\u0000]]></value></data></root>',
+      '<!DOCTYPE root><root><data name="k"><value><![CDATA[no]]></value></data></root>',
+    ]) expect(parseResx(text)).toEqual({ rows: [], rejected: 1 });
+    expect(parseResx('<root><!-- <![CDATA[ignored]]> --><data name="k"><value><![CDATA[<!DOCTYPE literal>]]></value></data></root>'))
+      .toEqual({ rows: [['k', '<!DOCTYPE literal>']], rejected: 0 });
+  });
+
   it('exports resheaders and xml:space-preserved data entries with escaping', () => {
     const out = toResx([['app.title', 'A & B <C>'], ['quote', 'say "hi"']]);
     expect(out).toContain('<resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>');
