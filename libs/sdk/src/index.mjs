@@ -107,6 +107,18 @@ function checkCsvExportMode(format, mode, path) {
   }
 }
 
+function checkPropertiesEncoding(format, encoding, path) {
+  if (encoding !== undefined && (format !== 'properties' || (encoding !== 'utf8' && encoding !== 'ascii'))) {
+    throw new OpenLocaleError(0, 'An export encoding of utf8 or ascii is only supported for Java properties', path);
+  }
+}
+
+function confirmPropertiesEncoding(response, encoding, path) {
+  if (encoding === 'ascii' && response.headers.get('X-OpenLocale-Properties-Encoding') !== 'ascii') {
+    throw new OpenLocaleError(response.status, 'Export did not confirm ASCII properties', path);
+  }
+}
+
 export function createClient({ url, token, fetchImpl } = {}) {
   if (!url) throw new OpenLocaleError(0, 'createClient: url is required', '');
   if (!token) throw new OpenLocaleError(0, 'createClient: token is required', '');
@@ -564,13 +576,15 @@ export function createClient({ url, token, fetchImpl } = {}) {
         return receipt;
       },
       /** Download an all-locale store-only ZIP as bytes, without extracting entries. */
-      exportBundle: async (projectId, format, { branch, mode } = {}) => {
+      exportBundle: async (projectId, format, { branch, mode, encoding } = {}) => {
         const path = `/projects/${pathComponent(projectId)}/export-bundle/${pathComponent(format)}`;
         if (typeof format !== 'string' || (format !== 'json' && !Object.hasOwn(TEXT_IMPORT_FIELDS, format))) {
           throw new OpenLocaleError(0, 'Unsupported bundle export format', path);
         }
         checkCsvExportMode(format, mode, path);
-        const res = await requestDownload(`${path}${branchQuery(branch, { mode })}`);
+        checkPropertiesEncoding(format, encoding, path);
+        const res = await requestDownload(`${path}${branchQuery(branch, { mode, encoding })}`);
+        confirmPropertiesEncoding(res, encoding, path);
         const contentType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
         if (contentType !== 'application/zip') throw new OpenLocaleError(res.status, 'Bundle export did not return a ZIP response', path);
         let bytes;
@@ -580,10 +594,19 @@ export function createClient({ url, token, fetchImpl } = {}) {
         return bytes;
       },
       /** Export a locale in any supported interchange format. */
-      exportText: async (projectId, locale, format, { branch, mode } = {}) => {
+      exportText: async (projectId, locale, format, { branch, mode, encoding } = {}) => {
         const path = `/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}/${pathComponent(format)}`;
         checkCsvExportMode(format, mode, path);
-        return requestText(`${path}${branchQuery(branch, { mode })}`);
+        checkPropertiesEncoding(format, encoding, path);
+        const download = `${path}${branchQuery(branch, { mode, encoding })}`;
+        if (encoding !== 'ascii') return requestText(download);
+        const res = await requestDownload(download);
+        confirmPropertiesEncoding(res, encoding, path);
+        let bytes;
+        try { bytes = new Uint8Array(await res.arrayBuffer()); }
+        catch { throw new OpenLocaleError(res.status, 'Incomplete ASCII properties download', path); }
+        if (bytes.some(byte => byte > 0x7f)) throw new OpenLocaleError(res.status, 'Export returned non-ASCII properties bytes', path);
+        return new TextDecoder().decode(bytes);
       },
     },
   };

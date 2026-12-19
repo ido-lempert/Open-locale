@@ -117,8 +117,13 @@ export interface TranslationMemorySuggestions { suggestions: TranslationMemorySu
 export interface ImportOptions extends BranchOpts { dryRun?: boolean; }
 export type TextImportFormat = 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'resx' | 'properties' | 'arb' | 'yaml';
 export type BundleExportFormat = 'json' | TextImportFormat;
-export interface TextExportOptions extends BranchOpts { /** CSV only; defaults to spreadsheet-safe output. */ mode?: 'safe' | 'raw'; }
-export interface BundleExportOptions extends BranchOpts { /** CSV only; defaults to spreadsheet-safe output. */ mode?: 'safe' | 'raw'; }
+export interface TextExportOptions extends BranchOpts {
+  /** CSV only; defaults to spreadsheet-safe output. */
+  mode?: 'safe' | 'raw';
+  /** Java properties only; ascii uses Java Unicode escapes, default utf8. */
+  encoding?: 'utf8' | 'ascii';
+}
+export interface BundleExportOptions extends TextExportOptions {}
 export interface BundleImportOptions extends BranchOpts { /** ZIP imports write immediately and have no dry run. */ dryRun?: never; }
 export interface BundleImportSummary {
   format: BundleExportFormat; branch: string; imported: ImportSummary[];

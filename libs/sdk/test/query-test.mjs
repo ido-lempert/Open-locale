@@ -303,6 +303,40 @@ for (const fixture of [{body:emptyZip,type:'text/html'}, {body:'not zip',type:'a
 }
 pass('locale ZIP download refuses unexpected content and incomplete archive envelopes');
 
+{
+  const asciiText = 'key=caf\\u00e9 \\ud83c\\udf0d\n';
+  let fixture;
+  let calls = 0;
+  const sdk = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async(url,options)=>{
+    calls++;
+    seen={url:new URL(url),options};
+    return new Response(fixture.body,{headers:fixture.headers});
+  }});
+  const receipt = {'X-OpenLocale-Properties-Encoding':'ascii'};
+  fixture={body:asciiText,headers:receipt};
+  assert.equal(await sdk.io.exportText('p/a','he','properties',{branch:'preview x',encoding:'ascii'}),asciiText);
+  assert.equal(seen.url.pathname,'/api/projects/p%2Fa/export/he/properties');
+  assert.deepEqual(query(),[['branch','preview x'],['encoding','ascii']]);
+  assert.equal(seen.options.method,'GET');
+  fixture={body:emptyZip,headers:{...receipt,'Content-Type':'application/zip'}};
+  assert.deepEqual(await sdk.io.exportBundle('p','properties',{encoding:'ascii'}),emptyZip);
+  assert.deepEqual(query(),[['encoding','ascii']]);
+  fixture={body:'key=café 🌍',headers:{}};
+  assert.equal(await sdk.io.exportText('p','he','properties',{encoding:'utf8'}),fixture.body);
+  assert.deepEqual(query(),[['encoding','utf8']]);
+  fixture={body:asciiText,headers:{}};
+  await assert.rejects(sdk.io.exportText('p','he','properties',{encoding:'ascii'}),/did not confirm ASCII/);
+  fixture={body:'key=café 🌍',headers:receipt};
+  await assert.rejects(sdk.io.exportText('p','he','properties',{encoding:'ascii'}),/returned non-ASCII/);
+  fixture={body:emptyZip,headers:{'Content-Type':'application/zip'}};
+  await assert.rejects(sdk.io.exportBundle('p','properties',{encoding:'ascii'}),/did not confirm ASCII/);
+  const previousCalls=calls;
+  await assert.rejects(sdk.io.exportText('p','en','csv',{encoding:'ascii'}),{name:'OpenLocaleError',status:0});
+  await assert.rejects(sdk.io.exportBundle('p','properties',{encoding:'latin1'}),{name:'OpenLocaleError',status:0});
+  assert.equal(calls,previousCalls);
+  pass('SDK properties ASCII requires the receipt for text or ZIP and checks text bytes');
+}
+
 assert.equal(typeof client.io.importBundle, 'function', 'SDK exposes binary locale bundle import');
 await client.io.importBundle('p/a', 'json', emptyZip, {branch:'draft branch'});
 assert.equal(seen.url.pathname, '/api/projects/p%2Fa/import-bundle/json');

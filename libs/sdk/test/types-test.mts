@@ -178,6 +178,11 @@ function requestSurface(): void {
   void text;
   const rawCsv: Promise<string> = client.io.exportText('project', 'he', 'csv', {branch:'preview', mode:'raw'});
   void rawCsv;
+  const asciiProperties: Promise<string> = client.io.exportText('project', 'he', 'properties', {encoding:'ascii'});
+  const asciiPropertiesBundle: Promise<Uint8Array> = client.io.exportBundle('project', 'properties', {encoding:'ascii'});
+  void asciiProperties; void asciiPropertiesBundle;
+  // @ts-expect-error Java properties encoding can only be utf8 or ascii
+  client.io.exportText('project', 'he', 'properties', {encoding:'latin1'});
   // @ts-expect-error CSV export mode is safe or raw
   client.io.exportText('project', 'he', 'csv', { mode:'plain' });
 }

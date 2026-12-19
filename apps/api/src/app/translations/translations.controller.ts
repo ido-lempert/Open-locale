@@ -1,10 +1,16 @@
 import { BadRequestException, Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
+
 import { TranslationsService } from './translations.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthPrincipal } from '../auth/auth.service';
 import { BulkStatusDto, ImportJsonDto, SetStatusDto, UpsertTranslationDto } from './dto';
+
+function confirmAsciiProperties(res: Response) {
+  res.setHeader('X-OpenLocale-Properties-Encoding', 'ascii');
+  res.append('Access-Control-Expose-Headers', 'X-OpenLocale-Properties-Encoding');
+}
 
 @Controller('projects/:projectId')
 @UseGuards(JwtAuthGuard)
@@ -98,7 +104,7 @@ export class TranslationsController {
   @Header('Content-Type', 'text/x-java-properties; charset=utf-8')
   async exportProperties(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: unknown, @Query('encoding') encoding: unknown, @Res({ passthrough: true }) res: Response) {
     const content = await this.translations.exportProperties(user.userId, projectId, locale, branch, encoding);
-    if (encoding === 'ascii') res.setHeader('X-OpenLocale-Properties-Encoding', 'ascii');
+    if (encoding === 'ascii') confirmAsciiProperties(res);
     return content;
   }
 
@@ -121,7 +127,7 @@ export class TranslationsController {
   @Header('Content-Type', 'application/zip')
   async exportBundle(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('format') format: string, @Query('branch') branch: unknown, @Query('mode') mode: unknown, @Query('encoding') encoding: unknown, @Res({ passthrough: true }) res: Response) {
     const { zip, filename } = await this.translations.exportBundle(user.userId, projectId, format, branch, mode, encoding);
-    if (format === 'properties' && encoding === 'ascii') res.setHeader('X-OpenLocale-Properties-Encoding', 'ascii');
+    if (format === 'properties' && encoding === 'ascii') confirmAsciiProperties(res);
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return new StreamableFile(zip);
   }

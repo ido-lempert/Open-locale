@@ -1,0 +1,7 @@
+# 1180: Request ASCII Java properties from the SDK
+
+- Developer: Support `encoding: 'ascii'` or `'utf8'` for the existing text and bundle methods. Only Java properties can use it. Require the ASCII response header in both paths; check bytes for the text file and preserve the existing ZIP envelope check and byte return type.
+- Product: SDK scripts can choose Java-compatible export bytes for a file or all locales. No default change, new dependency, ZIP extraction, or registry release. A server that ignores ASCII cannot silently return an unconfirmed representation.
+- Designer: Keep existing method names, document the flag and error, and keep return types unchanged. No UI change.
+- Security: Validate unsupported options before any request. The API exposes only the ASCII representation header for these opted-in responses. Path encoding and read scopes are unchanged. Updated two stale fixture assertions to require the API's existing 404 for an unconfigured locale rather than treating empty data as success.
+- QA/integration: 185 SDK contract checks, strict SDK/package type and runtime checks, uncached API build, 955 local PostgreSQL/API SDK checks and five docs checks passed. Both real response types expose the receipt under CORS. Removing just the receipt requirement caused the new missing-header test to accept a response; the restored suite passed. No Compose, worker or coverage change.

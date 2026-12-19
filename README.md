@@ -209,6 +209,10 @@ const ol = createClient({ url: 'http://localhost:3000', token: process.env.OPENL
 const en = await ol.translations.get(projectId, 'en');
 ```
 
+For Java `.properties`, pass `{ encoding: 'ascii' }` to `io.exportText` or
+`io.exportBundle` to request Java Unicode escapes. The SDK requires the server's
+ASCII response header before accepting either download. UTF-8 remains the default.
+
 The SDK also ships a deliberate local renderer for flat maps such as `en`
 above: `createMessageFormatter` resolves ICU/simple `{name}` placeholders and
 printf `%s`/`%d`/`%i`/`%f` tokens (with optional `%1$s` position), treats `%%`
