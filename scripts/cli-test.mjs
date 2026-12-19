@@ -350,6 +350,17 @@ try {
   check('read-only CLI memory lookup keeps the exact source whitespace and saved target', cliMemory.status===0 &&
     cliMemoryResults?.suggestions?.[0]?.sourceText==='  CLI source & memory  ' &&
     cliMemoryResults?.suggestions?.[0]?.targetText==='CLI target\rtext' && cliMemoryResults?.suggestions?.[0]?.score===1);
+  const cliOtaBefore = cli(['ota-list'],workDir);
+  const mainPublication = await call(`/projects/${proj.json.id}/ota/publish`,{jwt,method:'POST',body:{}});
+  const testOtaBranch = await call(`/projects/${proj.json.id}/branches`,{jwt,method:'POST',body:{name:'cli-ota-preview'}});
+  const branchPublication = await call(`/projects/${proj.json.id}/ota/publish`,{jwt,method:'POST',body:{branch:'cli-ota-preview'}});
+  const cliOta = cli(['ota-list'],workDir);
+  const publications = cliOta.status===0 ? JSON.parse(cliOta.out) : [];
+  check('read-only CLI lists retained OTA releases across branches without fetching bundles',
+    cliOtaBefore.status===0 && JSON.parse(cliOtaBefore.out).length===0 && testOtaBranch.status===201 && publications.length===2 &&
+    publications.some(p=>p.id===mainPublication.json.id&&p.branch==='main'&&p.version===1&&p.locales.includes('he')) &&
+    publications.some(p=>p.id===branchPublication.json.id&&p.branch==='cli-ota-preview'&&p.version===1) &&
+    publications.every(p=>typeof p.translations==='number'&&!('payload' in p)));
   const badTok = cli(['keys'], mkdtempSync(join(tmpdir(), 'ol-cli-nocfg-')));
   check('cli without config fails with guidance', badTok.status === 1 && badTok.out.includes('OPENLOCALE_TOKEN'));
 } catch (err) {

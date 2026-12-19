@@ -8,6 +8,7 @@
 //   open-locale pull --locale he [--format f] [-o file]   json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx
 //   open-locale pull --all [--format f] -o <file.zip>     export every locale as one store-only zip
 //   open-locale keys [--search term]             list keys; every command accepts --branch <name>
+//   open-locale ota-list                        list retained OTA release metadata as JSON
 //   open-locale tm-suggest --locale he --source <text>  look up saved memory as JSON
 //   open-locale tmx --locale he [-o file]       export project-wide translation memory
 //   open-locale imports [--limit N]              audit recent import runs
@@ -73,6 +74,7 @@ const commandFlags = {
   keys: { values: ['--search', '--branch'], switches: [] },
   tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
   'tm-suggest': { values: ['--locale', '--source'], switches: [] },
+  'ota-list': { values: [], switches: [] },
   imports: { values: ['--limit', '--branch'], switches: [] },
   docs: { values: [], switches: [] },
 };
@@ -343,6 +345,27 @@ async function pull() {
   else process.stdout.write(bytes);
 }
 
+async function otaList() {
+  const { project } = config();
+  const res = await api(`/projects/${project}/ota`, { raw: true });
+  if (!res.ok) fail(`OTA list -> ${res.status}`);
+  const result = await res.json().catch(() => null);
+  const nonblank = value => typeof value === 'string' && !!value.trim();
+  const timestamp = value => {
+    if (typeof value !== 'string') return false;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) && date.toISOString() === value;
+  };
+  if (!Array.isArray(result) || !result.every(row => row && nonblank(row.id) && nonblank(row.branch) &&
+      Number.isInteger(row.version) && row.version >= 1 && row.version <= 2147483647 && timestamp(row.createdAt) &&
+      Array.isArray(row.locales) && row.locales.every(nonblank) && isCount(row.translations))) {
+    fail('API returned invalid OTA publication metadata');
+  }
+  const publications = result.map(({id, version, branch, createdAt, locales, translations}) =>
+    ({id, version, branch, createdAt, locales, translations}));
+  console.log(JSON.stringify(publications, null, 2));
+}
+
 async function tmSuggest() {
   const locale = opt('locale');
   const source = opt('source');
@@ -440,13 +463,14 @@ const usage = `open-locale <command>
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
   pull --locale <code> --flat           export single-locale JSON with literal dotted keys
   pull with -o and --no-clobber         refuse to overwrite an existing file
+  ota-list                               list retained OTA publications as JSON
   tm-suggest --locale <target> --source <text>  look up project-wide saved memory as JSON
   tmx --locale <target> [-o file] [--no-clobber]  export project-wide translation memory (TMX 1.4)
   keys [--search term]                   list keys
   imports [--limit N]                    list recent import runs (newest first, API caps at 50)
   docs                                   print the OpenAPI docs URL
 options: push/pull/keys accept [--branch name] to scope the read or write to a
-  branch (default: main); imports, tm-suggest and tmx are not branch-scoped
+  branch (default: main); imports, ota-list, tm-suggest and tmx are not branch-scoped
 exit codes: 0 = success (bundle entries with no matching locale are skipped and listed
   on stderr; skips alone keep exit 0 unless --fail-on-skipped is set);
   1 = any failed key or locale (or skipped bundle entry with --fail-on-skipped), details on stderr`;
@@ -457,6 +481,7 @@ if (cmd === 'push') await push();
 else if (cmd === 'pull') await pull();
 else if (cmd === 'keys') await keys();
 else if (cmd === 'tmx') await tmx();
+else if (cmd === 'ota-list') await otaList();
 else if (cmd === 'tm-suggest') await tmSuggest();
 else if (cmd === 'imports') await imports();
 else fail(`unknown command: ${cmd}\n${usage}`);

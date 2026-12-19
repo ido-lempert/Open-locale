@@ -430,6 +430,38 @@ test('unknown or out-of-scope arguments never turn a preview into an upload', as
   assert.deepEqual(requests, []);
 });
 
+test('ota-list prints retained metadata across branches and rejects branch options locally', async (t) => {
+  const rows = [
+    {id:'pub-main', version:1, branch:'main', createdAt:'2026-12-19T09:01:00.000Z', locales:['en','he'], translations:2},
+    {id:'pub-preview', version:1, branch:'preview', createdAt:'2026-12-19T09:03:00.000Z', locales:['he'], translations:1},
+  ];
+  let result = rows.map(row=>({...row,payload:{unrelated:'must not appear'}}));
+  const {run,requests} = await fixture(t,()=>json(result));
+  const listing=await run(['ota-list']);
+  assert.equal(listing.code,0);
+  assert.equal(listing.stderr,'');
+  assert.deepEqual(JSON.parse(listing.stdout),rows);
+  assert.equal(requests[0].path,'/api/projects/env-project/ota');
+  assert.equal(requests[0].method,'GET');
+  assert.equal(requests[0].body,'');
+  assert.equal(requests[0].key,'env');
+  result=[];
+  assert.deepEqual(JSON.parse((await run(['ota-list'])).stdout),[]);
+  assertFailure(await run(['ota-list','--branch','preview']),/not supported/);
+  assert.equal(requests.length,2);
+});
+
+test('ota-list does not print malformed publication metadata',async t=>{
+  const row={id:'release',version:1,branch:'main',createdAt:'2026-12-19T09:01:00.000Z',locales:['en'],translations:2};
+  let result;
+  const {run}=await fixture(t,()=>json(result));
+  for (const value of [{items:[row]},[null],[{...row,version:0}],[{...row,createdAt:'2026-02-30T00:00:00.000Z'}],
+    [{...row,locales:['en',42]}],[{...row,translations:{en:'body'}}]]) {
+    result=value;
+    assertFailure(await run(['ota-list']),/invalid OTA publication metadata/);
+  }
+});
+
 test('tm-suggest sends exact source text and prints ordered JSON without status lines', async (t) => {
   const source = '  Café & a question? #text  ';
   const candidates = [{sourceText:source,targetText:'  saved value  ',score:1},{sourceText:'Café',targetText:'Other',score:0.75}];
