@@ -810,6 +810,25 @@ test('pull refuses invalid JSON before writing a file or stdout', async (t) => {
   assert.deepEqual(await run(['pull', '--locale', 'en', '--flat']), { code: 0, stdout: body, stderr: '' });
 });
 
+test('properties pull can request ASCII escaping for a single branch-scoped export', async t=>{
+  const payload='greeting=\\u05e9\\u05dc\\u05d5\\u05dd\\ud83c\\udf0d\n';
+  let body=payload;
+  const {run,read,requests}=await fixture(t,()=>({status:200,body}));
+  const args=['pull','--format','properties','--locale','he','--branch','test-branch','--ascii'];
+  assert.deepEqual(await run(args),{code:0,stdout:payload,stderr:''});
+  const url=new URL(requests[0].path,'https://example.invalid');
+  assert.equal(url.pathname,'/api/projects/env-project/export/he/properties');
+  assert.deepEqual(Object.fromEntries(url.searchParams),{branch:'test-branch',encoding:'ascii'});
+  assert.equal((await run([...args,'-o','output.properties'])).code,0);
+  assert.equal(await read('output.properties'),payload);
+  body='greeting=שלום\n';
+  assertFailure(await run([...args,'-o','output.properties']),/did not return ASCII properties/);
+  assert.equal(await read('output.properties'),payload);
+  assertFailure(await run(['pull','--locale','he','--ascii']),/only.*single-locale.*properties/);
+  assertFailure(await run(['pull','--all','--format','properties','--ascii','-o','bundle.zip']),/only.*single-locale.*properties/);
+  assert.equal(requests.length,3);
+});
+
 test('default JSON pull refuses non-string leaves and excessive depth without replacing a file', async t=>{
   let body;
   const {run,write,read}=await fixture(t,()=>({status:200,headers:{'Content-Type':'application/json'},body}));

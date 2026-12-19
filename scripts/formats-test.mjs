@@ -1393,6 +1393,25 @@ try {
     propsEmptyContImport.json?.translationsUpserted===2 && propsEmptyContStored.afterHash==='kept' &&
     propsEmptyContStored.afterBang==='also kept' && propsEmptyContPreview.json?.unchangedSkipped===2);
 
+  const propsAsciiProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties ASCII', slug: 'props-ascii', locales: ['en'] } })).json;
+  const propsAsciiBase = `/projects/${propsAsciiProject.id}`;
+  const unicodeFixture = { ' title.שלום 🌍 ': ' café 🌍 \\u05e9\n' };
+  const propsAsciiSeed = await call(`${propsAsciiBase}/import/en`, { token: at, method: 'POST', body: { entries: unicodeFixture } });
+  const propsAsciiUrl = `${API}${propsAsciiBase}/export/en/properties`;
+  const propsAsciiResponse = await fetch(`${propsAsciiUrl}?encoding=ascii`, { headers: exportHeaders });
+  const propsAsciiText = await propsAsciiResponse.text();
+  const propsUtfResponse = await fetch(`${propsAsciiUrl}?encoding=utf8`, { headers: exportHeaders });
+  const propsDefaultResponse = await fetch(propsAsciiUrl, { headers: exportHeaders });
+  check('properties ASCII export escapes Java Unicode and explicit UTF-8 matches default', propsAsciiSeed.status===201 &&
+    propsAsciiResponse.status===200 && /^[\x20-\x7e\n]+$/.test(propsAsciiText) && propsAsciiText.includes('\\ud83c\\udf0d') &&
+    propsUtfResponse.status===200 && propsDefaultResponse.status===200 && await propsUtfResponse.text()===await propsDefaultResponse.text());
+  const propsAsciiRound = await call(`${propsAsciiBase}/import/en`, { token: at, method: 'POST', body: { properties: propsAsciiText } });
+  check('properties ASCII output reimports the exact Unicode key and value unchanged', propsAsciiRound.status===201 &&
+    propsAsciiRound.json?.unchangedSkipped===1 && propsAsciiRound.json?.translationsUpserted===0);
+  const propsBadEncoding = await fetch(`${propsAsciiUrl}?encoding=ascii&encoding=utf8`, { headers: exportHeaders });
+  const propsUnknownEncoding = await fetch(`${propsAsciiUrl}?encoding=latin1`, { headers: exportHeaders });
+  check('properties rejects repeated or unsupported encoding selection', propsBadEncoding.status===400 && propsUnknownEncoding.status===400);
+
   const propsUnicodeProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties continuation Unicode', slug: 'props-cont-unicode', locales: ['en'] } })).json;
   const propsUnicodeBase = `/projects/${propsUnicodeProject.id}`;
   const propsUnicode = await call(`${propsUnicodeBase}/import/en`, { token: at, method: 'POST', body: { properties: 'unicode=first' + '\\' + '\n  \u00a0second\nascii=first' + '\\' + '\n \t\fsecond\n' } });

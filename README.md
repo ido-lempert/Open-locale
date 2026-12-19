@@ -343,6 +343,10 @@ valid keys still apply. Preview never writes. Single-file JSON uploads and JSON 
 byte-order mark without changing translation text. The JSON
 root must be an object; the CLI rejects arrays and scalar values before upload.
 The CLI rejects unrecognized options instead of silently ignoring them.
+For a single `.properties` file, use
+`open-locale pull --locale he --format properties --ascii` to escape Unicode
+for Java readers that load bytes as ISO-8859-1. Ordinary pulls and ZIP
+bundles still use UTF-8.
 Set `OPENLOCALE_URL` or the config file `url` to the final server URL; the CLI
 does not follow API redirects.
 Use `open-locale pull --locale he --flat` for a single-locale JSON object

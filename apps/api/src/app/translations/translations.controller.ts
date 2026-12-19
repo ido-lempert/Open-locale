@@ -96,8 +96,8 @@ export class TranslationsController {
   @Get('export/:locale/properties')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/x-java-properties; charset=utf-8')
-  exportProperties(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
-    return this.translations.exportProperties(user.userId, projectId, locale, branch);
+  exportProperties(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown, @Query('encoding') encoding?: unknown) {
+    return this.translations.exportProperties(user.userId, projectId, locale, branch, encoding);
   }
 
   @Get('export/:locale/arb')

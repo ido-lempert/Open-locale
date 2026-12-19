@@ -68,6 +68,16 @@ describe('Java .properties interchange', () => {
     expect(parseProperties(toProperties(rows))).toEqual({ rows, rejected: 0 });
   });
 
+  it('can emit ASCII Java escapes for BMP and supplementary characters without changing values', () => {
+    const rows: [string, string][] = [[' #שלום 🌍 ', ' café שלום 🌍 \\u05e9\n'], ['plain', 'already ASCII']];
+    const escaped = toProperties(rows, 'ascii');
+    expect(escaped).toMatch(/^[\x20-\x7e\n]+$/);
+    expect(escaped).toContain('\\u05e9\\u05dc\\u05d5\\u05dd');
+    expect(escaped).toContain('\\ud83c\\udf0d');
+    expect(parseProperties(escaped)).toEqual({ rows, rejected: 0 });
+    expect(toProperties(rows)).toContain('café שלום 🌍');
+  });
+
   it('exports entries with escaped keys and values', () => {
     const out = toProperties([['app.title', 'My App'], ['a.b', 'x=1\ty']]);
     expect(out).toContain('app.title=My App');

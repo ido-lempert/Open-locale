@@ -123,6 +123,13 @@ try {
   check('cli push .pot imports template entries', pushPot.status === 0 && /1 key\(s\) created/.test(pushPot.out), pushPot.out.trim().slice(0, 120));
   const pullPot = cli(['pull', '--locale', 'he', '--format', 'pot'], workDir);
   check('cli pull pot prints msgids with empty msgstr', pullPot.status === 0 && pullPot.out.includes('msgid "pot.cli"\nmsgstr ""') && pullPot.out.includes('translation template (POT)'), pullPot.out.trim().slice(0, 120));
+  const asciiPropsSeed = await call(`/projects/${proj.json.id}/import/he`, { jwt, method: 'POST', body: { entries: {'cli.ascii':'שלום 🌍'} } });
+  const cliAsciiProps = cli(['pull','--locale','he','--format','properties','--ascii'],workDir);
+  const cliUtfProps = cli(['pull','--locale','he','--format','properties'],workDir);
+  check('CLI properties opt-in emits ASCII escapes while default stays UTF-8', asciiPropsSeed.status===201 &&
+    cliAsciiProps.status===0 && /^[\x20-\x7e\n]+$/.test(cliAsciiProps.out) &&
+    cliAsciiProps.out.includes('cli.ascii=\\u05e9\\u05dc\\u05d5\\u05dd \\ud83c\\udf0d') &&
+    cliUtfProps.status===0 && cliUtfProps.out.includes('cli.ascii=שלום 🌍'));
   const badFmt = cli(['pull', '--locale', 'he', '--format', 'toml'], workDir);
   check('cli pull rejects an unknown format', badFmt.status === 1 && badFmt.out.includes('unknown format'), badFmt.out.trim());
 

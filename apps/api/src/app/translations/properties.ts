@@ -2,7 +2,7 @@
 // '#'/'!' comments, backslash continuation lines, standard escapes
 // (\t \n \r \f \\ \' \" \space \= \: \uXXXX). Keys and values escape the
 // separators and leading whitespace on export. Non-ASCII is written as
-// UTF-8 directly; no native2ascii \uXXXX emission. Consumers differ:
+// UTF-8 directly by default, or as ASCII with Java \uXXXX escapes on request. Consumers differ:
 // PropertyResourceBundle (Java 9+) reads UTF-8 by default, but
 // Properties.load(InputStream) assumes ISO-8859-1 at any Java version -
 // such consumers must decode as UTF-8 explicitly.
@@ -30,8 +30,14 @@ function escapeValue(v: string): string {
     .replace(/^ +/, spaces => spaces.replace(/ /g, '\\ '));
 }
 
-export function toProperties(rows: [string, string][]): string {
+export function toProperties(rows: [string, string][], encoding: 'utf8' | 'ascii' = 'utf8'): string {
   const body = rows.map(([k, v]) => `${escapeKey(k)}=${escapeValue(v)}`).join('\n');
+  if (encoding === 'ascii') {
+    // Java Unicode escapes represent UTF-16 code units, so supplementary
+    // characters need two escapes. Transform after escaping literal slashes.
+    const escaped = body.replace(/[^\x20-\x7e\n]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    return `# open-locale export, ASCII with Java Unicode escapes.\n${escaped}\n`;
+  }
   return `# open-locale export, UTF-8 encoded. Java: PropertyResourceBundle (9+) reads UTF-8 by default;\n# Properties.load(InputStream) assumes ISO-8859-1 - decode as UTF-8 explicitly.\n${body}\n`;
 }
 

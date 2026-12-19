@@ -73,7 +73,7 @@ const opt = (name, dflt) => {
 
 const commandFlags = {
   push: { values: ['--locale', '--branch', '--format'], switches: ['--dry-run', '--fail-on-skipped'] },
-  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat'] },
+  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat', '--ascii'] },
   keys: { values: ['--search', '--branch'], switches: [] },
   locales: { values: [], switches: [] },
   tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
@@ -379,6 +379,8 @@ async function pull() {
   const all = args.includes('--all');
   const noClobber = args.includes('--no-clobber');
   const flat = args.includes('--flat');
+  const ascii = args.includes('--ascii');
+  if (ascii && (format !== 'properties' || all)) fail('--ascii is only supported for single-locale properties pull');
   if (flat && format !== 'json') fail('--flat is only supported for JSON pull');
   if (flat && all) fail('JSON bundles already contain flat JSON; drop --flat');
   if (noClobber && !out) fail('--no-clobber needs -o <file>');
@@ -399,12 +401,14 @@ async function pull() {
   if (!locale) fail('pull needs --locale <code> (or --all for a bundle zip)');
   const suffix = format === 'json' ? '' : `/${format}`;
   const branch = branchQuery();
-  const scope = flat ? `${branch}${branch ? '&' : '?'}flat=true` : branch;
+  const option = flat ? 'flat=true' : ascii ? 'encoding=ascii' : '';
+  const scope = option ? `${branch}${branch ? '&' : '?'}${option}` : branch;
   const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${scope}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
   // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
   const bytes = await readExport(res);
   if (format === 'json') validateJsonExport(bytes, flat);
+  if (ascii && bytes.some(byte => byte > 0x7f)) fail('API did not return ASCII properties; check that the server supports --ascii');
   if (out) { writeExport(out, bytes, noClobber); console.log(`wrote ${out} (${locale}, ${format})`); }
   else process.stdout.write(bytes);
 }
@@ -597,6 +601,7 @@ const usage = `open-locale <command>
   pull --locale <code> [--format f] [-o file]   export translations (json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx)
   pull --all [--format f] -o <file.zip>  export every locale as one store-only zip
   pull --locale <code> --flat           export single-locale JSON with literal dotted keys
+  pull --locale <code> --format properties --ascii   escape non-ASCII for Java byte-stream readers
   pull with -o and --no-clobber         refuse to overwrite an existing file
   ota-list                               list retained OTA publications as JSON
   ota-pull --locale <code> [--version N] [--publication-id ID] [-o file] [--no-clobber]

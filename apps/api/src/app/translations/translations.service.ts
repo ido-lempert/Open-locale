@@ -535,9 +535,12 @@ export class TranslationsService {
     return this.checkedXmlExport(toResx(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b))), 'RESX', locale);
   }
 
-  async exportProperties(userId: string, projectId: string, locale: string, branch?: unknown) {
+  async exportProperties(userId: string, projectId: string, locale: string, branch?: unknown, encoding?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
-    return toProperties(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
+    if (encoding !== undefined && encoding !== 'utf8' && encoding !== 'ascii') {
+      throw new BadRequestException('encoding must be utf8 or ascii');
+    }
+    return toProperties(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), encoding === 'ascii' ? 'ascii' : 'utf8');
   }
 
   async exportArb(userId: string, projectId: string, locale: string, branch?: unknown) {

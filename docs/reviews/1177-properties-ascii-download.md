@@ -1,0 +1,7 @@
+# 1177: Add an ASCII representation for single-locale Java properties exports
+
+- Developer: Add `encoding=ascii` to single-locale `.properties` exports. Escape non-ASCII UTF-16 code units after normal key/value escaping; supplementary characters become two Java escapes and literal backslashes remain literal. The default and explicit `utf8` return the existing bytes unchanged.
+- Product: Java byte-stream readers can load exact keys and values without a UTF-8 decoder. The CLI requests that representation with `pull --format properties --ascii`. ZIP bundles deliberately stay UTF-8 and reject the CLI switch.
+- Designer: Document the option in help, README and OpenAPI. Flag misuse and a response containing non-ASCII bytes before writing a file. No UI change or screenshot.
+- Security: Keep project, branch and locale authorization. The API rejects invalid or repeated encoding selectors; the CLI does not echo response bodies when checking the promised byte range. No import changes or side effects.
+- QA/integration: 21 properties unit tests, an uncached API build, 656 local format/API checks, 59 CLI contract tests, 60 local CLI checks and five docs checks passed. A real Java `Properties.load(InputStream)` check preserved Unicode keys, emoji, newline and literal backslash text. Removing the CLI byte-range guard failed the retained-file test; the restored contract suite passed. No worker, Compose verification or coverage change.
