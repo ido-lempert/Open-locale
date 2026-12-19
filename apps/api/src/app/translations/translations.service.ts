@@ -1,6 +1,6 @@
 import { rememberValueTx } from './remember-value';
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
@@ -25,6 +25,9 @@ import { parseArb, toArb } from './arb';
 import { parseYaml, toYaml } from './yaml';
 import { parseIosStrings, toIosStrings } from './ios-strings';
 import { buildZip, readZip, zipSafeName } from './zip';
+
+// Unicode mode treats paired surrogate code units as one valid scalar.
+const hasForbiddenXmlChars = (text: string) => /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(text);
 
 // Statuses every project supports; a project may extend this list with
 // customStatuses (validated in ProjectsService.updateFor).
@@ -308,6 +311,15 @@ export class TranslationsService {
     return (2 * overlap) / (a.length - 1 + (b.length - 1));
   }
 
+  private checkedXmlExport(xml: string, format: string, locale: string) {
+    // Inspect only what will be emitted, including paired sources and the
+    // actual plural forms. Do not drop or rewrite any saved characters.
+    if (hasForbiddenXmlChars(xml)) {
+      throw new UnprocessableEntityException(`Cannot export ${format} for ${locale}: the selected data contains characters not allowed in XML 1.0. Correct the affected text or choose a non-XML export.`);
+    }
+    return xml;
+  }
+
   async exportTmx(userId: string, projectId: string, locale: string) {
     const project = await this.projects.getFor(userId, projectId);
     if (!project.locales.some((l) => l.code === locale) || locale === project.baseLocale) {
@@ -317,7 +329,7 @@ export class TranslationsService {
       where: { projectId, localeCode: locale, sourceLocaleCode: project.baseLocale, targetText: { not: '' } },
       orderBy: { sourceText: 'asc' },
     });
-    return toTmx(entries.map((e): [string, string] => [e.sourceText, e.targetText]), project.baseLocale, locale);
+    return this.checkedXmlExport(toTmx(entries.map((e): [string, string] => [e.sourceText, e.targetText]), project.baseLocale, locale), 'TMX', locale);
   }
 
   async suggest(userId: string, projectId: string, locale: unknown, source: unknown) {
@@ -410,7 +422,7 @@ export class TranslationsService {
       if (t.key.isPlural && forms && Object.keys(forms).length > 0) plurals.push([t.key.name, forms]);
       else rows.push([t.key.name, t.value]);
     }
-    return toAndroidXml(rows, plurals);
+    return this.checkedXmlExport(toAndroidXml(rows, plurals), 'Android XML', locale);
   }
 
   async exportStringsdict(userId: string, projectId: string, locale: string, branch?: unknown) {
@@ -431,7 +443,7 @@ export class TranslationsService {
       // forms has no stringsdict representation (documented).
       if (forms && Object.keys(forms).length > 0) plurals.push([t.key.name, forms]);
     }
-    return toStringsdict(plurals);
+    return this.checkedXmlExport(toStringsdict(plurals), '.stringsdict', locale);
   }
 
   async exportIos(userId: string, projectId: string, locale: string, branch?: unknown) {
@@ -486,12 +498,12 @@ export class TranslationsService {
     });
     const sources = new Map(translations.filter(t => t.localeCode === base).map(t => [t.keyId, t.value]));
     const rows = translations.filter(t => t.localeCode === locale).sort((a, z) => a.key.name.localeCompare(z.key.name));
-    return toXliff(rows.map(t => [t.key.name, sources.get(t.keyId) ?? '', t.value]), base, locale);
+    return this.checkedXmlExport(toXliff(rows.map(t => [t.key.name, sources.get(t.keyId) ?? '', t.value]), base, locale), 'XLIFF', locale);
   }
 
   async exportResx(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
-    return toResx(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
+    return this.checkedXmlExport(toResx(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b))), 'RESX', locale);
   }
 
   async exportProperties(userId: string, projectId: string, locale: string, branch?: unknown) {
@@ -676,7 +688,7 @@ export class TranslationsService {
   private assertXmlImportCharacters(text: string) {
     // Validate literal XML 1.0 scalars even in discarded fields. Unicode
     // regex mode sees a valid surrogate pair as one supplementary scalar.
-    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/u.test(text)) {
+    if (hasForbiddenXmlChars(text)) {
       throw new BadRequestException('Invalid XML 1.0 text. Remove forbidden characters, such as control characters other than tabs or line breaks, or unpaired UTF-16 surrogate code units.');
     }
   }

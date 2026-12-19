@@ -1538,6 +1538,34 @@ try {
   check('literal XML tabs, normalized line endings and a supplementary character still import', validXmlCharWrite.status === 201 &&
     (await call(`${xmlLiteralBase}/export/en?flat=true`,{token:at})).json?.['literal.ok'] === '\tFirst\nSecond 😀');
 
+  const unsafeExportProject = await call('/projects',{token:at,method:'POST',body:{name:'XML export boundary',slug:'xml-export-boundary',locales:['en','he']}});
+  const unsafeExportBase = `/projects/${unsafeExportProject.json.id}`;
+  const rawXmlInvalid = 'Keep\u0001 exactly';
+  const unsafeSource = await call(`${unsafeExportBase}/import/en`,{token:at,method:'POST',body:{entries:{'unsafe.source':rawXmlInvalid}}});
+  const validTarget = await call(`${unsafeExportBase}/import/he`,{token:at,method:'POST',body:{entries:{'unsafe.source':'Valid target'}}});
+  const unsafePlural = await call(`${unsafeExportBase}/import/en`,{token:at,method:'POST',body:{arb:JSON.stringify({
+    'unsafe.plural':'{count, plural, one {one\ufffe item} other {many items}}',
+  })}});
+  check('XML export fixture saves non-XML source, target and non-other plural form',
+    unsafeSource.status===201 && validTarget.status===201 && unsafePlural.status===201 && unsafePlural.json.translationsUpserted===1);
+  const beforeUnsafeExport = await call(`${unsafeExportBase}/imports`,{token:at});
+  for (const [label, path] of [
+    ['Android','/export/en/android'], ['RESX','/export/en/resx'], ['XLIFF paired source','/export/he/xliff'],
+    ['stringsdict non-other form','/export/en/stringsdict'], ['TMX memory','/tm/he/tmx'],
+    ...['android','resx','xliff','stringsdict'].map(format => [format+' ZIP',`/export-bundle/${format}`]),
+  ]) {
+    const response = await fetch(`${API}${unsafeExportBase}${path}`,{headers:{Authorization:`Bearer ${at}`}});
+    const error = await response.json().catch(()=>null);
+    check(`${label} export refuses invalid XML without returning a download`, response.status===422 &&
+      error?.message?.includes('XML 1.0') && !response.headers.has('content-disposition') && !error.message.includes(rawXmlInvalid));
+  }
+  const unaffectedResx = await fetch(`${API}${unsafeExportBase}/export/he/resx`,{headers:{Authorization:`Bearer ${at}`}});
+  const stillStored = await call(`${unsafeExportBase}/export/en?flat=true`,{token:at});
+  const afterUnsafeExport = await call(`${unsafeExportBase}/imports`,{token:at});
+  check('blocked XML export keeps original data and does not block a valid locale or JSON', unaffectedResx.status===200 &&
+    (await unaffectedResx.text()).includes('Valid target') && stillStored.json?.['unsafe.source']===rawXmlInvalid &&
+    JSON.stringify(beforeUnsafeExport.json)===JSON.stringify(afterUnsafeExport.json));
+
   const paddedKey = 'padded.close';
   const paddedValue = '  saved & exact  ';
   for (const [format, text] of [

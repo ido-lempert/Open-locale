@@ -4621,6 +4621,12 @@ translation-unit elements nested behind unsupported extra wrappers. The
 text fields must also be direct children of their records: `<value>` in a
 RESX resource and `<source>` and `<target>` in an XLIFF unit.
 
+Android XML, XML `.stringsdict`, XLIFF, RESX and TMX exports fail with a 422
+if saved text in the requested output contains characters forbidden by XML
+1.0. A ZIP export in one of these formats also fails rather than returning a
+partial archive. Saved values are unchanged; use a non-XML export to read
+those values as stored.
+
 Plain-text XLIFF and RESX imports accept ordinary XML spaces, tabs, and line
 breaks before the closing `>` on supported unit and text tags. This does not
 trim any spaces inside the translation itself.
