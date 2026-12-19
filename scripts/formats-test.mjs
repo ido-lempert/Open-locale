@@ -1976,6 +1976,29 @@ try {
     badAndroid.json.imported?.length===0 && badAndroid.json.failedLocales?.length===2 &&
     badAndroid.json.failedLocales.every(l=>l.status===400 && l.error.includes('Android XML')) &&
     JSON.stringify(await readAndroid())===JSON.stringify(androidBefore));
+  const sdEncodingKey = 'stringsdict.bundle.encoding';
+  const encodedSd = (one,other) => `<?xml version="1.0" encoding="UTF-16"?><plist version="1.0"><dict><key>${sdEncodingKey}</key>` +
+    `<dict><key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>one</key><string>${one}</string>` +
+    `<key>other</key><string>${other}</string></dict></dict></plist>`;
+  const sdPair = await importEncodingZip('stringsdict',[
+    {name:'en.stringsdict',data:Buffer.from('\uFEFF'+encodedSd('One 😀','Many 😀'),'utf16le')},
+    {name:'he.stringsdict',data:Buffer.from('\uFEFF'+encodedSd('פריט 😀','פריטים 😀'),'utf16le').swap16()},
+  ]);
+  const readSdEncoding = async () => (await call(`${encodingBase}/keys`,{token:at})).json.find(k=>k.name===sdEncodingKey);
+  const sdEncodingBefore = await readSdEncoding();
+  const sdEncodingForms = locale => sdEncodingBefore?.translations?.find(t=>t.localeCode===locale)?.pluralForms;
+  check('iOS stringsdict ZIP accepts BOM-marked UTF-16 in both byte orders and preserves exact plural text', sdPair.status===201 &&
+    sdPair.json.imported?.length===2 && sdPair.json.failedLocales?.length===0 && sdEncodingBefore?.isPlural===true &&
+    sdEncodingForms('en')?.one==='One 😀' && sdEncodingForms('en')?.other==='Many 😀' &&
+    sdEncodingForms('he')?.one==='פריט 😀' && sdEncodingForms('he')?.other==='פריטים 😀');
+  const badSd = await importEncodingZip('stringsdict',[
+    {name:'en.stringsdict',data:Buffer.from(encodedSd('no','no'),'utf16le')},
+    {name:'he.stringsdict',data:Buffer.from([0xfe,0xff,0xd8,0x00])},
+  ]);
+  check('iOS stringsdict ZIP rejects BOM-less and malformed UTF-16 and leaves existing plural forms unchanged', badSd.status===201 &&
+    badSd.json.imported?.length===0 && badSd.json.failedLocales?.length===2 &&
+    badSd.json.failedLocales.every(l=>l.status===400 && l.error.includes('.stringsdict')) &&
+    JSON.stringify(await readSdEncoding())===JSON.stringify(sdEncodingBefore));
   const wrongZip = await importEncodingZip('json', [{name:'en.json',data:Buffer.from('\uFEFF{"wrong.encoding":"no"}', 'utf16le')}]);
   check('a UTF-16 JSON ZIP entry remains invalid without writing data', wrongZip.status === 201 &&
     wrongZip.json.failedLocales?.some(l => l.locale === 'en' && l.status === 400 && /UTF-8/.test(l.error)) &&

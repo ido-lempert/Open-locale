@@ -256,6 +256,39 @@ try {
   await page.screenshot({path:'/downloads/editor-android-utf16-import-desktop.png'});
   await page.select('[name=ioLocale]','en');
 
+  await page.select('[name=ioFormat]','stringsdict');
+  await page.select('[name=ioLocale]','he');
+  const encodedStringsDict = '<?xml version="1.0" encoding="UTF-16"?><plist version="1.0"><dict><key>stringsdict.utf16</key><dict>' +
+    '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>one</key><string>פריט 😀</string>' +
+    '<key>other</key><string>פריטים 😀</string></dict></dict></plist>';
+  let sdRequests = 0;
+  const sdObserver = req=>{if(req.method()==='POST' && req.url().includes(`/api${P}/import/he`)) sdRequests++;};
+  page.on('request',sdObserver);
+  await pickEncodedXml('previewFile',false,'Localizable.stringsdict',encodedStringsDict,true);
+  await page.waitForFunction(()=>document.querySelector('.error')?.textContent.includes('iOS .stringsdict file is not valid UTF-8 or UTF-16 with a BOM'));
+  check('malformed UTF-16 iOS stringsdict reports encoding locally without sending',sdRequests===0 &&
+    await page.$eval('.error',e=>e.textContent.includes('Nothing was sent.')));
+  await page.setViewport({width:390,height:844});
+  await page.$eval('.error',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-stringsdict-encoding-mobile.png'});
+  await page.setViewport({width:1280,height:900});
+  await pickEncodedXml('previewFile',false,'Localizable.stringsdict',encodedStringsDict);
+  await page.waitForFunction(()=>document.querySelector('.notice')?.textContent.includes('would create 1 key, update 1 translation'));
+  check('UTF-16 iOS stringsdict preview does not write plural data',sdRequests===1 &&
+    !(await call(`${P}/keys`,null,token)).some(k=>k.name==='stringsdict.utf16'));
+  await pickEncodedXml('importFile',true,'Localizable.stringsdict',encodedStringsDict);
+  await page.waitForSelector('[aria-label="stringsdict.utf16 in he"]');
+  const savedStringsDict = (await call(`${P}/keys`,null,token)).find(k=>k.name==='stringsdict.utf16');
+  const sdTranslation = savedStringsDict?.translations.find(t=>t.localeCode==='he');
+  check('UTF-16 iOS stringsdict import saves exact Unicode plural forms',sdRequests===2 && savedStringsDict?.isPlural===true &&
+    sdTranslation?.pluralForms?.one==='פריט 😀' && sdTranslation?.pluralForms?.other==='פריטים 😀');
+  page.off('request',sdObserver);
+  await page.setViewport({width:1280,height:1120});
+  await page.$eval('.notice',e=>{e.scrollIntoView({block:'start'});window.scrollBy(0,-90);});
+  await page.screenshot({path:'/downloads/editor-stringsdict-utf16-import-desktop.png'});
+  await page.setViewport({width:1280,height:900});
+  await page.select('[name=ioLocale]','en');
+
   await page.select('[name=ioFormat]', 'ios');
   const iosValue = 'שלום 😀';
   const iosFile = async (picker, little) => page.evaluate(({picker, little, iosValue})=>{

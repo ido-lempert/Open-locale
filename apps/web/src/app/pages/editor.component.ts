@@ -1570,7 +1570,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     const head = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
     const utf16le = head[0] === 0xff && head[1] === 0xfe;
     const utf16be = head[0] === 0xfe && head[1] === 0xff;
-    const bomUtf16FormatLabel = format === 'ios' ? 'iOS strings' : format === 'xliff' ? 'XLIFF' : format === 'resx' ? 'RESX' : format === 'android' ? 'Android XML' : null;
+    const bomUtf16FormatLabel = format === 'ios' ? 'iOS strings' : format === 'xliff' ? 'XLIFF' : format === 'resx' ? 'RESX' : format === 'android' ? 'Android XML' : format === 'stringsdict' ? 'iOS .stringsdict' : null;
     const encoding = bomUtf16FormatLabel && (utf16le || utf16be) ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
     let text: string;
     try {

@@ -694,7 +694,7 @@ export class TranslationsService {
       if (!locale) { skipped.push({ name: entry.name, reason: 'no project locale matches the entry name' }); continue; }
       const little = entry.data[0] === 0xff && entry.data[1] === 0xfe;
       const big = entry.data[0] === 0xfe && entry.data[1] === 0xff;
-      const bomUtf16FormatLabel = format === 'ios' ? 'iOS strings' : format === 'xliff' ? 'XLIFF' : format === 'resx' ? 'RESX' : format === 'android' ? 'Android XML' : null;
+      const bomUtf16FormatLabel = format === 'ios' ? 'iOS strings' : format === 'xliff' ? 'XLIFF' : format === 'resx' ? 'RESX' : format === 'android' ? 'Android XML' : format === 'stringsdict' ? 'iOS .stringsdict' : null;
       const encoding = bomUtf16FormatLabel && (little || big) ? (little ? 'utf-16le' : 'utf-16be') : 'utf-8';
       let text: string;
       try {

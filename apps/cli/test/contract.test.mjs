@@ -455,6 +455,26 @@ test('Android XML push decodes BOM-marked UTF-16 and refuses invalid encoding',a
   assert.deepEqual(requests.map(r=>JSON.parse(r.body)),[{xml:text},{xml:text}]);
 });
 
+test('iOS stringsdict push decodes BOM-marked UTF-16 in both orders and rejects malformed bytes',async t=>{
+  const {run,write,requests}=await fixture(t, request=>json({
+    status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
+    translationsUpserted:1, keysCreated:1, unchangedSkipped:0, failed:0,
+  },201));
+  const text='<?xml version="1.0" encoding="UTF-16"?><plist version="1.0"><dict><key>count</key><dict>' +
+    '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>other</key><string>פריטים 😀</string></dict></dict></plist>';
+  const le=Buffer.from('\uFEFF'+text,'utf16le');
+  await write('Localizable.stringsdict',le);
+  await write('Other.STRINGSDICT',Buffer.from(le).swap16());
+  await write('bad.stringsdict',Buffer.from([0xff,0xfe,0x00,0xd8]));
+  await write('no-bom.stringsdict',le.subarray(2));
+  const preview=await run(['push','Localizable.stringsdict','--locale','he','--dry-run']);
+  assert.equal(preview.code,0);
+  assert.match(preview.stdout,/nothing written/);
+  assert.equal((await run(['push','Other.STRINGSDICT','--locale','he'])).code,0);
+  for(const file of ['bad.stringsdict','no-bom.stringsdict']) assertFailure(await run(['push',file,'--locale','he']),/iOS \.stringsdict file is not valid UTF-8 or UTF-16 with a BOM/);
+  assert.deepEqual(requests.map(r=>JSON.parse(r.body)),[{stringsdict:text},{stringsdict:text}]);
+});
+
 test('push reports a local file-selection error for directories before contacting the API', async (t) => {
   const { run, requests } = await fixture(t);
   assertFailure(await run(['push', '.', '--locale', 'en']), /^error: push needs a regular file, not a directory or device/);

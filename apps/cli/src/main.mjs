@@ -224,7 +224,7 @@ async function push() {
   const bytes = readTranslationFile(file);
   const utf16le = bytes[0] === 0xff && bytes[1] === 0xfe;
   const utf16be = bytes[0] === 0xfe && bytes[1] === 0xff;
-  const bomUtf16FormatLabel = ext === 'strings' ? 'iOS strings' : ext === 'xliff' ? 'XLIFF' : ext === 'resx' ? 'RESX' : ext === 'xml' ? 'Android XML' : null;
+  const bomUtf16FormatLabel = ext === 'strings' ? 'iOS strings' : ext === 'xliff' ? 'XLIFF' : ext === 'resx' ? 'RESX' : ext === 'xml' ? 'Android XML' : ext === 'stringsdict' ? 'iOS .stringsdict' : null;
   const encoding = bomUtf16FormatLabel && (utf16le || utf16be) ? (utf16le ? 'utf-16le' : 'utf-16be') : 'utf-8';
   let text;
   // Keep UTF-8 BOM handling per format. For supported UTF-16 imports, the BOM

@@ -73,6 +73,23 @@ describe('single-file import captured scope',()=>{
    expect(c.error()).toContain('Nothing was sent.');
    expect(api.importPayload).not.toHaveBeenCalled();
  });
+ const stringsdictUtf16 = '<?xml version="1.0" encoding="UTF-16"?><plist version="1.0"><dict><key>count</key><dict>' +
+   '<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>other</key><string>פריטים 😀</string></dict></dict></plist>';
+ it.each([true,false])('previews BOM-marked UTF-16 iOS stringsdict (little=%s)',async little=>{
+   const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
+   await c.previewFile(bytePick(utf16(stringsdictUtf16,little),'Localizable.stringsdict'));
+   expect(api.importPayload).toHaveBeenCalledWith('p','en',{stringsdict:stringsdictUtf16},'main',true);
+   expect(c.notice()).toContain('nothing imported');
+ });
+ it('refuses malformed and BOM-less UTF-16 iOS stringsdict before sending',async()=>{
+   const api={importPayload:jest.fn()},c=make(api);
+   for (const data of [new Uint8Array([0xff,0xfe,0x00,0xd8]),utf16(stringsdictUtf16,false).slice(2)]) {
+     await c.previewFile(bytePick(data,'Localizable.stringsdict'));
+     expect(c.error()).toContain('iOS .stringsdict file is not valid UTF-8 or UTF-16 with a BOM');
+     expect(c.error()).toContain('Nothing was sent.');
+   }
+   expect(api.importPayload).not.toHaveBeenCalled();
+ });
  it('keeps UTF-16 format conflict explicit and rejects it under the wrong format',async()=>{
    const api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);
    const file=()=>bytePick(utf16('"hello" = "value";',true),'locale.strings');

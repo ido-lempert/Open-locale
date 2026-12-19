@@ -397,9 +397,9 @@ requires string values. Valid response bytes are forwarded unchanged.
 Use `pull -o <file> --no-clobber` to keep existing local files. This works for
 single-locale files and ZIP bundles. Without the flag, exports can overwrite
 the destination as before.
-Single-file uploads must be valid UTF-8. iOS `.strings`, XLIFF `.xlf`/`.xliff`,
-RESX `.resx` and Android XML `.xml` can also use BOM-marked UTF-16 in either
-byte order. The CLI rejects malformed bytes before preview or import rather than
+Single-file uploads must be valid UTF-8. iOS `.strings` and XML `.stringsdict`,
+XLIFF `.xlf`/`.xliff`, RESX `.resx`, and Android XML `.xml` can also use
+BOM-marked UTF-16 in either byte order. The CLI rejects malformed bytes before preview or import rather than
 replacing characters.
 
 ## Tests
@@ -4248,8 +4248,8 @@ No application/UI change.
 
 
 ### Strict UTF-8 bundle import text
-Except for BOM-marked UTF-16 iOS strings, XLIFF, RESX and Android XML, ZIP locale
-entries with invalid UTF-8 report locale400 before writes rather
+Except for BOM-marked UTF-16 iOS strings and XML stringsdict, XLIFF, RESX,
+and Android XML, ZIP locale entries with invalid UTF-8 report locale400 before writes rather
 than replacement-decoding corrupted bytes. Valid neighboring locales still
 import; literal replacement characters preserved. Formats439/SDK715/permissions50/
 tokens48/API34/326 pass. [Review0962](docs/reviews/0962-bundle-utf8-text.md). No UI change.
@@ -4752,9 +4752,9 @@ value. Explicit empty values (`"key" = "";`) stay empty. Use escapes for line
 breaks inside quoted text. A malformed entry rejects the whole file.
 
 The web editor and CLI accept UTF-8 and BOM-marked UTF-16 in single-file iOS
-`.strings` previews and imports. Store-only iOS ZIP imports also accept either
-encoding per locale entry. Formats other than iOS strings, XLIFF, RESX and
-Android XML still use UTF-8.
+`.strings` and XML `.stringsdict` previews and imports. Store-only ZIP imports
+for both formats accept either encoding per locale entry. Binary plists
+remain unsupported, and exports still use UTF-8.
 
 An iOS `.stringsdict` import accepts one Apple `NSStringLocalizedFormatKey`
 placeholder such as `%#@files@` with a single matching integer (`d`) plural
