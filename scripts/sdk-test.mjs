@@ -1089,11 +1089,19 @@ try {
   for (const [label, pull] of [
     ['latest project path', () => ol.ota.latest(`${proj.id}/ota/latest?locale=he#`, 'he')],
     ['version project path', () => ol.ota.version(`${proj.id}/ota/latest?locale=he#`, 1, 'he')],
-    ['version fragment', () => ol.ota.version(proj.id, '1/he#', 'he')],
-    ['version query', () => ol.ota.version(proj.id, '1/he?branch=main#', 'he')],
   ]) {
     const error = await pull().then(() => null).catch(e => e);
     check(`SDK OTA literal ${label} cannot select existing endpoint`, error instanceof OpenLocaleError && [400, 404].includes(error.status), `status ${error?.status}`);
+  }
+  let malformedVersionRequests = 0;
+  const guardedVersionClient = createClient({url:`http://127.0.0.1:${API_PORT}`,token:tok.token,fetchImpl:async (url, options)=>{
+    malformedVersionRequests++;
+    return fetch(url, options);
+  }});
+  for (const [label, version] of [['fragment','1/he#'],['query','1/he?branch=main#']]) {
+    const error = await guardedVersionClient.ota.version(proj.id,version,'he').catch(e=>e);
+    check(`SDK rejects literal OTA version ${label} without making a request`, error instanceof OpenLocaleError &&
+      error.status===0 && /positive 32-bit integer/.test(error.message) && malformedVersionRequests===0);
   }
   const pull304 = await ol.ota.latest(proj.id, 'he', { etag: pull1.etag });
   check('etag revalidation yields notModified and still carries the digest', pull304.notModified === true && pull304.sha256 === pull1.sha256 && pull304.bundle === undefined);

@@ -21,7 +21,7 @@ const client = createClient({
     } : importLocale ? {
       locale: decodeURIComponent(importLocale), status: 'COMPLETED', keysCreated: 0, translationsUpserted: 0, unchangedSkipped: 0, failed: 0,
       ...(seen.url.searchParams.has('dryRun') ? { dryRun: true } : { importId: 'saved-run' }),
-    } : {};
+    } : seen.url.pathname.endsWith('/tm/suggest') ? {suggestions:[]} : {};
     return new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } });
   },
 });
@@ -237,6 +237,24 @@ for (const [locale, source] of [['', 'hello'], ['he', 42], ['he', undefined]]) {
   assert.equal(seen, lastMemoryRequest);
 }
 pass('translation memory methods send encoded read-only requests and reject invalid suggestion scope locally');
+
+{
+  const exact = {sourceText:'  Café  ',targetText:'  saved  ',score:1};
+  const similar = {sourceText:'Cafe\u0301',targetText:'fuzzy translation',score:0.75};
+  let reply = {body:JSON.stringify({suggestions:[exact,similar]}), status:200};
+  const memory = createClient({url:'https://example.invalid',token:'fixture',fetchImpl:async()=>new Response(reply.body,{status:reply.status})});
+  assert.deepEqual(await memory.tm.suggest('p','fr','  Café  '),{suggestions:[exact,similar]});
+  reply.body=JSON.stringify({suggestions:[]});
+  assert.deepEqual(await memory.tm.suggest('p','fr','missing'),{suggestions:[]});
+  for(const body of ['not JSON','{}','{"suggestions":null}',...[[null],[{...exact,sourceText:42}],[{...exact,targetText:''}],
+    [{...exact,score:'1'}],[{...exact,score:-0.1}],[{...exact,score:1.1}],Array(6).fill(exact)].map(suggestions=>JSON.stringify({suggestions}))]) {
+    reply.body=body;
+    await assert.rejects(memory.tm.suggest('p','fr','query'),{name:'OpenLocaleError',status:200,message:'Memory suggestion response is invalid'});
+  }
+  reply={body:'{"message":"Forbidden"}',status:403};
+  await assert.rejects(memory.tm.suggest('p','fr','query'),{name:'OpenLocaleError',status:403,message:'Forbidden'});
+  pass('memory suggestions preserve exact text and reject malformed successful receipts');
+}
 
 assert.equal(typeof client.io.exportBundle, 'function', 'SDK exposes the locale ZIP download helper');
 const emptyZip = new Uint8Array(22);

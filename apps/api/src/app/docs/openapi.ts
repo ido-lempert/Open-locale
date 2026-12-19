@@ -381,7 +381,33 @@ export const OPENAPI = {
       },
     },
     '/api/projects/{projectId}/imports': { get: p('List import runs', 'import/export') },
-    '/api/projects/{projectId}/tm/suggest': { get: p('Translation memory suggestions', 'translations') },
+    '/api/projects/{projectId}/tm/suggest': {
+      get: {
+        ...p('Translation memory suggestions', 'translations'),
+        description: 'Looks up saved pairs from the project base locale to the selected target locale, across branches. An exact stored source is returned first. The fuzzy comparison is limited to the latest 500 candidates; its similarity score does not assess translation quality.',
+        parameters: [
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'locale', in: 'query', required: true, schema: { type: 'string' }, description: 'One configured target locale other than the project base locale.' },
+          { name: 'source', in: 'query', required: false, schema: { type: 'string' }, description: 'Exact local source text. An empty, blank or omitted source returns no suggestions.' },
+        ],
+        responses: {
+          ...p('', 'translations').responses,
+          '200': { description: 'Up to five saved pairs ordered by relevance', content: { 'application/json': { schema: {
+            type: 'object', required: ['suggestions'], properties: {
+              suggestions: { type: 'array', maxItems: 5, items: {
+                type: 'object', required: ['sourceText', 'targetText', 'score'],
+                properties: {
+                  sourceText: { type: 'string', description: 'Original stored source, not normalized.' },
+                  targetText: { type: 'string', description: 'Original stored translation.' },
+                  score: { type: 'number', minimum: 0, maximum: 1, description: 'Source similarity; a fuzzy pair can also score 1.' },
+                },
+              } },
+            },
+          } } } },
+          '400': { description: 'Malformed project ID, repeated query input, or unavailable target locale' },
+        },
+      },
+    },
     '/api/projects/{projectId}/tm/{locale}/tmx': { get: xmlExport('Export the translation memory for a locale as TMX 1.4 (export-only)', 'translations') },
     '/api/projects/{projectId}/glossary': {
       get: p('List glossary terms', 'glossary'),

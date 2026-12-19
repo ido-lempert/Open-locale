@@ -479,12 +479,21 @@ export function createClient({ url, token, fetchImpl } = {}) {
     },
     tm: {
       /** Project-wide saved translation memory for a target locale. */
-      suggest: (projectId, locale, source) => {
+      suggest: async (projectId, locale, source) => {
         const path = `/projects/${pathComponent(projectId)}/tm/suggest`;
         if (typeof locale !== 'string' || !locale.trim() || typeof source !== 'string') {
           throw new OpenLocaleError(0, 'Memory suggestions require a target locale and source text', path);
         }
-        return request(`${path}${branchQuery(undefined, { locale, source })}`);
+        const scopedPath = `${path}${branchQuery(undefined, { locale, source })}`;
+        const res = await send(scopedPath, 'GET');
+        const result = await readJsonResponse(res, scopedPath);
+        if (!Array.isArray(result?.suggestions) || result.suggestions.length > 5 || !result.suggestions.every(row => row &&
+            typeof row.sourceText === 'string' && row.sourceText.length > 0 &&
+            typeof row.targetText === 'string' && row.targetText.length > 0 &&
+            Number.isFinite(row.score) && row.score >= 0 && row.score <= 1)) {
+          throw new OpenLocaleError(res.status, 'Memory suggestion response is invalid', path);
+        }
+        return { suggestions: result.suggestions.map(({ sourceText, targetText, score }) => ({ sourceText, targetText, score })) };
       },
       exportTmx: (projectId, locale) => requestText(`/projects/${pathComponent(projectId)}/tm/${pathComponent(locale)}/tmx`),
     },

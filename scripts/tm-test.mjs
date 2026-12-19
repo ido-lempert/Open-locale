@@ -54,6 +54,15 @@ try {
   const baseOnly = await suggest('he', 'Welcome to the shop');
   check('saving base locale alone remembers nothing', baseOnly.json.suggestions.length === 0);
 
+  const tmSpec = await call('/openapi.json');
+  const suggestionDoc = tmSpec.json?.paths?.['/api/projects/{projectId}/tm/suggest']?.get;
+  const suggestionSchema = suggestionDoc?.responses?.['200']?.content?.['application/json']?.schema?.properties?.suggestions;
+  check('live OpenAPI distinguishes exact and fuzzy TM lookup, scoped query and bounded response', tmSpec.status===200 &&
+    suggestionDoc?.parameters?.some(p=>p.name==='locale'&&p.in==='query'&&p.required) &&
+    suggestionDoc?.parameters?.some(p=>p.name==='source'&&p.in==='query'&&!p.required) &&
+    suggestionSchema?.maxItems===5 && suggestionSchema?.items?.properties?.score?.maximum===1 &&
+    suggestionSchema?.items?.properties?.sourceText?.type==='string' && /exact/i.test(suggestionDoc?.description));
+
   const suggestPath = `/projects/${proj.id}/tm/suggest`;
   for (const query of ['locale=he&locale=he&source=Welcome', 'locale=he&locale=de&source=Welcome', 'locale=he&source=Welcome&source=Welcome', 'locale=he&source=Welcome&source=Other']) {
     const res = await call(`${suggestPath}?${query}`, { token: at });
