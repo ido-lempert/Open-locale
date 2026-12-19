@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -459,6 +460,46 @@ test('ota-list does not print malformed publication metadata',async t=>{
     [{...row,locales:['en',42]}],[{...row,translations:{en:'body'}}]]) {
     result=value;
     assertFailure(await run(['ota-list']),/invalid OTA publication metadata/);
+  }
+});
+
+test('ota-pull checks exact branch, locale, version, pin and hash before returning the original bytes', async t=>{
+  const data={version:1,branch:'preview',locale:'he',translations:{headline:'שלום'}};
+  const body=JSON.stringify(data,null,1)+'\n';
+  const digest=createHash('sha256').update(body).digest('hex');
+  const {run,read,requests}=await fixture(t,()=>({status:200,body,headers:{'Content-Type':'application/json',
+    'X-OpenLocale-Bundle-SHA256':digest,'X-OpenLocale-Publication-Id':'pub-preview'}}));
+  const opts=['--locale','he','--branch','preview','--publication-id','pub-preview'];
+  const listing=await run(['ota-pull',...opts,'--version','1']);
+  assert.deepEqual(listing,{code:0,stdout:body,stderr:''});
+  assert.equal(requests[0].path,'/api/projects/env-project/ota/1/he?branch=preview&publicationId=pub-preview');
+  assert.equal(requests[0].key,'env');assert.equal(requests[0].method,'GET');
+  assert.equal((await run(['ota-pull',...opts,'-o','latest.json','--no-clobber'])).code,0);
+  assert.equal(await read('latest.json'),body);
+  assert.equal(requests[1].path,'/api/projects/env-project/ota/latest?branch=preview&locale=he&publicationId=pub-preview');
+  for (const args of [['--version','1/he'],['--version','0'],['--version','2147483648'],['--no-clobber'],['-o','latest.json','--no-clobber']]) {
+    assertFailure(await run(['ota-pull',...opts,...args]),/positive 32-bit integer|needs -o|already exists/);
+  }
+  assert.equal(requests.length,2);
+});
+
+test('ota-pull refuses invalid success receipts without overwriting a file',async t=>{
+  const body=JSON.stringify({version:1,branch:'main',locale:'he',translations:{headline:'Hello'}});
+  const digest=value=>createHash('sha256').update(value).digest('hex');
+  const headers={'Content-Type':'application/json','X-OpenLocale-Bundle-SHA256':digest(body),'X-OpenLocale-Publication-Id':'pin'};
+  let response;
+  const {run,read,write}=await fixture(t,()=>response);
+  await write('existing.json','retained');
+  const changed=[{branch:'wrong'},{locale:'en'},{version:2},{translations:{headline:42}}];
+  for (const [replyBody, replyHeaders] of [
+    [body+' ',headers],[body,{...headers,'X-OpenLocale-Bundle-SHA256':''}],[body,{...headers,'X-OpenLocale-Publication-Id':'wrong'}],
+    [body,{...headers,'Content-Type':'text/html'}],...changed.map(change=>{
+      const raw=JSON.stringify({...JSON.parse(body),...change});return [raw,{...headers,'X-OpenLocale-Bundle-SHA256':digest(raw)}];
+    }),
+  ]) {
+    response={status:200,body:replyBody,headers:replyHeaders};
+    assertFailure(await run(['ota-pull','--locale','he','--version','1','--publication-id','pin','-o','existing.json']),/OTA bundle/);
+    assert.equal(await read('existing.json'),'retained');
   }
 });
 

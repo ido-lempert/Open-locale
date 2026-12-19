@@ -285,6 +285,7 @@ open-locale pull --locale he [--format f] [-o file]   # export one locale
 open-locale pull --all [--format f] -o bundle.zip     # export every locale as one zip
 open-locale keys [--search term]                # list keys
 open-locale ota-list                            # list retained release metadata as JSON
+open-locale ota-pull --locale he --version 1 --publication-id <id> -o ota.json --no-clobber
 open-locale tm-suggest --locale he --source 'Welcome back'  # read saved suggestions as JSON
 open-locale tmx --locale he -o memory.tmx --no-clobber  # export project-wide translation memory
 open-locale imports [--limit N]                 # audit recent import runs (newest first)
@@ -303,6 +304,11 @@ returns up to five project-wide saved pairs, exact first, with source
 similarity scores rather than translation quality scores. `ota-list` also works
 with a read token and lists retained releases across branches: IDs, versions,
 locales, timestamps and translation counts, without downloading bundles.
+`ota-pull` downloads the latest release unless you specify `--version`. Use
+`--branch` for a non-main branch, and pass `--publication-id` from `ota-list`
+to pin the exact release even when a branch has reused a version number. The
+CLI checks the response scope, shape and SHA-256 before writing the original
+JSON bytes to stdout or `-o`. The digest is an integrity check, not a signature.
 
 Before saving a bundle, `pull --all` checks the basic ZIP structure expected
 from this server. It does not check entry contents or checksums; bundle import

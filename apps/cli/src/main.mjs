@@ -8,6 +8,7 @@
 //   open-locale pull --locale he [--format f] [-o file]   json|csv|android|ios|stringsdict|po|pot|xliff|properties|arb|yaml|resx
 //   open-locale pull --all [--format f] -o <file.zip>     export every locale as one store-only zip
 //   open-locale keys [--search term]             list keys; every command accepts --branch <name>
+//   open-locale ota-pull --locale he              download a verified OTA bundle
 //   open-locale ota-list                        list retained OTA release metadata as JSON
 //   open-locale tm-suggest --locale he --source <text>  look up saved memory as JSON
 //   open-locale tmx --locale he [-o file]       export project-wide translation memory
@@ -17,6 +18,7 @@
 // OPENLOCALE_PROJECT; or { "url", "token", "project" } in open-locale.json.
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const fail = (msg, code = 1) => { console.error(`error: ${msg}`); process.exit(code); };
 const branchQuery = () => { const b = opt('branch'); return b ? `?branch=${encodeURIComponent(b)}` : ''; };
@@ -75,6 +77,7 @@ const commandFlags = {
   tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
   'tm-suggest': { values: ['--locale', '--source'], switches: [] },
   'ota-list': { values: [], switches: [] },
+  'ota-pull': { values: ['--locale', '--branch', '--version', '--publication-id', '-o', '--o'], switches: ['--no-clobber'] },
   imports: { values: ['--limit', '--branch'], switches: [] },
   docs: { values: [], switches: [] },
 };
@@ -345,6 +348,49 @@ async function pull() {
   else process.stdout.write(bytes);
 }
 
+async function otaPull() {
+  const locale = opt('locale');
+  const branch = opt('branch', 'main');
+  const version = opt('version');
+  const publicationId = opt('publication-id');
+  const out = opt('o');
+  const noClobber = args.includes('--no-clobber');
+  if (!locale) fail('ota-pull needs --locale <code>');
+  const validVersion = n => Number.isInteger(n) && n > 0 && n <= 2147483647;
+  if (version !== undefined && (!/^[1-9][0-9]*$/.test(version) || !validVersion(Number(version)))) {
+    fail('OTA version must be a positive 32-bit integer');
+  }
+  if (noClobber && !out) fail('--no-clobber needs -o <file>');
+  if (noClobber && existsSync(out)) fail('output file already exists; choose a new path to keep the existing file');
+  const { project } = config();
+  const scope = queryString({ locale: version === undefined ? locale : undefined, publicationId });
+  const path = version === undefined ? 'latest' : `${version}/${pathSegment(locale, 'locale')}`;
+  const res = await api(`/projects/${project}/ota/${path}${scope}`, { raw: true });
+  if (res.status !== 200) fail(`OTA bundle download -> ${res.status}`);
+  const mimeType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+  if (mimeType !== 'application/json') fail('OTA bundle did not return JSON');
+  if (publicationId !== undefined && res.headers.get('x-openlocale-publication-id') !== publicationId) {
+    fail('OTA bundle did not confirm the requested publication ID');
+  }
+  const digest = res.headers.get('x-openlocale-bundle-sha256');
+  if (!digest || !/^[0-9a-f]{64}$/.test(digest)) fail('OTA bundle did not include its SHA-256 digest');
+  const bytes = await readExport(res);
+  if (createHash('sha256').update(bytes).digest('hex') !== digest) fail('OTA bundle failed its SHA-256 integrity check');
+  let bundle;
+  try { bundle = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  catch { fail('OTA bundle contains invalid UTF-8 JSON'); }
+  if (!bundle || !validVersion(bundle.version) || bundle.branch !== branch || bundle.locale !== locale ||
+      (version !== undefined && bundle.version !== Number(version)) || !bundle.translations ||
+      typeof bundle.translations !== 'object' || Array.isArray(bundle.translations) ||
+      !Object.values(bundle.translations).every(value => typeof value === 'string')) {
+    fail('OTA bundle did not match the requested scope or translation shape');
+  }
+  if (out) {
+    writeExport(out, bytes, noClobber);
+    console.log(`wrote ${vis(out)} (${vis(locale)}, OTA version ${bundle.version}, branch ${vis(branch)})`);
+  } else process.stdout.write(bytes);
+}
+
 async function otaList() {
   const { project } = config();
   const res = await api(`/projects/${project}/ota`, { raw: true });
@@ -464,12 +510,14 @@ const usage = `open-locale <command>
   pull --locale <code> --flat           export single-locale JSON with literal dotted keys
   pull with -o and --no-clobber         refuse to overwrite an existing file
   ota-list                               list retained OTA publications as JSON
+  ota-pull --locale <code> [--version N] [--publication-id ID] [-o file] [--no-clobber]
+                                         download verified OTA JSON (latest by default)
   tm-suggest --locale <target> --source <text>  look up project-wide saved memory as JSON
   tmx --locale <target> [-o file] [--no-clobber]  export project-wide translation memory (TMX 1.4)
   keys [--search term]                   list keys
   imports [--limit N]                    list recent import runs (newest first, API caps at 50)
   docs                                   print the OpenAPI docs URL
-options: push/pull/keys accept [--branch name] to scope the read or write to a
+options: push/pull/keys/ota-pull accept [--branch name] to scope the read or write to a
   branch (default: main); imports, ota-list, tm-suggest and tmx are not branch-scoped
 exit codes: 0 = success (bundle entries with no matching locale are skipped and listed
   on stderr; skips alone keep exit 0 unless --fail-on-skipped is set);
@@ -482,6 +530,7 @@ else if (cmd === 'pull') await pull();
 else if (cmd === 'keys') await keys();
 else if (cmd === 'tmx') await tmx();
 else if (cmd === 'ota-list') await otaList();
+else if (cmd === 'ota-pull') await otaPull();
 else if (cmd === 'tm-suggest') await tmSuggest();
 else if (cmd === 'imports') await imports();
 else fail(`unknown command: ${cmd}\n${usage}`);

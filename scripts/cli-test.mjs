@@ -361,6 +361,18 @@ try {
     publications.some(p=>p.id===mainPublication.json.id&&p.branch==='main'&&p.version===1&&p.locales.includes('he')) &&
     publications.some(p=>p.id===branchPublication.json.id&&p.branch==='cli-ota-preview'&&p.version===1) &&
     publications.every(p=>typeof p.translations==='number'&&!('payload' in p)));
+  const pinnedOtaArgs = ['ota-pull','--locale','he','--branch','cli-ota-preview','--version','1','--publication-id',branchPublication.json.id];
+  const pinnedOta = cli([...pinnedOtaArgs,'-o','pinned.json','--no-clobber'],workDir);
+  const pinnedResponse = await fetch(`${API}/projects/${proj.json.id}/ota/1/he?branch=cli-ota-preview&publicationId=${branchPublication.json.id}`,
+    {headers:{'X-Api-Key':roTok.json.token}});
+  const pinnedLive = Buffer.from(await pinnedResponse.arrayBuffer());
+  const pinnedPath = join(workDir,'pinned.json');
+  const pinnedFile = existsSync(pinnedPath)?readFileSync(pinnedPath):null;
+  check('read-only CLI verifies and saves the exact pinned OTA bundle on its branch',pinnedOta.status===0&&pinnedResponse.status===200&&
+    pinnedFile?.equals(pinnedLive)&&JSON.parse(pinnedFile.toString()).branch==='cli-ota-preview');
+  const wrongOta = cli(['ota-pull','--locale','he','--branch','cli-ota-preview','--version','1','--publication-id',mainPublication.json.id,'-o','pinned.json'],workDir);
+  check('CLI OTA refuses a same-version pin from another branch without replacing the file',wrongOta.status===1&&wrongOta.out.includes('404')&&
+    existsSync(pinnedPath)&&readFileSync(pinnedPath).equals(pinnedLive));
   const badTok = cli(['keys'], mkdtempSync(join(tmpdir(), 'ol-cli-nocfg-')));
   check('cli without config fails with guidance', badTok.status === 1 && badTok.out.includes('OPENLOCALE_TOKEN'));
 } catch (err) {
