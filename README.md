@@ -1132,6 +1132,9 @@ Translation memory shows an exact source match first even when it was saved
 before the most recent 500 entries. Only fuzzy matching uses that recent
 window. The suggestions still use the project base locale and the selected
 target locale. The API returns at most five results; the editor shows up to three.
+Fuzzy scores compare canonical Unicode spellings without changing the saved
+text. Case-only or canonically equivalent forms can score 100% without being
+identical to the original source.
 
 Bundle import shares the single-file pending boundary and captures branch, format, locale and grid generation. Existing dirty/pending/unconfirmed local work blocks a real bundle write. New drafts typed during a confirmed write stay local with copy/current-read guidance rather than a destructive refresh. An unknown submitted result warns some locales may have changed and requires an explicit current read before retrying. Per-locale partial outcomes are still independent, not rolled back. Scope changes do not cancel requests already sent.
 

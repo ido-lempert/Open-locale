@@ -295,20 +295,27 @@ export class TranslationsService {
     return rememberValueTx(tx, projectId, baseLocale, keyId, locale, value);
   }
 
-  // Dice bigram similarity 0..1 - no extensions needed; pg_trgm is a Phase 2 scale item.
+  // Dice bigram similarity over Unicode scalars. Canonically equivalent
+  // or case-only spellings can score 1 without being an exact stored pair.
   private static similarity(a: string, b: string): number {
-    const grams = (s: string) => {
+    if (!a || !b) return 0;
+    const normalize = (value: string) => value.normalize('NFC').toLowerCase().normalize('NFC');
+    const normalizedA = normalize(a), normalizedB = normalize(b);
+    if (normalizedA === normalizedB) return 1;
+    const pointsA = Array.from(normalizedA), pointsB = Array.from(normalizedB);
+    if (pointsA.length < 2 || pointsB.length < 2) return 0;
+    const grams = (points: string[]) => {
       const g = new Map<string, number>();
-      const t = s.toLowerCase();
-      for (let i = 0; i < t.length - 1; i++) g.set(t.slice(i, i + 2), (g.get(t.slice(i, i + 2)) ?? 0) + 1);
+      for (let i = 0; i < points.length - 1; i++) {
+        const pair = points[i] + points[i + 1];
+        g.set(pair, (g.get(pair) ?? 0) + 1);
+      }
       return g;
     };
-    if (!a || !b) return 0;
-    if (a === b) return 1;
-    const ga = grams(a), gb = grams(b);
+    const ga = grams(pointsA), gb = grams(pointsB);
     let overlap = 0;
-    for (const [g, n] of ga) overlap += Math.min(n, gb.get(g) ?? 0);
-    return (2 * overlap) / (a.length - 1 + (b.length - 1));
+    for (const [pair, count] of ga) overlap += Math.min(count, gb.get(pair) ?? 0);
+    return (2 * overlap) / (pointsA.length + pointsB.length - 2);
   }
 
   private checkedXmlExport(xml: string, format: string, locale: string) {

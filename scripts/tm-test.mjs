@@ -134,6 +134,25 @@ try {
   await put(k4.id, 'en', 'No target yet');
   const tmxAfterK4 = await (await fetch(`${API}/projects/${proj.id}/tm/he/tmx`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('TMX export excludes keys with no target-locale memory', !tmxAfterK4.includes('No target yet'), '');
+  for (const [name, source, value] of [['unicode.canonical','Café','canonical memory'],
+    ['unicode.single','É','one-character memory'], ['unicode.compatibility','ﬁ','ligature only'],
+    ['unicode.supplementary','😀a😀b','supplementary memory']]) {
+    const k = (await call(`/projects/${proj.id}/keys`,{token:at,method:'POST',body:{name}})).json;
+    await put(k.id,'en',source);
+    await put(k.id,'he',value);
+  }
+  const sameSpelling = await suggest('he','CAFE\u0301');
+  check('TM fuzzy search recognizes canonical Unicode without rewriting the saved source', sameSpelling.status===200 &&
+    sameSpelling.json.suggestions.some(row=>row.sourceText==='Café'&&row.targetText==='canonical memory'&&row.score===1));
+  const oneChar = await suggest('he','é');
+  check('TM fuzzy search recognizes one-letter case variants', oneChar.status===200 &&
+    oneChar.json.suggestions.some(row=>row.sourceText==='É'&&row.targetText==='one-character memory'&&row.score===1));
+  const compatibility = await suggest('he','fi');
+  check('TM fuzzy search does not fold compatibility ligatures', compatibility.status===200 &&
+    !compatibility.json.suggestions.some(row=>row.targetText==='ligature only'));
+  const supplementary = await suggest('he','😀a😀c');
+  check('TM fuzzy bigrams count a supplementary character as one scalar', supplementary.status===200 &&
+    supplementary.json.suggestions.some(row=>row.targetText==='supplementary memory'&&Math.abs(row.score-2/3)<1e-9));
   const olderSource = 'Older exact storefront heading';
   const older = (await call(`/projects/${proj.id}/keys`, {token:at,method:'POST',body:{name:'older.exact'}})).json;
   await put(older.id,'en',olderSource);
