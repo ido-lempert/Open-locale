@@ -537,7 +537,7 @@ const FRAME_JS = `(() => {
         '<div class="draft-copy-panel" id="draft-copy-panel" hidden></div></div>' : '') +
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">' +
         (disabled ? 'Find a key' : showSource ? 'Find a key, source text, or saved translation' : 'Find a key or saved translation') + '</label>' +
-        '<input id="key-filter" type="search" maxlength="200" aria-describedby="key-filter-status">' +
+        '<input id="key-filter" type="search" dir="auto" maxlength="200" aria-describedby="key-filter-status">' +
         '<button id="draft-filter" type="button" aria-pressed="false"></button>' +
         '<button id="missing-filter" type="button" aria-pressed="false">Only missing</button>' +
         '<button id="clear-filters" type="button" hidden>Clear filters</button>' +

@@ -1078,7 +1078,7 @@ try {
   const targetSearchProject = (await call('/projects',{jwt,method:'POST',body:{name:'Translation search demo',slug:`target-search-${Date.now()}`,baseLocale:'en',locales:['en','he']}})).json.id;
   const targetSearchKey = (await call(`/projects/${targetSearchProject}/keys`,{jwt,method:'POST',body:{name:'menu.title'}})).json.id;
   await call(`/projects/${targetSearchProject}`,{jwt,method:'PATCH',body:{embedOrigins:[HOST1]}});
-  for (const [locale,value] of [['en','Original source'],['he','Saved target phrase 😀']]) {
+  for (const [locale,value] of [['en','Original source'],['he','Saved target phrase 😀 שלום לכולם']]) {
     await call(`/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`,{jwt,method:'PUT',body:{locale,value}});
   }
   await page.goto(`${HOST1}/?pid=${targetSearchProject}&fq=${encodeURIComponent('?locale=he')}`,{waitUntil:'networkidle0'});
@@ -1102,6 +1102,28 @@ try {
   const foundSavedTarget = await targetSearchFrame.$eval(targetSearchRow,row=>!row.hidden && row.querySelector('textarea').value==='Draft only phrase');
   check('search matches the loaded saved target without a network request or exposing target text to the host',foundSavedTarget && targetSearchRequests===0 &&
     await page.evaluate(()=>!JSON.stringify(window.__received).includes('Saved target phrase')));
+  const rtlTargetQuery = 'שלום לכולם';
+  await targetQuery(rtlTargetQuery);
+  await targetSearchFrame.focus('#key-filter');
+  check('right-to-left search stays readable without flipping the editor toolbar',
+    await targetSearchFrame.$eval('#key-filter', (el, query) => el.value === query && document.activeElement === el &&
+      getComputedStyle(el).direction === 'rtl' && getComputedStyle(el.closest('.key-filter')).direction === 'ltr', rtlTargetQuery) &&
+    await targetSearchFrame.$eval(targetSearchRow, row => !row.hidden && row.querySelector('textarea').value === 'Draft only phrase') &&
+    targetSearchRequests === 0);
+  await targetSearchFrame.$eval(`${targetSearchRow} .saved-preview`, preview=>{preview.open=true;});
+  const rtlFrameHost = await page.$('#ol');
+  const rtlViewport = page.viewport();
+  const rtlFrameSize = await rtlFrameHost.evaluate(el=>({width:el.width,height:el.height}));
+  await rtlFrameHost.evaluate(el=>{el.width='360';el.height='760';});
+  await page.setViewport({width:390,height:820});
+  await rtlFrameHost.screenshot({path:join(SHOTS,'frame-rtl-key-search.png')});
+  await page.setViewport(rtlViewport);
+  await rtlFrameHost.evaluate((el,size)=>{el.width=size.width;el.height=size.height;},rtlFrameSize);
+  await targetQuery('menu.title');
+  check('replacing a right-to-left query with a key name restores left-to-right search',
+    await targetSearchFrame.$eval('#key-filter', el=>el.value==='menu.title' && document.activeElement===el && getComputedStyle(el).direction==='ltr') &&
+    await targetSearchFrame.$eval(targetSearchRow, row=>!row.hidden) && targetSearchRequests === 0);
+  await targetQuery('  TARGET PHRASE  ');
   page.off('request',recordTargetSearch);
   if (foundSavedTarget) {
     await targetSearchFrame.$eval(`${targetSearchRow} .discard`,el=>el.click());
