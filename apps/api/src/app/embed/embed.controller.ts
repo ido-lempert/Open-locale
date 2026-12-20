@@ -341,8 +341,12 @@ const FRAME_JS = `(() => {
   const refreshDraftNav = () => {
     const nav = document.getElementById('draft-nav');
     if (!nav) return;
-    nav.hidden = Object.keys(state.drafts).length === 0;
-    const fields = nav.hidden ? [] : visibleDraftFields();
+    const hidden = Object.keys(state.drafts).length === 0;
+    const fields = hidden ? [] : visibleDraftFields();
+    // A pending save can remove the last usable navigation button after the
+    // editor has tabbed to it. Hand off focus before Chrome drops it to body.
+    if (!fields.length && document.hasFocus() && nav.contains(document.activeElement)) focusActiveFilter();
+    nav.hidden = hidden;
     for (const button of nav.querySelectorAll('button')) button.disabled = fields.length === 0;
     const selected = fields.findIndex(field => field.closest('li').dataset.keyId === state.lastTargetFocus);
     const text = nav.hidden ? '' : fields.length === 0 ? 'No unsaved drafts match the filters.' : selected === -1 ?

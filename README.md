@@ -4901,7 +4901,8 @@ project or host has been withdrawn. Choose `Only unsaved` to narrow the list to
 the drafts in this frame. **Previous draft** and **Next draft** move focus
 between visible unsaved translations in editor order and wrap at either end.
 They leave filters and text unchanged. If filters hide all drafts, clear them
-to reach the hidden drafts. **Discard draft**
+to reach the hidden drafts. If a focused navigation button becomes unavailable
+while a save finishes, focus returns to the active filter or search. **Discard draft**
 restores the last loaded or saved value for that row without writing anything.
 **Undo discard** restores the last discarded local draft in this frame; it
 is not a save and does not survive reloading the page.

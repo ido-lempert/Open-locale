@@ -1321,6 +1321,49 @@ try {
     await page.setViewport({width:1100,height:800});
   }
 
+  // A pending save can remove the navigation control that now has keyboard focus.
+  await page.goto(`${HOST1}/?pid=${shortcutProject}&fq=${encodeURIComponent('?locale=he')}`,{waitUntil:'networkidle0'});
+  const navFocusFrame = page.frames().find(f=>f.url().includes(`/embed/projects/${shortcutProject}`));
+  await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+  await navFocusFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
+  const navFocusHost = await page.$('#ol');
+  const navWriteUrl = `${API}/projects/${shortcutProject}/keys/${shortcutKey}/translations`;
+  const saveWhileFocused = async (value, focusTarget) => {
+    await navFocusFrame.focus(shortcutInput);
+    await navFocusFrame.$eval(shortcutInput,(el,text)=>{
+      el.value=text; el.dispatchEvent(new Event('input',{bubbles:true}));
+    },value);
+    let held;
+    const holdWrite = req=>{
+      if(!held && req.method()==='PUT' && req.url()===navWriteUrl){held=req;return;}
+      req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request',holdWrite);
+    await pressSave('Control');
+    for(let n=0;n<60&&!held;n++)await new Promise(r=>setTimeout(r,25));
+    if(!held)throw new Error('Draft navigation focus fixture did not start its save');
+    await navFocusFrame.focus(focusTarget);
+    if (!await navFocusFrame.$eval(focusTarget,el=>document.activeElement===el)) throw new Error('Draft navigation fixture could not move focus');
+    if(focusTarget==='#next-draft') await navFocusHost.screenshot({path:join(SHOTS,'frame-draft-navigation-focus-pending.png')});
+    await held.continue();
+    await navFocusFrame.waitForFunction(sel=>document.querySelector(sel+' .st')?.textContent==='Saved',{timeout:8000},shortcutRow);
+    page.off('request',holdWrite);
+    await page.setRequestInterception(false);
+  };
+  await saveWhileFocused('Final wording for the welcome menu','#next-draft');
+  check('losing the final draft during a save moves focus from navigation to search',
+    await navFocusFrame.$eval('#draft-nav',el=>el.hidden) &&
+    await navFocusFrame.$eval('#key-filter',el=>document.activeElement===el));
+  await navFocusHost.evaluate(frame=>{frame.width='360';});
+  await page.setViewport({width:390,height:760});
+  await navFocusHost.screenshot({path:join(SHOTS,'frame-draft-navigation-focus-saved.png')});
+  await page.setViewport({width:1100,height:800});
+  await saveWhileFocused('Updated wording for the welcome menu','#missing-filter');
+  check('losing the final draft does not move focus from an unrelated control',
+    await navFocusFrame.$eval('#draft-nav',el=>el.hidden) &&
+    await navFocusFrame.$eval('#missing-filter',el=>document.activeElement===el));
+
   // ---- Part D: denied host (origin not on the allowlist) ----
   const HOST2 = 'http://127.0.0.1:4902';
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
