@@ -462,6 +462,64 @@ try {
     page.off('request', watchScope);
   }
 
+  // Real replies from two editor frames on one page should reach the right host controls.
+  if (destroyAvailable && hasHighlightKey) {
+    const viewportBeforePanes = page.viewport();
+    await page.setViewport({width:1160,height:800});
+    await page.evaluate(() => {
+      window.__handle.destroy();
+      const first = document.querySelector('#ol');
+      const second = document.createElement('iframe');
+      second.id = 'ol-second';
+      second.src = first.src;
+      first.title = 'Title editor';
+      second.title = 'Subtitle editor';
+      const panel = document.createElement('section');
+      panel.style.cssText = 'display:flex;gap:16px;flex-wrap:wrap';
+      first.before(panel);
+      window.__scopedReplies = [[], []];
+      window.__handle = null;
+      window.__paneHandles = [first, second].map((frame, i) => {
+        const group = document.createElement('section');
+        const button = document.createElement('button');
+        const status = document.createElement('p');
+        const key = i ? 'hero.subtitle' : 'hero.title';
+        button.id = 'locate-pane-' + i;
+        button.textContent = i ? 'Find subtitle' : 'Find title';
+        status.setAttribute('role', 'status');
+        status.textContent = 'Connecting';
+        frame.width = '500';
+        frame.height = '540';
+        group.append(button, status, frame);
+        panel.append(group);
+        frame.addEventListener('ol:embed-frame', event => {
+          if (event.detail.type === 'ol:pong') status.textContent = 'Editor connected';
+          if (event.detail.type === 'ol:highlighted') {
+            window.__scopedReplies[i].push(event.detail.key);
+            status.textContent = event.detail.found ? 'Found ' + event.detail.key : 'Key not found';
+          }
+        });
+        const handle = OpenLocaleEmbed.init({iframe:frame,clickRoot:false});
+        button.addEventListener('click', () => handle.highlightKey(key));
+        return handle;
+      });
+    });
+    await page.waitForFunction(() => window.__paneHandles.every(handle=>handle.isReady()), {timeout:8000});
+    await page.evaluate(() => { window.__embedEvents.length = 0; });
+    await page.click('#locate-pane-0');
+    await page.click('#locate-pane-1');
+    await page.waitForFunction(() => window.__embedEvents.filter(event=>event.type==='ol:highlighted').length>=2, {timeout:8000});
+    check('two live frame-local listeners receive only their own editor reply', await page.evaluate(() =>
+      window.__scopedReplies[0].join() === 'hero.title' && window.__scopedReplies[1].join() === 'hero.subtitle' &&
+      [...document.querySelectorAll('section [role=status]')].map(el=>el.textContent).join('|') === 'Found hero.title|Found hero.subtitle'));
+    check('existing window listeners still receive exactly one acknowledgement per reply', await page.evaluate(() =>
+      window.__embedEvents.filter(event=>event.type==='ol:highlighted' && event.found).map(event=>event.key).sort().join() === 'hero.subtitle,hero.title'));
+    if (shots) await page.screenshot({path:join(shots,'host-sdk-frame-local-status.png')});
+    await page.evaluate(() => window.__paneHandles.forEach(handle=>handle.destroy()));
+    await page.setViewport(viewportBeforePanes);
+    await page.goto(`${HOST1}/sdk`,{waitUntil:'networkidle0'});
+  }
+
   const reconnectAvailable = await page.evaluate(() => typeof window.__handle.reconnect === 'function');
   check('host SDK exposes a bounded manual reconnect action', reconnectAvailable);
   if (reconnectAvailable) {

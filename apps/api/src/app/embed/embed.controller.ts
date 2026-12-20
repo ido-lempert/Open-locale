@@ -156,6 +156,9 @@ const HOST_JS = `(() => {
       const d = event.data;
       if (typeof d !== 'object' || d === null || d.source !== 'open-locale-embed' || typeof d.type !== 'string') return;
       if (d.type === 'ol:pong') { ready = true; stopPings(); }
+      // Keep the window-wide event for existing callers. The iframe event
+      // lets a page with several editors bind feedback to the right panel.
+      iframe.dispatchEvent(new CustomEvent('ol:embed-frame', { detail: { ...d } }));
       window.dispatchEvent(new CustomEvent('ol:embed', { detail: d }));
     };
     // Bounded handshake: 10 pings at 500ms, with at most one loop per iframe.

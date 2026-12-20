@@ -4901,6 +4901,11 @@ outside the forwarding area or leave `data-ol-key` off that button. If selection
 finish out of order, an older match still reports `found` but does not replace
 a newer highlight or change its filters.
 
+If a host page has multiple editors, listen for `ol:embed-frame` on the
+specific iframe element. This event does not bubble and uses the same `detail`
+format as the existing window-wide `ol:embed` event. Listen to just one of
+these for each status display so you don't process a reply twice.
+
 Use `OpenLocaleEmbed.init({ iframe, clickRoot: document.querySelector('#editor-area') })`
 to forward markup clicks only from a host element and its descendants. Use
 `clickRoot: false` to opt out of automatic forwarding and use `highlightKey`
