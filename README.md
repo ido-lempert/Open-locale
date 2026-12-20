@@ -4887,7 +4887,9 @@ The method returns `true` when it sends the request, not when the key is found.
 To confirm a match, listen for the `ol:embed` event whose detail has type
 `ol:highlighted`, the requested `key`, and `found: true`. By default, marked
 page elements forward clicks. If a button calls `highlightKey` itself, put it
-outside the forwarding area or leave `data-ol-key` off that button.
+outside the forwarding area or leave `data-ol-key` off that button. If selections
+finish out of order, an older match still reports `found` but does not replace
+a newer highlight or change its filters.
 
 Use `OpenLocaleEmbed.init({ iframe, clickRoot: document.querySelector('#editor-area') })`
 to forward markup clicks only from a host element and its descendants. Use

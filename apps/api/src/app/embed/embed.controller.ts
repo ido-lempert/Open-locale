@@ -1050,10 +1050,13 @@ const FRAME_JS = `(() => {
     if (d.type === 'ol:highlight') return typeof d.key === 'string' && d.key.length > 0 && d.key.length <= 500 && keys.length === 3;
     return false;
   };
+  let highlightSequence = 0;
+  let displayedHighlight = 0;
   window.addEventListener('message', async (event) => {
     if (!state.project) return; // unauthenticated frames expose nothing
     if (event.source !== window.parent) return; // the direct embedder only
     if (!isHostMessage(event.data)) return;
+    const selection = event.data.type === 'ol:highlight' ? ++highlightSequence : null;
     // Live revalidation on every inbound message: a removed origin silences
     // the open frame AND pauses its editing UI; lost membership pauses too.
     let fresh;
@@ -1082,7 +1085,10 @@ const FRAME_JS = `(() => {
     } else if (event.data.type === 'ol:highlight') {
       const key = state.keys.find((k) => k.name === event.data.key);
       const li = key && document.querySelector('li[data-key-id="' + CSS.escape(key.id) + '"]');
-      if (li) {
+      // Report each match as before, but an older completed read must not
+      // undo a newer selection that the editor already displayed.
+      if (li && selection > displayedHighlight) {
+        displayedHighlight = selection;
         if (li.hidden) clearKeyFilters('Filter cleared to show the selected key.');
         for (const highlighted of root.querySelectorAll('li.hl')) highlighted.classList.remove('hl');
         li.classList.add('hl');

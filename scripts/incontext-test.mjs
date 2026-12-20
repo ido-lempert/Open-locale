@@ -290,6 +290,35 @@ try {
     await new Promise(resolve => setTimeout(resolve, 350));
     page.off('request', watchInvalid);
     check('highlightKey rejects invalid names before contacting the frame', rejected && invalidReads === 0);
+
+    // Two ordinary host selections can finish in reverse order on a slow link.
+    let delayedChoice;
+    const holdFirstChoice = request => {
+      if (!delayedChoice && request.url() === API + '/projects/' + pid) { delayedChoice = request; return; }
+      request.continue();
+    };
+    await page.evaluate(() => { window.__embedEvents.length = 0; });
+    await page.setRequestInterception(true);
+    page.on('request', holdFirstChoice);
+    await page.click('span[data-ol-key]');
+    for (let n=0;n<60 && !delayedChoice;n++) await new Promise(resolve => setTimeout(resolve, 25));
+    if (!delayedChoice) throw new Error('Earlier highlight request did not start');
+    await page.focus('#locate-subtitle');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__embedEvents.some(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle' && e.found), { timeout: 8000 });
+    await sdkFrame.$eval('#key-filter',input => {
+      input.value = 'hero.subtitle'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await delayedChoice.continue();
+    await page.waitForFunction(() => window.__embedEvents.some(e => e.type === 'ol:highlighted' && e.key === 'hero.title' && e.found), { timeout: 8000 });
+    page.off('request', holdFirstChoice);
+    await page.setRequestInterception(false);
+    check('a delayed host selection does not replace the newer highlight or clear the current filter',
+      await sdkFrame.$eval('li.hl code', el => el.textContent === 'hero.subtitle') &&
+      await sdkFrame.$eval('#key-filter', el => el.value === 'hero.subtitle') &&
+      await page.$eval('#locate-subtitle', el => document.activeElement === el));
+    if (shots) await page.screenshot({ path: join(shots, 'host-sdk-latest-highlight.png') });
+
   }
   const before = await page.evaluate(() => getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle);
   const marked = await page.evaluate(() => ({ n: window.__handle.markKeys(true), style: getComputedStyle(document.querySelector('span[data-ol-key]')).outlineStyle }));
