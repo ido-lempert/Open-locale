@@ -48,9 +48,26 @@ describe('Android plain string syntax', () => {
       `<resources>${annotated}</resources>`,
       `<resources xmlns:tools="urn:unrelated">${annotated}</resources>`,
       `<resources tools:ignore="MissingTranslation">${row}</resources>`,
+      `<resources xmlns:lint="urn:unrelated" lint:ignore="MissingTranslation">${row}</resources>`,
       `<resources xmlns:tools="http://schemas.android.com/tools">${annotated.replace('tools:ignore','tools:discard')}</resources>`,
       `<resources xmlns:tools="http://schemas.android.com/tools">${annotated.replace('tools:ignore','xmlns:tools="urn:unrelated" tools:ignore')}</resources>`,
     ]) expect(parseAndroidXml(text)).toEqual({rows:[],plurals:[],rejected:1});
+  });
+  it('recognizes a renamed Android tools prefix on every supported resource', () => {
+    const xml='<resources xmlns:lint="http://schemas.android.com/tools" lint:ignore="MissingTranslation">' +
+      '<string name="label" lint:ignore="MissingTranslation">Saved</string>' +
+      '<plurals name="count" lint:ignore="MissingQuantity"><item quantity="other" lint:ignore="MissingTranslation">Many</item></plurals></resources>';
+    expect(parseAndroidXml(xml)).toEqual({rows:[['label','Saved']],plurals:[['count',{other:'Many'}]],rejected:0});
+  });
+  it('rejects duplicate lint annotations even when their prefixes differ', () => {
+    const ns='xmlns:tools="http://schemas.android.com/tools" xmlns:lint="http://schemas.android.com/tools"';
+    const duplicates='tools:ignore="MissingTranslation" lint:ignore="MissingQuantity"';
+    const plain='<string name="label">Saved</string>';
+    expect(parseAndroidXml(`<resources ${ns} ${duplicates}>${plain}</resources>`)).toEqual({rows:[],plurals:[],rejected:1});
+    expect(parseAndroidXml(`<resources ${ns}><string name="label" ${duplicates}>Saved</string></resources>`))
+      .toEqual({rows:[],plurals:[],rejected:1});
+    expect(parseAndroidXml(`<resources ${ns}><string name="label" lint:discard="label">Saved</string></resources>`))
+      .toEqual({rows:[],plurals:[],rejected:1});
   });
   it('accepts self-closing strings as explicit empty and parses quoted names', () => {
     const text = `<resources><string name='blank' /><string name = "quoted&#46;name">  exact  </string \t></resources>`;

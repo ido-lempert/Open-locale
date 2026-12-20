@@ -39,9 +39,9 @@ compilerSuite('Android export compiled with AAPT2', () => {
       const values=join(root,'res','values'),out=join(root,'compiled');
       mkdirSync(values,{recursive:true}); mkdirSync(out);
       const file=join(values,'strings.xml');
-      const xml = '<resources xmlns:tools="http://schemas.android.com/tools">' +
-        '<string name="label" tools:ignore="MissingTranslation">One label</string>' +
-        '<plurals name="photos" tools:ignore="MissingTranslation"><item quantity="one" tools:ignore="MissingTranslation">One photo</item>' +
+      const xml = '<resources xmlns:lint="http://schemas.android.com/tools">' +
+        '<string name="label" lint:ignore="MissingTranslation">One label</string>' +
+        '<plurals name="photos" lint:ignore="MissingTranslation"><item quantity="one" lint:ignore="MissingTranslation">One photo</item>' +
         '<item quantity="other">Many photos</item></plurals></resources>';
       writeFileSync(file,xml);
       execFileSync(compiler!,['compile',file,'-o',out],{timeout:10_000});

@@ -4739,7 +4739,9 @@ references, `@null`, and `@empty` in translatable entries are not imported as
 plain text. Replace a reference with its text first. Quoted or backslash-escaped
 literal markers still import as text. Standard `tools:ignore` lint annotations
 on the resource document, strings, plurals, and plural items are accepted when
-the root declares the Android tools namespace. They are not kept on export
+the root binds their prefix to the Android tools namespace. A single
+annotation per element is allowed, even if several prefixes are bound.
+Annotations are not kept on export
 and do not mark a resource as untranslatable.
 
 An Android `strings.xml` upload treats a self-closing `<string name="key"/>`

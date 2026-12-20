@@ -43,22 +43,29 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
 
 const xmlUnescape = decodeXmlEntities;
 const TOOLS_NAMESPACE = 'http://schemas.android.com/tools';
-const LINT_ANNOTATION = 'tools:ignore';
-const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted', LINT_ANNOTATION]);
-const PLURAL_ATTRIBUTES = new Set(['name', 'translatable', LINT_ANNOTATION]);
-const ITEM_ATTRIBUTES = new Set(['quantity', LINT_ANNOTATION]);
+const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted']);
+const PLURAL_ATTRIBUTES = new Set(['name', 'translatable']);
+const ITEM_ATTRIBUTES = new Set(['quantity']);
 
-function readResourceAttributes(tail: string, allowed: ReadonlySet<string>, hasToolsNamespace: boolean) {
-  const attrs = readXmlAttributes(tail, allowed);
-  // Lint annotations are not preserved as import settings or output metadata.
-  if (attrs?.has(LINT_ANNOTATION) && !hasToolsNamespace) return null;
+function hasValidLintAnnotation(attrs: ReadonlyMap<string, string>, annotations: ReadonlySet<string>): boolean {
+  let count = 0;
+  for (const name of attrs.keys()) {
+    if (!name.startsWith('xmlns:') && name.endsWith(':ignore') && (!annotations.has(name) || ++count > 1)) return false;
+  }
+  return true;
+}
+
+function readResourceAttributes(tail: string, allowed: ReadonlySet<string>, annotations: ReadonlySet<string>) {
+  const attrs = readXmlAttributes(tail);
+  if (!attrs || !hasValidLintAnnotation(attrs, annotations)) return null;
+  for (const name of attrs.keys()) if (!allowed.has(name) && !annotations.has(name)) return null;
   return attrs;
 }
 
 // Protected rows are validated but not stored. For any supported string,
 // formatted=false remains out of scope because the store cannot preserve it.
-function readResource(tail: string, allowed: ReadonlySet<string>, hasToolsNamespace: boolean) {
-  const attrs = readResourceAttributes(tail, allowed, hasToolsNamespace);
+function readResource(tail: string, allowed: ReadonlySet<string>, annotations: ReadonlySet<string>) {
+  const attrs = readResourceAttributes(tail, allowed, annotations);
   const name = attrs?.get('name');
   if (!name) return undefined;
   const translatable = xmlUnescape(attrs?.get('translatable') ?? 'true');
@@ -143,8 +150,14 @@ export function parseAndroidXml(text: string): {
   if (rejected || /<!DOCTYPE|<!ENTITY/i.test(text)) return { rows, plurals, rejected: rejected || 1 };
   const document = readXmlDocumentEnvelope(text, 'resources', true);
   if (!document) return { rows, plurals, rejected: 1 };
-  const hasToolsNamespace = xmlUnescape(document.attributes.get('xmlns:tools') ?? '') === TOOLS_NAMESPACE;
-  if (document.attributes.has(LINT_ANNOTATION) && !hasToolsNamespace) return { rows, plurals, rejected: 1 };
+  const annotations = new Set<string>();
+  for (const [name, uri] of document.attributes) {
+    const prefix = /^xmlns:([A-Za-z][A-Za-z0-9-]*)$/.exec(name)?.[1];
+    if (prefix && prefix !== 'xml' && prefix !== 'xmlns' && xmlUnescape(uri) === TOOLS_NAMESPACE) {
+      annotations.add(`${prefix}:ignore`);
+    }
+  }
+  if (!hasValidLintAnnotation(document.attributes, annotations)) return { rows, plurals, rejected: 1 };
   text = document.body;
   // Only named plain strings are supported. A self-closing named tag has
   // the same explicit empty value as <string name="..."></string>.
@@ -152,7 +165,7 @@ export function parseAndroidXml(text: string): {
   const stringBoundaries = trackXmlRecordBoundaries(text, 'string');
   for (const m of text.matchAll(re)) {
     stringBoundaries.consume(m[2] !== undefined);
-    const resource = readResource(m[1], STRING_ATTRIBUTES, hasToolsNamespace);
+    const resource = readResource(m[1], STRING_ATTRIBUTES, annotations);
     const value = m[2] ?? '';
     if (!resource || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
     const xmlDecoded = decodeXmlElementText(value);
@@ -169,7 +182,7 @@ export function parseAndroidXml(text: string): {
   const pluralBoundaries = trackXmlRecordBoundaries(text, 'plurals');
   for (const pm of text.matchAll(pre)) {
     pluralBoundaries.consume(pm[2] !== undefined);
-    const resource = readResource(pm[1], PLURAL_ATTRIBUTES, hasToolsNamespace);
+    const resource = readResource(pm[1], PLURAL_ATTRIBUTES, annotations);
     if (!resource || pm[2] === undefined) { rejected++; continue; }
     const body = pm[2];
     const forms: Record<string, string> = {};
@@ -178,7 +191,7 @@ export function parseAndroidXml(text: string): {
     const ire = /<item(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/item[ \t\r\n]*>)/g;
     let im: RegExpExecArray | null;
     while ((im = ire.exec(body)) !== null) {
-      const quantity = readResourceAttributes(im[1], ITEM_ATTRIBUTES, hasToolsNamespace)?.get('quantity');
+      const quantity = readResourceAttributes(im[1], ITEM_ATTRIBUTES, annotations)?.get('quantity');
       const value = im[2] ?? '';
       if (!onlyXmlWhitespace.test(body.slice(end, im.index)) || !quantity || !CLDR_ORDER.includes(quantity) ||
           Object.prototype.hasOwnProperty.call(forms, quantity) || /<[a-zA-Z/]/.test(value)) { ok = false; break; }
