@@ -4710,7 +4710,13 @@ trim any spaces inside the translation itself.
 
 XLIFF exports use the saved base-language text from the same branch as
 `<source>` and the chosen locale as `<target>`. A missing base translation
-leaves `<source>` empty. The file still lists keys with a saved target only.
+leaves `<source>` empty. The default export lists only keys with a saved target.
+For a translator handoff, call `GET /api/projects/{projectId}/export/{locale}/xliff?includeUntranslated=true`
+(optionally with `branch`). It adds keys with a saved base translation and no
+target row as units without `<target>`. A saved empty target is still exported
+as `<target></target>`. Reimporting an unchanged source-only unit never
+clears a target translation. This flag is for single-locale HTTP exports;
+ZIP exports keep the default behavior.
 
 Android imports read `<string>` and `<plurals>` only as direct children of
 `<resources>`. A wrapped string or plural rejects the file before any rows

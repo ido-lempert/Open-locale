@@ -378,7 +378,13 @@ export const OPENAPI = {
     '/api/projects/{projectId}/export/{locale}/stringsdict': { get: localeExport('Export plural keys with stored forms as an iOS .stringsdict (one-level NSStringPluralRuleType entries; plural keys without forms are omitted)', true) },
     '/api/projects/{projectId}/export/{locale}/ios': { get: localeExport('Export a locale as iOS .strings') },
     '/api/projects/{projectId}/export/{locale}/po': { get: localeExport('Export a locale as PO (gettext); plural keys with stored forms emit msgid_plural entries when the locale has a verified Plural-Forms table entry, otherwise a plain entry from value (lossy)') },
-    '/api/projects/{projectId}/export/{locale}/xliff': { get: localeExport('Export a locale as XLIFF 1.2 (XML-escaped text; the lexical subset the importer reads back)', true) },
+    '/api/projects/{projectId}/export/{locale}/xliff': { get: {
+      ...localeExport('Export a locale as XLIFF 1.2 (XML-escaped text; the lexical subset the importer reads back)', true),
+      parameters: [branchParam, { name: 'includeUntranslated', in: 'query', required: false,
+        description: 'Include keys with saved base-locale text and no target row, as source-only units. Saved empty targets remain explicit. Defaults to false.',
+        schema: { type: 'boolean', default: false } }],
+      responses: { ...localeExport('', true).responses, '400': { description: 'branch must be a single string and includeUntranslated must be a single true or false' } },
+    } },
     '/api/projects/{projectId}/export/{locale}/resx': { get: localeExport('Export a locale as RESX (.NET XML resources)', true) },
     '/api/projects/{projectId}/export/{locale}/pot': { get: localeExport('Export a locale as a POT (gettext template) with empty msgstr values') },
     '/api/projects/{projectId}/export/{locale}/properties': { get: {

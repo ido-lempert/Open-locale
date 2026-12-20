@@ -803,6 +803,32 @@ try {
     unitText(brXlOut, 'xliff.branchonly').includes('<source>branch value</source>') &&
     unitText(brXlOut, 'xliff.branchonly').includes('<target>branch value</target>'));
 
+  const xliffPath = `${API}${P}/export/he/xliff`;
+  const xliffOptions = {headers:{Authorization:`Bearer ${at}`}};
+  const branchEmptyTarget = await call(`${P}/import/he?branch=xliff-branch`, {token:at,method:'POST',body:{entries:{'xliff.empty-on-branch':''}}});
+  const mainHandoff = await fetch(`${xliffPath}?includeUntranslated=true`,xliffOptions);
+  const mainHandoffText = await mainHandoff.text();
+  const defaultHandoff = await (await fetch(`${xliffPath}?includeUntranslated=false`,xliffOptions)).text();
+  const branchHandoff = await fetch(`${xliffPath}?branch=xliff-branch&includeUntranslated=true`,xliffOptions);
+  const branchHandoffText = await branchHandoff.text();
+  check('XLIFF opt-in exports source-only units from the selected branch and omits just their targets',
+    [mainHandoff,branchHandoff].every(r=>r.status===200) && branchEmptyTarget.status===201 &&
+    unitText(mainHandoffText,'xliff.source-only').includes('<source>Base without target</source>') &&
+    !unitText(mainHandoffText,'xliff.source-only').includes('<target') && !unitText(defaultHandoff,'xliff.source-only') &&
+    !unitText(mainHandoffText,'xliff.branchonly') && unitText(branchHandoffText,'xliff.branchonly').includes('<source>branch value</source>') &&
+    !unitText(branchHandoffText,'xliff.branchonly').includes('<target') &&
+    unitText(branchHandoffText,'xliff.empty-on-branch').includes('<target></target>'));
+  const lateTarget = await call(`${P}/import/he?branch=xliff-branch`, {token:at,method:'POST',body:{entries:{'xliff.branchonly':'Later translation'}}});
+  const handoffImport = await call(`${P}/import/he?branch=xliff-branch`,{token:at,method:'POST',body:{xliff:branchHandoffText}});
+  const afterHandoffImport = (await call(`${P}/export/he?flat=true&branch=xliff-branch`,{token:at})).json;
+  check('reimporting a translator handoff skips missing targets instead of wiping newer translations',
+    lateTarget.status===201 && handoffImport.status===201 && handoffImport.json?.untranslatedSkipped>=1 &&
+    afterHandoffImport['xliff.branchonly']==='Later translation' && afterHandoffImport['xliff.empty-on-branch']==='');
+  const badHandoff = await Promise.all(['yes','true&includeUntranslated=false'].map(v=>fetch(`${xliffPath}?includeUntranslated=${v}`,xliffOptions)));
+  const forbiddenHandoff = await fetch(`${xliffPath}?includeUntranslated=true`,{headers:{Authorization:`Bearer ${bt}`}});
+  check('XLIFF untranslated export validates a single boolean and preserves membership checks',
+    badHandoff.every(r=>r.status===400) && forbiddenHandoff.status===404 && !(await forbiddenHandoff.text()).includes('Base without target'));
+
   const cXlEn = await call(`${P}/import/en`, { token: ct, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.denied"><source>s</source><target>x</target></trans-unit></body></file></xliff>' } });
   check('XLIFF import outside the member locale grant denied (403)', cXlEn.status === 403, String(cXlEn.status));
   const cXlHe = await call(`${P}/import/he`, { token: ct, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.memberok"><source>s</source><target>allowed</target></trans-unit></body></file></xliff>' } });

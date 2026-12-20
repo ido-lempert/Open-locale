@@ -16,13 +16,15 @@ import { hasDirectXmlRecords, trackXmlRecordBoundaries } from './xml-record-boun
 
 const xmlUnescape = decodeXmlEntities;
 
-export function toXliff(rows: Array<[key: string, source: string, target: string]>, sourceLanguage: string, targetLanguage: string): string {
+export type XliffExportRow = [key: string, source: string, target: string | undefined];
+
+export function toXliff(rows: XliffExportRow[], sourceLanguage: string, targetLanguage: string): string {
   const units = rows
     .map(
       ([k, source, target]) =>
         `      <trans-unit id="${escapeXmlAttribute(k)}">\n` +
         `        <source>${escapeXmlText(source)}</source>\n` +
-        `        <target>${escapeXmlText(target)}</target>\n` +
+        (target === undefined ? '' : `        <target>${escapeXmlText(target)}</target>\n`) +
         `      </trans-unit>`,
     )
     .join('\n');

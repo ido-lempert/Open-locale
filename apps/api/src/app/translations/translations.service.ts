@@ -18,7 +18,7 @@ import { parseAndroidXml, toAndroidXml } from './android-xml';
 import { parseStringsdict, toStringsdict } from './stringsdict';
 import { importSlotCategories, parsePluralFormsHeader, parsePo, toPo, toPot } from './po';
 import { toTmx } from './tmx';
-import { parseXliff, toXliff } from './xliff';
+import { parseXliff, toXliff, type XliffExportRow } from './xliff';
 import { parseResx, toResx } from './resx';
 import { parseProperties, toProperties } from './properties';
 import { parseArb, toArb } from './arb';
@@ -509,25 +509,41 @@ export class TranslationsService {
     return toPot(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
   }
 
-  async exportXliff(userId: string, projectId: string, locale: string, branch?: unknown) {
+  async exportXliff(userId: string, projectId: string, locale: string, branch?: unknown, includeUntranslated?: unknown) {
     const project = await this.projectForLocaleExport(userId, projectId, locale);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }
+    if (includeUntranslated !== undefined && includeUntranslated !== 'true' && includeUntranslated !== 'false') {
+      throw new BadRequestException('includeUntranslated must be a single true or false');
+    }
     const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
     const base = project.baseLocale;
-    // Read both locales from the same branch query. Source-only keys remain
-    // out of this target export, as they were before pairing source text.
+    const includeSourceOnly = includeUntranslated === 'true' && base !== locale;
+    // Read both locales from the same branch query. A default target export
+    // only reads the sources that correspond to actual target rows.
     const translations = await this.prisma.translation.findMany({
       where: {
         projectId, localeCode: { in: base === locale ? [locale] : [base, locale] },
-        key: { branchId: b.id, ...(base === locale ? {} : { translations: { some: { projectId, localeCode: locale } } }) },
+        key: { branchId: b.id, ...(base === locale || includeSourceOnly ? {} : { translations: { some: { projectId, localeCode: locale } } }) },
       },
       select: { keyId: true, key: { select: { name: true } }, localeCode: true, value: true },
     });
-    const sources = new Map(translations.filter(t => t.localeCode === base).map(t => [t.keyId, t.value]));
-    const rows = translations.filter(t => t.localeCode === locale).sort((a, z) => a.key.name.localeCompare(z.key.name));
-    return this.checkedXmlExport(toXliff(rows.map(t => [t.key.name, sources.get(t.keyId) ?? '', t.value]), base, locale), 'XLIFF', locale);
+    const sources = new Map(translations.filter(t => t.localeCode === base).map(t => [t.keyId, t]));
+    const targets = new Set<string>();
+    const rows: XliffExportRow[] = [];
+    for (const t of translations) {
+      if (t.localeCode !== locale) continue;
+      targets.add(t.keyId);
+      rows.push([t.key.name, sources.get(t.keyId)?.value ?? '', t.value]);
+    }
+    if (includeSourceOnly) {
+      for (const [id, source] of sources) {
+        if (!targets.has(id)) rows.push([source.key.name, source.value, undefined]);
+      }
+    }
+    rows.sort(([a], [z]) => a.localeCompare(z));
+    return this.checkedXmlExport(toXliff(rows, base, locale), 'XLIFF', locale);
   }
 
   async exportResx(userId: string, projectId: string, locale: string, branch?: unknown) {

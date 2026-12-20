@@ -32,6 +32,13 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('omits missing targets but preserves explicitly empty targets', () => {
+    const doc = toXliff([['missing', 'Base only', undefined], ['empty', 'Base for blank', '']], 'en', 'fr');
+    expect(doc).toContain('<source>Base only</source>\n      </trans-unit>');
+    expect(doc).toContain('<target></target>');
+    expect(parseXliff(doc, 'fr')).toEqual({rows:[['empty','']], rejected:0, skipped:1});
+  });
+
   it('reads only source and target from units with plain translator notes', () => {
     const text = '<xliff><file target-language="fr"><body>' +
       '<trans-unit id="k"><source>Source</source><target>  Bonjour  </target>' +
