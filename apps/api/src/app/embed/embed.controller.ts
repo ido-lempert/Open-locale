@@ -342,14 +342,16 @@ const FRAME_JS = `(() => {
     const others = (key.translations || []).filter(t => t.localeCode !== state.editLocale);
     key.translations = value == null ? others : others.concat([{ localeCode: state.editLocale, value, version, rowId }]);
   };
-  const activeQuery = () => state.keyFilter.trim().toLowerCase();
+  // Canonically equivalent input and saved text match without rewriting either.
+  const searchText = value => value.normalize('NFC').toLowerCase();
+  const activeQuery = () => searchText(state.keyFilter.trim());
   const matchesKeyText = (row, query) => {
-    if (!query || row.querySelector('code').textContent.toLowerCase().includes(query)) return true;
+    if (!query || searchText(row.querySelector('code').textContent).includes(query)) return true;
     const source = row.querySelector('.source-value[data-has-text="true"]');
-    if (source?.textContent.toLowerCase().includes(query)) return true;
+    if (source && searchText(source.textContent).includes(query)) return true;
     // defaultValue is the confirmed baseline; value can contain a local draft.
     return !state.withdrawn && (!isEmbedded || state.parentOrigin) &&
-      row.querySelector('textarea').defaultValue.toLowerCase().includes(query);
+      searchText(row.querySelector('textarea').defaultValue).includes(query);
   };
   const focusActiveFilter = () => {
     const fallback = state.missingOnly ? 'missing-filter' : state.draftsOnly ? 'draft-filter' : 'key-filter';

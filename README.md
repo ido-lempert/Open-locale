@@ -4861,7 +4861,9 @@ a line break. The shortcut does not save during text composition, retry a
 pending save, or resolve a conflict for you.
 
 The in-context frame can filter the current branch by key name or the loaded,
-saved translation for the edit locale. When editing another locale, search
+saved translation for the edit locale. Search matches equivalent Unicode spellings,
+such as a precomposed accent or the same accent entered separately. It does
+not change the text. When editing another locale, search
 also matches loaded source text, even when its preview is collapsed. Using
 **Refresh source text** updates source matches. Saving or choosing **Use latest**
 updates translation matches. Search runs inside the frame, does not match unsaved

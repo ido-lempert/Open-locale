@@ -1167,6 +1167,44 @@ try {
       (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json[0].translations.some(t=>t.localeCode==='he' && t.value==='Fresh server text'));
   }
 
+  // The same character can come from saved text and the keyboard in different Unicode forms.
+  const unicodeProject = (await call('/projects', { jwt, method: 'POST', body: {
+    name: 'Unicode search demo', slug: `unicode-search-${Date.now()}`, baseLocale: 'en', locales: ['en', 'fr'],
+  } })).json.id;
+  const unicodeRows = [
+    { name: 'menu.special', locale: 'en', value: 'Cafe\u0301 special' },
+    { name: 'greeting.tomorrow', locale: 'fr', value: '\u00c0 demain' },
+  ];
+  await call(`/projects/${unicodeProject}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
+  for (const row of unicodeRows) {
+    row.id = (await call(`/projects/${unicodeProject}/keys`, { jwt, method: 'POST', body: { name: row.name } })).json.id;
+    await call(`/projects/${unicodeProject}/keys/${row.id}/translations`, { jwt, method: 'PUT', body: { locale: row.locale, value: row.value } });
+  }
+  await page.goto(`${HOST1}/?pid=${unicodeProject}&fq=${encodeURIComponent('?locale=fr')}`, { waitUntil: 'networkidle0' });
+  const unicodeFrame = page.frames().find(f => f.url().includes(`/embed/projects/${unicodeProject}`));
+  await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
+  await unicodeFrame.waitForFunction(() => document.querySelector('#key-filter')?.disabled === false, { timeout: 8000 });
+  let unicodeRequests = 0;
+  const countUnicodeRequests = req => { if (req.url().startsWith(API)) unicodeRequests++; };
+  page.on('request', countUnicodeRequests);
+  const unicodeSearch = async value => {
+    await unicodeFrame.$eval('#key-filter', (input, query) => {
+      input.value = query;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+    return unicodeFrame.$$eval('li[data-key-id]:not([hidden]) > code', keys => keys.map(key => key.textContent).join(','));
+  };
+  check('composed search matches decomposed loaded source text', await unicodeSearch('CAF\u00c9') === unicodeRows[0].name);
+  check('decomposed search matches composed saved translation text', await unicodeSearch('A\u0300 DEMAIN') === unicodeRows[1].name);
+  check('canonical search preserves saved text and stays inside the frame', unicodeRequests === 0 &&
+    await unicodeFrame.$eval(`li[data-key-id="${unicodeRows[0].id}"] .source-value`, el => el.textContent) === unicodeRows[0].value &&
+    await unicodeFrame.$eval(`li[data-key-id="${unicodeRows[1].id}"] textarea`, el => el.defaultValue) === unicodeRows[1].value &&
+    await page.evaluate(() => !JSON.stringify(window.__received).includes('demain')));
+  check('canonical search does not strip the accents from these matches', await unicodeSearch('CAFE') === '' && await unicodeSearch('A DEMAIN') === '');
+  await unicodeSearch('CAF\u00c9');
+  await (await page.$('#ol')).screenshot({ path: join(SHOTS, 'frame-unicode-search-equivalence.png') });
+  page.off('request', countUnicodeRequests);
+
   // A recovery copy includes drafts hidden by a search, not the loaded server baselines.
   const copyKey = (await call(`/projects/${targetSearchProject}/keys`,{jwt,method:'POST',body:{name:'menu.subtitle'}})).json.id;
   await call(`/projects/${targetSearchProject}/keys/${copyKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:'Saved subtitle to clear'}});
