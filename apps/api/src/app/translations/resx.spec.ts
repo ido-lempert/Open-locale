@@ -110,6 +110,23 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(withComment).rows).toEqual([['k', 'v']]);
   });
 
+  it('accepts CDATA in direct translator comments without storing the comment as a string', () => {
+    const text = '<root><data name="title"><value>  Saved  </value><comment>note &amp; <![CDATA[Literal <value> & text]]></comment></data>' +
+      '<data name="empty"><value/><comment/></data></root>';
+    const parsed = parseResx(text);
+    expect(parsed).toEqual({rows:[['title','  Saved  '],['empty','']],rejected:0});
+    expect(toResx(parsed.rows)).not.toContain('<comment>');
+  });
+
+  it('rejects malformed resource comments instead of ignoring unrecognized XML', () => {
+    for (const note of ['<comment><b>Not plain</b></comment>','<comment>&unrecognized;</comment>',
+      '<comment/><comment>Duplicate</comment>','<comment lang="en">Attribute</comment>',
+      '<extra><comment>Not direct</comment></extra>','<comment>bad ]]></comment>',
+      '<comment>bad\u0000</comment>','<extra><comment><![CDATA[Not direct]]></comment></extra>']) {
+      expect(parseResx(`<root><data name="title"><value>Do not save</value>${note}</data></root>`)).toEqual({rows:[],rejected:1});
+    }
+  });
+
   it('requires one complete top-level root before reading data entries', () => {
     const item = '<data name="k"><value>v</value></data>';
     for (const text of [`<root>${item}`, `<other><root>${item}</root></other>`,

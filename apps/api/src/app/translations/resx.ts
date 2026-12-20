@@ -1,10 +1,10 @@
 // RESX (.NET XML resources) interchange. Subset: one <root>, flat <data>
 // entries with a name attribute and a <value> child. <resheader> rows are
 // emitted on export for tool compatibility and ignored on import, as are
-// <comment> children: neither survives a round trip, and that is explicit.
+// plain <comment> children: neither survives a round trip.
 // An allowlisted System.String declaration is treated exactly like an untyped
 // string. Other types, any MIME declaration, <metadata>, assembly references
-// and inner markup inside <value> are rejected, not silently dropped. CDATA in a direct string <value> is literal text. The reader is a lexical scan, not an XML parser: it has
+// and inner markup inside <value> are rejected, not silently dropped. CDATA in a direct string <value> or <comment> is literal text. The reader is a lexical scan, not an XML parser: it has
 // no DTD or entity processing at all, so anything that would require it is
 // rejected fail-closed rather than resolved or left literal: any DOCTYPE or
 // ENTITY declaration rejects the whole document, and any entity reference
@@ -15,7 +15,7 @@
 // whitespace is not trimmed; export uses xml:space="preserve" and refers to
 // carriage returns numerically so they round-trip.
 
-import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
+import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute, isXmlChar } from './xml-entities';
 import { escapeXmlCdata } from './xml-cdata';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
@@ -52,12 +52,21 @@ const STRING_TYPES = new Set([
   'System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089',
 ]);
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
+const COMMENT_ATTRIBUTES: ReadonlySet<string> = new Set();
+
+function isValidResourceComment(body: string): boolean {
+  const comment = readXmlTextElement(body, 'comment', COMMENT_ATTRIBUTES, true);
+  if (comment === undefined) return true;
+  if (comment === null || comment.value.includes(']]>')) return false;
+  for (const char of comment.value) if (!isXmlChar(char.codePointAt(0)!)) return false;
+  return true;
+}
 
 export function parseResx(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
   let rejected = 0;
   const withEscapedCdata = escapeXmlCdata(text, path =>
-    path.length === 3 && path[0] === 'root' && path[1] === 'data' && path[2] === 'value');
+    path.length === 3 && path[0] === 'root' && path[1] === 'data' && (path[2] === 'value' || path[2] === 'comment'));
   if (withEscapedCdata === null) return { rows, rejected: 1 };
   text = withEscapedCdata;
   // Disabled resources inside XML comments are not translations.
@@ -97,7 +106,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     const value = readXmlTextElement(body, 'value', VALUE_ATTRIBUTES, true);
-    if (value == null) { rejected++; continue; }
+    if (value == null || !isValidResourceComment(body)) { rejected++; continue; }
     rows.push([key, decodeXmlElementText(value.value)]);
   }
   if (!boundaries.allConsumed()) return { rows: [], rejected: 1 };

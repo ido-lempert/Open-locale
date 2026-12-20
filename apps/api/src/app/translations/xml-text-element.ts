@@ -4,7 +4,7 @@ import { hasDirectXmlRecords } from './xml-record-boundaries';
 
 // Undefined means truly absent; null means present but outside the lexical subset.
 // Attributes are checked as lexical XML text; their values are not interpreted.
-export function readXmlTextElement(body: string, name: 'source' | 'target' | 'value', allowed: ReadonlySet<string>, allowEmptyTag: boolean):
+export function readXmlTextElement(body: string, name: 'source' | 'target' | 'value' | 'comment', allowed: ReadonlySet<string>, allowEmptyTag: boolean):
   { value: string; attributes: ReadonlyMap<string, string> } | null | undefined {
   const starts = body.matchAll(new RegExp(`<${name}(?=[ \\t\\r\\n/>]|$)`, 'g'));
   const start = starts.next().value;
