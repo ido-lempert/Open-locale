@@ -4876,6 +4876,10 @@ Omitting it still uses the project's base locale. If the configured branch
 is unavailable, the frame explains the branch setting without signing the
 user out or falling back to `main`. Use `branch` and `locale` at most once
 each in the iframe URL; repeated entries stop the editor from opening.
+If a temporary load failure stops the editor from opening, **Retry loading
+editor** requests the same project and branch without clearing your session.
+If the host's first connection attempt has already ended, use its reconnect
+control to complete the normal handshake.
 If an open editor's locale is removed, the next save or host message pauses
 editing and keeps unsaved drafts in the frame. After the locale is restored,
 choose **Check locale again** to resume. Checking never saves a draft.

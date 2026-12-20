@@ -511,6 +511,53 @@ try {
     }
   }
 
+  // Simulate a temporary read failure on an otherwise signed-in editor load.
+  const keyListUrl = `${API}/projects/${pid}/keys?branch=main`;
+  let bootKeyReads=0, heldBootRetry;
+  const holdBootRead = request => {
+    if(request.method()==='GET' && request.url()===keyListUrl) {
+      bootKeyReads++;
+      if(bootKeyReads===1) return request.respond({status:503,contentType:'application/json',body:'{}'});
+      if(bootKeyReads===2) { heldBootRetry=request; return; }
+    }
+    request.continue();
+  };
+  await page.setRequestInterception(true);
+  page.on('request',holdBootRead);
+  await page.goto(`${HOST1}/`,{waitUntil:'networkidle0'});
+  const bootFrame = await embedFrame();
+  const hasBootRetry = !!await bootFrame.$('#retry-load');
+  check('temporary editor load failure offers retry without asking for sign-in or showing partial keys',
+    hasBootRetry && bootKeyReads===1 && !await bootFrame.$('#f') && !await bootFrame.$('li[data-key-id]'));
+  if(hasBootRetry) {
+    await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+    await bootFrame.focus('#retry-load');
+    await page.keyboard.press('Enter');
+    for(let n=0;n<60 && !heldBootRetry;n++) await new Promise(r=>setTimeout(r,25));
+    if(!heldBootRetry) throw new Error('Manual editor retry did not start its key read');
+    await bootFrame.$eval('#retry-load',button=>button.click());
+    check('pending editor retry keeps data closed and ignores another activation',
+      bootKeyReads===2 && await bootFrame.$eval('#retry-load',button=>button.disabled) &&
+      await bootFrame.$eval('#retry-load-status',el=>el.textContent.includes('Retrying')) &&
+      !await bootFrame.$('li[data-key-id]') && await page.evaluate(()=>!window.__received.some(e=>e.data?.type==='ol:pong')));
+    if(shots) {
+      const recoveryHost = await page.$('#ol');
+      await recoveryHost.evaluate(el=>{el.width='360';el.height='300';});
+      await recoveryHost.screenshot({path:join(shots,'frame-project-load-retry-pending.png')});
+      await recoveryHost.evaluate(el=>{el.width='520';el.height='600';});
+    }
+    await heldBootRetry.continue();
+    await bootFrame.waitForSelector('#locked',{timeout:8000});
+    await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+    await bootFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
+    check('manual editor retry uses the same session and requires the normal host handshake',
+      bootKeyReads===2 && !await bootFrame.$('#f') &&
+      await bootFrame.$$eval('li[data-key-id] code',els=>els.length===2 && els.some(el=>el.textContent==='hero.subtitle')));
+    if(shots) await (await page.$('#ol')).screenshot({path:join(shots,'frame-project-load-retry-succeeded.png')});
+  }
+  page.off('request',holdBootRead);
+  await page.setRequestInterception(false);
+
   // Revocation: remove all origins; a fresh load must be blocked by CSP.
   await call(`/projects/${pid}`, { jwt, method: 'PATCH', body: { embedOrigins: [] } });
   await page.goto(`${HOST1}/`, { waitUntil: 'networkidle0' });

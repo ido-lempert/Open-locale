@@ -1010,8 +1010,25 @@ const FRAME_JS = `(() => {
       '<p class="error scope-error" role="alert"></p>';
     root.querySelector('.scope-error').textContent = message;
   };
+  const renderLoadRetry = restoreFocus => {
+    renderScopeError('The editor could not load right now. Your session has not been cleared.');
+    const controls = document.createElement('div');
+    controls.className = 'locale-retry';
+    controls.innerHTML = '<button type="button" id="retry-load">Retry loading editor</button>' +
+      '<span id="retry-load-status" class="muted" role="status"></span>';
+    root.appendChild(controls);
+    const button = controls.querySelector('button');
+    if (restoreFocus && document.hasFocus() && document.activeElement === document.body) button.focus();
+    button.addEventListener('click', () => {
+      if (!button.isConnected || button.disabled) return;
+      const hadFocus = document.activeElement === button;
+      button.disabled = true;
+      controls.querySelector('[role="status"]').textContent = 'Retrying…';
+      void load(hadFocus);
+    });
+  };
   const scopeLabel = value => value.length > 80 ? value.slice(0, 80) + '…' : value;
-  const load = async () => {
+  const load = async (focusRetry = false) => {
     try {
       const project = await api('/projects/' + projectId);
       const repeated = ['branch', 'locale'].filter(name => qs.getAll(name).length > 1);
@@ -1027,7 +1044,6 @@ const FRAME_JS = `(() => {
           'Update the locale in the iframe URL and reload the page.');
         return;
       }
-      state.editLocale = locale;
       try {
         state.keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
       } catch (e) {
@@ -1038,12 +1054,17 @@ const FRAME_JS = `(() => {
           'Check the branch in the iframe URL and reload the page.');
         return;
       }
+      state.editLocale = locale;
       state.project = project;
       state.origins = project.embedOrigins || [];
       state.identities = {};
       for (const k of state.keys) { const t = tFor(k); state.identities[k.id] = t ? { version: t.version || 0, rowId: t.rowId || null } : { version: 0, rowId: null }; }
       render();
     } catch (e) {
+      if (e instanceof TypeError || e.status === 429 || e.status >= 500) {
+        renderLoadRetry(focusRetry);
+        return;
+      }
       state.token = null; localStorage.removeItem(TOKEN_KEY);
       renderLogin('Could not load the project. Sign in as a project member.');
     }
