@@ -730,6 +730,29 @@ try {
       await localeFrame.$eval('textarea', el => el.readOnly && el.value === 'Unsaved locale draft'));
     await page.screenshot({ path: join(SHOTS, 'frame-locale-still-removed.png') });
     await call(`/projects/${localeProject}/locales`, { jwt, method: 'POST', body: { code: 'fr' } });
+    let temporaryChecks = 0;
+    const failLocaleCheck = req => {
+      if (req.method() === 'GET' && req.url() === `${API}/projects/${localeProject}`) {
+        temporaryChecks++;
+        return req.respond({ status: 503, contentType: 'application/json', body: '{}' });
+      }
+      return req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request', failLocaleCheck);
+    await localeFrame.click('#check-locale');
+    await page.waitForNetworkIdle({ idleTime: 600 });
+    page.off('request', failLocaleCheck);
+    await page.setRequestInterception(false);
+    const canRetryLocale = !!await localeFrame.$('#check-locale');
+    check('a temporary locale check failure preserves the draft and the option to recheck, without reopening editing',
+      canRetryLocale && temporaryChecks === 1 && localePuts.length === 0 && !await localeFrame.$('#conn') &&
+      await localeFrame.$eval('#locale-check-status', el => el.textContent.includes('Could not check the locale right now')) &&
+      await localeFrame.$eval('#check-locale', el => !el.disabled) &&
+      await localeFrame.$eval('textarea', el => el.readOnly && el.value === 'Unsaved locale draft') &&
+      await localeFrame.$eval('.save', el => el.disabled));
+    if (!canRetryLocale) throw new Error('Temporary locale check removed the recovery control');
+    await page.screenshot({ path: join(SHOTS, 'frame-locale-temporary-check-failed.png') });
     await localeFrame.click('#check-locale');
     await localeFrame.waitForFunction(() => !document.querySelector('#withdrawn') && !document.querySelector('.save').disabled, { timeout: 8000 });
     check('checking a restored locale keeps the unsaved draft and does not save it', localePuts.length === 0 &&

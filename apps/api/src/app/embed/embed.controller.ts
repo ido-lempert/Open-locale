@@ -246,6 +246,7 @@ const FRAME_JS = `(() => {
   };
   let preparedDraftValues = null;
   const esc = (s) => { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+  const isTemporaryReadError = error => error instanceof TypeError || error.status === 429 || error.status >= 500;
   const api = async (path, opts = {}) => {
     const res = await fetch('/api' + path, {
       method: opts.method || 'GET',
@@ -316,11 +317,13 @@ const FRAME_JS = `(() => {
   };
   // Revalidate trust from the server right now: fresh allowlist + membership.
   // Returns true when editing/host-answering is currently legitimate.
-  const revalidate = async () => {
+  const revalidate = async ({ allowPausedRetry = false } = {}) => {
     let fresh;
     try {
       fresh = await api('/projects/' + projectId);
-    } catch {
+    } catch (error) {
+      // The explicit locale check may keep its retry control, never unlock.
+      if (allowPausedRetry && state.withdrawn === localePauseMessage() && isTemporaryReadError(error)) return null;
       withdrawEditing('Your access changed. Editing is paused; your drafts are kept. Sign in again to check your access.');
       return false;
     }
@@ -594,8 +597,12 @@ const FRAME_JS = `(() => {
       checkLocale.disabled = true;
       status.textContent = 'Checking locale…';
       try {
-        const available = await revalidate();
+        const available = await revalidate({ allowPausedRetry: true });
         if (!checkLocale.isConnected || state.withdrawn !== localePauseMessage()) return;
+        if (available === null) {
+          status.textContent = 'Could not check the locale right now. Try again. No drafts were saved.';
+          return;
+        }
         if (!available) {
           status.textContent = 'The locale is still unavailable. No drafts were saved.';
           return;
@@ -1068,7 +1075,7 @@ const FRAME_JS = `(() => {
       render();
       if (restoreFocus) focusEditorStart();
     } catch (e) {
-      if (e instanceof TypeError || e.status === 429 || e.status >= 500) {
+      if (isTemporaryReadError(e)) {
         renderLoadRetry(retryHasFocus());
         return;
       }

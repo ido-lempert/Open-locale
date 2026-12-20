@@ -4885,6 +4885,8 @@ notice while it waits and to key search once connected.
 If an open editor's locale is removed, the next save or host message pauses
 editing and keeps unsaved drafts in the frame. After the locale is restored,
 choose **Check locale again** to resume. Checking never saves a draft.
+If the check itself temporarily fails, editing stays paused and you can
+check again without losing your draft.
 You can select and copy unsaved text from a paused draft without editing it.
 
 For a host toolbar or an accessible native button separate from the marked
