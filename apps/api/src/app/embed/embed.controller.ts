@@ -249,6 +249,7 @@ const FRAME_JS = `(() => {
     lastDiscard: null,
     saving: new Set(),
     pausedKeys: new Set(),
+    branchUnavailable: false,
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
   };
@@ -565,6 +566,35 @@ const FRAME_JS = `(() => {
     if (changed.length) refreshDraftNav();
     return changed.length > 0;
   };
+  const branchPauseMessage = () => 'Branch "' + scopeLabel(state.branch) +
+    '" is no longer available. Editing is paused. Copy unsaved drafts before reopening the editor.';
+  const markBranchUnavailable = () => {
+    state.branchUnavailable = true;
+    pauseChangedKeys(new Map());
+    const alert = document.getElementById('branch-unavailable');
+    alert.hidden = false;
+    alert.textContent = branchPauseMessage();
+    for (const id of ['refresh-source', 'refresh-saved', 'source-refresh-status', 'saved-refresh-status', 'edit-shortcut']) {
+      const control = document.getElementById(id);
+      if (control) control.hidden = true;
+    }
+  };
+  const readRefreshKeys = async control => {
+    let keys;
+    try {
+      keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      // Distinguish a missing branch from a project/permission loss.
+      if (control.isConnected && !state.withdrawn && !state.branchUnavailable && await revalidate() &&
+          control.isConnected && !state.withdrawn && !state.branchUnavailable) markBranchUnavailable();
+      return null;
+    }
+    if (!control.isConnected || state.withdrawn || state.branchUnavailable || !(await revalidate()) ||
+        !control.isConnected || state.withdrawn || state.branchUnavailable) return null;
+    if (!Array.isArray(keys)) throw new TypeError('Invalid key list');
+    return keys;
+  };
   const createKeyRow = (key, { showSource, disabled, localePaused }) => {
     const t = tFor(key);
     const draft = state.drafts[key.id];
@@ -697,9 +727,11 @@ const FRAME_JS = `(() => {
         '<div class="ok" role="status" id="locale-recovery-status"></div>') +
       (locked ? '<p class="error" id="locked" tabindex="-1">Editing is locked until the host page connects over the allowlisted-origin handshake.</p>' : '') +
       (localePaused ? '' : '<p class="muted" id="conn">' + esc(connectionText) + '</p>') +
-      (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
+      '<p class="error" id="branch-unavailable" role="alert"' + (state.branchUnavailable && !state.withdrawn ?
+        '>' + esc(branchPauseMessage()) : ' hidden>') + '</p>' +
+      (showSource && state.keys.length && !state.branchUnavailable ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
         '<div class="muted" role="status" id="source-refresh-status"></div></div>' : '') +
-      (!disabled ? '<div class="source-refresh"><button type="button" id="refresh-saved">' +
+      (!disabled && !state.branchUnavailable ? '<div class="source-refresh"><button type="button" id="refresh-saved">' +
         (state.keys.length ? 'Refresh saved translations' : 'Check for keys') + '</button>' +
         '<div class="muted" role="status" id="saved-refresh-status"></div></div>' : '') +
       (canPrepareDraftCopy() && state.keys.length ? '<div class="draft-copy">' +
@@ -718,7 +750,7 @@ const FRAME_JS = `(() => {
         '<span class="muted" id="draft-nav-status" role="status"></span></div>' : '') +
       (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
         '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
-      (!disabled && state.keys.length ? '<p class="muted" id="edit-shortcut">Save a draft: Ctrl+Enter or Command+Enter in its translation field.</p>' : '') +
+      (!disabled && state.keys.length && !state.branchUnavailable ? '<p class="muted" id="edit-shortcut">Save a draft: Ctrl+Enter or Command+Enter in its translation field.</p>' : '') +
       (isEmbedded && !disabled && state.keys.length ? '<div id="host-selection-status" role="status"></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const sourceToggle = document.getElementById('toggle-visible-sources');
@@ -793,14 +825,14 @@ const FRAME_JS = `(() => {
     });
     const refreshSource = document.getElementById('refresh-source');
     if (refreshSource) refreshSource.addEventListener('click', async () => {
-      if (!refreshSource.isConnected || refreshSource.disabled || state.withdrawn) return;
+      if (!refreshSource.isConnected || refreshSource.disabled || state.withdrawn || state.branchUnavailable) return;
       const status = document.getElementById('source-refresh-status');
       refreshSource.disabled = true;
       status.textContent = 'Refreshing source text…';
       try {
         if (!(await revalidate()) || !refreshSource.isConnected) return;
-        const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
-        if (!refreshSource.isConnected || state.withdrawn) return;
+        const keys = await readRefreshKeys(refreshSource);
+        if (!keys) return;
         const byId = new Map(keys.map(key => [key.id, key]));
         if (pauseChangedKeys(byId)) {
           status.textContent = 'Loaded keys changed. Showing the previous source text. Editing is paused on affected rows.';
@@ -832,7 +864,7 @@ const FRAME_JS = `(() => {
     const refreshSaved = document.getElementById('refresh-saved');
     if (refreshSaved) refreshSaved.addEventListener('click', async () => {
       if (!refreshSaved.isConnected || refreshSaved.disabled || refreshSaved.getAttribute('aria-disabled') === 'true' ||
-          state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+          state.withdrawn || state.branchUnavailable || (isEmbedded && !state.parentOrigin)) return;
       const status = document.getElementById('saved-refresh-status');
       const hadFocus = document.activeElement === refreshSaved;
       const wasEmpty = state.keys.length === 0;
@@ -842,10 +874,9 @@ const FRAME_JS = `(() => {
       status.textContent = wasEmpty ? 'Checking for keys…' : 'Checking saved translations…';
       try {
         if (!(await revalidate()) || !refreshSaved.isConnected) return;
-        const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
-        if (!refreshSaved.isConnected || state.withdrawn || !(await revalidate()) || !refreshSaved.isConnected || state.withdrawn) return;
+        const keys = await readRefreshKeys(refreshSaved);
+        if (!keys) return;
         if (wasEmpty) {
-          if (!Array.isArray(keys)) throw new TypeError('Invalid key list');
           if (!keys.length) {
             status.textContent = 'This branch is still empty. No translations were saved.';
             return;
@@ -1228,6 +1259,7 @@ const FRAME_JS = `(() => {
       if (restoreFocus) focusEditorStart();
     }
     if (state.withdrawn) { state.withdrawn = null; render(); } // trust restored: re-enable with drafts intact
+    if (state.branchUnavailable) return; // do not report stale rows as a ready branch
     const reply = (msg) => event.source.postMessage(Object.assign({ source: 'open-locale-embed' }, msg), event.origin);
     const conn = document.getElementById('conn');
     if (conn) conn.textContent = 'Connected to host ' + event.origin;

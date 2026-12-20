@@ -4847,6 +4847,9 @@ text** still refreshes source text for loaded rows only. If a refresh detects
 that a loaded key changed identity or was removed, the affected row becomes
 read-only and the frame keeps its draft. Copy unsaved drafts before reloading.
 Other keys remain editable. A save already sent to the server may still finish.
+If the whole branch is no longer available, the editor pauses every row. Copy
+your drafts before reopening the frame for a current branch. It does not
+switch to another branch automatically.
 For a missing target with source text, **Use source as draft** fills the
 local draft. It does not replace any saved translation or existing draft,
 and does not write until you choose **Save**.

@@ -1640,7 +1640,7 @@ try {
   const firstProject = (await call('/projects', { jwt, method:'POST', body:{
     name:'First branch keys', slug:`first-keys-${Date.now()}`, baseLocale:'en', locales:['en','fr'],
   } })).json.id;
-  await call(`/projects/${firstProject}/branches`, { jwt, method:'POST', body:{name:'release'} });
+  const firstBranch = (await call(`/projects/${firstProject}/branches`, { jwt, method:'POST', body:{name:'release'} })).json.id;
   await call(`/projects/${firstProject}/keys`, { jwt, method:'POST', body:{name:'main.only'} });
   await call(`/projects/${firstProject}`, { jwt, method:'PATCH', body:{embedOrigins:[HOST1]} });
   await page.goto(`${HOST1}/?pid=${firstProject}&fq=${encodeURIComponent('?branch=release&locale=fr')}`, {waitUntil:'networkidle0'});
@@ -1682,6 +1682,41 @@ try {
     await firstFrame.waitForFunction(()=>document.querySelector('li[data-key-id] .st')?.textContent==='Saved',{timeout:8000});
     check('a loaded first key has the saved baseline and writes only on explicit Save', writes.length===1 &&
       (await call(`/projects/${firstProject}/keys?branch=release`,{jwt})).json[0].translations.some(t=>t.localeCode==='fr' && t.value==='Bonjour à tous' && t.version===2));
+    await firstFrame.$eval('li[data-key-id] textarea',el=>{el.value='Draft from the deleted branch';el.dispatchEvent(new Event('input',{bubbles:true}));});
+    const releaseRemoved = await call(`/projects/${firstProject}/branches/${firstBranch}`,{jwt,method:'DELETE'});
+    await firstFrame.click('#refresh-saved');
+    await firstFrame.waitForFunction(()=>{
+      const branch=document.querySelector('#branch-unavailable');
+      return (branch&&!branch.hidden) || document.querySelector('#saved-refresh-status')?.textContent.startsWith('Could not refresh');
+    },{timeout:8000});
+    const unavailable = await firstFrame.$('#branch-unavailable:not([hidden])');
+    check('deleting the open branch pauses its rows without switching to main or losing its draft',
+      releaseRemoved.status===200 && !!unavailable &&
+      await unavailable.evaluate(el=>el.textContent.includes('release') && el.textContent.includes('no longer available')) &&
+      await firstFrame.$eval('li[data-key-id]',row=>row.querySelector('textarea').value==='Draft from the deleted branch' &&
+        row.querySelector('textarea').readOnly && row.querySelector('.save').disabled) && writes.length===1 &&
+      reads.length===3 && reads.every(url=>url.endsWith('/keys?branch=release')));
+    if(unavailable) {
+      await firstFrame.click('#prepare-draft-copy');
+      check('a draft from an unavailable branch can still be copied locally without a new write',writes.length===1 &&
+        await firstFrame.$eval('#draft-copy-text',el=>JSON.parse(el.value).drafts.some(d=>d.key==='release.heading' && d.text==='Draft from the deleted branch')));
+      await firstFrame.click('#close-draft-copy');
+      await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-deleted-branch-draft-paused.png')});
+      await call(`/projects/${firstProject}/branches`,{jwt,method:'POST',body:{name:'release'}});
+      const recreatedKey = (await call(`/projects/${firstProject}/keys`,{jwt,method:'POST',body:{name:'release.heading',branch:'release'}})).json.id;
+      const liveProjectRead = page.waitForResponse(res=>res.url()===`${API}/projects/${firstProject}`,{timeout:8000});
+      await page.evaluate(()=>{
+        window.__received.length=0;
+        window.__send({source:'open-locale-host',type:'ol:ping'});
+      });
+      await liveProjectRead;
+      const staleReply = await page.waitForFunction(()=>window.__received.some(r=>r.data?.type==='ol:pong'),{timeout:600})
+        .then(()=>true).catch(error=>{if(error.name!=='TimeoutError') throw error;return false;});
+      check('recreating the branch name does not reactivate its old frame or report stale keys as ready', !staleReply &&
+        !await firstFrame.$(`li[data-key-id="${recreatedKey}"]`) &&
+        !await firstFrame.$('#refresh-saved:not([hidden])') && !await firstFrame.$('#edit-shortcut:not([hidden])') &&
+        await firstFrame.$eval('li[data-key-id] .save',el=>el.disabled) && writes.length===1 && reads.length===3);
+    }
     page.off('request',trackEmptyProject);
   }
 
