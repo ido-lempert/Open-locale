@@ -165,12 +165,14 @@ function readTranslationFile(file) {
 }
 
 const isCount = value => Number.isSafeInteger(value) && value >= 0;
+const hasProtectedResources = format => format === 'xliff' || format === 'android' || format === 'xml';
 const hasCounts = (row, format) => ['translationsUpserted', 'keysCreated', 'unchangedSkipped', 'failed']
   .every(key => isCount(row?.[key])) &&
-  (format !== 'xliff' || ['untranslatedSkipped', 'nonTranslatableSkipped'].every(key => row[key] === undefined || isCount(row[key])));
-const xliffSkipNote = (row, format, dryRun = false) => {
-  if (format !== 'xliff') return '';
-  return [[row.untranslatedSkipped, 'without a target'], [row.nonTranslatableSkipped, 'marked do not translate']]
+  (format !== 'xliff' || row.untranslatedSkipped === undefined || isCount(row.untranslatedSkipped)) &&
+  (!hasProtectedResources(format) || row.nonTranslatableSkipped === undefined || isCount(row.nonTranslatableSkipped));
+const importSkipNote = (row, format, dryRun = false) => {
+  if (!hasProtectedResources(format)) return '';
+  return [[format === 'xliff' ? row.untranslatedSkipped : 0, 'without a target'], [row.nonTranslatableSkipped, 'marked do not translate']]
     .map(([count, label]) => count ? `, ${count} ${count === 1 ? 'unit' : 'units'} ${label} ${dryRun ? 'would be' : count === 1 ? 'was' : 'were'} skipped` : '')
     .join('');
 };
@@ -204,7 +206,7 @@ async function push() {
         !Array.isArray(result.failedLocales) || !result.failedLocales.every(r => typeof r?.locale === 'string' && Number.isInteger(r.status))) {
       incompleteReceipt();
     }
-    for (const r of result.imported) console.log(`${scrub(r.locale)}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed${xliffSkipNote(r, format)}`);
+    for (const r of result.imported) console.log(`${scrub(r.locale)}: ${r.translationsUpserted} upserted, ${r.keysCreated} key(s) created, ${r.unchangedSkipped} unchanged, ${r.failed} failed${importSkipNote(r, format)}`);
     const skipNote = failOnSkipped ? 'not imported' : 'not imported; exit stays 0 for skips alone';
     for (const x of result.skipped) console.error(`skipped entry ${scrub(x.name)} (${skipNote}): ${scrub(x.reason)}`);
     for (const x of result.failedLocales) console.error(`${scrub(x.locale)} failed (${x.status}): ${scrub(x.error)}`);
@@ -267,12 +269,12 @@ async function push() {
   if (hasFailures) process.exitCode = 1;
   if (dryRun) {
     console.log(`dry run ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
-      `${result.unchangedSkipped} unchanged, ${result.failed} failed${xliffSkipNote(result, ext, true)} (preview only - nothing written; counts are a point-in-time snapshot)`);
+      `${result.unchangedSkipped} unchanged, ${result.failed} failed${importSkipNote(result, ext, true)} (preview only - nothing written; counts are a point-in-time snapshot)`);
     for (const f of result.failures ?? []) console.error(`would fail: ${scrub(f)}`);
     return;
   }
   console.log(`import ${result.status}: ${result.translationsUpserted} upserted, ${result.keysCreated} key(s) created, ` +
-    `${result.unchangedSkipped} unchanged, ${result.failed} failed${xliffSkipNote(result, ext)} (run ${scrub(result.importId)})`);
+    `${result.unchangedSkipped} unchanged, ${result.failed} failed${importSkipNote(result, ext)} (run ${scrub(result.importId)})`);
   if (result.error) console.error(`warning: ${scrub(result.error)}`);
 }
 

@@ -254,6 +254,28 @@ try {
   page.off('request',androidObserver);
   await page.$eval('[aria-label="android_utf16 in he"]',e=>e.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-android-utf16-import-desktop.png'});
+  const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
+    '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
+    '<string name="android_new_sibling">Applied</string></resources>';
+  await pickEncodedXml('previewFile',true,'strings.xml',androidProtectedText);
+  await page.waitForFunction(()=>document.querySelector('.notice')?.textContent.includes('would create 1 key, update 1 translation'));
+  check('Android preview lists protected skips without creating active or protected resource keys',
+    await page.$eval('.notice',e=>e.textContent.includes('2 units marked do not translate would be skipped')) &&
+    !(await call(`${P}/keys`,null,token)).some(k=>['android_private_count','android_new_sibling'].includes(k.name)));
+  await page.setViewport({width:390,height:844});
+  await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-android-protected-preview-mobile.png'});
+  await page.setViewport({width:1280,height:900});
+  await pickEncodedXml('importFile',true,'strings.xml',androidProtectedText);
+  await page.waitForSelector('[aria-label="android_new_sibling in he"]');
+  const afterProtectedAndroid=await call(`${P}/export/he?flat=true`,null,token);
+  check('Android import keeps the saved string and reports both protected resources as skipped',
+    await page.$eval('.notice',e=>e.textContent.includes('2 units marked do not translate were skipped')) &&
+    afterProtectedAndroid.android_utf16==='שלום 😀' && afterProtectedAndroid.android_new_sibling==='Applied' &&
+    !Object.hasOwn(afterProtectedAndroid,'android_private_count'));
+  await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-android-protected-import-desktop.png'});
+
   await page.select('[name=ioLocale]','en');
 
   await page.select('[name=ioFormat]','stringsdict');

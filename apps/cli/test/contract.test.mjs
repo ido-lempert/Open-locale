@@ -277,6 +277,25 @@ test('XLIFF receipts distinguish source-only and do-not-translate units in a pre
   assert.match(bundle.stdout, /^he: .*0 failed, 2 units without a target were skipped, 1 unit marked do not translate was skipped$/m);
 });
 
+test('Android receipts report protected resource skips for single and bundle imports', async t=>{
+  let protectedCount=2;
+  const counts={translationsUpserted:1,keysCreated:1,unchangedSkipped:0,failed:0};
+  const {run,write}=await fixture(t,({path})=>json(path.includes('/import-bundle/') ? {
+    imported:[{...counts,locale:'he',nonTranslatableSkipped:protectedCount}],skipped:[],failedLocales:[],
+  } : {...counts,status:'COMPLETED',nonTranslatableSkipped:protectedCount,
+    ...(path.includes('dryRun=true')?{dryRun:true}:{importId:'android-run'})},201));
+  await write('strings.xml','<resources/>'); await write('bundled.zip','fixture');
+  const preview=await run(['push','strings.xml','--locale','he','--dry-run']);
+  assert.equal(preview.code,0); assert.match(preview.stdout,/2 units marked do not translate would be skipped/);
+  const actual=await run(['push','strings.xml','--locale','he']);
+  assert.equal(actual.code,0); assert.match(actual.stdout,/2 units marked do not translate were skipped/);
+  const bundle=await run(['push','bundled.zip','--format','android','--fail-on-skipped']);
+  assert.equal(bundle.code,0); assert.match(bundle.stdout,/^he: .*2 units marked do not translate were skipped$/m);
+  protectedCount=-1;
+  assertFailure(await run(['push','strings.xml','--locale','he','--dry-run']),/incomplete import preview/);
+  assertFailure(await run(['push','bundled.zip','--format','android']),/incomplete import receipt/);
+});
+
 test('invalid XLIFF skip counters do not produce a confirmed receipt', async (t) => {
   let invalidField, invalidValue;
   const { run, write } = await fixture(t, ({ path }) => {

@@ -149,6 +149,15 @@ describe('single-file import captured scope',()=>{
    expect(c.notice()).toContain('2 units marked do not translate were skipped');
    expect(c.importWarningNotice()).toBe('');
  });
+ it('shows Android protected resource counts in previews and imports',async()=>{
+   const receipt={...result,nonTranslatableSkipped:2,locale:'en'};
+   const api={importPayload:jest.fn().mockResolvedValueOnce({...receipt,dryRun:true}).mockResolvedValueOnce({...receipt,importId:'android-run'}),listKeys:jest.fn().mockResolvedValue([])},c=make(api);
+   c.onFormatPick('android');
+   await c.previewFile(event(Promise.resolve('<resources/>'),'strings.xml'));
+   expect(c.notice()).toContain('2 units marked do not translate would be skipped');
+   await c.importFile(event(Promise.resolve('<resources/>'),'strings.xml'));
+   expect(c.notice()).toContain('2 units marked do not translate were skipped');
+ });
  it('keeps partial XLIFF feedback marked as a warning when it also reports skipped units',async()=>{
    const api={importPayload:jest.fn().mockResolvedValue({...result,failed:1,untranslatedSkipped:2,locale:'en',importId:'fixture-run'}),listKeys:jest.fn().mockResolvedValue([])},c=make(api);
    c.onFormatPick('xliff');

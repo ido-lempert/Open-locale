@@ -45,16 +45,16 @@ const xmlUnescape = decodeXmlEntities;
 const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted']);
 const PLURAL_ATTRIBUTES = new Set(['name', 'translatable']);
 
-// The store does not retain Android flags. Accept only explicit defaults
-// because dropping a nondefault flag could change behavior on export.
-function readResourceName(tail: string, allowed: ReadonlySet<string>): string | undefined {
+// Protected rows are validated but not stored. For any supported string,
+// formatted=false remains out of scope because the store cannot preserve it.
+function readResource(tail: string, allowed: ReadonlySet<string>) {
   const attrs = readXmlAttributes(tail, allowed);
-  if (!attrs) return undefined;
-  for (const flag of ['translatable', 'formatted']) {
-    const raw = attrs.get(flag);
-    if (raw !== undefined && xmlUnescape(raw) !== 'true') return undefined;
-  }
-  return attrs.get('name');
+  const name = attrs?.get('name');
+  if (!name) return undefined;
+  const translatable = xmlUnescape(attrs?.get('translatable') ?? 'true');
+  const formatted = xmlUnescape(attrs?.get('formatted') ?? 'true');
+  if ((translatable !== 'true' && translatable !== 'false') || formatted !== 'true') return undefined;
+  return { name: xmlUnescape(name), translatable: translatable === 'true' };
 }
 
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
@@ -91,10 +91,13 @@ const unescapeValue = (v: string): string | null => {
   return out;
 };
 
-export function parseAndroidXml(text: string): { rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number } {
+export function parseAndroidXml(text: string): {
+  rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number; nonTranslatableKeys?: string[];
+} {
   const rows: [string, string][] = [];
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
+  const nonTranslatableKeys: string[] = [];
   const withEscapedCdata = escapeXmlCdata(text, path => path[0] === 'resources' &&
     ((path.length === 2 && path[1] === 'string') || (path.length === 3 && path[1] === 'plurals' && path[2] === 'item')));
   if (withEscapedCdata === null) return { rows, plurals, rejected: 1 };
@@ -117,12 +120,13 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   const stringBoundaries = trackXmlRecordBoundaries(text, 'string');
   for (const m of text.matchAll(re)) {
     stringBoundaries.consume(m[2] !== undefined);
-    const name = readResourceName(m[1], STRING_ATTRIBUTES);
+    const resource = readResource(m[1], STRING_ATTRIBUTES);
     const value = m[2] ?? '';
-    if (name === undefined || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
+    if (!resource || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
     const decoded = unescapeValue(value);
     if (decoded === null) { rejected++; continue; }
-    rows.push([xmlUnescape(name), decoded]);
+    if (resource.translatable) rows.push([resource.name, decoded]);
+    else nonTranslatableKeys.push(resource.name);
   }
   // <plurals name="..."><item quantity="cat">text</item>*</plurals>: quantity must
   // be a CLDR category, unique within the element; inner markup unsupported.
@@ -132,8 +136,8 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
   const pluralBoundaries = trackXmlRecordBoundaries(text, 'plurals');
   for (const pm of text.matchAll(pre)) {
     pluralBoundaries.consume(pm[2] !== undefined);
-    const name = readResourceName(pm[1], PLURAL_ATTRIBUTES);
-    if (name === undefined || pm[2] === undefined) { rejected++; continue; }
+    const resource = readResource(pm[1], PLURAL_ATTRIBUTES);
+    if (!resource || pm[2] === undefined) { rejected++; continue; }
     const body = pm[2];
     const forms: Record<string, string> = {};
     let ok = true;
@@ -151,12 +155,13 @@ export function parseAndroidXml(text: string): { rows: [string, string][]; plura
       end = ire.lastIndex;
     }
     if (!ok || end === 0 || !onlyXmlWhitespace.test(body.slice(end))) { rejected++; continue; }
-    plurals.push([xmlUnescape(name), forms]);
+    if (resource.translatable) plurals.push([resource.name, forms]);
+    else nonTranslatableKeys.push(resource.name);
   }
   const boundaryErrors = Number(!stringBoundaries.allConsumed()) + Number(!pluralBoundaries.allConsumed());
   if (boundaryErrors) return { rows: [], plurals: [], rejected: rejected + boundaryErrors };
   if (!hasDirectXmlRecords(text, 'string', 'plurals')) return { rows: [], plurals: [], rejected: rejected + 1 };
   // String arrays are outside this subset and must not be silently dropped.
   rejected += (text.match(/<string-array[ \t\r\n/>]/g) ?? []).length;
-  return { rows, plurals, rejected };
+  return { rows, plurals, rejected, ...(nonTranslatableKeys.length ? { nonTranslatableKeys } : {}) };
 }

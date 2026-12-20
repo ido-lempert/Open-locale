@@ -10,11 +10,25 @@ describe('Android plain string syntax', () => {
     expect(exported).not.toMatch(/formatted=|translatable=/);
     expect(parseAndroidXml(exported)).toEqual(parsed);
   });
+  it('keeps non-translatable plain strings and plurals out of writable rows', () => {
+    const xml = '<resources><string name="saved" translatable="fal&#115;e">Ignored</string>' +
+      '<string name="blank" translatable="false"/><plurals name="protected" translatable="false"><item quantity="other">Ignored</item></plurals>' +
+      '<string name="active">Saved</string></resources>';
+    expect(parseAndroidXml(xml)).toEqual({rows:[['active','Saved']], plurals:[], rejected:0,
+      nonTranslatableKeys:['saved','blank','protected']});
+  });
+  it('validates protected content and preserves unsupported formatted mode errors', () => {
+    for (const xml of [
+      '<string name="k" translatable="false"><b>Unsupported</b></string>',
+      '<string name="k" translatable="false" formatted="false">Unsupported</string>',
+      '<plurals name="p" translatable="false"><item quantity="other">A</item><item quantity="other">B</item></plurals>',
+      '<string name="k" translatable="False"/>',
+    ]) expect(parseAndroidXml(`<resources>${xml}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
+  });
   it('rejects flags not faithfully expressible in a later export', () => {
     for (const xml of [
       '<string name="x" formatted="false"/>', '<string name="x" formatted="True"/>',
-      '<string name="x" translatable="false"/>', '<string name="x" translatable="true" translatable="true"/>',
-      '<plurals name="x" translatable="false"><item quantity="other">Many</item></plurals>',
+      '<string name="x" translatable="true" translatable="true"/>',
     ]) expect(parseAndroidXml(`<resources>${xml}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
   });
   it('accepts self-closing strings as explicit empty and parses quoted names', () => {
@@ -92,7 +106,7 @@ describe('Android plain string syntax', () => {
     expect(parseAndroidXml(xml)).toEqual({rows, plurals, rejected:0});
   });
   it('counts a nameless or unsupported self-closing string as rejected', () => {
-    for (const node of ['<string/>', '<string name="k" name="other"/>', '<string name="k" translatable="false"/>']) {
+    for (const node of ['<string/>', '<string name="k" name="other"/>', '<string name="k" translatable="unknown"/>']) {
       expect(parseAndroidXml(`<resources>${node}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
     }
   });

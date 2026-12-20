@@ -26,6 +26,18 @@ describe('bundle import continuation',()=>{
    expect(c.notice()).toContain('fr: 1 created, 1 updated, 0 unchanged.');
    expect(c.importWarningNotice()).toBe('');
  });
+ it('reports Android protected resources per locale without an archive warning',async()=>{
+   const row={...result.imported[0],nonTranslatableSkipped:2};
+   const receipt={...result,format:'android',imported:[row],skipped:[],failedLocales:[]};
+   const api={importBundle:jest.fn().mockResolvedValueOnce(receipt).mockResolvedValueOnce({...receipt,imported:[{...row,nonTranslatableSkipped:-1}]}),listKeys:jest.fn().mockResolvedValue([])},c=make(api);
+   c.onFormatPick('android');
+   await c.bundleFile(pick());
+   expect(c.notice()).toContain('en: 1 created, 1 updated, 0 unchanged, 2 units marked do not translate skipped');
+   expect(c.importWarningNotice()).toBe('');
+   await c.bundleFile(pick());
+   expect(c.notice()).toBe('');
+   expect(c.error()).toContain('could not be confirmed');
+ });
  it('does not claim a bundle outcome for an invalid XLIFF skip count',async()=>{
    for(const untranslatedSkipped of [-1,1.5,'1',Number.MAX_SAFE_INTEGER+1]) {
      const receipt={...result,format:'xliff',imported:[{...result.imported[0],untranslatedSkipped}]};

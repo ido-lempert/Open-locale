@@ -4731,7 +4731,10 @@ for ZIP exports. Regular XLIFF and ZIP downloads keep their default behavior.
 
 Android imports read `<string>` and `<plurals>` only as direct children of
 `<resources>`. A wrapped string or plural rejects the file before any rows
-are saved.
+are saved. Resources marked `translatable="false"` are skipped without adding
+or changing a translation. Previews, imports and ZIP receipts count them
+separately. The flag is not saved or re-exported, and unsupported markup or
+`formatted="false"` still rejects the file.
 
 An Android `strings.xml` upload treats a self-closing `<string name="key"/>`
 like an explicit empty string, not a skipped entry. Preview before importing if
@@ -4836,7 +4839,8 @@ Android XML also requires a complete `<resources>` root and complete, flat
 string and plural resources. Stray end tags or unclosed resources reject
 the whole file. Explicit `translatable="true"` on strings or plurals and
 `formatted="true"` on strings are accepted as defaults. Export omits these
-redundant flags; nondefault flags are rejected rather than lost.
+redundant flags. Import skips `translatable="false"` resources and rejects
+other unsupported flag values.
 `<resources/>` is accepted as an empty file.
 String and plural text normalize literal CRLF and CR to LF before decoding
 XML references and Android escapes. Written `&#13;` still keeps a carriage

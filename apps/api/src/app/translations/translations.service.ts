@@ -815,12 +815,13 @@ export class TranslationsService {
     }
     if (dto.xml != null) {
       this.assertXmlImportCharacters(dto.xml);
-      const { rows, plurals, rejected } = parseAndroidXml(dto.xml);
+      const { rows, plurals, rejected, nonTranslatableKeys = [] } = parseAndroidXml(dto.xml);
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} unsupported or unparsable element(s) in Android XML: a missing <resources> root, string-array, DOCTYPE/entity declarations, nested markup, and plurals items with a non-CLDR quantity, duplicate quantities or inner markup are not supported`);
       }
       const names = new Set<string>();
-      for (const [name] of [...rows, ...plurals]) {
+      const resourceNames = [...rows.map(([name]) => name), ...plurals.map(([name]) => name), ...nonTranslatableKeys];
+      for (const name of resourceNames) {
         if (names.has(name)) throw new BadRequestException('Duplicate Android resource key');
         names.add(name);
       }
@@ -831,6 +832,7 @@ export class TranslationsService {
         entries: { ...Object.fromEntries(rows), ...Object.fromEntries(pluralRows) },
         untranslatedSkipped: 0,
         plurals: Object.fromEntries(plurals),
+        nonTranslatableSkipped: nonTranslatableKeys.length,
       };
     }
     if (dto.strings != null) {
@@ -881,7 +883,8 @@ export class TranslationsService {
 
   async importAndroid(userId: string, projectId: string, locale: string, xml: string, branch?: string) {
     const parsed = this.parseImport({ xml });
-    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
+    const result = await this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
+    return { ...result, ...(parsed.nonTranslatableSkipped ? { nonTranslatableSkipped: parsed.nonTranslatableSkipped } : {}) };
   }
 
   async importIos(userId: string, projectId: string, locale: string, strings: string, branch?: string) {
