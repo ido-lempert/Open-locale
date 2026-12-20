@@ -691,6 +691,26 @@ try {
   const localeFrame = page.frames().find(f => f.url().includes(`/embed/projects/${localeProject}`));
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await localeFrame.waitForFunction(() => document.querySelector('.save') && !document.querySelector('.save').disabled, { timeout: 8000 });
+  await page.addScriptTag({url:`${EMBED}/embed/host.js`});
+  await page.evaluate(() => {
+    const iframe = document.querySelector('#ol');
+    const status = document.createElement('p');
+    status.id = 'locale-embedding-state';
+    status.setAttribute('role','status');
+    status.textContent = 'Waiting for translation editor';
+    iframe.before(status);
+    window.__localeAvailability = [];
+    iframe.addEventListener('ol:embed-frame',event=>{
+      const detail=event.detail;
+      if(detail.type==='ol:pong') status.textContent='Translation editor ready';
+      if(detail.type==='ol:paused'||detail.type==='ol:resumed') {
+        window.__localeAvailability.push(detail);
+        status.textContent=detail.type==='ol:paused' ? 'Translation editor paused: locale unavailable' : 'Translation editor available again';
+      }
+    });
+    window.__localeAvailabilityHandle = OpenLocaleEmbed.init({iframe,clickRoot:false});
+  });
+  await page.waitForFunction(()=>window.__localeAvailabilityHandle.isReady(),{timeout:8000});
   await localeFrame.type('textarea', 'Unsaved locale draft');
   const removedLocale = await call(`/projects/${localeProject}/locales/fr`, { jwt, method: 'DELETE' });
   const localePuts = [];
@@ -704,6 +724,14 @@ try {
     await localeFrame.$eval('#withdrawn', el => el.textContent.includes('Locale fr') && el.textContent.includes('select and copy unsaved text')) &&
     await localeFrame.$eval('textarea', el => el.value === 'Unsaved locale draft') &&
     await localeFrame.$eval('.save', el => el.disabled));
+  const localePauseDelivered = await page.waitForFunction(()=>window.__localeAvailability.length>0,{timeout:1200})
+    .then(()=>true).catch(error=>{if(error.name!=='TimeoutError') throw error;return false;});
+  check('a missing locale clears host readiness without disclosing its name or drafts', localePauseDelivered &&
+    await page.evaluate(()=>!window.__localeAvailabilityHandle.isReady() && window.__localeAvailability.length===1 &&
+      window.__localeAvailability[0].type==='ol:paused' && window.__localeAvailability[0].reason==='locale-unavailable' &&
+      Object.keys(window.__localeAvailability[0]).sort().join()==='reason,source,type' &&
+      document.querySelector('#locale-embedding-state').textContent==='Translation editor paused: locale unavailable'));
+  await page.screenshot({path:join(SHOTS,'host-editor-locale-paused.png')});
   const repliesBefore = await page.evaluate(() => window.__received.filter(r => r.data?.type === 'ol:pong').length);
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await page.waitForNetworkIdle({ idleTime: 600 });
@@ -783,6 +811,13 @@ try {
       await localeFrame.$eval('#locale-recovery-status', el => el.textContent.includes('Editing is available again')) &&
       await localeFrame.$eval('#conn', el => el.textContent.startsWith('Connected to host')) &&
       await localeFrame.$eval('textarea', el => el.value === 'Unsaved locale draft' && !el.disabled));
+    const localeResumeDelivered = await page.waitForFunction(()=>window.__localeAvailability.some(e=>e.type==='ol:resumed'),{timeout:1200})
+      .then(()=>true).catch(error=>{if(error.name!=='TimeoutError') throw error;return false;});
+    check('checking a restored locale returns host readiness once, without sending translation text', localeResumeDelivered &&
+      await page.evaluate(()=>window.__localeAvailabilityHandle.isReady() && window.__localeAvailability.length===2 &&
+        window.__localeAvailability[1].type==='ol:resumed' && window.__localeAvailability[1].reason==='locale-unavailable' &&
+        Object.keys(window.__localeAvailability[1]).sort().join()==='reason,source,type' &&
+        document.querySelector('#locale-embedding-state').textContent==='Translation editor available again'));
     await page.screenshot({ path: join(SHOTS, 'frame-locale-restored.png') });
     await localeFrame.click('.save');
     await localeFrame.waitForFunction(() => document.querySelector('.st').textContent === 'Saved', { timeout: 8000 });

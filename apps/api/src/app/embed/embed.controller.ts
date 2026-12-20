@@ -162,9 +162,10 @@ const HOST_JS = `(() => {
       const d = event.data;
       if (typeof d !== 'object' || d === null || d.source !== 'open-locale-embed' || typeof d.type !== 'string') return;
       if (d.type === 'ol:pong') { ready = true; stopPings(); }
-      if (d.type === 'ol:paused') {
-        if (d.reason !== 'branch-unavailable' || Object.keys(d).length !== 3) return;
-        ready = false;
+      if (d.type === 'ol:paused' || d.type === 'ol:resumed') {
+        const validReason = d.reason === 'locale-unavailable' || (d.type === 'ol:paused' && d.reason === 'branch-unavailable');
+        if (!validReason || Object.keys(d).length !== 3) return;
+        ready = d.type === 'ol:resumed';
         stopPings();
       }
       // Keep the window-wide event for existing callers. The iframe event
@@ -240,7 +241,7 @@ const HOST_JS = `(() => {
 // is in the project's CURRENT allowlist - revalidated against the server on
 // every inbound message, so origin removal silences an already-open frame -
 // and only a strict message shape. Replies target the verified event.origin.
-// A detected branch pause targets the established parent after live revalidation.
+// Availability notices target the established parent only after live revalidation.
 // Writes are NEVER triggered by host messages: saves happen only
 // from the frame's own Save buttons, with the row's expected version, and the
 // server re-checks membership and locale permission on every write. The token
@@ -332,6 +333,11 @@ const FRAME_JS = `(() => {
     state.withdrawn = reason;
     render();
   };
+  const notifyParentAvailability = (type, reason) => {
+    if (isEmbedded && state.parentOrigin && state.origins.includes(state.parentOrigin)) {
+      window.parent.postMessage({ source: 'open-locale-embed', type, reason }, state.parentOrigin);
+    }
+  };
   const localePauseMessage = () => 'Locale ' + state.editLocale + ' is no longer in this project. ' +
     'Editing is paused; you can still select and copy unsaved text.';
   const canPrepareDraftCopy = () => (!isEmbedded || state.parentOrigin) &&
@@ -339,7 +345,10 @@ const FRAME_JS = `(() => {
   const confirmEditLocale = project => {
     if (project.locales?.some(item => item.code === state.editLocale)) return true;
     const reason = localePauseMessage();
-    if (state.withdrawn !== reason) withdrawEditing(reason);
+    if (state.withdrawn !== reason) {
+      withdrawEditing(reason);
+      if (!state.branchUnavailable) notifyParentAvailability('ol:paused', 'locale-unavailable');
+    }
     return false;
   };
   // Revalidate trust from the server right now: fresh allowlist + membership.
@@ -619,9 +628,7 @@ const FRAME_JS = `(() => {
     }
     // The detecting refresh just revalidated this established parent.
     // Report availability only, never a branch name, keys, or draft text.
-    if (isEmbedded && state.parentOrigin && state.origins.includes(state.parentOrigin)) {
-      window.parent.postMessage({ source: 'open-locale-embed', type: 'ol:paused', reason: 'branch-unavailable' }, state.parentOrigin);
-    }
+    notifyParentAvailability('ol:paused', 'branch-unavailable');
   };
   const readRefreshKeys = async control => {
     let keys;
@@ -886,6 +893,7 @@ const FRAME_JS = `(() => {
         state.withdrawn = null;
         render();
         document.getElementById('locale-recovery-status').textContent = 'Editing is available again. No drafts were saved.';
+        if (!state.branchUnavailable) notifyParentAvailability('ol:resumed', 'locale-unavailable');
         document.getElementById('key-filter')?.focus();
       } finally {
         if (checkLocale.isConnected) checkLocale.disabled = false;
@@ -1351,7 +1359,12 @@ const FRAME_JS = `(() => {
       render();
       if (restoreFocus) focusEditorStart();
     }
-    if (state.withdrawn) { state.withdrawn = null; render(); } // trust restored: re-enable with drafts intact
+    if (state.withdrawn) {
+      const resumedLocale = state.withdrawn === localePauseMessage();
+      state.withdrawn = null;
+      render(); // trust restored: re-enable with drafts intact
+      if (resumedLocale && !state.branchUnavailable) notifyParentAvailability('ol:resumed', 'locale-unavailable');
+    }
     if (state.branchUnavailable) return; // do not report stale rows as a ready branch
     const reply = (msg) => event.source.postMessage(Object.assign({ source: 'open-locale-embed' }, msg), event.origin);
     const conn = document.getElementById('conn');
