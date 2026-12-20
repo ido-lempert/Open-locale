@@ -4900,7 +4900,9 @@ To confirm a match, listen for the `ol:embed` event whose detail has type
 page elements forward clicks. If a button calls `highlightKey` itself, put it
 outside the forwarding area or leave `data-ol-key` off that button. If selections
 finish out of order, an older match still reports `found` but does not replace
-a newer highlight or change its filters.
+a newer highlight or change its filters. The editor labels the highlighted
+row **Selected from host page** and updates a live status without moving
+keyboard focus from the host control.
 
 If a host page has multiple editors, listen for `ol:embed-frame` on the
 specific iframe element. This event does not bubble and uses the same `detail`

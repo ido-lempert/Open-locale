@@ -77,6 +77,9 @@ ul{list-style:none;padding:0;margin:0}
 li[hidden]{display:none}
 li{display:flex;gap:.5rem;padding:.35rem .4rem;border-radius:6px;align-items:center;flex-wrap:wrap}
 li.hl{background:#fef3c7;outline:2px solid #f59e0b}
+.host-selection-label{display:none}
+li.hl > .host-selection-label{display:block;flex:0 0 100%;font-size:.8rem;font-weight:600;color:#78350f}
+#host-selection-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;box-sizing:border-box;min-width:min(9.6rem,100%);max-width:100%;overflow-wrap:anywhere}
 li textarea{flex:1;min-width:min(10rem,100%);box-sizing:border-box;padding:.3rem .45rem;font:inherit;border:1px solid #d1d5db;border-radius:6px;resize:vertical}
 li button{padding:.3rem .6rem;font:inherit}
@@ -549,6 +552,7 @@ const FRAME_JS = `(() => {
       (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
         '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
       (!disabled && state.keys.length ? '<p class="muted" id="edit-shortcut">Save a draft: Ctrl+Enter or Command+Enter in its translation field.</p>' : '') +
+      (isEmbedded && !disabled && state.keys.length ? '<div id="host-selection-status" role="status"></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const sourceToggle = document.getElementById('toggle-visible-sources');
     sourceToggle?.addEventListener('click', () => {
@@ -743,7 +747,8 @@ const FRAME_JS = `(() => {
       const li = document.createElement('li');
       li.dataset.keyId = key.id;
       li.dataset.missing = String(!t);
-      li.innerHTML = '<code></code><textarea rows="2" dir="auto"></textarea><button type="button" class="save">Save</button><div class="row-footer"><span class="muted st" role="status"></span><button type="button" class="discard" hidden>Discard draft</button></div>';
+      li.innerHTML = (isEmbedded ? '<span class="host-selection-label">Selected from host page</span>' : '') +
+        '<code></code><textarea rows="2" dir="auto"></textarea><button type="button" class="save">Save</button><div class="row-footer"><span class="muted st" role="status"></span><button type="button" class="discard" hidden>Discard draft</button></div>';
       li.querySelector('code').textContent = key.name;
       if (showSource) {
         const preview = document.createElement('details');
@@ -1143,6 +1148,9 @@ const FRAME_JS = `(() => {
         if (li.hidden) clearKeyFilters('Filter cleared to show the selected key.');
         for (const highlighted of root.querySelectorAll('li.hl')) highlighted.classList.remove('hl');
         li.classList.add('hl');
+        const status = document.getElementById('host-selection-status');
+        const announcement = 'Selected from host page: ' + key.name;
+        if (status && status.textContent !== announcement) status.textContent = announcement;
         li.scrollIntoView({ block: 'nearest' });
       }
       reply({ type: 'ol:highlighted', key: event.data.key, found: !!key });

@@ -317,6 +317,14 @@ try {
       await sdkFrame.$eval('li.hl code', el => el.textContent === 'hero.subtitle') &&
       await sdkFrame.$eval('#key-filter', el => el.value === 'hero.subtitle') &&
       await page.$eval('#locate-subtitle', el => document.activeElement === el));
+    check('the selected host key has a visible text label and a live announcement for the latest selection',
+      await sdkFrame.evaluate(() => {
+        const live = document.querySelector('#host-selection-status');
+        const marks = [...document.querySelectorAll('.host-selection-label')].filter(el => el.getClientRects().length > 0);
+        return live?.getAttribute('role') === 'status' && live.textContent === 'Selected from host page: hero.subtitle' &&
+          marks.length === 1 && marks[0].textContent === 'Selected from host page' &&
+          marks[0].closest('li').querySelector('code').textContent === 'hero.subtitle';
+      }));
     if (shots) await page.screenshot({ path: join(shots, 'host-sdk-latest-highlight.png') });
 
   }
