@@ -801,6 +801,9 @@ try {
     check('draft comparison distinguishes a missing translation from a saved empty string',
       await missingFrame.$eval(`${sourceRow} .saved-value`,el=>el.textContent==='No translation was loaded for this locale.') &&
       await missingFrame.$eval(`${emptySourceRow} .saved-value`,el=>el.textContent==='Loaded translation is empty.'));
+    check('English missing and empty preview messages inherit the editor language, not the translation language',
+      await missingFrame.$eval(`${sourceRow} .saved-value`,el=>el.closest('[lang]')?.lang==='en') &&
+      await missingFrame.$eval(`${emptySourceRow} .saved-value`,el=>el.closest('[lang]')?.lang==='en'));
     for (const sel of [sourceRow,emptySourceRow]) await missingFrame.$eval(`${sel} textarea`,el=>{
       el.value=el.defaultValue; el.dispatchEvent(new Event('input',{bubbles:true}));
     });
@@ -1084,6 +1087,7 @@ try {
   await page.goto(`${HOST1}/?pid=${targetSearchProject}&fq=${encodeURIComponent('?locale=he')}`,{waitUntil:'networkidle0'});
   const targetSearchFrame = page.frames().find(f=>f.url().includes(`/embed/projects/${targetSearchProject}`));
   const targetSearchRow = `li[data-key-id="${targetSearchKey}"]`;
+  const freshTargetTranslation = 'נוסח מהשרת · Fresh server text';
   await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
   await targetSearchFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
   const targetQuery = query=>targetSearchFrame.$eval('#key-filter',(el,value)=>{
@@ -1111,6 +1115,9 @@ try {
     await targetSearchFrame.$eval(targetSearchRow, row => !row.hidden && row.querySelector('textarea').value === 'Draft only phrase') &&
     targetSearchRequests === 0);
   await targetSearchFrame.$eval(`${targetSearchRow} .saved-preview`, preview=>{preview.open=true;});
+  check('the loaded Hebrew translation is language-tagged without changing the language of its controls',
+    await targetSearchFrame.$eval(targetSearchRow,row=>row.querySelector('.saved-value').lang==='he' &&
+      row.querySelector('.saved-preview summary').closest('[lang]')?.lang==='en' && row.querySelector('.save').closest('[lang]')?.lang==='en'));
   const rtlFrameHost = await page.$('#ol');
   const rtlViewport = page.viewport();
   const rtlFrameSize = await rtlFrameHost.evaluate(el=>({width:el.width,height:el.height}));
@@ -1173,20 +1180,24 @@ try {
     await page.setViewport({width:1100,height:800});
     await frameHost.evaluate(el=>{el.width='560';});
     await targetQuery('another saved');
-    await call(`/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:'Fresh server text'}});
+    await call(`/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:freshTargetTranslation}});
     await targetSearchFrame.click(`${targetSearchRow} .save`);
     await targetSearchFrame.waitForSelector(`${targetSearchRow} .use-latest`,{visible:true});
+    check('conflict server text uses the target language while the conflict controls remain English',
+      await targetSearchFrame.$eval(targetSearchRow,row=>row.querySelector('.cur').lang==='he' &&
+        row.querySelector('.use-latest').closest('[lang]')?.lang==='en'));
+    await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-translation-language-conflict.png')});
     await targetSearchFrame.focus(`${targetSearchRow} .use-latest`);
     await page.keyboard.press('Enter');
     check('using latest refreshes saved text search and moves focus if the row no longer matches',
-      await targetSearchFrame.$eval(targetSearchRow,row=>row.hidden && row.querySelector('textarea').defaultValue==='Fresh server text') &&
+      await targetSearchFrame.$eval(targetSearchRow,(row, expected)=>row.hidden && row.querySelector('textarea').defaultValue===expected,freshTargetTranslation) &&
       await targetSearchFrame.$eval('#key-filter-status',el=>el.textContent.includes('Loaded latest. Search no longer matches')) &&
       await targetSearchFrame.$eval('#draft-filter',el=>document.activeElement===el));
     await targetSearchFrame.click('#draft-filter');
     await targetQuery('fresh server');
     check('a confirmed conflict baseline participates in search without saving the discarded draft',
-      await targetSearchFrame.$eval(targetSearchRow,row=>!row.hidden && row.querySelector('textarea').value==='Fresh server text') &&
-      (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json[0].translations.some(t=>t.localeCode==='he' && t.value==='Fresh server text'));
+      await targetSearchFrame.$eval(targetSearchRow,(row, expected)=>!row.hidden && row.querySelector('textarea').value===expected,freshTargetTranslation) &&
+      (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json[0].translations.some(t=>t.localeCode==='he' && t.value===freshTargetTranslation));
   }
 
   // The same character can come from saved text and the keyboard in different Unicode forms.
@@ -1324,7 +1335,7 @@ try {
     await page.setViewport({width:1100,height:800});
     await copyHost.evaluate(frame=>{frame.width='560';});
     await changeDraft(copySubtitle,'Saved subtitle to clear');
-    await changeDraft(targetSearchRow,'Fresh server text');
+    await changeDraft(targetSearchRow,freshTargetTranslation);
     check('the open copy stays available but explains when no unsaved drafts remain',
       (await copyWarning()).includes('No unsaved drafts remain') && copyRequests===0 &&
       await copyFrame.$eval('#prepare-draft-copy',el=>el.disabled) &&

@@ -48,7 +48,7 @@ export class EmbedController {
       )
       .setHeader('Cache-Control', 'no-store')
       .send(`<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Open-locale in-context</title>
 <link rel="stylesheet" href="/embed/frame.css">
 <script src="/embed/frame.js" defer data-project-id="${project.id}"></script>
@@ -464,6 +464,10 @@ const FRAME_JS = `(() => {
     row.dataset.missing === 'true' && !state.saving.has(row.dataset.keyId) && !row.querySelector('.conflict') &&
     !Object.hasOwn(state.drafts, row.dataset.keyId) && row.querySelector('textarea').value === '' &&
     row.querySelector('.source-value')?.dataset.hasText === 'true';
+  const setPreviewLanguage = (element, locale) => {
+    if (locale && element.lang !== locale) element.lang = locale;
+    else if (!locale && element.hasAttribute('lang')) element.removeAttribute('lang');
+  };
   const refreshDraftActions = row => {
     row.querySelector('.discard').hidden = !canDiscard(row);
     const useSource = row.querySelector('.use-source');
@@ -471,17 +475,20 @@ const FRAME_JS = `(() => {
     const preview = row.querySelector('.saved-preview');
     if (!preview) return;
     const input = row.querySelector('textarea');
+    const value = preview.querySelector('.saved-value');
     const hidden = !Object.hasOwn(state.drafts, row.dataset.keyId);
     if (hidden) {
       if (document.hasFocus() && preview.contains(document.activeElement)) input.focus({ preventScroll: true });
       preview.open = false;
-      preview.querySelector('.saved-value').textContent = '';
+      value.textContent = '';
+      setPreviewLanguage(value, null);
     } else {
-      const value = preview.querySelector('.saved-value');
       const missing = row.dataset.missing === 'true';
+      const hasText = !missing && input.defaultValue !== '';
       const message = missing ? 'No translation was loaded for this locale.' : input.defaultValue || 'Loaded translation is empty.';
+      setPreviewLanguage(value, hasText ? state.editLocale : null);
       if (value.textContent !== message) value.textContent = message;
-      value.classList.toggle('muted', missing || input.defaultValue === '');
+      value.classList.toggle('muted', !hasText);
     }
     preview.hidden = hidden;
   };
@@ -510,8 +517,7 @@ const FRAME_JS = `(() => {
     const hasText = Boolean(source && source.value !== '');
     element.dir = 'auto';
     element.dataset.hasText = String(hasText);
-    if (hasText) element.lang = source.localeCode;
-    else element.removeAttribute('lang');
+    setPreviewLanguage(element, hasText ? source.localeCode : null);
     element.classList.toggle('muted', !hasText);
     element.textContent = !source ? 'No saved source text.' : source.value === '' ? 'Saved source is empty.' : source.value;
   };
@@ -795,7 +801,6 @@ const FRAME_JS = `(() => {
         savedPreview.className = 'saved-preview';
         savedPreview.hidden = true;
         savedPreview.innerHTML = '<summary>Loaded saved translation</summary><div class="saved-value" dir="auto"></div>';
-        savedPreview.querySelector('.saved-value').lang = state.editLocale;
         li.appendChild(savedPreview);
       }
       const input = li.querySelector('textarea');
@@ -975,7 +980,9 @@ const FRAME_JS = `(() => {
         box.innerHTML = '<h2 class="conflict-title" tabindex="-1">Translation conflict</h2>' +
           '<div>This translation changed on the server. Current value:</div><div class="cur" dir="auto"></div>' +
           '<div><button type="button" class="use-latest">Use latest</button> <button type="button" class="overwrite">Overwrite with my text</button></div>';
-        box.querySelector('.cur').textContent = current == null ? '(no text available)' : current === '' ? '(saved empty)' : current;
+        const currentText = box.querySelector('.cur');
+        setPreviewLanguage(currentText, current ? state.editLocale : null);
+        currentText.textContent = current == null ? '(no text available)' : current === '' ? '(saved empty)' : current;
         const useLatest = box.querySelector('.use-latest');
         useLatest.addEventListener('click', () => {
           if (!box.isConnected || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;

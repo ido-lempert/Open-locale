@@ -4871,6 +4871,8 @@ updates translation matches. Search runs inside the frame, does not match unsave
 draft text, and never writes or sends the search text to the host. If a save
 would hide a row with a newer draft, the frame clears the search and keeps the
 draft visible. Selecting a key on the host clears filters if they hide that key.
+The editor marks saved translation and conflict preview text with its locale
+for assistive technology, while controls and empty-state messages stay English.
 
 If the iframe URL names a locale that is not part of the project, the
 in-context frame displays a configuration error instead of showing blank
