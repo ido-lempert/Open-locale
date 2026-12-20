@@ -170,6 +170,29 @@ describe('XLIFF 1.2 interchange', () => {
       rows:[['override','override <t>'],['inner','inner <t>'],['outside','outside <t>']],rejected:0,skipped:0,nonTranslatableSkipped:2,
     });
   });
+  it('accepts plain and CDATA notes before group children without changing inherited translation scope', () => {
+    const unit = (key: string, flag = '') => `<trans-unit id="${key}" ${flag}><source>s</source><target>T</target>` +
+      '<note><![CDATA[Unit remark: <target>not a target</target> & literal]]></note></trans-unit>';
+    const xml = '<xliff><file><body><group id="menu" translate="no"><note>General &amp; plain</note>' +
+      '<note from="Reviewer"><![CDATA[Group remark: <group> & literal]]></note>' +
+      `${unit('protected')}<group translate="yes"><note/>${unit('editable')}</group></group></body></file></xliff>`;
+    expect(parseXliff(xml)).toEqual({rows:[['editable','T']], rejected:0, skipped:0, nonTranslatableSkipped:1});
+  });
+
+  it('rejects group notes with real markup, invalid text, or unsupported placement', () => {
+    const unit = '<trans-unit id="good"><source>s</source><target>Do not write</target></trans-unit>';
+    for (const body of [
+      `<group><note><b>Grouped note</b></note>${unit}</group>`,
+      `<group><note>&unsupported;</note>${unit}</group>`,
+      `<group>${unit}<note>After a child</note></group>`,
+      `<group><group/><note>After a child group</note>${unit}</group>`,
+      `<note>Not in a group</note><group>${unit}</group>`,
+      `<group><other><note><![CDATA[Outside supported scope]]></note></other>${unit}</group>`,
+    ]) {
+      expect(parseXliff(`<xliff><file><body>${body}</body></file></xliff>`)).toEqual({rows:[],rejected:1,skipped:0});
+    }
+  });
+
   it('rejects misplaced, unsupported or malformed groups without widening unit scope', () => {
     const unit = '<trans-unit id="k"><source>s</source><target>T</target></trans-unit>';
     for (const xml of [`<xliff><file><group>${unit}</group></file></xliff>`,

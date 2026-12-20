@@ -1808,6 +1808,23 @@ try {
     [noteDryRun,noteWrite].every(r=>r.status===201&&r.json?.translationsUpserted===1) &&
     !Object.hasOwn(noteBeforeWrite,'note.title')&&noteStored['note.title']==='Translated & saved'&&
     noteExport.includes('<target>Translated &amp; saved</target>')&&!noteExport.includes('Context &lt;title&gt;'));
+  const notedGroup = (value, note) => `<group id="common">${note}` +
+    `<trans-unit id="note.grouped"><source>Source</source><target>${value}</target>` +
+    '<note><![CDATA[Unit guidance about <target>]]></note></trans-unit></group>';
+  const groupWithNote = noteFile(notedGroup('Grouped translation','<note><![CDATA[Group guidance about <group> & literal]]></note>'));
+  const groupNotePreview = await call(`${xliffCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:groupWithNote});
+  const beforeGroupWrite = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  const groupNoteWrite = await call(`${xliffCommentBase}/import/en`,{token:at,method:'POST',body:groupWithNote});
+  const groupedStored = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  check('XLIFF preview and import accept grouped plain-text annotations and save only the target',
+    [groupNotePreview,groupNoteWrite].every(r=>r.status===201&&r.json?.translationsUpserted===1)&&
+    !Object.hasOwn(beforeGroupWrite,'note.grouped') && groupedStored['note.grouped']==='Grouped translation');
+  const groupBadNote = await call(`${xliffCommentBase}/import/en`,{token:at,method:'POST',
+    body:noteFile(noteUnit.replace('Translated &amp; saved','Do not replace')+notedGroup('Do not save','<note><b>Unsupported</b></note>'))});
+  const groupAfterBad = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  check('XLIFF invalid group note leaves earlier units and the existing grouped translation unchanged',
+    groupBadNote.status===400 && JSON.stringify(groupAfterBad)===JSON.stringify(groupedStored));
+
   const malformedNote = '<trans-unit id="note.invalid"><source>s</source><target>Do not save</target><note><b>Markup</b></note></trans-unit>';
   const noteRuns = (await call(`${xliffCommentBase}/imports`,{token:at})).json;
   const notesRejected = await call(`${xliffCommentBase}/import/en`,{token:at,method:'POST',
@@ -1815,7 +1832,7 @@ try {
   const afterNotesRejected = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
   const noteRunsAfter = (await call(`${xliffCommentBase}/imports`,{token:at})).json;
   check('XLIFF malformed notes reject the import without a partial write or import receipt',notesRejected.status===400 &&
-    JSON.stringify(afterNotesRejected)===JSON.stringify(noteStored)&&JSON.stringify(noteRunsAfter)===JSON.stringify(noteRuns));
+    JSON.stringify(afterNotesRejected)===JSON.stringify(groupedStored)&&JSON.stringify(noteRunsAfter)===JSON.stringify(noteRuns));
 
   const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {

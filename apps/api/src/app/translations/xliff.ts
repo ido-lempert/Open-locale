@@ -3,7 +3,7 @@
 // No inline markup (<g>, <x/>, <mrk>, <bpt>/<ept>), no <alt-trans> or
 // <seg-source>: those constructs are rejected, never silently dropped. CDATA
 // in direct source and target elements is plain text, not inline markup.
-// Direct plain notes are accepted as annotation metadata and not imported.
+// Plain notes in groups and units are annotation metadata, not imported.
 // Units without a <target> are untranslated and skipped (not rejected):
 // importing a source-only file must not wipe stored values.
 
@@ -50,15 +50,18 @@ const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|
 
 // Accept only complete, direct, plain-text notes. A note is annotation
 // metadata, never a source, translation, or instruction for the importer.
+function isPlainNote(attributes: string, value?: string): boolean {
+  return readXmlAttributes(attributes, NOTE_ATTRIBUTES) !== null &&
+    (value === undefined || (!value.includes(']]>') && !hasUnresolvableEntity(value)));
+}
+
 function hasValidUnitNotes(body: string): boolean {
   const boundaries = trackXmlRecordBoundaries(body, 'note');
   if (boundaries.allConsumed()) return true;
   if (!hasDirectXmlRecords(body, 'note')) return false;
   for (const note of body.matchAll(NOTE_RE)) {
-    const value = note[2];
-    const attrs = readXmlAttributes(note[1], NOTE_ATTRIBUTES);
-    if (!attrs || (value !== undefined && (value.includes(']]>') || hasUnresolvableEntity(value)))) return false;
-    boundaries.consume(value !== undefined);
+    if (!isPlainNote(note[1], note[2])) return false;
+    boundaries.consume(note[2] !== undefined);
   }
   return boundaries.allConsumed();
 }
@@ -123,19 +126,31 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | null {
   }
   if (!explicitBody || !hasDirectXmlRecords(text)) return null;
   const units: XliffUnit[] = [];
-  const inherited: string[] = ['yes'];
+  const groups: { translate: string; startedChildren: boolean }[] = [{ translate: 'yes', startedChildren: false }];
   const unit = new RegExp(UNIT_RE.source, 'y');
+  const note = new RegExp(NOTE_RE.source, 'y');
   const group = /<(\/?)group(?=[ \t\r\n/>])([^<>]*?)>/y;
   const spacing = /(?:[ \t\r\n]|<\?[^<>]*?\?>)+/y;
   let cursor = 0;
   while (cursor < text.length) {
     spacing.lastIndex = cursor;
     if (spacing.exec(text)) { cursor = spacing.lastIndex; continue; }
+    const parent = groups[groups.length - 1];
     unit.lastIndex = cursor;
     const next = unit.exec(text);
     if (next) {
-      units.push({attributes: next[1], body: next[2], inheritedTranslate: inherited[inherited.length - 1]});
+      parent.startedChildren = true;
+      units.push({attributes: next[1], body: next[2], inheritedTranslate: parent.translate});
       cursor = unit.lastIndex;
+      continue;
+    }
+    note.lastIndex = cursor;
+    const annotation = note.exec(text);
+    if (annotation) {
+      // Group notes annotate following children. Do not accept stray body
+      // notes or move an annotation after children into the group preamble.
+      if (groups.length === 1 || parent.startedChildren || !isPlainNote(annotation[1], annotation[2])) return null;
+      cursor = note.lastIndex;
       continue;
     }
     group.lastIndex = cursor;
@@ -143,19 +158,20 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | null {
     if (!match) return null;
     const [, close, tail] = match;
     if (close) {
-      if (inherited.length === 1 || !/^[ \t\r\n]*$/.test(tail)) return null;
-      inherited.pop();
+      if (groups.length === 1 || !/^[ \t\r\n]*$/.test(tail)) return null;
+      groups.pop();
     } else {
       const empty = tail.endsWith('/');
       const attrs = readXmlAttributes(empty ? tail.slice(0, -1) : tail, GROUP_ATTRIBUTES);
-      if (!attrs || inherited.length > MAX_GROUP_DEPTH) return null;
-      const translate = xmlUnescape(attrs.get('translate') ?? inherited[inherited.length - 1]);
+      if (!attrs || groups.length > MAX_GROUP_DEPTH) return null;
+      const translate = xmlUnescape(attrs.get('translate') ?? parent.translate);
       if (translate !== 'yes' && translate !== 'no') return null;
-      if (!empty) inherited.push(translate);
+      parent.startedChildren = true;
+      if (!empty) groups.push({ translate, startedChildren: false });
     }
     cursor = group.lastIndex;
   }
-  return inherited.length === 1 ? units : null;
+  return groups.length === 1 ? units : null;
 }
 
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
@@ -166,14 +182,17 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
   let skipped = 0;
   let nonTranslatableSkipped = 0;
   const withEscapedCdata = escapeXmlCdata(text, path => {
+    if (path[0] !== 'xliff') return false;
     let unit = 1;
-    if (path[unit] === 'file') unit++;
+    const hasFile = path[unit] === 'file';
+    if (hasFile) unit++;
     if (path[unit] === 'body') {
-      unit++;
+      const firstChild = ++unit;
       while (path[unit] === 'group') unit++;
+      if (hasFile && unit > firstChild && path.length === unit + 1 && path[unit] === 'note') return true;
     }
-    return path[0] === 'xliff' && path.length === unit + 2 && path[unit] === 'trans-unit' &&
-      (path[unit + 1] === 'source' || path[unit + 1] === 'target');
+    return path.length === unit + 2 && path[unit] === 'trans-unit' &&
+      (path[unit + 1] === 'source' || path[unit + 1] === 'target' || path[unit + 1] === 'note');
   });
   if (withEscapedCdata === null) return { rows, rejected: 1, skipped };
   text = withEscapedCdata;

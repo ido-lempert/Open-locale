@@ -309,9 +309,10 @@ contain multiple direct `<file>` sections when they target the same locale and
 unit IDs are unique across the document. Import still targets one locale at a time.
 Plain XLIFF groups inside `<body>` can set a default `translate` value for
 child groups and units. Group IDs do not become prefixes and the grouping
-itself is not kept on export. Direct, plain-text notes in translation units
-are accepted as annotation metadata. Import uses the translation text only;
-notes are not stored or included in later exports. The editor and CLI accept
+itself is not kept on export. Plain-text notes inside a translation unit or
+before a group's child units or groups are accepted, including notes written
+as CDATA. Import uses only the translation text. Notes are not stored or
+included in later exports. The editor and CLI accept
 UTF-8 and BOM-marked UTF-16 XLIFF files in either byte order. Store-only XLIFF
 ZIP imports accept the same encodings for `.xlf` locale entries. RESX `.resx` files accept the same
 encodings in the editor, CLI and store-only locale ZIPs. Android XML `.xml`
