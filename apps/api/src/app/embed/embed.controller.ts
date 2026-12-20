@@ -60,7 +60,7 @@ const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;
 .muted{color:#6b7280;font-size:.85rem}
 .error{color:#b91c1c}
 .scope-error{overflow-wrap:anywhere}
-#retry-load[aria-disabled=true]{opacity:.65;cursor:wait}
+#retry-load[aria-disabled=true],#refresh-saved[aria-disabled=true]{opacity:.65;cursor:wait}
 #frame-title:focus,#locked:focus,#key-filter:focus{outline:2px solid #1d4ed8;outline-offset:2px}
 .locale-retry,.source-refresh,.discard-undo{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem}
 .ok{color:#15803d}
@@ -341,6 +341,15 @@ const FRAME_JS = `(() => {
     return confirmEditLocale(fresh);
   };
   const tFor = (k) => (k.translations || []).find((t) => t.localeCode === state.editLocale);
+  const installKeySnapshot = keys => {
+    const identities = {};
+    for (const key of keys) {
+      const saved = tFor(key);
+      identities[key.id] = saved ? { version: saved.version || 0, rowId: saved.rowId || null } : { version: 0, rowId: null };
+    }
+    state.keys = keys;
+    state.identities = identities;
+  };
   // A saved or explicitly adopted server value is the baseline for later
   // renders, including an intentionally empty value or a missing locale row.
   const rememberTranslation = (key, value, version, rowId) => {
@@ -539,7 +548,8 @@ const FRAME_JS = `(() => {
       (localePaused ? '' : '<p class="muted" id="conn">' + esc(connectionText) + '</p>') +
       (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
         '<div class="muted" role="status" id="source-refresh-status"></div></div>' : '') +
-      (!disabled && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-saved">Refresh saved translations</button>' +
+      (!disabled ? '<div class="source-refresh"><button type="button" id="refresh-saved">' +
+        (state.keys.length ? 'Refresh saved translations' : 'Check for keys') + '</button>' +
         '<div class="muted" role="status" id="saved-refresh-status"></div></div>' : '') +
       (canPrepareDraftCopy() && state.keys.length ? '<div class="draft-copy">' +
         '<button type="button" id="prepare-draft-copy" aria-controls="draft-copy-panel" aria-expanded="false" hidden>Prepare draft copy</button>' +
@@ -669,16 +679,33 @@ const FRAME_JS = `(() => {
     });
     const refreshSaved = document.getElementById('refresh-saved');
     if (refreshSaved) refreshSaved.addEventListener('click', async () => {
-      if (!refreshSaved.isConnected || refreshSaved.disabled || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+      if (!refreshSaved.isConnected || refreshSaved.disabled || refreshSaved.getAttribute('aria-disabled') === 'true' ||
+          state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
       const status = document.getElementById('saved-refresh-status');
       const hadFocus = document.activeElement === refreshSaved;
+      const wasEmpty = state.keys.length === 0;
       const startingIdentities = new Map(state.keys.map(key => [key.id, state.identities[key.id]]));
-      refreshSaved.disabled = true;
-      status.textContent = 'Checking saved translations…';
+      if (wasEmpty) refreshSaved.setAttribute('aria-disabled', 'true');
+      else refreshSaved.disabled = true;
+      status.textContent = wasEmpty ? 'Checking for keys…' : 'Checking saved translations…';
       try {
         if (!(await revalidate()) || !refreshSaved.isConnected) return;
         const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
         if (!refreshSaved.isConnected || state.withdrawn || !(await revalidate()) || !refreshSaved.isConnected || state.withdrawn) return;
+        if (wasEmpty) {
+          if (!Array.isArray(keys)) throw new TypeError('Invalid key list');
+          if (!keys.length) {
+            status.textContent = 'This branch is still empty. No translations were saved.';
+            return;
+          }
+          const restoreFocus = document.hasFocus() && document.activeElement === refreshSaved;
+          installKeySnapshot(keys);
+          render();
+          document.getElementById('saved-refresh-status').textContent = 'Loaded ' + keys.length +
+            (keys.length === 1 ? ' key.' : ' keys.') + ' No translations were saved.';
+          if (restoreFocus) focusEditorStart();
+          return;
+        }
         const byId = new Map(keys.map(key => [key.id, key]));
         if (state.keys.some(key => byId.get(key.id)?.name !== key.name)) {
           status.textContent = 'Loaded keys changed. Showing the previous translations. Copy any unsaved drafts before reloading.';
@@ -718,11 +745,13 @@ const FRAME_JS = `(() => {
           (kept ? ' Left ' + kept + (kept === 1 ? ' row' : ' rows') + ' with local work unchanged.' : '') +
           ' No translations were saved.' + (byId.size > state.keys.length ? ' New keys are available. Copy any unsaved drafts before reloading.' : '');
       } catch {
-        if (refreshSaved.isConnected) status.textContent = 'Could not refresh saved translations. Showing the previous translations.';
+        if (refreshSaved.isConnected) status.textContent = wasEmpty ? 'Could not check for keys. Try again.' :
+          'Could not refresh saved translations. Showing the previous translations.';
       } finally {
         if (refreshSaved.isConnected) {
+          refreshSaved.removeAttribute('aria-disabled');
           refreshSaved.disabled = false;
-          if (hadFocus && document.hasFocus() && document.activeElement === document.body) refreshSaved.focus({ preventScroll: true });
+          if (!wasEmpty && hadFocus && document.hasFocus() && document.activeElement === document.body) refreshSaved.focus({ preventScroll: true });
         }
       }
     });
@@ -1073,8 +1102,9 @@ const FRAME_JS = `(() => {
           'Update the locale in the iframe URL and reload the page.');
         return;
       }
+      let keys;
       try {
-        state.keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
+        keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
       } catch (e) {
         if (e.status !== 404) throw e;
         // The project resolved but the selected branch's keys did not.
@@ -1086,8 +1116,7 @@ const FRAME_JS = `(() => {
       state.editLocale = locale;
       state.project = project;
       state.origins = project.embedOrigins || [];
-      state.identities = {};
-      for (const k of state.keys) { const t = tFor(k); state.identities[k.id] = t ? { version: t.version || 0, rowId: t.rowId || null } : { version: 0, rowId: null }; }
+      installKeySnapshot(keys);
       const restoreFocus = retryHasFocus();
       render();
       if (restoreFocus) focusEditorStart();

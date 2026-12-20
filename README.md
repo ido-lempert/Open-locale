@@ -4860,6 +4860,10 @@ that draft across the same checks as the Save button. Plain Enter still inserts
 a line break. The shortcut does not save during text composition, retry a
 pending save, or resolve a conflict for you.
 
+If a connected in-context editor opened on an empty branch, choose **Check
+for keys** to load its first keys without reloading the frame. This does not
+save any translations or look up keys on another branch.
+
 The in-context frame can filter the current branch by key name or the loaded,
 saved translation for the edit locale. Search matches equivalent Unicode spellings,
 such as a precomposed accent or the same accent entered separately. It does

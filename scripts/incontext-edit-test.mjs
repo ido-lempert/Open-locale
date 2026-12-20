@@ -1583,6 +1583,55 @@ try {
   await longHost.screenshot({path:join(SHOTS,'frame-long-key-desktop.png')});
 
   // ---- Part D: denied host (origin not on the allowlist) ----
+  // An already-open empty branch can get its first keys without a page reload.
+  const firstProject = (await call('/projects', { jwt, method:'POST', body:{
+    name:'First branch keys', slug:`first-keys-${Date.now()}`, baseLocale:'en', locales:['en','fr'],
+  } })).json.id;
+  await call(`/projects/${firstProject}/branches`, { jwt, method:'POST', body:{name:'release'} });
+  await call(`/projects/${firstProject}/keys`, { jwt, method:'POST', body:{name:'main.only'} });
+  await call(`/projects/${firstProject}`, { jwt, method:'PATCH', body:{embedOrigins:[HOST1]} });
+  await page.goto(`${HOST1}/?pid=${firstProject}&fq=${encodeURIComponent('?branch=release&locale=fr')}`, {waitUntil:'networkidle0'});
+  const firstFrame = page.frames().find(f=>f.url().includes(`/embed/projects/${firstProject}`));
+  await firstFrame.waitForSelector('#locked');
+  const emptyLocked = !await firstFrame.$('#refresh-saved');
+  await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+  await firstFrame.waitForSelector('#locked',{hidden:true});
+  const hasFirstCheck = !!await firstFrame.$('#refresh-saved');
+  check('the connected empty branch offers a manual key check, never before the host connects', emptyLocked && hasFirstCheck &&
+    await firstFrame.$eval('#refresh-saved',el=>el.textContent==='Check for keys') && !await firstFrame.$('li[data-key-id]'));
+  if (hasFirstCheck) {
+    const reads = [], writes = [];
+    const trackEmptyProject = req => {
+      if (req.url().startsWith(`${API}/projects/${firstProject}/keys`)) {
+        if (req.method()==='GET') reads.push(req.url()); else writes.push(req.url());
+      }
+    };
+    page.on('request',trackEmptyProject);
+    await firstFrame.focus('#refresh-saved');
+    await page.keyboard.press('Enter');
+    await firstFrame.waitForFunction(()=>document.querySelector('#saved-refresh-status')?.textContent.includes('still empty'),{timeout:8000});
+    check('checking an empty branch keeps the refresh action and its keyboard focus',
+      await firstFrame.$eval('#refresh-saved',el=>el===document.activeElement && !el.disabled) && reads.length===1 && writes.length===0);
+    await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-empty-branch-key-check.png')});
+    const branchKey = (await call(`/projects/${firstProject}/keys`,{jwt,method:'POST',body:{name:'release.heading',branch:'release'}})).json.id;
+    await call(`/projects/${firstProject}/keys/${branchKey}/translations`,{jwt,method:'PUT',body:{locale:'fr',value:'Bonjour'}});
+    await page.keyboard.press('Enter');
+    await firstFrame.waitForSelector('li[data-key-id]',{timeout:8000});
+    const firstRows = await firstFrame.$$eval('li[data-key-id]',rows=>rows.map(row=>[row.dataset.keyId,row.querySelector('code').textContent,row.querySelector('textarea').defaultValue]));
+    check('checking again loads only the requested branch and locale, without a reload or write',
+      JSON.stringify(firstRows)===JSON.stringify([[branchKey,'release.heading','Bonjour']]) &&
+      reads.length===2 && reads.every(url=>url.endsWith('/keys?branch=release')) && writes.length===0 &&
+      await firstFrame.$eval('#key-filter',el=>el===document.activeElement) &&
+      await firstFrame.$eval('#saved-refresh-status',el=>el.textContent==='Loaded 1 key. No translations were saved.'));
+    await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-empty-branch-first-key.png')});
+    await firstFrame.$eval('li[data-key-id] textarea',el=>{el.value='Bonjour à tous';el.dispatchEvent(new Event('input',{bubbles:true}));});
+    await firstFrame.click('li[data-key-id] .save');
+    await firstFrame.waitForFunction(()=>document.querySelector('li[data-key-id] .st')?.textContent==='Saved',{timeout:8000});
+    check('a loaded first key has the saved baseline and writes only on explicit Save', writes.length===1 &&
+      (await call(`/projects/${firstProject}/keys?branch=release`,{jwt})).json[0].translations.some(t=>t.localeCode==='fr' && t.value==='Bonjour à tous' && t.version===2));
+    page.off('request',trackEmptyProject);
+  }
+
   const HOST2 = 'http://127.0.0.1:4902';
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
   host2 = createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(hostPage(pidB, '?locale=de')); });
