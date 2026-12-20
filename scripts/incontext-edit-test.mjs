@@ -1074,6 +1074,40 @@ try {
       await newerFrame.$eval(newerRow, row => row.querySelector('.source-value').textContent === 'New source for the loaded key' &&
         row.querySelector('textarea').value === 'First draft plus newer edits' && row.querySelector('textarea').defaultValue === 'First draft') &&
       await newerFrame.$eval(`li[data-key-id="${emptyKey}"] code`, el => el.textContent === 'page.saved_empty'));
+    const inactive = await call(`/projects/${missingProject}/keys/${newerKey}`, {jwt,method:'DELETE'});
+    const replacement = await call(`/projects/${missingProject}/keys`, {jwt,method:'POST',body:{name:'page.newer'}});
+    await newerFrame.click('#refresh-saved');
+    await newerFrame.waitForFunction(()=>document.querySelector('#saved-refresh-status')?.textContent.includes('Showing the previous translations'),{timeout:8000});
+    const affectedDraftPaused = await newerFrame.$eval(newerRow,row=>row.querySelector('textarea').readOnly && row.querySelector('.save').disabled &&
+      row.querySelector('.key-change-status')?.textContent.includes('Key changed or was removed'));
+    check('a refresh pauses the old row after a key is replaced, leaving its draft and the replacement separate',
+      inactive.status===200 && replacement.status===201 && affectedDraftPaused &&
+      await newerFrame.$eval(`${newerRow} textarea`,el=>!el.disabled && el.value==='First draft plus newer edits' && el.defaultValue==='First draft') &&
+      !await newerFrame.$(`li[data-key-id="${replacement.json.id}"]`) &&
+      await newerFrame.$eval('#draft-nav-status',el=>el.textContent==='Visible drafts are read-only.') &&
+      await newerFrame.$eval(`li[data-key-id="${missingKey}"] .save`,el=>!el.disabled));
+    if (affectedDraftPaused) {
+      await newerFrame.focus(`${newerRow} textarea`);
+      await page.keyboard.down('Control');
+      await page.keyboard.press('Enter');
+      await page.keyboard.up('Control');
+      await newerFrame.click('#prepare-draft-copy');
+      check('the paused row cannot be keyboard-saved and still appears in a local draft copy',
+        branchRefreshWrites===0 && await newerFrame.$eval('#draft-copy-text',el=>JSON.parse(el.value).drafts.some(d=>
+          d.key==='page.newer' && d.text==='First draft plus newer edits')));
+      await newerFrame.click('#close-draft-copy');
+      await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-replaced-key-draft-paused.png')});
+      await call(`/projects/${missingProject}`,{jwt,method:'PATCH',body:{embedOrigins:[]}});
+      await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+      await newerFrame.waitForSelector('#withdrawn');
+      await call(`/projects/${missingProject}`,{jwt,method:'PATCH',body:{embedOrigins:[HOST1]}});
+      await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+      await newerFrame.waitForSelector('#withdrawn',{hidden:true});
+      check('a host reconnection does not unpause a known changed key or lose its draft',
+        await newerFrame.$eval(newerRow,row=>row.querySelector('textarea').readOnly && row.querySelector('.save').disabled &&
+          row.querySelector('textarea').value==='First draft plus newer edits') &&
+        await newerFrame.$eval(`li[data-key-id="${missingKey}"] .save`,el=>!el.disabled) && branchRefreshWrites===0);
+    }
     page.off('request', recordBranchRefresh);
   }
 

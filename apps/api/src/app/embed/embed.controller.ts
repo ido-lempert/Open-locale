@@ -79,6 +79,7 @@ li{display:flex;gap:.5rem;padding:.35rem .4rem;border-radius:6px;align-items:cen
 li.hl{background:#fef3c7;outline:2px solid #f59e0b}
 .host-selection-label{display:none}
 li.hl > .host-selection-label{display:block;flex:0 0 100%;font-size:.8rem;font-weight:600;color:#78350f}
+.key-change-status{flex:0 0 100%;margin:0;font-size:.85rem}
 #host-selection-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;box-sizing:border-box;min-width:min(9.6rem,100%);max-width:100%;overflow-wrap:anywhere}
 li textarea{flex:1;min-width:min(10rem,100%);box-sizing:border-box;padding:.3rem .45rem;font:inherit;border:1px solid #d1d5db;border-radius:6px;resize:vertical}
@@ -247,6 +248,7 @@ const FRAME_JS = `(() => {
     foldedSources: new Set(),
     lastDiscard: null,
     saving: new Set(),
+    pausedKeys: new Set(),
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
   };
@@ -388,7 +390,10 @@ const FRAME_JS = `(() => {
     nav.hidden = hidden;
     for (const button of nav.querySelectorAll('button')) button.disabled = fields.length === 0;
     const selected = fields.findIndex(field => field.closest('li').dataset.keyId === state.lastTargetFocus);
-    const text = nav.hidden ? '' : fields.length === 0 ? 'No unsaved drafts match the filters.' : selected === -1 ?
+    const visiblePausedDraft = fields.length === 0 && [...root.querySelectorAll('li[data-key-id]:not([hidden])')].some(row =>
+      state.pausedKeys.has(row.dataset.keyId) && Object.hasOwn(state.drafts, row.dataset.keyId));
+    const text = nav.hidden ? '' : fields.length === 0 ?
+      (visiblePausedDraft ? 'Visible drafts are read-only.' : 'No unsaved drafts match the filters.') : selected === -1 ?
       fields.length + (fields.length === 1 ? ' visible draft.' : ' visible drafts.') :
       'Draft ' + (selected + 1) + ' of ' + fields.length + ': ' + fields[selected].closest('li').querySelector('code').textContent;
     const status = document.getElementById('draft-nav-status');
@@ -469,8 +474,10 @@ const FRAME_JS = `(() => {
     else refreshDraftNav();
   };
   const canDiscard = row => row.isConnected && !state.withdrawn && (!isEmbedded || state.parentOrigin) &&
+    !state.pausedKeys.has(row.dataset.keyId) &&
     !state.saving.has(row.dataset.keyId) && !row.querySelector('.conflict') && Object.hasOwn(state.drafts, row.dataset.keyId);
   const canUseSource = row => row.isConnected && !state.withdrawn && (!isEmbedded || state.parentOrigin) &&
+    !state.pausedKeys.has(row.dataset.keyId) &&
     row.dataset.missing === 'true' && !state.saving.has(row.dataset.keyId) && !row.querySelector('.conflict') &&
     !Object.hasOwn(state.drafts, row.dataset.keyId) && row.querySelector('textarea').value === '' &&
     row.querySelector('.source-value')?.dataset.hasText === 'true';
@@ -530,6 +537,33 @@ const FRAME_JS = `(() => {
     setPreviewLanguage(element, hasText ? source.localeCode : null);
     element.classList.toggle('muted', !hasText);
     element.textContent = !source ? 'No saved source text.' : source.value === '' ? 'Saved source is empty.' : source.value;
+  };
+  const showKeyPause = row => {
+    const input = row.querySelector('textarea');
+    if (!input.disabled) input.readOnly = true;
+    for (const button of row.querySelectorAll('.save, .conflict button')) button.disabled = true;
+    let notice = row.querySelector('.key-change-status');
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.className = 'error key-change-status';
+      notice.id = 'key-change-' + row.dataset.keyId;
+      notice.textContent = 'Key changed or was removed. Copy any unsaved draft before reloading.';
+      row.appendChild(notice);
+    }
+    input.setAttribute('aria-describedby', notice.id);
+  };
+  const pauseChangedKeys = byId => {
+    const changed = state.keys.filter(key => byId.get(key.id)?.name !== key.name);
+    for (const key of changed) {
+      state.pausedKeys.add(key.id);
+      const row = root.querySelector('li[data-key-id="' + CSS.escape(key.id) + '"]');
+      if (row) {
+        showKeyPause(row);
+        refreshDraftActions(row);
+      }
+    }
+    if (changed.length) refreshDraftNav();
+    return changed.length > 0;
   };
   const createKeyRow = (key, { showSource, disabled, localePaused }) => {
     const t = tFor(key);
@@ -644,6 +678,7 @@ const FRAME_JS = `(() => {
       else input.focus({ preventScroll: true });
     });
     save.addEventListener('click', () => saveRow(li));
+    if (state.pausedKeys.has(key.id)) showKeyPause(li);
     return li;
   };
   const render = () => {
@@ -767,13 +802,14 @@ const FRAME_JS = `(() => {
         const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(state.branch));
         if (!refreshSource.isConnected || state.withdrawn) return;
         const byId = new Map(keys.map(key => [key.id, key]));
-        if (state.keys.some(key => byId.get(key.id)?.name !== key.name)) {
-          status.textContent = 'Loaded keys changed. Showing the previous source text. Copy any unsaved drafts before reloading.';
+        if (pauseChangedKeys(byId)) {
+          status.textContent = 'Loaded keys changed. Showing the previous source text. Editing is paused on affected rows.';
           return;
         }
         const previews = new Map([...root.querySelectorAll('li[data-key-id]')].map(row =>
           [row.dataset.keyId, row]));
         for (const key of state.keys) {
+          if (state.pausedKeys.has(key.id)) continue;
           const source = sourceFor(byId.get(key.id));
           const other = (key.translations || []).filter(row => row.localeCode !== state.project.baseLocale);
           key.translations = source ? other.concat([source]) : other;
@@ -823,8 +859,8 @@ const FRAME_JS = `(() => {
           return;
         }
         const byId = new Map(keys.map(key => [key.id, key]));
-        if (state.keys.some(key => byId.get(key.id)?.name !== key.name)) {
-          status.textContent = 'Loaded keys changed. Showing the previous translations. Copy any unsaved drafts before reloading.';
+        if (pauseChangedKeys(byId)) {
+          status.textContent = 'Loaded keys changed. Showing the previous translations. Editing is paused on affected rows.';
           return;
         }
         const rows = new Map([...root.querySelectorAll('li[data-key-id]')].map(row => [row.dataset.keyId, row]));
@@ -834,7 +870,7 @@ const FRAME_JS = `(() => {
           const field = row?.querySelector('textarea');
           // A completed save or Use latest replaces the identity object even
           // when its text is equal. An older refresh must not override it.
-          if (!field || state.saving.has(key.id) || state.identities[key.id] !== startingIdentities.get(key.id) ||
+          if (!field || state.pausedKeys.has(key.id) || state.saving.has(key.id) || state.identities[key.id] !== startingIdentities.get(key.id) ||
               Object.hasOwn(state.drafts, key.id) || row.querySelector('.conflict') || readTranslationValue(field) !== field.defaultValue) {
             kept++;
             continue;
@@ -951,7 +987,7 @@ const FRAME_JS = `(() => {
     if (state.withdrawn || !li.isConnected) return;
     if (isEmbedded && !state.parentOrigin) return; // locked: no handshake yet
     const keyId = li.getAttribute('data-key-id');
-    if (state.saving.has(keyId)) return;
+    if (state.saving.has(keyId) || state.pausedKeys.has(keyId)) return;
     const liveRow = () => root.querySelector('li[data-key-id="' + CSS.escape(keyId) + '"]');
     const key = state.keys.find((k) => k.id === keyId);
     const input = li.querySelector('textarea');
@@ -969,7 +1005,7 @@ const FRAME_JS = `(() => {
     // Writes revalidate trust at save time too, not only on host messages:
     // a withdrawn origin or lost membership must not accept ongoing writes.
     try {
-      if (!(await revalidate())) return;
+      if (!(await revalidate()) || state.pausedKeys.has(keyId)) return;
       const identity = forceIdentity || state.identities[keyId] || { version: 0, rowId: null };
       const saved = await api('/projects/' + projectId + '/keys/' + keyId + '/translations', {
         method: 'PUT',
@@ -1025,6 +1061,7 @@ const FRAME_JS = `(() => {
           if (ft) { current = ft.value; currentVersion = ft.version; currentRowId = ft.rowId; }
           else { current = null; currentVersion = 0; currentRowId = null; }
         } catch { /* keep error-body values */ }
+        if (state.pausedKeys.has(keyId)) return;
         st.textContent = '';
         const box = document.createElement('div');
         box.className = 'conflict';
@@ -1036,7 +1073,7 @@ const FRAME_JS = `(() => {
         currentText.textContent = current == null ? '(no text available)' : current === '' ? '(saved empty)' : current;
         const useLatest = box.querySelector('.use-latest');
         useLatest.addEventListener('click', () => {
-          if (!box.isConnected || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+          if (!box.isConnected || state.withdrawn || state.pausedKeys.has(keyId) || (isEmbedded && !state.parentOrigin)) return;
           const hadFocus = document.activeElement === useLatest;
           setTranslationValue(input, current || '');
           rememberTranslation(key, current, currentVersion || 0, currentRowId || null);
@@ -1075,7 +1112,7 @@ const FRAME_JS = `(() => {
         current.querySelector('.save').disabled = currentInput.disabled || currentInput.readOnly;
         refreshDraftActions(current);
         const status = current.querySelector('.st');
-        if (status.textContent === 'Saving...') status.textContent = state.withdrawn
+        if (status.textContent === 'Saving...') status.textContent = state.withdrawn || state.pausedKeys.has(keyId)
           ? (Object.hasOwn(state.drafts, keyId) ? 'Unsaved changes' : '') : 'Check the latest value before saving again.';
       }
     }

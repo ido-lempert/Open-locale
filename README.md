@@ -4843,9 +4843,10 @@ search and missing results. Drafts keep their original saved baseline, so a
 later save can still report a conflict. The refresh does not save anything.
 If keys were added, **Refresh saved translations** also loads those new rows
 without replacing existing editor fields or clearing filters. **Refresh source
-text** still refreshes source text for loaded rows only. If a loaded key was
-renamed or removed, the frame keeps the previous view. Copy any unsaved drafts
-before reloading.
+text** still refreshes source text for loaded rows only. If a refresh detects
+that a loaded key changed identity or was removed, the affected row becomes
+read-only and the frame keeps its draft. Copy unsaved drafts before reloading.
+Other keys remain editable. A save already sent to the server may still finish.
 For a missing target with source text, **Use source as draft** fills the
 local draft. It does not replace any saved translation or existing draft,
 and does not write until you choose **Save**.
