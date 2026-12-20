@@ -365,6 +365,17 @@ const FRAME_JS = `(() => {
     const next = selected === -1 ? (step > 0 ? 0 : fields.length - 1) : (selected + step + fields.length) % fields.length;
     fields[next].focus();
   };
+  const visibleSourcePreviews = () => [...root.querySelectorAll('li[data-key-id]:not([hidden]) > .source-preview')];
+  const refreshSourceToggle = () => {
+    const button = document.getElementById('toggle-visible-sources');
+    if (!button) return;
+    const previews = visibleSourcePreviews();
+    if (!previews.length && document.hasFocus() && document.activeElement === button) focusActiveFilter();
+    button.disabled = previews.length === 0;
+    const label = !previews.length || previews.some(preview => preview.open)
+      ? 'Collapse visible sources' : 'Expand visible sources';
+    if (button.textContent !== label) button.textContent = label;
+  };
   const filterKeys = (note = '') => {
     const rows = root.querySelectorAll('li[data-key-id]');
     const status = document.getElementById('key-filter-status');
@@ -393,6 +404,7 @@ const FRAME_JS = `(() => {
     const label = note ? note + ' ' + count : count;
     if (status.textContent !== label) status.textContent = label;
     refreshDraftNav();
+    refreshSourceToggle();
     if (focusHidden) focusActiveFilter();
   };
   const refreshDraftFilter = () => {
@@ -490,6 +502,7 @@ const FRAME_JS = `(() => {
         '<button id="missing-filter" type="button" aria-pressed="false">Only missing</button>' +
         '<button id="clear-filters" type="button" hidden>Clear filters</button>' +
         '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
+      (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="toggle-visible-sources">Collapse visible sources</button></div>' : '') +
       (!disabled && state.keys.length ? '<div class="draft-nav" id="draft-nav" role="group" aria-label="Visible draft navigation" hidden>' +
         '<button type="button" id="previous-draft">Previous draft</button><button type="button" id="next-draft">Next draft</button>' +
         '<span class="muted" id="draft-nav-status" role="status"></span></div>' : '') +
@@ -497,6 +510,19 @@ const FRAME_JS = `(() => {
         '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
       (!disabled && state.keys.length ? '<p class="muted" id="edit-shortcut">Save a draft: Ctrl+Enter or Command+Enter in its translation field.</p>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
+    const sourceToggle = document.getElementById('toggle-visible-sources');
+    sourceToggle?.addEventListener('click', () => {
+      if (!sourceToggle.isConnected || sourceToggle.disabled || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+      const previews = visibleSourcePreviews();
+      const open = !previews.some(preview => preview.open);
+      for (const preview of previews) {
+        const keyId = preview.closest('li').dataset.keyId;
+        if (open) state.foldedSources.delete(keyId);
+        else state.foldedSources.add(keyId);
+        preview.open = open;
+      }
+      refreshSourceToggle();
+    });
     document.getElementById('previous-draft')?.addEventListener('click', () => moveToDraft(-1));
     document.getElementById('next-draft')?.addEventListener('click', () => moveToDraft(1));
     const prepare = document.getElementById('prepare-draft-copy');
@@ -680,9 +706,10 @@ const FRAME_JS = `(() => {
         preview.className = 'source-preview';
         preview.open = !state.foldedSources.has(key.id);
         preview.addEventListener('toggle', () => {
-          if (!preview.isConnected) return;
+          if (!preview.isConnected || state.foldedSources.has(key.id) === !preview.open) return;
           if (preview.open) state.foldedSources.delete(key.id);
           else state.foldedSources.add(key.id);
+          refreshSourceToggle();
         });
         const label = document.createElement('summary');
         label.className = 'muted';

@@ -4832,7 +4832,10 @@ translation field or sent to the host. Use **Refresh source text** to
 check for updates without replacing target drafts or saving anything.
 Source and target text follow their own writing direction, so a Hebrew
 target can read right-to-left while neighboring English controls stay left-to-right.
-Select a row's **Source** label to collapse or reopen its source text.
+Select a row's **Source** label to collapse or reopen its source text. Use
+**Collapse visible sources** to close every source preview in the current
+filtered list. When those previews are closed, the same button reopens them.
+Hidden rows and draft text are unchanged.
 Refreshing the source does not reopen a collapsed row. Use **Refresh saved
 translations** to check saved text for the edit locale without reloading. It
 updates loaded keys that have no draft, conflict or active save, and updates

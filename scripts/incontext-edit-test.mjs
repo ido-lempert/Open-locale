@@ -734,6 +734,7 @@ try {
   await page.goto(`${HOST1}/?pid=${missingProject}&fq=${encodeURIComponent('?locale=he')}`, { waitUntil: 'networkidle0' });
   const missingFrame = page.frames().find(f => f.url().includes(`/embed/projects/${missingProject}`));
   const lockedSourceHidden = !await missingFrame.$('.source-preview');
+  const lockedSourceToggleHidden = !await missingFrame.$('#toggle-visible-sources');
   await page.evaluate(() => window.__send({ source: 'open-locale-host', type: 'ol:ping' }));
   await missingFrame.waitForFunction(() => document.querySelector('.save') && !document.querySelector('.save').disabled, { timeout: 8000 });
   const sourceRow = `li[data-key-id="${missingKey}"]`;
@@ -748,6 +749,41 @@ try {
     await missingFrame.$eval(`${emptySourceRow} .source-value`, el => el.textContent === 'Saved source is empty.') &&
     await missingFrame.$eval(`${emptySourceRow} textarea`, el => el.value === ''));
   await page.screenshot({ path: join(SHOTS, 'frame-source-context.png') });
+  const sourceToggle = '#toggle-visible-sources';
+  const hasSourceToggle = !!await missingFrame.$(sourceToggle);
+  check('visible source previews have a bulk collapse control only after unlock',hasSourceToggle && lockedSourceToggleHidden);
+  if (hasSourceToggle) {
+    const queryForToggle = query=>missingFrame.$eval('#key-filter',(el,value)=>{
+      el.value=value; el.dispatchEvent(new Event('input',{bubbles:true}));
+    },query);
+    let sourceToggleRequests=0;
+    const watchSourceToggle = req=>{if(req.url().startsWith(API)) sourceToggleRequests++;};
+    page.on('request',watchSourceToggle);
+    await queryForToggle('page.missing');
+    await missingFrame.focus(sourceToggle);
+    await page.keyboard.press('Enter');
+    const frameHost=await page.$('#ol');
+    await frameHost.screenshot({path:join(SHOTS,'frame-collapse-visible-sources.png')});
+    check('collapsing visible sources leaves filtered previews, target values and keyboard focus alone',
+      await missingFrame.$eval(`${sourceRow} .source-preview`,el=>!el.open) &&
+      await missingFrame.$eval(`${emptySourceRow} .source-preview`,el=>el.open && el.closest('li').hidden) &&
+      await missingFrame.$eval(`${sourceRow} textarea`,el=>el.value==='') &&
+      await missingFrame.$eval(sourceToggle,el=>document.activeElement===el && el.textContent==='Expand visible sources') &&
+      sourceToggleRequests===0);
+    await page.setViewport({width:390,height:760});
+    await frameHost.evaluate(el=>{el.width='360';});
+    await page.keyboard.press('Space');
+    await frameHost.screenshot({path:join(SHOTS,'frame-expand-visible-sources-mobile.png')});
+    check('expanding visible sources preserves the search and returns the original source text without a request',
+      await missingFrame.$eval(`${sourceRow} .source-preview`,(el,text)=>el.open && el.querySelector('.source-value').textContent===text,sourceText) &&
+      await missingFrame.$eval('#key-filter',el=>el.value==='page.missing') && sourceToggleRequests===0);
+    await page.setViewport({width:1100,height:800});
+    await frameHost.evaluate(el=>{el.width='560';});
+    await queryForToggle('no matching key');
+    check('bulk source disclosure is disabled when no rows are visible',await missingFrame.$eval(sourceToggle,el=>el.disabled));
+    await queryForToggle('');
+    page.off('request',watchSourceToggle);
+  }
   const useSource = `${sourceRow} .use-source`;
   const canUseSource = !!await missingFrame.$(useSource);
   check('use source is offered for a missing target, not for a saved empty target', canUseSource &&
