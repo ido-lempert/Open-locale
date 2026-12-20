@@ -327,6 +327,29 @@ try {
   const beforeDiscard = await vOf(k1.id, 'en');
   const draftFieldWidth = await frame.$eval(k1sel + ' textarea', el => el.getBoundingClientRect().width);
   await frame.$eval(k1sel + ' textarea', field => { field.value = 'Temporary draft'; field.dispatchEvent(new Event('input', { bubbles: true })); });
+  const savedPreview = `${k1sel} .saved-preview`;
+  const hasSavedPreview = !!await frame.$(savedPreview);
+  check('a dirty row offers an optional preview of the loaded saved translation',hasSavedPreview &&
+    await frame.$eval(savedPreview,el=>!el.hidden && !el.open));
+  if (hasSavedPreview) {
+    let previewRequests=0;
+    const watchPreview = req=>{if(req.url().startsWith(API)) previewRequests++;};
+    page.on('request',watchPreview);
+    await frame.focus(`${savedPreview} summary`);
+    await page.keyboard.press('Enter');
+    const previewHost=await page.$('#ol');
+    await previewHost.screenshot({path:join(SHOTS,'frame-loaded-translation-desktop.png')});
+    await page.setViewport({width:390,height:800});
+    await previewHost.evaluate(el=>{el.width='360';el.height='720';});
+    await previewHost.screenshot({path:join(SHOTS,'frame-loaded-translation-mobile.png')});
+    await page.setViewport({width:1100,height:800});
+    await previewHost.evaluate(el=>{el.width='560';el.height='640';});
+    check('loaded translation preview shows literal text without replacing a draft or making a request',previewRequests===0 &&
+      await frame.$eval(savedPreview,(el,text)=>el.open && el.querySelector('.saved-value').textContent===text &&
+        el.querySelector('.saved-value').children.length===0,quotedTranslation) &&
+      await frame.$eval(`${k1sel} textarea`,el=>el.value==='Temporary draft'));
+    page.off('request',watchPreview);
+  }
   const discardControl = await frame.$(k1sel + ' .discard');
   check('the selected dirty row offers an explicit discard action', !!discardControl &&
     await frame.$eval(k1sel + ' textarea', (el, width) => el.getBoundingClientRect().width === width, draftFieldWidth) &&
@@ -367,6 +390,7 @@ try {
   }
   await frame.$eval(k1sel + ' .save', button => button.click());
   await frame.waitForFunction(sel => document.querySelector(sel + ' .st')?.textContent === 'Saved', { timeout: 8000 }, k1sel);
+  check('a clean row does not expose the draft comparison',!hasSavedPreview || await frame.$eval(savedPreview,el=>el.hidden && !el.open));
   const uneditedSave = await vOf(k1.id, 'en');
   check('saving the visible value unchanged preserves its stored CRLF', uneditedSave.value === quotedTranslation);
 
@@ -749,6 +773,16 @@ try {
     await missingFrame.$eval(`${emptySourceRow} .source-value`, el => el.textContent === 'Saved source is empty.') &&
     await missingFrame.$eval(`${emptySourceRow} textarea`, el => el.value === ''));
   await page.screenshot({ path: join(SHOTS, 'frame-source-context.png') });
+  if (hasSavedPreview) {
+    for (const sel of [sourceRow,emptySourceRow]) await missingFrame.type(`${sel} textarea`,'Local draft');
+    check('draft comparison distinguishes a missing translation from a saved empty string',
+      await missingFrame.$eval(`${sourceRow} .saved-value`,el=>el.textContent==='No translation was loaded for this locale.') &&
+      await missingFrame.$eval(`${emptySourceRow} .saved-value`,el=>el.textContent==='Loaded translation is empty.'));
+    for (const sel of [sourceRow,emptySourceRow]) await missingFrame.$eval(`${sel} textarea`,el=>{
+      el.value=el.defaultValue; el.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+  }
+
   const sourceToggle = '#toggle-visible-sources';
   const hasSourceToggle = !!await missingFrame.$(sourceToggle);
   check('visible source previews have a bulk collapse control only after unlock',hasSourceToggle && lockedSourceToggleHidden);

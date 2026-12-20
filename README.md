@@ -4909,6 +4909,9 @@ They leave filters and text unchanged. If filters hide all drafts, clear them
 to reach the hidden drafts. If a focused navigation button becomes unavailable
 while a save finishes, focus returns to the active filter or search. **Discard draft**
 restores the last loaded or saved value for that row without writing anything.
+To review that value without replacing a draft, open **Loaded saved translation**
+on the row. It shows the frame's save baseline, not a new server read, and
+labels missing and saved empty translations separately.
 **Undo discard** restores the last discarded local draft in this frame; it
 is not a save and does not survive reloading the page.
 Choose **Only missing** to see keys with no saved translation in the edit

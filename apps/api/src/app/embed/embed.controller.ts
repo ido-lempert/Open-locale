@@ -81,7 +81,10 @@ li .source-preview{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:.25re
 li .source-preview summary{cursor:pointer;font-weight:600}
 li .source-preview:not([open]) :is(.source-value,.use-source){display:none}
 li .source-preview .use-source{margin-top:.25rem;font-size:.85rem}
-li .source-value{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+li .source-value,li .saved-value{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+li .saved-preview{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:.25rem .45rem;border-inline-start:2px solid #d1d5db;background:#f9fafb}
+li .saved-preview summary{cursor:pointer;font-weight:600}
+li .saved-preview:not([open]) .saved-value{display:none}
 li .row-footer{display:flex;flex-basis:100%;flex-wrap:wrap;align-items:center;gap:.35rem .6rem}
 li .row-footer:has(.st:empty):has(.discard[hidden]){display:none}
 li .st:empty{display:none}
@@ -441,6 +444,22 @@ const FRAME_JS = `(() => {
     row.querySelector('.discard').hidden = !canDiscard(row);
     const useSource = row.querySelector('.use-source');
     if (useSource) useSource.hidden = !canUseSource(row);
+    const preview = row.querySelector('.saved-preview');
+    if (!preview) return;
+    const input = row.querySelector('textarea');
+    const hidden = !Object.hasOwn(state.drafts, row.dataset.keyId);
+    if (hidden) {
+      if (document.hasFocus() && preview.contains(document.activeElement)) input.focus({ preventScroll: true });
+      preview.open = false;
+      preview.querySelector('.saved-value').textContent = '';
+    } else {
+      const value = preview.querySelector('.saved-value');
+      const missing = row.dataset.missing === 'true';
+      const message = missing ? 'No translation was loaded for this locale.' : input.defaultValue || 'Loaded translation is empty.';
+      if (value.textContent !== message) value.textContent = message;
+      value.classList.toggle('muted', missing || input.defaultValue === '');
+    }
+    preview.hidden = hidden;
   };
   const refreshUndoDiscard = () => {
     const panel = document.getElementById('discard-undo');
@@ -740,6 +759,14 @@ const FRAME_JS = `(() => {
         });
         preview.append(label, value, useSource);
         li.prepend(preview);
+      }
+      if (!disabled) {
+        const savedPreview = document.createElement('details');
+        savedPreview.className = 'saved-preview';
+        savedPreview.hidden = true;
+        savedPreview.innerHTML = '<summary>Loaded saved translation</summary><div class="saved-value" dir="auto"></div>';
+        savedPreview.querySelector('.saved-value').lang = state.editLocale;
+        li.appendChild(savedPreview);
       }
       const input = li.querySelector('textarea');
       const save = li.querySelector('.save');
