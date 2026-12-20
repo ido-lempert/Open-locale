@@ -434,18 +434,33 @@ try {
       window.__handle = OpenLocaleEmbed.init({ iframe, clickRoot: area });
     });
     await page.waitForFunction(() => window.__handle.isReady(), { timeout: 8000 });
-    let scopedReads = 0;
-    const watchScope = req => { if (req.url() === API + '/projects/' + pid) scopedReads++; };
-    page.on('request', watchScope);
-    await page.evaluate(() => { window.__embedEvents.length = 0; });
-    await page.click('span[data-ol-key]');
-    await page.waitForNetworkIdle({ idleTime: 450 });
-    check('a host click root does not forward annotated clicks outside its scope',scopedReads === 0 &&
-      await page.evaluate(() => !window.__embedEvents.some(e => e.type === 'ol:highlighted')));
+    const scopedFrame = page.frames().find(f => f.url().includes(`/embed/projects/${pid}`));
+    await scopedFrame.evaluate(hostOrigin => {
+      window.__testHighlightCount = 0;
+      window.addEventListener('message', event => {
+        if (event.origin !== hostOrigin || event.source !== window.parent) return;
+        if (event.data?.source === 'open-locale-host' && event.data.type === 'ol:highlight') window.__testHighlightCount++;
+        if (event.data?.source === 'test-click-barrier') window.__testClickBarrier = event.data.serial;
+      });
+    }, HOST1);
+    let clickSerial = 0;
+    const highlightPostsForClick = async selector => {
+      await scopedFrame.evaluate(() => { window.__testHighlightCount = 0; });
+      await page.evaluate(() => { window.__embedEvents.length = 0; });
+      await page.click(selector);
+      // This test-only marker follows the click on the same host-to-frame
+      // message queue, without waiting for unrelated requests to settle.
+      await page.$eval('#ol', (iframe, serial) => {
+        iframe.contentWindow.postMessage({ source: 'test-click-barrier', serial }, new URL(iframe.src).origin);
+      }, ++clickSerial);
+      await scopedFrame.waitForFunction(serial => window.__testClickBarrier === serial, { timeout: 8000 }, clickSerial);
+      return scopedFrame.evaluate(() => window.__testHighlightCount);
+    };
+    check('a host click root does not forward annotated clicks outside its scope',
+      await highlightPostsForClick('span[data-ol-key]') === 0);
     await page.focus('#scoped-text');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.__embedEvents.some(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle' && e.found), { timeout: 8000 });
-    const scopedFrame = page.frames().find(f => f.url().includes(`/embed/projects/${pid}`));
     check('a scoped annotated button locates its key once and keeps host keyboard focus',
       await scopedFrame.$eval('li.hl code',el => el.textContent === 'hero.subtitle') &&
       await page.$eval('#scoped-text',el => document.activeElement === el &&
@@ -457,17 +472,11 @@ try {
       window.__handle = OpenLocaleEmbed.init({ iframe, clickRoot: false });
     });
     await page.waitForFunction(() => window.__handle.isReady(), { timeout: 8000 });
-    await page.evaluate(() => { window.__embedEvents.length = 0; });
-    const beforeManual = scopedReads;
-    await page.click('#scoped-text');
-    await page.waitForNetworkIdle({ idleTime: 450 });
-    check('manual-only mode does not forward any annotated click',scopedReads === beforeManual &&
-      await page.evaluate(() => !window.__embedEvents.some(e => e.type === 'ol:highlighted')));
+    check('manual-only mode does not forward any annotated click', await highlightPostsForClick('#scoped-text') === 0);
     await page.click('#locate-subtitle');
     await page.waitForFunction(() => window.__embedEvents.some(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle' && e.found), { timeout: 8000 });
     check('manual-only mode keeps highlightKey and the normal acknowledgement',await page.evaluate(() =>
       window.__locateSent === true && window.__embedEvents.filter(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle').length === 1));
-    page.off('request', watchScope);
   }
 
   // Real replies from two editor frames on one page should reach the right host controls.
