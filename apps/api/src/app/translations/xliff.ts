@@ -3,10 +3,11 @@
 // No inline markup (<g>, <x/>, <mrk>, <bpt>/<ept>), no <alt-trans> or
 // <seg-source>: those constructs are rejected, never silently dropped. CDATA
 // in direct source and target elements is plain text, not inline markup.
+// Direct plain notes are accepted as annotation metadata and not imported.
 // Units without a <target> are untranslated and skipped (not rejected):
 // importing a source-only file must not wipe stored values.
 
-import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute } from './xml-entities';
+import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute, hasUnresolvableEntity } from './xml-entities';
 import { escapeXmlCdata } from './xml-cdata';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
@@ -39,9 +40,26 @@ const GROUP_BOUNDARY = /<\/?group(?=[ \t\r\n/>]|$)/;
 const MAX_GROUP_DEPTH = 100;
 const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
 const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier']);
+const NOTE_ATTRIBUTES = new Set(['xml:lang', 'from', 'priority', 'annotates']);
+const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)/g;
 
 // Unsupported constructs that must never be dropped silently.
-const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|x|bpt|ept|ph|it|sub|prop|note|context-group|count-group)\b/;
+const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|x|bpt|ept|ph|it|sub|prop|context-group|count-group)\b|<note[-.:]/;
+
+// Accept only complete, direct, plain-text notes. A note is annotation
+// metadata, never a source, translation, or instruction for the importer.
+function hasValidUnitNotes(body: string): boolean {
+  const boundaries = trackXmlRecordBoundaries(body, 'note');
+  if (boundaries.allConsumed()) return true;
+  if (!hasDirectXmlRecords(body, 'note')) return false;
+  for (const note of body.matchAll(NOTE_RE)) {
+    const value = note[2];
+    const attrs = readXmlAttributes(note[1], NOTE_ATTRIBUTES);
+    if (!attrs || (value !== undefined && (value.includes(']]>') || hasUnresolvableEntity(value)))) return false;
+    boundaries.consume(value !== undefined);
+  }
+  return boundaries.allConsumed();
+}
 
 // A legacy unit list may omit wrappers. When present, a wrapper must be
 // unique and complete and may not leave translation units outside it.
@@ -205,7 +223,8 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       const key = xmlUnescape(id);
       if (seen.has(key)) { rejected++; continue; }
       seen.add(key);
-      if (UNSUPPORTED_UNIT_RE.test(body) || !trackXmlRecordBoundaries(body, 'trans-unit').allConsumed()) { rejected++; continue; }
+      if (UNSUPPORTED_UNIT_RE.test(body) || !trackXmlRecordBoundaries(body, 'trans-unit').allConsumed() ||
+          !hasValidUnitNotes(body)) { rejected++; continue; }
       // Both <source/> and <source></source> are present, empty XML elements.
       if (readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true) == null) { rejected++; continue; }
       const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);

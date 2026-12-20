@@ -32,6 +32,28 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('reads only source and target from units with plain translator notes', () => {
+    const text = '<xliff><file target-language="fr"><body>' +
+      '<trans-unit id="k"><source>Source</source><target>  Bonjour  </target>' +
+      '<note from="Translator &amp; reviewer" priority="2" xml:lang="en" annotates="target">Context &lt;title&gt; &#x2713;</note><note/>' +
+      '</trans-unit><trans-unit id="missing"><source>s</source><note>Not a target</note></trans-unit>' +
+      '<trans-unit id="protected" translate="no"><source>s</source><target>Ignore</target><note>Also ignored</note></trans-unit>' +
+      '</body></file></xliff>';
+    expect(parseXliff(text, 'fr')).toEqual({rows:[['k','  Bonjour  ']], rejected:0, skipped:1, nonTranslatableSkipped:1});
+  });
+
+  it('rejects unsupported content, attributes, or structure in notes instead of dropping it', () => {
+    for (const note of [
+      '<note><b>Formatting</b></note>', '<note>Not &defined;</note>', '<note from="a" from="b"/>',
+      '<note xmlns="urn:other">Other dialect</note>', '<note>Unclosed', '</note>', '<note:annotation>Unsupported</note:annotation>',
+      '<metadata><note>Not a direct note</note></metadata>', '<note><target>Not a translation</target></note>',
+      '<note>Invalid ]]&gt; is literal, but ]]> is not XML text</note>',
+    ]) {
+      const doc = `<xliff><trans-unit id="k"><source>s</source><target>Do not write</target>${note}</trans-unit></xliff>`;
+      expect(parseXliff(doc)).toEqual({rows:[], rejected:1, skipped:0});
+    }
+  });
+
   it('does not write units marked translate=no and counts them apart from missing targets', () => {
     const unit = (id: string, flag: string, target = '') => `<trans-unit id="${id}" ${flag}><source>s</source>${target}</trans-unit>`;
     const target = '<target>T</target>';

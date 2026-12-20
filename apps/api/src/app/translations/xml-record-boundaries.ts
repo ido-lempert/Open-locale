@@ -1,6 +1,6 @@
 // Flat lexical readers must account for every record boundary after callers
 // remove comments. The extraction regex alone can skip a broken record.
-export function trackXmlRecordBoundaries(text: string, name: 'trans-unit' | 'data' | 'string' | 'plurals' | 'file' | 'body') {
+export function trackXmlRecordBoundaries(text: string, name: 'trans-unit' | 'data' | 'string' | 'plurals' | 'file' | 'body' | 'note') {
   const pattern = new RegExp(String.raw`<(\/?)${name}(?=[ \t\r\n/>]|$)`, 'g');
   let starts = 0;
   let ends = 0;

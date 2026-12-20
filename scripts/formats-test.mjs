@@ -1770,6 +1770,27 @@ try {
   check('XLIFF rejects duplicate decoded ids across file sections before changing translations',
     duplicateRejected.status===400&&JSON.stringify(afterDuplicateMulti)===JSON.stringify(multiStored));
 
+  const noteUnit = '<trans-unit id="note.title"><source>Source</source><target>Translated &amp; saved</target>' +
+    '<note from="Reviewer" priority="2" annotates="target">Context &lt;title&gt;</note><note/></trans-unit>';
+  const noteFile = unit => ({xliff:`<xliff version="1.2"><file target-language="en"><body>${unit}</body></file></xliff>`});
+  const noteDryRun = await call(`${xliffCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:noteFile(noteUnit)});
+  const noteBeforeWrite = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  const noteWrite = await call(`${xliffCommentBase}/import/en`,{token:at,method:'POST',body:noteFile(noteUnit)});
+  const noteStored = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  const noteExport = await (await fetch(`${API}${xliffCommentBase}/export/en/xliff`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('XLIFF accepts plain notes without storing them or counting them as translations',
+    [noteDryRun,noteWrite].every(r=>r.status===201&&r.json?.translationsUpserted===1) &&
+    !Object.hasOwn(noteBeforeWrite,'note.title')&&noteStored['note.title']==='Translated & saved'&&
+    noteExport.includes('<target>Translated &amp; saved</target>')&&!noteExport.includes('Context &lt;title&gt;'));
+  const malformedNote = '<trans-unit id="note.invalid"><source>s</source><target>Do not save</target><note><b>Markup</b></note></trans-unit>';
+  const noteRuns = (await call(`${xliffCommentBase}/imports`,{token:at})).json;
+  const notesRejected = await call(`${xliffCommentBase}/import/en`,{token:at,method:'POST',
+    body:noteFile(noteUnit.replace('Translated &amp; saved','Do not overwrite')+malformedNote)});
+  const afterNotesRejected = (await call(`${xliffCommentBase}/export/en?flat=true`,{token:at})).json;
+  const noteRunsAfter = (await call(`${xliffCommentBase}/imports`,{token:at})).json;
+  check('XLIFF malformed notes reject the import without a partial write or import receipt',notesRejected.status===400 &&
+    JSON.stringify(afterNotesRejected)===JSON.stringify(noteStored)&&JSON.stringify(noteRunsAfter)===JSON.stringify(noteRuns));
+
   const xliffDtdBefore = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   for (const [label, declaration] of [['doctype', '<!DOCTYPE xliff>'], ['entity', '<!ENTITY custom "value">'], ['lowercase', '<!doctype xliff>']]) {
     const xliffDtd = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: declaration + '<xliff><trans-unit id="valid"><source>safe</source><target>safe</target></trans-unit></xliff>' } });

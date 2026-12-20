@@ -309,9 +309,11 @@ contain multiple direct `<file>` sections when they target the same locale and
 unit IDs are unique across the document. Import still targets one locale at a time.
 Plain XLIFF groups inside `<body>` can set a default `translate` value for
 child groups and units. Group IDs do not become prefixes and the grouping
-itself is not kept on export. The editor and CLI accept UTF-8 and BOM-marked
-UTF-16 XLIFF files in either byte order. Store-only XLIFF ZIP imports accept
-the same encodings for `.xlf` locale entries. RESX `.resx` files accept the same
+itself is not kept on export. Direct, plain-text notes in translation units
+are accepted as annotation metadata. Import uses the translation text only;
+notes are not stored or included in later exports. The editor and CLI accept
+UTF-8 and BOM-marked UTF-16 XLIFF files in either byte order. Store-only XLIFF
+ZIP imports accept the same encodings for `.xlf` locale entries. RESX `.resx` files accept the same
 encodings in the editor, CLI and store-only locale ZIPs. Android XML `.xml`
 imports accept the same encodings for supported strings and plurals. Exports
 for these formats still use UTF-8.
@@ -4685,9 +4687,9 @@ original whitespace rather than normalizing it.
 XLIFF imports reject explicitly declared versions or default namespaces outside
 XLIFF 1.2, including XLIFF 2.x. A compatible file without version metadata still
 works; a declared 2.x file no longer looks like a successful empty import.
-An XLIFF import accepts at most one active `<file>` section. Split multi-file
-XLIFF before importing; one upload targets one Open-locale locale, and the
-importer does not merge translations across file sections.
+An XLIFF 1.2 import can read multiple direct `<file>` sections when their
+locale declarations agree with the selected Open-locale locale. Unit IDs
+must be unique across those sections. Split files that target different locales.
 
 RESX imports accept flat string resources directly under `<root>`. A
 `<data>` element inside another wrapper rejects the file instead of importing
