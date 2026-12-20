@@ -70,11 +70,12 @@ ul{list-style:none;padding:0;margin:0}
 .key-filter button[aria-pressed=true]{border-color:#1d4ed8;background:#dbeafe}
 .draft-nav{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .6rem;margin:.5rem 0}
 .draft-nav[hidden]{display:none}
+#draft-nav-status{min-width:0;max-width:100%;overflow-wrap:anywhere}
 
 li[hidden]{display:none}
 li{display:flex;gap:.5rem;padding:.35rem .4rem;border-radius:6px;align-items:center;flex-wrap:wrap}
 li.hl{background:#fef3c7;outline:2px solid #f59e0b}
-li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;min-width:9rem}
+li code{background:#f3f4f6;border-radius:4px;padding:.1rem .3rem;box-sizing:border-box;min-width:min(9.6rem,100%);max-width:100%;overflow-wrap:anywhere}
 li textarea{flex:1;min-width:min(10rem,100%);box-sizing:border-box;padding:.3rem .45rem;font:inherit;border:1px solid #d1d5db;border-radius:6px;resize:vertical}
 li button{padding:.3rem .6rem;font:inherit}
 li .source-preview{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:.25rem .45rem;border-inline-start:2px solid #d1d5db;background:#f9fafb}

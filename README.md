@@ -4914,7 +4914,8 @@ available while a removed locale pauses editing, but not if access to the
 project or host has been withdrawn. Choose `Only unsaved` to narrow the list to
 the drafts in this frame. **Previous draft** and **Next draft** move focus
 between visible unsaved translations in editor order and wrap at either end.
-They leave filters and text unchanged. If filters hide all drafts, clear them
+Long key names wrap in the list and draft navigation so the full name remains
+readable in narrow frames. Navigation leaves filters and text unchanged. If filters hide all drafts, clear them
 to reach the hidden drafts. If a focused navigation button becomes unavailable
 while a save finishes, focus returns to the active filter or search. **Discard draft**
 restores the last loaded or saved value for that row without writing anything.

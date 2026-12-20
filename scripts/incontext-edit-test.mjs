@@ -1457,6 +1457,37 @@ try {
     await navFocusFrame.$eval('#draft-nav',el=>el.hidden) &&
     await navFocusFrame.$eval('#missing-filter',el=>document.activeElement===el));
 
+  // A long ID with no line-break opportunities must not push controls offscreen.
+  const longKeyName = 'checkout.selectedDeliveryWindowForOversizedSubscriptionRenewalBeforeTheNextLocalBusinessDayCloses';
+  const longKey = await call(`/projects/${shortcutProject}/keys`,{jwt,method:'POST',body:{name:longKeyName}});
+  if (longKey.status!==201 || !longKey.json?.id) throw new Error(`Long-key fixture could not create a key (${longKey.status})`);
+  const longRow = `li[data-key-id="${longKey.json.id}"]`;
+  await page.setViewport({width:360,height:800});
+  await page.goto(`${HOST1}/?pid=${shortcutProject}&fq=${encodeURIComponent('?locale=he')}`,{waitUntil:'networkidle0'});
+  const longHost=await page.$('#ol');
+  await longHost.evaluate(el=>{el.width='320';el.height='720';});
+  const longFrame = page.frames().find(f=>f.url().includes(`/embed/projects/${shortcutProject}`));
+  await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+  await longFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
+  await longFrame.$eval('#key-filter',element=>{
+    element.value='deliverywindow'; element.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  check('a long key wraps in the narrow frame without truncating the name or pushing editing controls offscreen',
+    await longFrame.$eval(longRow,(row,name)=>{
+      const key=row.querySelector('code');
+      return !row.hidden && key.textContent===name && key.getBoundingClientRect().height > 25 &&
+        [...row.querySelectorAll('code,textarea,.save')].every(el=>el.getBoundingClientRect().right<=document.documentElement.clientWidth) &&
+        document.documentElement.scrollWidth===document.documentElement.clientWidth;
+    },longKeyName));
+  await longFrame.type(`${longRow} textarea`,'Deliver by the next business day');
+  check('draft navigation wraps its full long key label inside the frame',await longFrame.$eval('#draft-nav-status',(status,name)=>
+    status.textContent===`Draft 1 of 1: ${name}` && status.scrollWidth===status.clientWidth &&
+    status.getBoundingClientRect().right<=document.documentElement.clientWidth,longKeyName));
+  await longHost.screenshot({path:join(SHOTS,'frame-long-key-narrow.png')});
+  await page.setViewport({width:1100,height:800});
+  await longHost.evaluate(el=>{el.width='560';});
+  await longHost.screenshot({path:join(SHOTS,'frame-long-key-desktop.png')});
+
   // ---- Part D: denied host (origin not on the allowlist) ----
   const HOST2 = 'http://127.0.0.1:4902';
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
