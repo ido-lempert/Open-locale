@@ -4975,7 +4975,8 @@ between visible, editable drafts in editor order and wrap at either end.
 When some visible drafts are read-only, the navigation status counts them
 separately. They stay in the list and are included in local draft copies.
 If filters hide any drafts, **Show all drafts** clears the search and Only
-missing filter, then turns on Only unsaved without changing any draft text.
+missing filter, then turns on Only unsaved without changing any draft text. It
+also works for read-only drafts when the editing locale has been removed.
 Long key names wrap in the list and draft navigation so the full name remains
 readable in narrow frames. Navigation leaves filters and text unchanged. If filters hide all drafts, clear them
 to reach the hidden drafts. If a focused navigation button becomes unavailable

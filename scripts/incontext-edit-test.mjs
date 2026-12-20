@@ -738,6 +738,20 @@ try {
   check('removed locale no longer reports an editable frame to the host',
     await page.evaluate(() => window.__received.filter(r => r.data?.type === 'ol:pong').length) === repliesBefore);
   if (localePaused) {
+    await localeFrame.type('#key-filter', 'does-not-match');
+    const canRevealPaused = await localeFrame.$('#show-all-drafts:not([hidden])');
+    if (canRevealPaused) {
+      await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-paused-draft-hidden.png')});
+      await canRevealPaused.click();
+    }
+    check('show all drafts reveals a read-only draft while its locale stays paused', !!canRevealPaused && localePuts.length===0 &&
+      await localeFrame.$eval('li[data-key-id]',row=>!row.hidden && row.querySelector('textarea').readOnly &&
+        row.querySelector('textarea').value==='Unsaved locale draft' && row.querySelector('.save').disabled) &&
+      await localeFrame.$eval('#draft-filter',button=>document.activeElement===button && button.getAttribute('aria-pressed')==='true') &&
+      await localeFrame.$eval('#draft-nav-status',el=>el.textContent==='Visible drafts are read-only.') &&
+      !await localeFrame.$('#next-draft') && await page.evaluate(()=>!window.__localeAvailabilityHandle.isReady()));
+    if (canRevealPaused) await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-paused-draft-revealed.png')});
+    await localeFrame.click('#clear-filters');
     await localeFrame.focus('textarea');
     await page.keyboard.down('Control');
     await page.keyboard.press('A');

@@ -425,7 +425,7 @@ const FRAME_JS = `(() => {
     reveal.hidden = hiddenCount === 0;
     for (const button of stepButtons) button.disabled = fields.length === 0;
     const selected = fields.findIndex(field => field.closest('li').dataset.keyId === state.lastTargetFocus);
-    const visiblePausedDraft = !fields.length && rows.some(row => state.pausedKeys.has(row.dataset.keyId));
+    const visiblePausedDraft = !fields.length && rows.some(row => row.querySelector('textarea').readOnly);
     const shownText = nav.hidden ? '' : fields.length === 0 ?
       (visiblePausedDraft ? 'Visible drafts are read-only.' : 'No unsaved drafts match the filters.') : selected === -1 ?
       fields.length + (fields.length === 1 ? ' visible draft.' : ' visible drafts.') :
@@ -802,8 +802,9 @@ const FRAME_JS = `(() => {
         '<button id="clear-filters" type="button" hidden>Clear filters</button>' +
         '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
       (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="toggle-visible-sources">Collapse visible sources</button></div>' : '') +
-      (!disabled && state.keys.length ? '<div class="draft-nav" id="draft-nav" role="group" aria-label="Visible draft navigation" hidden>' +
-        '<button type="button" id="previous-draft">Previous draft</button><button type="button" id="next-draft">Next draft</button>' +
+      (canPrepareDraftCopy() && state.keys.length ? '<div class="draft-nav" id="draft-nav" role="group" aria-label="' +
+        (localePaused ? 'Read-only draft recovery' : 'Visible draft navigation') + '" hidden>' +
+        (localePaused ? '' : '<button type="button" id="previous-draft">Previous draft</button><button type="button" id="next-draft">Next draft</button>') +
         '<button type="button" id="show-all-drafts" hidden>Show all drafts</button>' +
         '<span class="muted" id="draft-nav-status" role="status"></span></div>' : '') +
       (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
@@ -828,7 +829,7 @@ const FRAME_JS = `(() => {
     document.getElementById('next-draft')?.addEventListener('click', () => moveToDraft(1));
     const revealDrafts = document.getElementById('show-all-drafts');
     revealDrafts?.addEventListener('click', () => {
-      if (!revealDrafts.isConnected || revealDrafts.hidden || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+      if (!revealDrafts.isConnected || revealDrafts.hidden || !canPrepareDraftCopy()) return;
       state.keyFilter = '';
       state.missingOnly = false;
       state.draftsOnly = true;
