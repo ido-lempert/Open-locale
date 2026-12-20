@@ -1207,6 +1207,85 @@ try {
     check('a withdrawn host does not get a draft-copy control or snapshot',!await copyFrame.$('#prepare-draft-copy') && !await copyFrame.$('#draft-copy-text'));
   }
 
+  const shortcutProject = (await call('/projects',{jwt,method:'POST',body:{name:'Keyboard save demo',slug:`shortcut-${Date.now()}`,baseLocale:'en',locales:['en','he']}})).json.id;
+  const shortcutKey = (await call(`/projects/${shortcutProject}/keys`,{jwt,method:'POST',body:{name:'menu.greeting'}})).json.id;
+  await call(`/projects/${shortcutProject}`,{jwt,method:'PATCH',body:{embedOrigins:[HOST1]}});
+  await page.goto(`${HOST1}/?pid=${shortcutProject}&fq=${encodeURIComponent('?locale=he')}`,{waitUntil:'networkidle0'});
+  const shortcutFrame = page.frames().find(f=>f.url().includes(`/embed/projects/${shortcutProject}`));
+  const shortcutRow = `li[data-key-id="${shortcutKey}"]`;
+  const shortcutInput = `${shortcutRow} textarea`;
+  const pressSave = async modifier=>{
+    await page.keyboard.down(modifier);
+    await page.keyboard.press('Enter');
+    await page.keyboard.up(modifier);
+  };
+  await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+  await shortcutFrame.waitForFunction(sel=>!!document.querySelector(sel+' .save') && !document.querySelector(sel+' .save').disabled,{timeout:8000},shortcutRow);
+  const keyHint = await shortcutFrame.$('#edit-shortcut');
+  check('in-context editing announces the focused translation keyboard shortcut',!!keyHint &&
+    await shortcutFrame.$eval(shortcutInput,el=>el.getAttribute('aria-describedby')?.includes('edit-shortcut')) &&
+    await shortcutFrame.$eval(`${shortcutRow} .save`,el=>el.getAttribute('aria-keyshortcuts')==='Control+Enter Meta+Enter'));
+  if(keyHint) {
+    let shortcutWrites=0;
+    const shortcutUrl=`${API}/projects/${shortcutProject}/keys/${shortcutKey}/translations`;
+    const noteShortcutWrite = req=>{if(req.method()==='PUT' && req.url()===shortcutUrl) shortcutWrites++;};
+    page.on('request',noteShortcutWrite);
+    await shortcutFrame.focus(shortcutInput);
+    await pressSave('Control');
+    await shortcutFrame.type(shortcutInput,'First line');
+    await page.keyboard.press('Enter');
+    await shortcutFrame.type(shortcutInput,'Second line');
+    for (const [isComposing,repeat,shiftKey,altKey] of [[true,false,false,false],[false,true,false,false],[false,false,true,false],[false,false,false,true]]) {
+      await shortcutFrame.$eval(shortcutInput,(el,fields)=>el.dispatchEvent(new KeyboardEvent('keydown',{
+        key:'Enter',ctrlKey:true,cancelable:true,bubbles:true,isComposing:fields[0],repeat:fields[1],shiftKey:fields[2],altKey:fields[3],
+      })),[isComposing,repeat,shiftKey,altKey]);
+    }
+    await page.waitForNetworkIdle({idleTime:400});
+    check('plain Enter inserts a newline and clean rows, composition, repeats and other chords do not save',shortcutWrites===0 &&
+      await shortcutFrame.$eval(shortcutInput,el=>el.value==='First line\nSecond line'));
+    let heldShortcut;
+    const holdShortcut = req=>{
+      if(!heldShortcut && req.method()==='PUT' && req.url()===shortcutUrl){heldShortcut=req;return;}
+      req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request',holdShortcut);
+    await pressSave('Control');
+    for(let n=0;n<60&&!heldShortcut;n++)await new Promise(r=>setTimeout(r,25));
+    if(!heldShortcut)throw new Error('Keyboard save did not start');
+    await pressSave('Meta');
+    await heldShortcut.continue();
+    await shortcutFrame.waitForFunction(sel=>document.querySelector(sel+' .st')?.textContent==='Saved',{timeout:8000},shortcutRow);
+    page.off('request',holdShortcut);
+    await page.setRequestInterception(false);
+    const readShortcut = async ()=>(await call(`/projects/${shortcutProject}/keys`,{jwt})).json.find(k=>k.id===shortcutKey)?.translations.find(t=>t.localeCode==='he');
+    check('Ctrl+Enter saves one focused draft, while a second chord during the save does not replay it',shortcutWrites===1 &&
+      (await readShortcut())?.value==='First line\nSecond line' && await shortcutFrame.$eval(shortcutInput,el=>document.activeElement===el));
+    const shortcutHost=await page.$('#ol');
+    await shortcutHost.screenshot({path:join(SHOTS,'frame-keyboard-save-desktop.png')});
+    await shortcutFrame.type(shortcutInput,' with more');
+    await pressSave('Meta');
+    await shortcutFrame.waitForFunction(sel=>document.querySelector(sel+' .st')?.textContent==='Saved',{timeout:8000},shortcutRow);
+    check('Command+Enter saves the edited translation using the same route',shortcutWrites===2 && (await readShortcut())?.value==='First line\nSecond line with more');
+    await call(`/projects/${shortcutProject}/keys/${shortcutKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:'A newer server value'}});
+    await shortcutFrame.type(shortcutInput,' and a local draft');
+    await pressSave('Control');
+    await shortcutFrame.waitForSelector(`${shortcutRow} .conflict`,{visible:true});
+    check('keyboard save announces a conflict, keeps the draft, and does not overwrite',shortcutWrites===3 &&
+      await shortcutFrame.$eval(`${shortcutRow} .conflict-title`,el=>document.activeElement===el) &&
+      await shortcutFrame.$eval(shortcutInput,el=>el.value.includes('a local draft')) && (await readShortcut())?.value==='A newer server value');
+    await shortcutFrame.focus(shortcutInput);
+    await pressSave('Meta');
+    await page.waitForNetworkIdle({idleTime:400});
+    check('a shortcut on an unresolved conflict does not retry or override the explicit choices',shortcutWrites===3 &&
+      !!await shortcutFrame.$(`${shortcutRow} .conflict`) && (await readShortcut())?.value==='A newer server value');
+    page.off('request',noteShortcutWrite);
+    await shortcutHost.evaluate(frame=>{frame.width='360';frame.height='700';});
+    await page.setViewport({width:390,height:760});
+    await shortcutHost.screenshot({path:join(SHOTS,'frame-keyboard-save-mobile.png')});
+    await page.setViewport({width:1100,height:800});
+  }
+
   // ---- Part D: denied host (origin not on the allowlist) ----
   const HOST2 = 'http://127.0.0.1:4902';
   await call(`/projects/${pidB}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });

@@ -445,6 +445,7 @@ const FRAME_JS = `(() => {
         '<span class="muted" id="key-filter-status" role="status"></span></div>' : '') +
       (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
         '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
+      (!disabled && state.keys.length ? '<p class="muted" id="edit-shortcut">Save a draft: Ctrl+Enter or Command+Enter in its translation field.</p>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const prepare = document.getElementById('prepare-draft-copy');
     if (prepare) prepare.addEventListener('click', () => {
@@ -663,6 +664,10 @@ const FRAME_JS = `(() => {
       const rowLabel = key.name + ' (' + state.editLocale + ')';
       input.setAttribute('aria-label', 'Translation for ' + rowLabel);
       save.setAttribute('aria-label', 'Save ' + rowLabel);
+      if (!disabled) {
+        input.setAttribute('aria-describedby', 'edit-shortcut');
+        save.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
+      }
       const discard = li.querySelector('.discard');
       discard.setAttribute('aria-label', 'Discard draft for ' + rowLabel);
       const status = li.querySelector('.st');
@@ -685,6 +690,13 @@ const FRAME_JS = `(() => {
         const label = changed ? 'Unsaved changes' : '';
         if (status.textContent !== label) status.textContent = label;
         status.className = 'muted st';
+      });
+      input.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.isComposing || event.key !== 'Enter' ||
+            event.ctrlKey === event.metaKey || event.altKey || event.shiftKey || input.disabled || input.readOnly) return;
+        event.preventDefault();
+        if (event.repeat || li.hidden || save.disabled || readTranslationValue(input) === input.defaultValue || li.querySelector('.conflict')) return;
+        void saveRow(li, undefined, input);
       });
       discard.addEventListener('click', () => {
         if (!canDiscard(li)) return;
@@ -736,7 +748,7 @@ const FRAME_JS = `(() => {
       if (!state.draftsOnly && !state.missingOnly) filterKeys();
     }
   };
-  const saveRow = async (li, forceIdentity) => {
+  const saveRow = async (li, forceIdentity, keyboardField) => {
     if (state.withdrawn || !li.isConnected) return;
     if (isEmbedded && !state.parentOrigin) return; // locked: no handshake yet
     const keyId = li.getAttribute('data-key-id');
@@ -842,10 +854,11 @@ const FRAME_JS = `(() => {
         // again before any write is attempted.
         box.querySelector('.overwrite').addEventListener('click', () => { saveRow(li, { version: currentVersion || 0, rowId: currentRowId || null }); });
         li.appendChild(box);
-        // Disabling a focused Save can leave focus on the body. Announce the
-        // result at the row, but never take focus back from another control.
-        if (saveHadFocus && li.isConnected && !li.hidden && !state.withdrawn && document.hasFocus() &&
-            (document.activeElement === document.body || document.activeElement === saveButton)) {
+        // Announce the conflict to the editor who triggered the save, unless
+        // they moved to another control or typed something newer in the field.
+        const focusWasOnSave = saveHadFocus && (document.activeElement === document.body || document.activeElement === saveButton);
+        const focusStayedOnDraft = keyboardField && keyboardField === document.activeElement && readTranslationValue(input) === value;
+        if (li.isConnected && !li.hidden && !state.withdrawn && document.hasFocus() && (focusWasOnSave || focusStayedOnDraft)) {
           box.querySelector('.conflict-title').focus();
         }
       } else if (e.status === 403) {

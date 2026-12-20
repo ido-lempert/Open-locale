@@ -4852,6 +4852,10 @@ was focused and you have not moved elsewhere, focus goes to the conflict
 summary and Tab reaches the first choice. **Use latest**
 replaces the local draft with the server version without saving. If the row
 stays visible, activating it from the keyboard returns focus to the target.
+While a translation field is focused, **Ctrl+Enter** or **Command+Enter** saves
+that draft across the same checks as the Save button. Plain Enter still inserts
+a line break. The shortcut does not save during text composition, retry a
+pending save, or resolve a conflict for you.
 
 The in-context frame can filter the current branch by key name or the loaded,
 saved translation for the edit locale. When editing another locale, search

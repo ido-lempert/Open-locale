@@ -1,0 +1,7 @@
+# 1197: Save a focused in-context draft by keyboard
+
+- Developer: Handle exactly Ctrl+Enter or Command+Enter on an editable translation field. Reuse the row Save handler for a dirty row, keep plain Enter for multiline text, and ignore composition and repeat events.
+- Product: Save the focused draft without leaving its field. The shortcut is not a retry or an overwrite action and cannot resolve an existing conflict. It does not save other rows or run from the host page.
+- Designer: Add a visible hint, describe fields with it, and expose the chords on the matching Save buttons. Keep focus in the field after success. On conflict, focus the summary only if the editor still has the field focused and has not entered newer text. Inspected 560px and 360px frame captures.
+- Security: Route the shortcut through the existing membership, host, locale and saved-version checks. Skip no-op drafts, pending writes, and rows with unresolved conflicts. No changes to public endpoints, permissions or host protocol.
+- QA/integration: Uncached API build, 146 Chrome/PostgreSQL editor checks, 51 embed boundary checks and five docs checks passed. Both chords, newline preservation, IME/repeats, one-write behavior and conflict protection are covered. Removing the shortcut's conflict focus handoff failed exactly the targeted test; restored and reran green. Coverage row 26 remains partial. No workers or Compose change.
