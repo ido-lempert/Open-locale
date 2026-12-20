@@ -1148,14 +1148,37 @@ try {
     await copyHost.screenshot({path:join(SHOTS,'frame-draft-copy-desktop.png')});
     await changeDraft(targetSearchRow,'Newer draft text');
     check('changing a draft does not silently change the prepared copy',await copyFrame.$eval('#draft-copy-text',(el,original)=>el.value===original,snapshot.value));
+    const copyWarning = ()=>copyFrame.evaluate(()=>document.querySelector('#draft-copy-status')?.textContent.trim() ?? '');
+    check('an edited draft marks the unchanged recovery copy as out of date',
+      (await copyWarning()).includes('This copy is out of date') && copyRequests===0 &&
+      await copyFrame.$eval('#draft-copy-text',el=>el.getAttribute('aria-describedby')?.includes('draft-copy-status')));
+    await page.setViewport({width:390,height:760});
+    await copyHost.evaluate(frame=>{frame.width='360';});
+    await copyFrame.focus('#draft-copy-text');
+    await copyHost.screenshot({path:join(SHOTS,'frame-draft-copy-outdated-mobile.png')});
+    await page.setViewport({width:1100,height:800});
+    await copyHost.evaluate(frame=>{frame.width='560';});
+    await changeDraft(targetSearchRow,draftText);
+    check('restoring the exact captured draft values clears the outdated warning',await copyWarning()==='' &&
+      await copyFrame.$eval('#draft-copy-text',(el,original)=>el.value===original,snapshot.value));
+    await changeDraft(targetSearchRow,'Newer draft text');
     await copyFrame.click('#prepare-draft-copy');
     check('preparing again captures the latest draft without a request',copyRequests===0 &&
-      await copyFrame.$eval('#draft-copy-text',el=>JSON.parse(el.value).drafts.some(d=>d.text==='Newer draft text')));
+      await copyWarning()==='' && await copyFrame.$eval('#draft-copy-text',el=>JSON.parse(el.value).drafts.some(d=>d.text==='Newer draft text')));
     await page.setViewport({width:390,height:760});
     await copyHost.evaluate(frame=>{frame.width='360';});
     await copyHost.screenshot({path:join(SHOTS,'frame-draft-copy-mobile.png')});
     await page.setViewport({width:1100,height:800});
     await copyHost.evaluate(frame=>{frame.width='560';});
+    await changeDraft(copySubtitle,'Saved subtitle to clear');
+    await changeDraft(targetSearchRow,'Fresh server text');
+    check('the open copy stays available but explains when no unsaved drafts remain',
+      (await copyWarning()).includes('No unsaved drafts remain') && copyRequests===0 &&
+      await copyFrame.$eval('#prepare-draft-copy',el=>el.disabled) &&
+      await copyFrame.$eval('#draft-copy-text',el=>JSON.parse(el.value).drafts.length===2));
+    await copyHost.screenshot({path:join(SHOTS,'frame-draft-copy-all-resolved-desktop.png')});
+    await changeDraft(copySubtitle,'');
+    await changeDraft(targetSearchRow,'Newer draft text');
     await copyFrame.click('#close-draft-copy');
     check('closing a recovery copy removes the snapshot but leaves the drafts and restores button focus',copyRequests===0 &&
       !await copyFrame.$('#draft-copy-text') && await copyFrame.$eval('#prepare-draft-copy',el=>document.activeElement===el) &&

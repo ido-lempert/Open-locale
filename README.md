@@ -4894,8 +4894,10 @@ Destroy and re-initialize the handle when changing the frame's destination.
 The in-context frame also shows the number of unsaved keys. Use **Prepare draft
 copy** to select a local text snapshot of all unsaved translations in the frame,
 including rows hidden by filters. Copy it manually before leaving. It includes
-the branch and edit locale, sends nothing, and is not an import file. Prepare
-again after changing a draft. A pending save can still finish. The copy remains
+the branch and edit locale, sends nothing, and is not an import file. If drafts
+change after you prepare the copy, it warns that the copy is out of date without
+changing the text you can copy. Prepare it again for the current drafts. A
+pending save can still finish. The copy remains
 available while a removed locale pauses editing, but not if access to the
 project or host has been withdrawn. Choose `Only unsaved` to narrow the list to
 the drafts in this frame. **Previous draft** and **Next draft** move focus

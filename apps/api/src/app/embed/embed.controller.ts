@@ -97,6 +97,7 @@ form{display:flex;flex-direction:column;gap:.6rem;max-width:260px;margin-top:.5r
 .draft-copy-panel{margin:.35rem 0;padding:.45rem;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb}
 .draft-copy-panel label{display:block;font-weight:600}
 .draft-copy-panel p{margin:.25rem 0}
+.draft-copy-status:not(:empty){font-weight:600;color:#713f12}
 .draft-copy-panel textarea{display:block;box-sizing:border-box;width:100%;margin:.35rem 0;resize:vertical;font:inherit;font-family:monospace}
 
 input,button{font:inherit}
@@ -227,6 +228,7 @@ const FRAME_JS = `(() => {
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
   };
+  let preparedDraftValues = null;
   const esc = (s) => { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
   const api = async (path, opts = {}) => {
     const res = await fetch('/api' + path, {
@@ -401,6 +403,15 @@ const FRAME_JS = `(() => {
     if (prepare) {
       prepare.disabled = draftCount === 0;
       prepare.hidden = draftCount === 0 && document.getElementById('draft-copy-panel').hidden;
+      const status = document.getElementById('draft-copy-status');
+      if (status && preparedDraftValues) {
+        const changed = draftCount !== preparedDraftValues.size || [...preparedDraftValues].some(([id, text]) =>
+          !Object.hasOwn(state.drafts, id) || state.drafts[id] !== text);
+        const message = !changed ? '' : draftCount === 0
+          ? 'No unsaved drafts remain. This copy contains earlier text.'
+          : 'This copy is out of date. Select Prepare draft copy again before using it.';
+        if (status.textContent !== message) status.textContent = message;
+      }
     }
     const text = 'Only unsaved (' + draftCount + ')';
     if (button.textContent !== text) button.textContent = text;
@@ -450,6 +461,7 @@ const FRAME_JS = `(() => {
     element.textContent = !source ? 'No saved source text.' : source.value === '' ? 'Saved source is empty.' : source.value;
   };
   const render = () => {
+    preparedDraftValues = null;
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
     const disabled = state.withdrawn || locked;
     const showSource = !disabled && state.editLocale !== state.project.baseLocale;
@@ -490,14 +502,16 @@ const FRAME_JS = `(() => {
     const prepare = document.getElementById('prepare-draft-copy');
     if (prepare) prepare.addEventListener('click', () => {
       if (!prepare.isConnected || prepare.disabled || !canPrepareDraftCopy()) return;
-      const drafts = state.keys.filter(key => Object.hasOwn(state.drafts, key.id))
-        .map(key => ({ key: key.name, text: state.drafts[key.id] }));
-      if (!drafts.length) return;
+      const draftKeys = state.keys.filter(key => Object.hasOwn(state.drafts, key.id));
+      if (!draftKeys.length) return;
+      preparedDraftValues = new Map(draftKeys.map(key => [key.id, state.drafts[key.id]]));
+      const drafts = draftKeys.map(key => ({ key: key.name, text: preparedDraftValues.get(key.id) }));
       const panel = document.getElementById('draft-copy-panel');
       panel.innerHTML = '<label for="draft-copy-text">Local draft copy</label>' +
-        '<p class="muted" id="draft-copy-hint">Copy the selected text before leaving. Prepare again after editing. ' +
+        '<p class="muted" id="draft-copy-hint">Copy the selected text if it matches the drafts you need. ' +
         'Nothing was saved or sent. A pending save may still finish. Not an import file.</p>' +
-        '<textarea id="draft-copy-text" aria-describedby="draft-copy-hint" rows="6" readonly spellcheck="false"></textarea>' +
+        '<p id="draft-copy-status" class="draft-copy-status" role="status"></p>' +
+        '<textarea id="draft-copy-text" aria-describedby="draft-copy-hint draft-copy-status" rows="6" readonly spellcheck="false"></textarea>' +
         '<button type="button" id="close-draft-copy">Close draft copy</button>';
       panel.querySelector('label').textContent = 'Local draft copy (' + drafts.length + (drafts.length === 1 ? ' draft)' : ' drafts)');
       const text = panel.querySelector('textarea');
@@ -506,6 +520,7 @@ const FRAME_JS = `(() => {
       panel.hidden = false;
       prepare.setAttribute('aria-expanded', 'true');
       panel.querySelector('#close-draft-copy').addEventListener('click', () => {
+        preparedDraftValues = null;
         panel.replaceChildren();
         panel.hidden = true;
         prepare.setAttribute('aria-expanded', 'false');
