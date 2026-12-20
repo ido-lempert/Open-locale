@@ -380,26 +380,33 @@ const FRAME_JS = `(() => {
   };
   const visibleDraftRows = () => [...root.querySelectorAll('li[data-key-id]:not([hidden])')]
     .filter(row => Object.hasOwn(state.drafts, row.dataset.keyId));
-  const visibleDraftFields = () => visibleDraftRows()
+  const visibleDraftFields = (rows = visibleDraftRows()) => rows
     .map(row => row.querySelector('textarea'))
     .filter(field => field && !field.disabled && !field.readOnly);
   const refreshDraftNav = () => {
     const nav = document.getElementById('draft-nav');
     if (!nav) return;
-    const hidden = Object.keys(state.drafts).length === 0;
-    const fields = hidden ? [] : visibleDraftFields();
-    // A pending save can remove the last usable navigation button after the
-    // editor has tabbed to it. Hand off focus before Chrome drops it to body.
-    if (!fields.length && document.hasFocus() && nav.contains(document.activeElement)) focusActiveFilter();
-    nav.hidden = hidden;
-    for (const button of nav.querySelectorAll('button')) button.disabled = fields.length === 0;
+    const total = Object.keys(state.drafts).length;
+    const rows = total ? visibleDraftRows() : [];
+    const fields = visibleDraftFields(rows);
+    const hiddenCount = total - rows.length;
+    const reveal = document.getElementById('show-all-drafts');
+    const stepButtons = nav.querySelectorAll('#previous-draft, #next-draft');
+    // Move focus only when its own button becomes hidden or unavailable.
+    const active = document.activeElement;
+    if (document.hasFocus() && nav.contains(active) &&
+        (active === reveal ? hiddenCount === 0 : fields.length === 0)) focusActiveFilter();
+    nav.hidden = total === 0;
+    reveal.hidden = hiddenCount === 0;
+    for (const button of stepButtons) button.disabled = fields.length === 0;
     const selected = fields.findIndex(field => field.closest('li').dataset.keyId === state.lastTargetFocus);
-    const visiblePausedDraft = fields.length === 0 && [...root.querySelectorAll('li[data-key-id]:not([hidden])')].some(row =>
-      state.pausedKeys.has(row.dataset.keyId) && Object.hasOwn(state.drafts, row.dataset.keyId));
-    const text = nav.hidden ? '' : fields.length === 0 ?
+    const visiblePausedDraft = !fields.length && rows.some(row => state.pausedKeys.has(row.dataset.keyId));
+    const shownText = nav.hidden ? '' : fields.length === 0 ?
       (visiblePausedDraft ? 'Visible drafts are read-only.' : 'No unsaved drafts match the filters.') : selected === -1 ?
       fields.length + (fields.length === 1 ? ' visible draft.' : ' visible drafts.') :
       'Draft ' + (selected + 1) + ' of ' + fields.length + ': ' + fields[selected].closest('li').querySelector('code').textContent;
+    const text = hiddenCount && rows.length ? shownText + ' ' + hiddenCount +
+      (hiddenCount === 1 ? ' draft hidden by filters.' : ' drafts hidden by filters.') : shownText;
     const status = document.getElementById('draft-nav-status');
     if (status.textContent !== text) status.textContent = text;
   };
@@ -465,7 +472,7 @@ const FRAME_JS = `(() => {
     refreshVisibleCopyOption();
     if (focusHidden) focusActiveFilter();
   };
-  const refreshDraftFilter = () => {
+  const refreshDraftFilter = (note = '') => {
     const button = document.getElementById('draft-filter');
     if (!button) return;
     const draftCount = Object.keys(state.drafts).length;
@@ -487,7 +494,7 @@ const FRAME_JS = `(() => {
     const text = 'Only unsaved (' + draftCount + ')';
     if (button.textContent !== text) button.textContent = text;
     button.setAttribute('aria-pressed', String(state.draftsOnly));
-    if (state.draftsOnly || state.missingOnly) filterKeys();
+    if (state.draftsOnly || state.missingOnly) filterKeys(note);
     else { refreshDraftNav(); refreshVisibleCopyOption(); }
   };
   const canDiscard = row => row.isConnected && !state.withdrawn && (!isEmbedded || state.parentOrigin) &&
@@ -764,6 +771,7 @@ const FRAME_JS = `(() => {
       (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="toggle-visible-sources">Collapse visible sources</button></div>' : '') +
       (!disabled && state.keys.length ? '<div class="draft-nav" id="draft-nav" role="group" aria-label="Visible draft navigation" hidden>' +
         '<button type="button" id="previous-draft">Previous draft</button><button type="button" id="next-draft">Next draft</button>' +
+        '<button type="button" id="show-all-drafts" hidden>Show all drafts</button>' +
         '<span class="muted" id="draft-nav-status" role="status"></span></div>' : '') +
       (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
         '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
@@ -785,6 +793,17 @@ const FRAME_JS = `(() => {
     });
     document.getElementById('previous-draft')?.addEventListener('click', () => moveToDraft(-1));
     document.getElementById('next-draft')?.addEventListener('click', () => moveToDraft(1));
+    const revealDrafts = document.getElementById('show-all-drafts');
+    revealDrafts?.addEventListener('click', () => {
+      if (!revealDrafts.isConnected || revealDrafts.hidden || state.withdrawn || (isEmbedded && !state.parentOrigin)) return;
+      state.keyFilter = '';
+      state.missingOnly = false;
+      state.draftsOnly = true;
+      document.getElementById('key-filter').value = '';
+      document.getElementById('missing-filter').setAttribute('aria-pressed', 'false');
+      refreshDraftFilter('Showing all unsaved drafts.');
+      focusActiveFilter();
+    });
     const prepare = document.getElementById('prepare-draft-copy');
     const prepareVisible = document.getElementById('prepare-visible-draft-copy');
     const openDraftCopy = (trigger, visibleOnly) => {

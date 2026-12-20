@@ -1350,6 +1350,29 @@ try {
       await navHost.screenshot({path:join(SHOTS,'frame-draft-navigation-mobile.png')});
       await page.setViewport({width:1100,height:800});
       await navHost.evaluate(frame=>{frame.width='560';});
+      await copyFrame.click('#missing-filter');
+      const revealDrafts = await copyFrame.$('#show-all-drafts');
+      check('filters that hide drafts offer a direct way to reveal all local drafts', !!revealDrafts &&
+        await revealDrafts.evaluate(el=>!el.hidden && !el.disabled));
+      if (revealDrafts) {
+        await copyFrame.focus('#show-all-drafts');
+        await navHost.screenshot({path:join(SHOTS,'frame-hidden-drafts-action.png')});
+        await page.keyboard.press('Enter');
+        check('Show all drafts removes only the filters that hide drafts and keeps both drafts unchanged', copyRequests===0 &&
+          await copyFrame.$eval('#key-filter',el=>el.value==='') &&
+          await copyFrame.$eval('#missing-filter',el=>el.getAttribute('aria-pressed')==='false') &&
+          await copyFrame.$eval('#draft-filter',el=>el.getAttribute('aria-pressed')==='true' && el===document.activeElement) &&
+          await copyFrame.$eval('#show-all-drafts',el=>el.hidden) &&
+          await copyFrame.$eval(targetSearchRow,(row,text)=>!row.hidden && row.querySelector('textarea').value===text,draftText) &&
+          await copyFrame.$eval(copySubtitle,row=>!row.hidden && row.querySelector('textarea').value===''));
+        const navViewport = page.viewport();
+        const navHeight = await navHost.evaluate(el=>{const old=el.height;el.height='820';return old;});
+        await page.setViewport({...navViewport,height:880});
+        await navHost.screenshot({path:join(SHOTS,'frame-reveal-all-drafts.png')});
+        await page.setViewport(navViewport);
+        await navHost.evaluate((el,height)=>{el.height=height;},navHeight);
+        await copyFrame.click('#draft-filter');
+      } else await copyFrame.click('#missing-filter');
     }
     await filterDrafts('menu.title');
     const visibleCopy = await copyFrame.$('#prepare-visible-draft-copy');
