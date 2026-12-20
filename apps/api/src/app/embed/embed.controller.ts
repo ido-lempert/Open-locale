@@ -430,8 +430,12 @@ const FRAME_JS = `(() => {
       (visiblePausedDraft ? 'Visible drafts are read-only.' : 'No unsaved drafts match the filters.') : selected === -1 ?
       fields.length + (fields.length === 1 ? ' visible draft.' : ' visible drafts.') :
       'Draft ' + (selected + 1) + ' of ' + fields.length + ': ' + fields[selected].closest('li').querySelector('code').textContent;
-    const text = hiddenCount && rows.length ? shownText + ' ' + hiddenCount +
-      (hiddenCount === 1 ? ' draft hidden by filters.' : ' drafts hidden by filters.') : shownText;
+    const skipped = fields.length ? rows.length - fields.length : 0;
+    const skippedText = skipped === 0 ? '' : ' ' + skipped +
+      (skipped === 1 ? ' visible read-only draft is skipped.' : ' visible read-only drafts are skipped.');
+    const hiddenText = hiddenCount && rows.length ? ' ' + hiddenCount +
+      (hiddenCount === 1 ? ' draft hidden by filters.' : ' drafts hidden by filters.') : '';
+    const text = shownText + (selected !== -1 && skipped ? '.' : '') + skippedText + hiddenText;
     const status = document.getElementById('draft-nav-status');
     if (status.textContent !== text) status.textContent = text;
   };

@@ -1165,6 +1165,23 @@ try {
         await newerFrame.$eval(newerRow,row=>row.querySelector('textarea').readOnly && row.querySelector('.save').disabled &&
           row.querySelector('textarea').value==='First draft plus newer edits') &&
         await newerFrame.$eval(`li[data-key-id="${missingKey}"] .save`,el=>!el.disabled) && branchRefreshWrites===0);
+      const otherRow = `li[data-key-id="${missingKey}"]`;
+      await newerFrame.click('#clear-filters');
+      await newerFrame.$eval(`${otherRow} textarea`, el=>{el.focus();el.select();});
+      await page.keyboard.type('A draft that can still be edited');
+      await newerFrame.click('#draft-filter');
+      await newerFrame.click('#next-draft');
+      check('draft navigation separates one editable draft from one visible read-only draft', branchRefreshWrites===0 &&
+        await newerFrame.$eval('#draft-nav-status', el=>el.textContent.includes('Draft 1 of 1:') &&
+          el.textContent.includes('1 visible read-only draft is skipped.')) &&
+        await newerFrame.$eval(`${otherRow} textarea`, el=>document.activeElement===el && !el.readOnly) &&
+        await newerFrame.$eval(`${newerRow} textarea`, el=>el.readOnly && el.value==='First draft plus newer edits'));
+      await newerFrame.click('#toggle-visible-sources');
+      await newerFrame.focus(`${otherRow} textarea`);
+      const mixedHost = await page.$('#ol');
+      const originalHeight = await mixedHost.evaluate(el=>{const height=el.height;el.height='770';return height;});
+      await mixedHost.screenshot({path:join(SHOTS,'frame-mixed-draft-navigation.png')});
+      await mixedHost.evaluate((el,height)=>{el.height=height;},originalHeight);
     }
     page.off('request', recordBranchRefresh);
   }

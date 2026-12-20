@@ -4971,7 +4971,9 @@ pending save can still finish. The copy remains
 available while a removed locale pauses editing, but not if access to the
 project or host has been withdrawn. Choose `Only unsaved` to narrow the list to
 the drafts in this frame. **Previous draft** and **Next draft** move focus
-between visible unsaved translations in editor order and wrap at either end.
+between visible, editable drafts in editor order and wrap at either end.
+When some visible drafts are read-only, the navigation status counts them
+separately. They stay in the list and are included in local draft copies.
 If filters hide any drafts, **Show all drafts** clears the search and Only
 missing filter, then turns on Only unsaved without changing any draft text.
 Long key names wrap in the list and draft navigation so the full name remains
