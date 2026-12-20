@@ -2,16 +2,18 @@ import { escapeXmlText, isXmlChar } from './xml-entities';
 
 // Convert CDATA to equivalent escaped text only where the caller allows it.
 // Tokenize first so comment text, tag-like CDATA content, and unsupported
-// declarations cannot influence the later lexical resource scan.
+// declarations cannot influence the later lexical resource scan. Validate
+// bare closing tokens here, before comments are removed and neighboring text
+// segments can be joined.
 export function escapeXmlCdata(text: string, acceptsPath: (path: readonly string[]) => boolean): string | null {
-  if (!text.includes('<![CDATA[')) return text;
+  if (!text.includes('<![CDATA[') && !text.includes(']]>')) return text;
   const tokens = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<\?[^<>]*?\?>|<(\/?)([A-Za-z_][\w.:-]*)(?=[ \t\r\n/>])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/g;
   const path: string[] = [];
   const chunks: string[] = [];
   let end = 0;
   for (const token of text.matchAll(tokens)) {
     const textBefore = text.slice(end, token.index);
-    if (textBefore.includes('<')) return null;
+    if (textBefore.includes('<') || textBefore.includes(']]>')) return null;
     chunks.push(textBefore);
     end = token.index + token[0].length;
     const [, cdata, close, tag, tail] = token;
@@ -29,7 +31,7 @@ export function escapeXmlCdata(text: string, acceptsPath: (path: readonly string
     chunks.push(token[0]);
   }
   const rest = text.slice(end);
-  if (path.length || rest.includes('<')) return null;
+  if (path.length || rest.includes('<') || rest.includes(']]>')) return null;
   chunks.push(rest);
   return chunks.join('');
 }

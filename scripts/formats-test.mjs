@@ -1127,6 +1127,20 @@ try {
   const afterMisplaced = await call(`${cdataScope}/export/en?flat=true`,{token:at});
   check('RESX rejects CDATA at the document root without replacing saved data',misplacedCdata.status===400&&
     JSON.stringify(afterMisplaced.json)===JSON.stringify(cdataStored.json));
+  for (const [format, wrap] of [
+    ['resx',value=>`<root><data name="cdata.key"><value>${value}</value></data></root>`],
+    ['xliff',value=>`<xliff><trans-unit id="cdata.key"><source>s</source><target>${value}</target></trans-unit></xliff>`],
+    ['xml',value=>`<resources><string name="cdata.key">${value}</string></resources>`],
+  ]) {
+    const beforeRuns = (await call(`${cdataScope}/imports`,{token:at})).json;
+    const preview = await call(`${cdataScope}/import/en?dryRun=true`,{token:at,method:'POST',body:{[format]:wrap('Invalid ]]> text')}});
+    const write = await call(`${cdataScope}/import/en`,{token:at,method:'POST',body:{[format]:wrap('Invalid ]]> text')}});
+    const after = await call(`${cdataScope}/export/en?flat=true`,{token:at});
+    const afterRuns = (await call(`${cdataScope}/imports`,{token:at})).json;
+    check(`${format} bare CDATA closing token rejects preview and import without writes or history`,
+      preview.status===400 && write.status===400 && JSON.stringify(after.json)===JSON.stringify(cdataStored.json) &&
+      JSON.stringify(afterRuns)===JSON.stringify(beforeRuns));
+  }
   const resxWithNote = {resx:'<root><data name="commented"><value>  Saved &amp; exact  </value>' +
     '<comment><![CDATA[Guidance about <value> & terminology]]></comment></data></root>'};
   const notePreviewResx = await call(`${cdataScope}/import/en?dryRun=true`,{token:at,method:'POST',body:resxWithNote});

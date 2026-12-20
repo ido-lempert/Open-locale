@@ -303,7 +303,9 @@ than approximated. RESX accepts CDATA in direct string `<value>` and
 `<comment>` fields. A comment is metadata, not a translation, and is not
 stored. XLIFF 1.2 accepts CDATA in direct `<source>` and `<target>` text. Android XML accepts
 it in direct `<string>` values and plural `<item>` values. Exports write
-equivalent escaped XML rather than recreating CDATA. XLIFF 1.2 imports skip units
+equivalent escaped XML rather than recreating CDATA. A literal `]]>` in XML
+text must be written as `]]&gt;`; a bare closing token outside CDATA rejects
+the import. XLIFF 1.2 imports skip units
 marked `translate="no"` without changing saved values; previews and receipts count
 those separately from units with no target. A single XLIFF 1.2 import can
 contain multiple direct `<file>` sections when they target the same locale and

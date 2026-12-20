@@ -1,6 +1,17 @@
 import { parseXliff, toXliff } from './xliff';
 
 describe('XLIFF 1.2 interchange', () => {
+  it('rejects a bare CDATA closing token but preserves equivalent literal text', () => {
+    const wrap = (value: string) => `<xliff><trans-unit id="k"><source>source</source><target>${value}</target></trans-unit></xliff>`;
+    const malformed = parseXliff(wrap('before]]>after'));
+    expect(malformed.rejected).toBe(1);
+    expect(malformed.rows).toEqual([]);
+    for (const value of ['before]]&gt;after','before]]<!-- separator -->>after','before<![CDATA[]]]]>&gt;after']) {
+      const parsed = parseXliff(wrap(value));
+      expect(parsed.rejected).toBe(0);
+      expect(parsed.rows).toEqual([['k','before]]>after']]);
+    }
+  });
   it('accepts XML whitespace before closing brackets without trimming values', () => {
     const text = '<xliff><trans-unit id="k"><source>s</source \t><target>  saved  </target\n></trans-unit \r\n></xliff>';
     expect(parseXliff(text)).toEqual({ rows: [['k', '  saved  ']], rejected: 0, skipped: 0 });

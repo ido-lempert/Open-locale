@@ -1,6 +1,17 @@
 import { parseResx, toResx } from './resx';
 
 describe('RESX (.NET) interchange', () => {
+  it('rejects a bare CDATA closing token but preserves equivalent literal text', () => {
+    const wrap = (value: string) => `<root><data name="k"><value>${value}</value></data></root>`;
+    const malformed = parseResx(wrap('before]]>after'));
+    expect(malformed.rejected).toBe(1);
+    expect(malformed.rows).toEqual([]);
+    for (const value of ['before]]&gt;after','before]]<!-- separator -->>after','before<![CDATA[]]]]>&gt;after']) {
+      const parsed = parseResx(wrap(value));
+      expect(parsed.rejected).toBe(0);
+      expect(parsed.rows).toEqual([['k','before]]>after']]);
+    }
+  });
   it('accepts XML whitespace before closing brackets without trimming values', () => {
     const text = '<root><data name="k"><value>  saved  </value\t></data \r\n></root>';
     expect(parseResx(text)).toEqual({ rows: [['k', '  saved  ']], rejected: 0 });

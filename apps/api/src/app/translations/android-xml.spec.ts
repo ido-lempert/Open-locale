@@ -1,6 +1,17 @@
 import { parseAndroidXml, toAndroidXml } from './android-xml';
 
 describe('Android plain string syntax', () => {
+  it('rejects a bare CDATA closing token but preserves equivalent literal text', () => {
+    const wrap = (value: string) => `<resources><string name="k">${value}</string></resources>`;
+    const malformed = parseAndroidXml(wrap('before]]>after'));
+    expect(malformed.rejected).toBe(1);
+    expect(malformed.rows).toEqual([]);
+    for (const value of ['before]]&gt;after','before]]<!-- separator -->>after','before<![CDATA[]]]]>&gt;after']) {
+      const parsed = parseAndroidXml(wrap(value));
+      expect(parsed.rejected).toBe(0);
+      expect(parsed.rows).toEqual([['k','before]]>after']]);
+    }
+  });
   it('accepts explicit default flags without retaining format metadata', () => {
     const xml = '<resources><string name="plain" translatable="tr&#117;e" formatted="true">Hi %1$s</string>' +
       '<string name="empty" formatted="true"/><plurals name="count" translatable="true"><item quantity="other">Many</item></plurals></resources>';

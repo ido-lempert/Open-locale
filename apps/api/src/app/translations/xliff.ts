@@ -52,7 +52,7 @@ const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|
 // metadata, never a source, translation, or instruction for the importer.
 function isPlainNote(attributes: string, value?: string): boolean {
   return readXmlAttributes(attributes, NOTE_ATTRIBUTES) !== null &&
-    (value === undefined || (!value.includes(']]>') && !hasUnresolvableEntity(value)));
+    (value === undefined || !hasUnresolvableEntity(value));
 }
 
 function hasValidUnitNotes(body: string): boolean {

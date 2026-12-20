@@ -57,7 +57,7 @@ const COMMENT_ATTRIBUTES: ReadonlySet<string> = new Set();
 function isValidResourceComment(body: string): boolean {
   const comment = readXmlTextElement(body, 'comment', COMMENT_ATTRIBUTES, true);
   if (comment === undefined) return true;
-  if (comment === null || comment.value.includes(']]>')) return false;
+  if (comment === null) return false;
   for (const char of comment.value) if (!isXmlChar(char.codePointAt(0)!)) return false;
   return true;
 }
