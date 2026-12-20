@@ -374,6 +374,65 @@ try {
     }));
   }
 
+  if (destroyAvailable && hasHighlightKey) {
+    const missingScopeRejected = await page.evaluate(() => {
+      window.__handle.destroy();
+      try { OpenLocaleEmbed.init({ iframe: document.querySelector('#ol'), clickRoot: null }); }
+      catch (error) { return error.message.includes('clickRoot'); }
+      return false;
+    });
+    check('a missing click-root element is rejected instead of enabling document clicks', missingScopeRejected);
+    await page.evaluate(() => {
+      const area = document.createElement('section');
+      area.id = 'editor-click-area';
+      const excerpt = document.createElement('button');
+      excerpt.type = 'button';
+      excerpt.id = 'scoped-text';
+      excerpt.dataset.olKey = 'hero.subtitle';
+      excerpt.textContent = 'Subtitle inside the editor area';
+      area.append(excerpt);
+      document.querySelector('#ol').before(area);
+      const iframe = document.querySelector('#ol');
+      window.__handle.destroy();
+      window.__handle = OpenLocaleEmbed.init({ iframe, clickRoot: area });
+    });
+    await page.waitForFunction(() => window.__handle.isReady(), { timeout: 8000 });
+    let scopedReads = 0;
+    const watchScope = req => { if (req.url() === API + '/projects/' + pid) scopedReads++; };
+    page.on('request', watchScope);
+    await page.evaluate(() => { window.__embedEvents.length = 0; });
+    await page.click('span[data-ol-key]');
+    await page.waitForNetworkIdle({ idleTime: 450 });
+    check('a host click root does not forward annotated clicks outside its scope',scopedReads === 0 &&
+      await page.evaluate(() => !window.__embedEvents.some(e => e.type === 'ol:highlighted')));
+    await page.focus('#scoped-text');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__embedEvents.some(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle' && e.found), { timeout: 8000 });
+    const scopedFrame = page.frames().find(f => f.url().includes(`/embed/projects/${pid}`));
+    check('a scoped annotated button locates its key once and keeps host keyboard focus',
+      await scopedFrame.$eval('li.hl code',el => el.textContent === 'hero.subtitle') &&
+      await page.$eval('#scoped-text',el => document.activeElement === el &&
+        window.__embedEvents.filter(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle').length === 1));
+    if (shots) await page.screenshot({ path: join(shots, 'host-sdk-scoped-clicks.png') });
+    await page.evaluate(() => {
+      const iframe = document.querySelector('#ol');
+      window.__handle.destroy();
+      window.__handle = OpenLocaleEmbed.init({ iframe, clickRoot: false });
+    });
+    await page.waitForFunction(() => window.__handle.isReady(), { timeout: 8000 });
+    await page.evaluate(() => { window.__embedEvents.length = 0; });
+    const beforeManual = scopedReads;
+    await page.click('#scoped-text');
+    await page.waitForNetworkIdle({ idleTime: 450 });
+    check('manual-only mode does not forward any annotated click',scopedReads === beforeManual &&
+      await page.evaluate(() => !window.__embedEvents.some(e => e.type === 'ol:highlighted')));
+    await page.click('#locate-subtitle');
+    await page.waitForFunction(() => window.__embedEvents.some(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle' && e.found), { timeout: 8000 });
+    check('manual-only mode keeps highlightKey and the normal acknowledgement',await page.evaluate(() =>
+      window.__locateSent === true && window.__embedEvents.filter(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle').length === 1));
+    page.off('request', watchScope);
+  }
+
   // Revocation: remove all origins; a fresh load must be blocked by CSP.
   await call(`/projects/${pid}`, { jwt, method: 'PATCH', body: { embedOrigins: [] } });
   await page.goto(`${HOST1}/`, { waitUntil: 'networkidle0' });

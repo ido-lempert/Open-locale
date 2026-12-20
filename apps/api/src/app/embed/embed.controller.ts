@@ -127,13 +127,18 @@ const HOST_JS = `(() => {
       document.head.appendChild(markerStyle);
     }
   };
-  const init = ({ iframe, markKeys: markOnInit }) => {
+  const init = ({ iframe, markKeys: markOnInit, clickRoot = document }) => {
     if (!iframe || !iframe.contentWindow) throw new Error('OpenLocaleEmbed.init: an iframe element is required');
     const existing = active.get(iframe);
     if (existing) {
       if (typeof markOnInit === 'boolean') existing.markKeys(markOnInit);
       return existing;
     }
+    if (clickRoot !== false && clickRoot !== document &&
+        (!(clickRoot instanceof Element) || clickRoot.ownerDocument !== document)) {
+      throw new Error('OpenLocaleEmbed.init: clickRoot must be a host document element or false');
+    }
+    const clickTarget = clickRoot === false ? null : clickRoot;
     const target = new URL(iframe.src, location.href).origin;
     let ready = false;
     let disposed = false;
@@ -164,7 +169,7 @@ const HOST_JS = `(() => {
     };
     const onClick = (ev) => {
       const el = ev.target && ev.target.closest ? ev.target.closest('[data-ol-key]') : null;
-      if (el) highlightKey(el.getAttribute('data-ol-key'));
+      if (el && clickTarget.contains(el)) highlightKey(el.getAttribute('data-ol-key'));
     };
     // Multiple independent iframes can request the same presentational style.
     const markKeys = (on) => {
@@ -180,7 +185,7 @@ const HOST_JS = `(() => {
       stopPings();
       window.removeEventListener('message', onMessage);
       iframe.removeEventListener('load', startPings);
-      document.removeEventListener('click', onClick, true);
+      clickTarget?.removeEventListener('click', onClick, true);
       active.delete(iframe);
       markOwners.delete(iframe);
       syncMarkers();
@@ -189,7 +194,7 @@ const HOST_JS = `(() => {
     active.set(iframe, handle);
     window.addEventListener('message', onMessage);
     iframe.addEventListener('load', startPings);
-    document.addEventListener('click', onClick, true);
+    clickTarget?.addEventListener('click', onClick, true);
     startPings(); // init may run after the iframe already loaded
     if (markOnInit === true) markKeys(true);
     return handle;

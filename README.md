@@ -4885,8 +4885,15 @@ For a host toolbar or an accessible native button separate from the marked
 page text, use `handle.highlightKey('hero.subtitle')` once the frame is ready.
 The method returns `true` when it sends the request, not when the key is found.
 To confirm a match, listen for the `ol:embed` event whose detail has type
-`ol:highlighted`, the requested `key`, and `found: true`. Do not also put
-`data-ol-key` on a button that calls the method, or its click sends twice.
+`ol:highlighted`, the requested `key`, and `found: true`. By default, marked
+page elements forward clicks. If a button calls `highlightKey` itself, put it
+outside the forwarding area or leave `data-ol-key` off that button.
+
+Use `OpenLocaleEmbed.init({ iframe, clickRoot: document.querySelector('#editor-area') })`
+to forward markup clicks only from a host element and its descendants. Use
+`clickRoot: false` to opt out of automatic forwarding and use `highlightKey`
+from your own controls. This applies to clicks only; `markKeys` still controls
+page-wide outlines. To change `clickRoot`, destroy and re-initialize the handle.
 
 If a host mounts and unmounts the in-context editor, call `handle.destroy()`
 on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing
