@@ -1095,7 +1095,42 @@ try {
     page.on('request',watchCopies);
     await changeDraft(targetSearchRow,draftText);
     await changeDraft(copySubtitle,'');
-    await copyFrame.type('#key-filter','menu.title');
+    const filterDrafts = query=>copyFrame.$eval('#key-filter',(el,value)=>{
+      el.value=value; el.dispatchEvent(new Event('input',{bubbles:true}));
+    },query);
+    const navNext = await copyFrame.$('#next-draft');
+    check('the frame offers next and previous controls when there are unsaved drafts',!!navNext && !!await copyFrame.$('#previous-draft'));
+    if(navNext) {
+      await filterDrafts('menu.title');
+      await copyFrame.focus('#next-draft');
+      await page.keyboard.press('Enter');
+      check('draft navigation honors the active filter and focuses its only visible draft without changing the search',
+        await copyFrame.$eval(`${targetSearchRow} textarea`,el=>el===document.activeElement) &&
+        await copyFrame.$eval(copySubtitle,row=>row.hidden) &&
+        await copyFrame.$eval('#key-filter',el=>el.value==='menu.title') &&
+        await copyFrame.$eval('#draft-nav-status',el=>el.textContent.includes('Draft 1 of 1') && el.textContent.includes('menu.title')));
+      await filterDrafts('');
+      await copyFrame.click('#next-draft');
+      check('next draft wraps in editor order and makes the selected draft ready to edit',
+        await copyFrame.$eval(`${copySubtitle} textarea`,el=>el===document.activeElement && el.value==='') &&
+        await copyFrame.$eval('#draft-nav-status',el=>el.textContent.includes('Draft 1 of 2') && el.textContent.includes('menu.subtitle')));
+      await copyFrame.click('#previous-draft');
+      check('previous draft reverses the navigation without saving or discarding either draft',copyRequests===0 &&
+        await copyFrame.$eval(`${targetSearchRow} textarea`,(el,expected)=>el===document.activeElement && el.value===expected,draftText) &&
+        await copyFrame.$eval('#draft-nav-status',el=>el.textContent.includes('Draft 2 of 2')));
+      const navHost=await page.$('#ol');
+      await navHost.screenshot({path:join(SHOTS,'frame-draft-navigation-desktop.png')});
+      await filterDrafts('no such key');
+      check('when filters hide all drafts navigation is disabled and explains why',copyRequests===0 &&
+        await copyFrame.$eval('#next-draft',el=>el.disabled) && await copyFrame.$eval('#previous-draft',el=>el.disabled) &&
+        await copyFrame.$eval('#draft-nav-status',el=>el.textContent.includes('No unsaved drafts match the filters')));
+      await page.setViewport({width:390,height:760});
+      await navHost.evaluate(frame=>{frame.width='360';});
+      await navHost.screenshot({path:join(SHOTS,'frame-draft-navigation-mobile.png')});
+      await page.setViewport({width:1100,height:800});
+      await navHost.evaluate(frame=>{frame.width='560';});
+    }
+    await filterDrafts('menu.title');
     await copyFrame.focus('#prepare-draft-copy');
     await page.keyboard.press('Enter');
     const snapshot = await copyFrame.$eval('#draft-copy-text',el=>({value:el.value,selection:el.readOnly && el.selectionStart===0 &&

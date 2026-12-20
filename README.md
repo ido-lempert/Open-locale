@@ -4898,7 +4898,10 @@ the branch and edit locale, sends nothing, and is not an import file. Prepare
 again after changing a draft. A pending save can still finish. The copy remains
 available while a removed locale pauses editing, but not if access to the
 project or host has been withdrawn. Choose `Only unsaved` to narrow the list to
-the drafts in this frame. **Discard draft**
+the drafts in this frame. **Previous draft** and **Next draft** move focus
+between visible unsaved translations in editor order and wrap at either end.
+They leave filters and text unchanged. If filters hide all drafts, clear them
+to reach the hidden drafts. **Discard draft**
 restores the last loaded or saved value for that row without writing anything.
 **Undo discard** restores the last discarded local draft in this frame; it
 is not a save and does not survive reloading the page.
