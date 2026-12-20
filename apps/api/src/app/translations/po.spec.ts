@@ -43,6 +43,23 @@ describe('PO interchange', () => {
     expect(rows).toEqual([['multi.key', 'part1 part2']]);
   });
 
+  it('keeps complete entries, a plural header, and obsolete entries separate without blank lines', () => {
+    const text = [
+      'msgid ""', 'msgstr "Plural-Forms: nplurals=2; plural=(n != 1);\\n"',
+      'msgid "first"', 'msgstr "first value"', '#~ msgid "obsolete"', '#~ msgstr "old"',
+      'msgid "apple"', 'msgid_plural "apples"', 'msgstr[0] "one"', 'msgstr[1] "many"',
+      'msgid "last"', 'msgstr ""',
+    ].join('\n');
+    expect(parsePo(text)).toEqual({rows:[['first','first value'],['last','']],
+      pluralEntries:[['apple',{0:'one',1:'many'}]],headerPluralForms:'nplurals=2; plural=(n != 1);',rejected:0});
+  });
+
+  it('rejects an incomplete entry instead of merging it with its neighbor or importing an empty value', () => {
+    expect(parsePo('msgid "incomplete"\nmsgid "valid"\nmsgstr "Text"').rejected).toBe(1);
+    expect(parsePo('msgid "missing"\n')).toMatchObject({rows:[],rejected:1});
+    expect(parsePo('msgid "duplicate"\nmsgstr "One"\nmsgstr "Two"')).toMatchObject({rows:[],rejected:1});
+  });
+
   it('skips the metadata header and obsolete entries silently', () => {
     const text = 'msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8"\n\n#~ msgid "old.key"\n#~ msgstr "old"\n\nmsgid "live.key"\nmsgstr "live"\n';
     const { rows, rejected } = parsePo(text);

@@ -568,6 +568,21 @@ try {
   ].join('\n');
   const impPo = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: poIn } });
   check('PO import accepted (obsolete skipped)', impPo.status === 201 && impPo.json.translationsUpserted === 2, JSON.stringify(impPo.json));
+  const compactPo = {po:['msgid "po.compact.first"','msgstr "First"','#~ msgid "po.compact.old"','#~ msgstr "Obsolete"',
+    'msgid "po.compact.second"','msgstr "Second"'].join('\n')};
+  const handoffCompactPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:compactPo});
+  const handoffCompactBefore = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const handoffCompactWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:compactPo});
+  const handoffCompactSaved = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('PO imports adjacent live entries around obsolete entries without requiring blank lines',
+    [handoffCompactPreview,handoffCompactWrite].every(r=>r.status===201&&r.json?.translationsUpserted===2)&&
+    !Object.hasOwn(handoffCompactBefore,'po.compact.first')&&handoffCompactSaved['po.compact.first']==='First'&&
+    handoffCompactSaved['po.compact.second']==='Second'&&!Object.hasOwn(handoffCompactSaved,'po.compact.old'));
+  const handoffIncompletePo = {po:'msgid "po.compact.second"\nmsgid "po.compact.first"\nmsgstr "Do not overwrite"'};
+  const handoffIncompletePoResult = await call(`${P}/import/he`,{token:at,method:'POST',body:handoffIncompletePo});
+  const handoffAfterIncompletePo = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('PO incomplete entries reject the file rather than discarding a key or writing a neighbor',
+    handoffIncompletePoResult.status===400 && JSON.stringify(handoffCompactSaved)===JSON.stringify(handoffAfterIncompletePo));
   const poRes = await fetch(`${API}${P}/export/he/po`, { headers: { Authorization: `Bearer ${at}` } });
   const poOut = await poRes.text();
   check('PO export content-type', (poRes.headers.get('content-type') || '').includes('text/plain'));

@@ -753,7 +753,7 @@ export class TranslationsService {
       const { rows, pluralEntries, rejected } = parsePo(dto.pot);
       const total = rejected + pluralEntries.length;
       if (total > 0) {
-        throw new BadRequestException(`${total} POT ${total === 1 ? 'entry' : 'entries'} rejected: plurals (msgid_plural/msgstr[n]), contexts (msgctxt) and malformed strings are not supported`);
+        throw new BadRequestException(`${total} POT ${total === 1 ? 'entry' : 'entries'} rejected: plurals (msgid_plural/msgstr[n]), contexts (msgctxt), missing msgstr and malformed strings are not supported`);
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
@@ -911,7 +911,7 @@ export class TranslationsService {
   private parsePoEntries(po: string, locale: string): { entries: Record<string, unknown>; untranslatedSkipped: number; plurals?: Record<string, Record<string, string>> } {
     const { rows, pluralEntries, headerPluralForms, rejected } = parsePo(po);
     if (rejected > 0) {
-      throw new BadRequestException(`${rejected} PO ${rejected === 1 ? 'entry' : 'entries'} rejected: contexts (msgctxt), msgstr[n] without msgid_plural, duplicate or non-consecutive slots and malformed strings are not supported`);
+      throw new BadRequestException(`${rejected} PO ${rejected === 1 ? 'entry' : 'entries'} rejected: contexts (msgctxt), msgstr[n] without msgid_plural, duplicate or non-consecutive slots, missing msgstr and malformed strings are not supported`);
     }
     const entries: Record<string, unknown> = Object.assign(Object.create(null), Object.fromEntries(rows));
     if (pluralEntries.length === 0) return { entries, untranslatedSkipped: 0 };

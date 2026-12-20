@@ -316,6 +316,7 @@ export function parsePo(text: string): {
   let rejected = 0;
   let msgid: string | null = null;
   let msgstr = '';
+  let hasMsgstr = false;
   let msgidPlural: string | null = null;
   let slots: Record<number, string> = {};
   let slotIdx = -1;
@@ -328,7 +329,7 @@ export function parsePo(text: string): {
   const flush = () => {
     if (!started) return;
     if (obsolete) { /* commented-out entry: skip silently */ }
-    else if (unsupported || malformed) rejected++;
+    else if (unsupported || malformed || (msgid !== null && msgidPlural === null && !hasMsgstr)) rejected++;
     else if (msgid === '') {
       // Metadata header: skipped as an entry, but read for Plural-Forms.
       const m = /^Plural-Forms:\s*(.+)$/m.exec(msgstr);
@@ -346,28 +347,35 @@ export function parsePo(text: string): {
         rows.push([msgid, msgstr]);
       }
     }
-    msgid = null; msgstr = ''; msgidPlural = null; slots = {}; slotIdx = -1;
+    msgid = null; msgstr = ''; hasMsgstr = false; msgidPlural = null; slots = {}; slotIdx = -1;
     unsupported = false; malformed = false; obsolete = false; field = 'none'; started = false;
   };
 
   for (const raw of lines) {
     const line = raw.trim();
     if (line === '') { flush(); continue; }
-    if (line.startsWith('#~')) { obsolete = true; started = true; continue; }
+    if (line.startsWith('#~')) {
+      if (!obsolete) flush();
+      obsolete = true; started = true; continue;
+    }
     if (line.startsWith('#')) { started = true; continue; }
+    if (obsolete) flush();
     started = true;
     let v: string | null | undefined;
     if ((v = line.startsWith('msgid_plural') ? parseLiteral(line.slice('msgid_plural'.length)) : undefined) !== undefined) {
       if (v === null) malformed = true;
-      else if (msgidPlural !== null || msgid === null) malformed = true; // duplicate or before msgid
+      else if (msgidPlural !== null || msgid === null || hasMsgstr) malformed = true;
       else msgidPlural = v;
       field = 'idp';
       continue;
     }
     if ((v = line.startsWith('msgctxt') ? parseLiteral(line.slice('msgctxt'.length)) : undefined) !== undefined) {
-      unsupported = true; if (v === null) malformed = true; field = 'none'; continue;
+      if (msgid !== null) flush();
+      started = true; unsupported = true; if (v === null) malformed = true; field = 'none'; continue;
     }
     if ((v = line.startsWith('msgid') ? parseLiteral(line.slice('msgid'.length)) : undefined) !== undefined) {
+      if (msgid !== null) flush(); // a new gettext entry need not follow a blank line
+      started = true;
       if (v === null) malformed = true; else msgid = v; field = 'id'; continue;
     }
     const slotMatch = /^msgstr\[(\d+)\]/.exec(line);
@@ -382,8 +390,8 @@ export function parsePo(text: string): {
     }
     if ((v = line.startsWith('msgstr') ? parseLiteral(line.slice('msgstr'.length)) : undefined) !== undefined) {
       if (v === null) malformed = true;
-      else if (msgidPlural !== null) malformed = true; // plain msgstr mixed with msgstr[n]
-      else msgstr = v;
+      else if (msgid === null || msgidPlural !== null || hasMsgstr) malformed = true;
+      else { msgstr = v; hasMsgstr = true; }
       field = 'str';
       continue;
     }
