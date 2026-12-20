@@ -1831,6 +1831,26 @@ try {
     await firstFrame.waitForFunction(()=>document.querySelector('li[data-key-id] .st')?.textContent==='Saved',{timeout:8000});
     check('a loaded first key has the saved baseline and writes only on explicit Save', writes.length===1 &&
       (await call(`/projects/${firstProject}/keys?branch=release`,{jwt})).json[0].translations.some(t=>t.localeCode==='fr' && t.value==='Bonjour à tous' && t.version===2));
+    await page.addScriptTag({url:`${EMBED}/embed/host.js`});
+    await page.evaluate(() => {
+      const iframe = document.querySelector('#ol');
+      const status = document.createElement('p');
+      status.setAttribute('role','status');
+      status.id = 'branch-embedding-state';
+      status.textContent = 'Waiting for translation editor';
+      iframe.before(status);
+      window.__branchPauses = {frame:[], global:[]};
+      iframe.addEventListener('ol:embed-frame',event=>{
+        if(event.detail.type==='ol:pong') status.textContent='Translation editor ready';
+        if(event.detail.type==='ol:paused') {
+          window.__branchPauses.frame.push(event.detail);
+          status.textContent='Translation editor paused: branch unavailable';
+        }
+      });
+      window.addEventListener('ol:embed',event=>{if(event.detail.type==='ol:paused') window.__branchPauses.global.push(event.detail);});
+      window.__branchHandle = OpenLocaleEmbed.init({iframe,clickRoot:false});
+    });
+    await page.waitForFunction(()=>window.__branchHandle.isReady(),{timeout:8000});
     await firstFrame.$eval('li[data-key-id] textarea',el=>{el.value='Draft from the deleted branch';el.dispatchEvent(new Event('input',{bubbles:true}));});
     const releaseRemoved = await call(`/projects/${firstProject}/branches/${firstBranch}`,{jwt,method:'DELETE'});
     await firstFrame.click('#refresh-saved');
@@ -1846,13 +1866,22 @@ try {
         row.querySelector('textarea').readOnly && row.querySelector('.save').disabled) && writes.length===1 &&
       reads.length===3 && reads.every(url=>url.endsWith('/keys?branch=release')));
     if(unavailable) {
+      const pauseDelivered = await page.waitForFunction(()=>window.__branchPauses.frame.length>0,{timeout:1200})
+        .then(()=>true).catch(error=>{if(error.name!=='TimeoutError') throw error;return false;});
+      check('an unavailable branch clears host SDK readiness and reports a single data-minimal pause',pauseDelivered &&
+        await page.evaluate(()=>!window.__branchHandle.isReady() &&
+          document.querySelector('#branch-embedding-state').textContent==='Translation editor paused: branch unavailable' &&
+          [window.__branchPauses.frame,window.__branchPauses.global].every(events=>events.length===1 &&
+            Object.keys(events[0]).sort().join()==='reason,source,type' && events[0].reason==='branch-unavailable')));
       await firstFrame.click('#prepare-draft-copy');
       check('a draft from an unavailable branch can still be copied locally without a new write',writes.length===1 &&
         await firstFrame.$eval('#draft-copy-text',el=>JSON.parse(el.value).drafts.some(d=>d.key==='release.heading' && d.text==='Draft from the deleted branch')));
       await firstFrame.click('#close-draft-copy');
       await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-deleted-branch-draft-paused.png')});
+      await page.screenshot({path:join(SHOTS,'host-editor-branch-paused.png')});
       await call(`/projects/${firstProject}/branches`,{jwt,method:'POST',body:{name:'release'}});
       const recreatedKey = (await call(`/projects/${firstProject}/keys`,{jwt,method:'POST',body:{name:'release.heading',branch:'release'}})).json.id;
+      await page.evaluate(()=>window.__branchHandle.destroy());
       const liveProjectRead = page.waitForResponse(res=>res.url()===`${API}/projects/${firstProject}`,{timeout:8000});
       await page.evaluate(()=>{
         window.__received.length=0;

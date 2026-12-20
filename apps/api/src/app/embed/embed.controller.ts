@@ -162,6 +162,11 @@ const HOST_JS = `(() => {
       const d = event.data;
       if (typeof d !== 'object' || d === null || d.source !== 'open-locale-embed' || typeof d.type !== 'string') return;
       if (d.type === 'ol:pong') { ready = true; stopPings(); }
+      if (d.type === 'ol:paused') {
+        if (d.reason !== 'branch-unavailable' || Object.keys(d).length !== 3) return;
+        ready = false;
+        stopPings();
+      }
       // Keep the window-wide event for existing callers. The iframe event
       // lets a page with several editors bind feedback to the right panel.
       iframe.dispatchEvent(new CustomEvent('ol:embed-frame', { detail: { ...d } }));
@@ -234,8 +239,9 @@ const HOST_JS = `(() => {
 // direct parent window (event.source === window.parent), only when its origin
 // is in the project's CURRENT allowlist - revalidated against the server on
 // every inbound message, so origin removal silences an already-open frame -
-// and only a strict message shape. Replies go to the verified event.origin,
-// never '*'. Writes are NEVER triggered by host messages: saves happen only
+// and only a strict message shape. Replies target the verified event.origin.
+// A detected branch pause targets the established parent after live revalidation.
+// Writes are NEVER triggered by host messages: saves happen only
 // from the frame's own Save buttons, with the row's expected version, and the
 // server re-checks membership and locale permission on every write. The token
 // stays in this frame's localStorage and never appears in a payload.
@@ -610,6 +616,11 @@ const FRAME_JS = `(() => {
     for (const id of ['refresh-source', 'refresh-saved', 'source-refresh-status', 'saved-refresh-status', 'edit-shortcut']) {
       const control = document.getElementById(id);
       if (control) control.hidden = true;
+    }
+    // The detecting refresh just revalidated this established parent.
+    // Report availability only, never a branch name, keys, or draft text.
+    if (isEmbedded && state.parentOrigin && state.origins.includes(state.parentOrigin)) {
+      window.parent.postMessage({ source: 'open-locale-embed', type: 'ol:paused', reason: 'branch-unavailable' }, state.parentOrigin);
     }
   };
   const readRefreshKeys = async control => {

@@ -4941,7 +4941,11 @@ If the first connection attempt ends before someone finishes signing in, a host
 button can call `handle.reconnect()` to start another bounded handshake without
 reloading the page or frame. It returns `true` if a new attempt started, and
 `false` if an attempt is already running or the handle or frame is gone. Wait
-for `ol:pong` or `handle.isReady()` before treating the connection as ready.
+for `ol:pong` or `handle.isReady()` before treating the connection as ready. If
+a refresh later confirms the branch is unavailable, the connected host receives
+`ol:paused` with `reason: "branch-unavailable"` and `handle.isReady()` becomes
+false. Listen on the iframe via `ol:embed-frame` for per-editor status. The
+notice does not include any branch name, key, translation, or draft.
 
 If a host mounts and unmounts the in-context editor, call `handle.destroy()`
 on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing
