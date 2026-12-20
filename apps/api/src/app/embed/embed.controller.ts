@@ -60,6 +60,8 @@ const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;
 .muted{color:#6b7280;font-size:.85rem}
 .error{color:#b91c1c}
 .scope-error{overflow-wrap:anywhere}
+#retry-load[aria-disabled=true]{opacity:.65;cursor:wait}
+#frame-title:focus,#locked:focus,#key-filter:focus{outline:2px solid #1d4ed8;outline-offset:2px}
 .locale-retry,.source-refresh,.discard-undo{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .6rem}
 .ok{color:#15803d}
 .bar{display:flex;gap:.5rem;align-items:baseline;border-bottom:1px solid #e5e7eb;padding-bottom:.35rem;margin-bottom:.5rem}
@@ -510,13 +512,13 @@ const FRAME_JS = `(() => {
     const localePaused = state.withdrawn === localePauseMessage();
     const connectionText = state.parentOrigin && !state.withdrawn ? 'Connected to host ' + state.parentOrigin :
       'Waiting for the host page. This frame answers only allowlisted origins; saves happen only here, never from host messages.';
-    root.innerHTML = '<header class="bar"><strong>Open-locale</strong><span class="muted">in-context - ' + esc(state.project.name) +
+    root.innerHTML = '<header class="bar"><strong id="frame-title" tabindex="-1">Open-locale</strong><span class="muted">in-context - ' + esc(state.project.name) +
       ' (' + esc(state.branch) + ', editing <code>' + esc(state.editLocale) + '</code>)</span></header>' +
       (state.withdrawn ? '<p class="error" role="alert" id="withdrawn">' + esc(state.withdrawn) + '</p>' : '') +
       (localePaused ? '<div class="locale-retry"><button id="check-locale" type="button">Check locale again</button>' +
         '<div class="muted" role="status" id="locale-check-status"></div></div>' :
         '<div class="ok" role="status" id="locale-recovery-status"></div>') +
-      (locked ? '<p class="error" id="locked">Editing is locked until the host page connects over the allowlisted-origin handshake.</p>' : '') +
+      (locked ? '<p class="error" id="locked" tabindex="-1">Editing is locked until the host page connects over the allowlisted-origin handshake.</p>' : '') +
       (localePaused ? '' : '<p class="muted" id="conn">' + esc(connectionText) + '</p>') +
       (showSource && state.keys.length ? '<div class="source-refresh"><button type="button" id="refresh-source">Refresh source text</button>' +
         '<div class="muted" role="status" id="source-refresh-status"></div></div>' : '') +
@@ -1010,6 +1012,8 @@ const FRAME_JS = `(() => {
       '<p class="error scope-error" role="alert"></p>';
     root.querySelector('.scope-error').textContent = message;
   };
+  const focusEditorStart = () => (root.querySelector('#locked') || root.querySelector('#key-filter:not(:disabled)') ||
+    root.querySelector('#frame-title'))?.focus();
   const renderLoadRetry = restoreFocus => {
     renderScopeError('The editor could not load right now. Your session has not been cleared.');
     const controls = document.createElement('div');
@@ -1018,17 +1022,18 @@ const FRAME_JS = `(() => {
       '<span id="retry-load-status" class="muted" role="status"></span>';
     root.appendChild(controls);
     const button = controls.querySelector('button');
-    if (restoreFocus && document.hasFocus() && document.activeElement === document.body) button.focus();
+    if (restoreFocus) button.focus();
     button.addEventListener('click', () => {
-      if (!button.isConnected || button.disabled) return;
-      const hadFocus = document.activeElement === button;
-      button.disabled = true;
+      if (!button.isConnected || button.getAttribute('aria-disabled') === 'true') return;
+      // Keep focus anchored while pending; another activation is still ignored.
+      button.setAttribute('aria-disabled', 'true');
       controls.querySelector('[role="status"]').textContent = 'Retrying…';
-      void load(hadFocus);
+      void load(button);
     });
   };
   const scopeLabel = value => value.length > 80 ? value.slice(0, 80) + '…' : value;
-  const load = async (focusRetry = false) => {
+  const load = async retryButton => {
+    const retryHasFocus = () => retryButton && document.hasFocus() && document.activeElement === retryButton;
     try {
       const project = await api('/projects/' + projectId);
       const repeated = ['branch', 'locale'].filter(name => qs.getAll(name).length > 1);
@@ -1059,10 +1064,12 @@ const FRAME_JS = `(() => {
       state.origins = project.embedOrigins || [];
       state.identities = {};
       for (const k of state.keys) { const t = tFor(k); state.identities[k.id] = t ? { version: t.version || 0, rowId: t.rowId || null } : { version: 0, rowId: null }; }
+      const restoreFocus = retryHasFocus();
       render();
+      if (restoreFocus) focusEditorStart();
     } catch (e) {
       if (e instanceof TypeError || e.status === 429 || e.status >= 500) {
-        renderLoadRetry(focusRetry);
+        renderLoadRetry(retryHasFocus());
         return;
       }
       state.token = null; localStorage.removeItem(TOKEN_KEY);
@@ -1102,7 +1109,12 @@ const FRAME_JS = `(() => {
     if (!confirmEditLocale(fresh)) return;
     // Verified source+origin handshake: THIS is what establishes the parent
     // origin and unlocks editing (fail-closed until now).
-    if (!state.parentOrigin) { state.parentOrigin = event.origin; render(); }
+    if (!state.parentOrigin) {
+      const restoreFocus = document.hasFocus() && document.activeElement.id === 'locked';
+      state.parentOrigin = event.origin;
+      render();
+      if (restoreFocus) focusEditorStart();
+    }
     if (state.withdrawn) { state.withdrawn = null; render(); } // trust restored: re-enable with drafts intact
     const reply = (msg) => event.source.postMessage(Object.assign({ source: 'open-locale-embed' }, msg), event.origin);
     const conn = document.getElementById('conn');

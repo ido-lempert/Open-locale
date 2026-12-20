@@ -4880,6 +4880,8 @@ If a temporary load failure stops the editor from opening, **Retry loading
 editor** requests the same project and branch without clearing your session.
 If the host's first connection attempt has already ended, use its reconnect
 control to complete the normal handshake.
+If focus stays on the retry button, the editor moves it to the connection
+notice while it waits and to key search once connected.
 If an open editor's locale is removed, the next save or host message pauses
 editing and keeps unsaved drafts in the frame. After the locale is restored,
 choose **Check locale again** to resume. Checking never saves a draft.

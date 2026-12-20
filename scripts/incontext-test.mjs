@@ -537,7 +537,7 @@ try {
     if(!heldBootRetry) throw new Error('Manual editor retry did not start its key read');
     await bootFrame.$eval('#retry-load',button=>button.click());
     check('pending editor retry keeps data closed and ignores another activation',
-      bootKeyReads===2 && await bootFrame.$eval('#retry-load',button=>button.disabled) &&
+      bootKeyReads===2 && await bootFrame.$eval('#retry-load',button=>button.getAttribute('aria-disabled')==='true' && button===document.activeElement) &&
       await bootFrame.$eval('#retry-load-status',el=>el.textContent.includes('Retrying')) &&
       !await bootFrame.$('li[data-key-id]') && await page.evaluate(()=>!window.__received.some(e=>e.data?.type==='ol:pong')));
     if(shots) {
@@ -548,12 +548,33 @@ try {
     }
     await heldBootRetry.continue();
     await bootFrame.waitForSelector('#locked',{timeout:8000});
+    check('keyboard retry moves focus to the host connection notice while editing remains locked',
+      await bootFrame.evaluate(()=>document.activeElement.id==='locked' && document.querySelector('#key-filter').disabled));
+    if(shots) await (await page.$('#ol')).screenshot({path:join(shots,'frame-retry-keyboard-locked.png')});
     await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
     await bootFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
     check('manual editor retry uses the same session and requires the normal host handshake',
       bootKeyReads===2 && !await bootFrame.$('#f') &&
       await bootFrame.$$eval('li[data-key-id] code',els=>els.length===2 && els.some(el=>el.textContent==='hero.subtitle')));
-    if(shots) await (await page.$('#ol')).screenshot({path:join(shots,'frame-project-load-retry-succeeded.png')});
+    check('keyboard focus moves from the connection notice to key search when the host reconnects',
+      await bootFrame.evaluate(()=>document.activeElement.id==='key-filter'));
+    if(shots) await (await page.$('#ol')).screenshot({path:join(shots,'frame-retry-keyboard-ready.png')});
+
+    bootKeyReads=0; heldBootRetry=null;
+    await page.goto(`${HOST1}/`,{waitUntil:'networkidle0'});
+    const leftFrame=await embedFrame();
+    await leftFrame.focus('#retry-load');
+    await page.keyboard.press('Enter');
+    for(let n=0;n<60 && !heldBootRetry;n++) await new Promise(r=>setTimeout(r,25));
+    if(!heldBootRetry) throw new Error('Second manual editor retry did not start its key read');
+    await page.$eval('h1',heading=>{heading.tabIndex=-1;heading.focus();});
+    await heldBootRetry.continue();
+    await leftFrame.waitForSelector('#locked',{timeout:8000});
+    await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+    await leftFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
+    check('retry and reconnect leave focus on the host when the person moves away while it loads',
+      await page.$eval('h1',heading=>heading===document.activeElement) &&
+      await leftFrame.evaluate(()=>!document.hasFocus()));
   }
   page.off('request',holdBootRead);
   await page.setRequestInterception(false);
