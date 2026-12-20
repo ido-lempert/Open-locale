@@ -166,6 +166,10 @@ interface CellState {
             <div class="csv-note" name="csvRawWarning" id="csvExportGuidance" role="status"><strong>Do not open raw CSV in a spreadsheet.</strong> Raw files are for interchange. A spreadsheet may interpret some saved values as formulas.</div>
           }
           <button name="exportFile" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportFile()">Export {{ formatLabel() }}</button>
+          @if (ioFormat() === 'xliff' && ioLocale() !== p.baseLocale) {
+            <button type="button" name="exportXliffHandoff" aria-describedby="xliffHandoffGuidance" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportXliffHandoffFile()">Export XLIFF for translation</button>
+            <span class="muted csv-note" id="xliffHandoffGuidance">Includes saved base text for keys without a translation in {{ ioLocale() }}. Those entries have no target, so reimporting them unchanged won't erase a saved translation. Regular XLIFF and ZIP exports are unchanged.</span>
+          }
           <button name="exportBundle" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportBundleFile()" title="Download every locale as one zip in the selected format">Export all (.zip)</button>
           <button name="exportTmx" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportTmxFile()" title="Download the translation memory for the selected locale as TMX 1.4 (export-only)">Export TM (TMX)</button>
           <label class="import">Import {{ formatLabel() }} <input type="file" name="importFile" [disabled]="importPending()" accept=".json,.csv,.xml,.strings,.stringsdict,.po,.pot,.xlf,.xliff,.properties,.arb,.yaml,.yml,.resx" (change)="importFile($event)" hidden /></label>
@@ -1459,7 +1463,12 @@ export class EditorComponent implements OnInit, OnDestroy {
   async exportBundleFile() { await this.downloadExport('bundle'); }
   async exportTmxFile() { await this.downloadExport('tmx'); }
   async exportFile() { await this.downloadExport('file'); }
-  private async downloadExport(kind: 'file' | 'bundle' | 'tmx', fmt = this.ioFormat()) {
+  async exportXliffHandoffFile() {
+    const project = this.project();
+    if (!project || this.ioFormat() !== 'xliff' || this.ioLocale() === project.baseLocale) return;
+    await this.downloadExport('xliff-handoff');
+  }
+  private async downloadExport(kind: 'file' | 'bundle' | 'tmx' | 'xliff-handoff', fmt = this.ioFormat()) {
     if (this.destroyed || this.exportPending()) return;
     const scope = { generation: this.exportGeneration, projectGeneration: this.projectGeneration,
       branch: this.branch(), locale: this.ioLocale(), format: this.ioFormat(), slug: this.project()?.slug ?? 'export',
@@ -1475,6 +1484,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         blob = await this.api.exportBundle(this.projectId, fmt, scope.branch, scope.csvMode ?? scope.encoding);
         filename = `${scope.slug}-${fmt}${scope.csvMode ? '-raw' : ''}.zip`;
         message = `All locales exported as one zip (${this.labelFor(fmt)}${fmt === 'csv' ? (scope.csvMode ? ', raw for interchange' : ', spreadsheet-safe') : scope.encoding ? ', ASCII escapes' : ''}, branch ${scope.branch}).`;
+      } else if (kind === 'xliff-handoff') {
+        const content = await this.api.exportXliffHandoff(this.projectId, scope.locale, scope.branch);
+        blob = new Blob([content], { type: 'application/x-xliff+xml' });
+        filename = `${scope.slug}.${scope.locale}.for-translation.xlf`;
+        message = `XLIFF exported for translation into ${scope.locale} on branch ${scope.branch}. Source-only entries are included when available.`;
       } else if (kind === 'tmx') {
         const content = await this.api.exportTmx(this.projectId, scope.locale);
         blob = new Blob([content], { type: 'application/x-tmx+xml' });
@@ -1507,11 +1521,15 @@ export class EditorComponent implements OnInit, OnDestroy {
         const message = xml && error instanceof ExportRequestError && error.status === 422
           ? kind === 'tmx'
             ? 'TMX export unavailable. Translation memory contains text XML 1.0 cannot represent. No file was downloaded.'
-            : 'XML export unavailable. Saved text contains characters XML 1.0 cannot represent. Try JSON to download the saved values.'
+            : kind === 'xliff-handoff'
+              ? 'XLIFF export for translation unavailable. Saved text contains characters XML 1.0 cannot represent. No file was downloaded. Try regular XLIFF or export the base locale as JSON to inspect the source text.'
+              : 'XML export unavailable. Saved text contains characters XML 1.0 cannot represent. Try JSON to download the saved values.'
           : error instanceof ExportRepresentationError
             ? error.representation === 'raw'
               ? 'The server did not confirm raw CSV. No file was downloaded. Choose spreadsheet-safe to try again.'
-              : 'The server did not confirm ASCII properties. No file was downloaded. Choose UTF-8 to try again.'
+              : error.representation === 'xliff-handoff'
+                ? 'The server did not confirm an XLIFF export for translation. No file was downloaded. Try again or choose regular XLIFF.'
+                : 'The server did not confirm ASCII properties. No file was downloaded. Choose UTF-8 to try again.'
             : 'Export unavailable. Check your access or connection, then try again.';
         this.exportErrorMessage.set(message);
       }

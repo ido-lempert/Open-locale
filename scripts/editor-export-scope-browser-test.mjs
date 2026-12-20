@@ -167,6 +167,56 @@ try {
   await page.select('[name=ioFormat]','json');
   await page.select('[name=ioFormat]','csv');
   check('returning to CSV after a format change resets the safety default',await page.$eval('[name=csvExportMode]',el=>el.value==='safe'));
+  await call(`${P}/import/en`,{entries:{'forbidden.text':'Safe now','xliff.handoff':'Base text for translation'}},token);
+  await call(`${P}/import/he`,{entries:{'xliff.saved':'Existing translation'}},token);
+  await page.select('[name=ioFormat]','xliff');
+  check('the XLIFF handoff is not offered for the base locale',!await page.$('[name=exportXliffHandoff]'));
+  await page.select('[name=ioLocale]','he');
+  const button='[name=exportXliffHandoff]';
+  await page.waitForSelector(button,{timeout:5000});
+  const xlfCount=await page.evaluate(()=>window.__downloads.length);
+  const regularXlf=page.waitForResponse(r=>r.url().includes('/export/he/xliff?'));
+  await page.click('[name=exportFile]');
+  const regularResponse=await regularXlf;
+  await page.waitForFunction(n=>window.__downloads.length===n+1,{timeout:5000},xlfCount);
+  check('regular browser XLIFF still omits source-only entries and keeps its filename',
+    !new URL(regularResponse.url()).searchParams.has('includeUntranslated') &&
+    !regularResponse.headers()['x-openlocale-xliff-include-untranslated'] && await page.evaluate(async()=>{
+      const last=window.__downloads.at(-1);return last.filename==='sync-browser.he.xlf'&&
+        !(await last.blob.text()).includes('id="xliff.handoff"');
+    }));
+  const ready=page.waitForResponse(r=>r.url().includes('/export/he/xliff?')&&new URL(r.url()).searchParams.get('includeUntranslated')==='true');
+  await page.click(button);
+  const handoff=await ready;
+  await page.waitForFunction(n=>window.__downloads.length===n+2,{timeout:5000},xlfCount);
+  check('browser handoff downloads the confirmed source-only XLIFF for the selected locale and branch',
+    new URL(handoff.url()).searchParams.get('branch')==='main' && handoff.headers()['x-openlocale-xliff-include-untranslated']==='true' &&
+    await page.evaluate(async()=>{
+      const last=window.__downloads.at(-1),text=await last.blob.text();
+      const unit=text.split('<trans-unit id="xliff.handoff">')[1]?.split('</trans-unit>')[0];
+      return last.filename==='sync-browser.he.for-translation.xlf'&&unit?.includes('<source>Base text for translation</source>')&&!unit.includes('<target')&&
+        text.includes('<target>Existing translation</target>');
+    }));
+  for (const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]) {
+    await page.setViewport({width,height});
+    await page.$eval(button,el=>el.scrollIntoView({block:'center'}));
+    await page.screenshot({path:`/downloads/editor-xliff-handoff-${size}.png`});
+    check(`XLIFF handoff action and guidance fit ${size}`,await page.$eval(button,el=>{
+      const hint=document.getElementById(el.getAttribute('aria-describedby'));
+      return [el,hint].every(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;});
+    }));
+  }
+  await page.setRequestInterception(true);
+  page.on('request',req=>req.url().includes('/export/he/xliff?')
+    ? req.respond({status:200,contentType:'application/x-xliff+xml',body:'<xliff></xliff>'}) : req.continue());
+  await page.click(button);
+  await page.waitForFunction(n=>!document.querySelector('[name=exportPending]') &&
+    (document.querySelector('[name=exportError]') || window.__downloads.length>n+2),{timeout:5000},xlfCount);
+  check('an older API response without handoff confirmation cannot become a download',
+    await page.evaluate(()=>document.querySelector('[name=exportError]')?.textContent.includes('did not confirm') &&
+      window.__downloads.at(-1).filename==='sync-browser.he.for-translation.xlf')&&
+    await page.evaluate(n=>window.__downloads.length===n+2,xlfCount));
+  page.removeAllListeners('request');await page.setRequestInterception(false);
   check('no export continuation runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

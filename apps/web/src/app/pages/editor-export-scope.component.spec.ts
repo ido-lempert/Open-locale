@@ -52,5 +52,31 @@ describe('captured export continuation',()=>{
   expect(api.exportCsv).toHaveBeenLastCalledWith('p','en',undefined,'main');
   expect(c.csvExportMode()).toBe('safe');
  });
+ it('offers an explicit named XLIFF handoff only for a non-base locale',async()=>{
+   const api={exportXliffHandoff:jest.fn().mockResolvedValue('<xliff/>'),exportText:jest.fn().mockResolvedValue('<xliff/>')};
+   const c=make(api); c.project.set({slug:'test',baseLocale:'en'} as any); c.onFormatPick('xliff');
+   const handoff=()=> (c as any).exportXliffHandoffFile();
+   await handoff(); expect(api.exportXliffHandoff).not.toHaveBeenCalled();
+   c.onIoLocalePick('fr'); await handoff();
+   expect(api.exportXliffHandoff).toHaveBeenCalledWith('p','fr','main');
+   expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('test.fr.for-translation.xlf');
+   expect(c.exportNotice()).toContain('Source-only');
+   await c.exportFile(); expect(api.exportText).toHaveBeenCalledWith('p','fr','xliff','main',undefined);
+   c.onFormatPick('po'); await handoff(); expect(api.exportXliffHandoff).toHaveBeenCalledTimes(1);
+ });
+ it('a blocked XLIFF handoff offers regular XLIFF or base-locale JSON without downloading',async()=>{
+   const c=make({exportXliffHandoff:jest.fn().mockRejectedValue(new ExportRequestError(422))});
+   c.project.set({slug:'test',baseLocale:'en'} as any); c.onFormatPick('xliff'); c.onIoLocalePick('fr');
+   await c.exportXliffHandoffFile();
+   expect(c.exportErrorMessage()).toContain('regular XLIFF or export the base locale as JSON');
+   expect(click).not.toHaveBeenCalled();
+ });
+ it('a late XLIFF handoff never downloads after a locale change',async()=>{
+   const held=wait(),c=make({exportXliffHandoff:jest.fn().mockReturnValue(held.promise)});
+   c.project.set({slug:'test',baseLocale:'en'} as any); c.onFormatPick('xliff'); c.onIoLocalePick('fr');
+   const pending=(c as any).exportXliffHandoffFile();
+   c.onIoLocalePick('he'); held.resolve('<xliff/>'); await pending;
+   expect(click).not.toHaveBeenCalled(); expect(c.exportNotice()).toBe(''); expect(c.exportPending()).toBe(false);
+ });
  it('CSV safety guidance and TMX project-wide scope remain explicit',async()=>{const c=make({exportCsv:jest.fn().mockResolvedValue('a'),exportTmx:jest.fn().mockResolvedValue('tm')});c.onFormatPick('csv');await c.exportFile();expect(c.exportNotice()).toContain('Spreadsheet-safe');await c.exportTmxFile();expect(c.exportNotice()).toContain('project-wide, export-only');});
 });

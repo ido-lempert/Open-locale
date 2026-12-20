@@ -383,7 +383,11 @@ export const OPENAPI = {
       parameters: [branchParam, { name: 'includeUntranslated', in: 'query', required: false,
         description: 'Include keys with saved base-locale text and no target row, as source-only units. Saved empty targets remain explicit. Defaults to false.',
         schema: { type: 'boolean', default: false } }],
-      responses: { ...localeExport('', true).responses, '400': { description: 'branch must be a single string and includeUntranslated must be a single true or false' } },
+      responses: { ...localeExport('', true).responses,
+        '2XX': { description: 'XLIFF export', headers: { 'X-OpenLocale-XLIFF-Include-Untranslated': {
+          schema: { type: 'string', enum: ['true'] }, description: 'Confirms that the source-only option was applied. Only present for includeUntranslated=true.',
+        } }, content: { 'application/x-xliff+xml': { schema: { type: 'string' } } } },
+        '400': { description: 'branch must be a single string and includeUntranslated must be a single true or false' } },
     } },
     '/api/projects/{projectId}/export/{locale}/resx': { get: localeExport('Export a locale as RESX (.NET XML resources)', true) },
     '/api/projects/{projectId}/export/{locale}/pot': { get: localeExport('Export a locale as a POT (gettext template) with empty msgstr values') },

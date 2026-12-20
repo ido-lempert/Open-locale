@@ -4715,8 +4715,9 @@ For a translator handoff, call `GET /api/projects/{projectId}/export/{locale}/xl
 (optionally with `branch`). It adds keys with a saved base translation and no
 target row as units without `<target>`. A saved empty target is still exported
 as `<target></target>`. Reimporting an unchanged source-only unit never
-clears a target translation. This flag is for single-locale HTTP exports;
-ZIP exports keep the default behavior.
+clears a target translation. In the editor, select XLIFF 1.2 and a target locale, then choose **Export XLIFF
+for translation** to download this file. The regular XLIFF and ZIP buttons
+keep the default behavior.
 
 Android imports read `<string>` and `<plurals>` only as direct children of
 `<resources>`. A wrapped string or plural rejects the file before any rows

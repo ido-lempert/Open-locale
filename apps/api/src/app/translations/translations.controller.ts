@@ -90,8 +90,10 @@ export class TranslationsController {
   @Get('export/:locale/xliff')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/x-xliff+xml; charset=utf-8')
-  exportXliff(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown, @Query('includeUntranslated') includeUntranslated?: unknown) {
-    return this.translations.exportXliff(user.userId, projectId, locale, branch, includeUntranslated);
+  async exportXliff(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: unknown, @Query('includeUntranslated') includeUntranslated: unknown, @Res({ passthrough: true }) res: Response) {
+    const text = await this.translations.exportXliff(user.userId, projectId, locale, branch, includeUntranslated);
+    if (includeUntranslated === 'true') exposeExportReceipt(res, 'X-OpenLocale-XLIFF-Include-Untranslated', 'true');
+    return text;
   }
 
   @Get('export/:locale/resx')

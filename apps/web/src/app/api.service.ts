@@ -197,7 +197,7 @@ export class ExportRequestError extends Error {
 
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
-  constructor(readonly representation: ExportRepresentation) { super('The server did not confirm the requested export representation'); }
+  constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
 }
 
 const exportQuery = (branch?: string, representation?: ExportRepresentation) => {
@@ -529,6 +529,16 @@ export class ApiService {
     });
     if (!res.ok) throw new ExportRequestError(res.status);
     requireExportRepresentation(res, encoding);
+    return res.text();
+  }
+  async exportXliffHandoff(projectId: string, locale: string, branch?: string) {
+    const query = new URLSearchParams({ includeUntranslated: 'true' });
+    if (branch) query.set('branch', branch);
+    const res = await fetch(`${this.base}/projects/${projectId}/export/${encodeURIComponent(locale)}/xliff?${query}`, {
+      headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+    });
+    if (!res.ok) throw new ExportRequestError(res.status);
+    if (res.headers.get('X-OpenLocale-XLIFF-Include-Untranslated') !== 'true') throw new ExportRepresentationError('xliff-handoff');
     return res.text();
   }
   async exportTmx(projectId: string, locale: string) {
