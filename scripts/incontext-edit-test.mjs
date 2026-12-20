@@ -1565,9 +1565,11 @@ try {
   const shortcutFrame = page.frames().find(f=>f.url().includes(`/embed/projects/${shortcutProject}`));
   const shortcutRow = `li[data-key-id="${shortcutKey}"]`;
   const shortcutInput = `${shortcutRow} textarea`;
-  const pressSave = async modifier=>{
+  const pressSave = async (modifier,shift=false)=>{
     await page.keyboard.down(modifier);
+    if(shift) await page.keyboard.down('Shift');
     await page.keyboard.press('Enter');
+    if(shift) await page.keyboard.up('Shift');
     await page.keyboard.up(modifier);
   };
   await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
@@ -1586,7 +1588,7 @@ try {
     await shortcutFrame.type(shortcutInput,'First line');
     await page.keyboard.press('Enter');
     await shortcutFrame.type(shortcutInput,'Second line');
-    for (const [isComposing,repeat,shiftKey,altKey] of [[true,false,false,false],[false,true,false,false],[false,false,true,false],[false,false,false,true]]) {
+    for (const [isComposing,repeat,shiftKey,altKey] of [[true,false,false,false],[false,true,false,false],[false,false,false,true]]) {
       await shortcutFrame.$eval(shortcutInput,(el,fields)=>el.dispatchEvent(new KeyboardEvent('keydown',{
         key:'Enter',ctrlKey:true,cancelable:true,bubbles:true,isComposing:fields[0],repeat:fields[1],shiftKey:fields[2],altKey:fields[3],
       })),[isComposing,repeat,shiftKey,altKey]);
@@ -1679,6 +1681,77 @@ try {
   check('losing the final draft does not move focus from an unrelated control',
     await navFocusFrame.$eval('#draft-nav',el=>el.hidden) &&
     await navFocusFrame.$eval('#missing-filter',el=>document.activeElement===el));
+
+  const advanceRows = {};
+  for (const name of ['advance.a','advance.b','advance.c']) {
+    const {json} = await call(`/projects/${shortcutProject}/keys`,{jwt,method:'POST',body:{name}});
+    advanceRows[name] = `li[data-key-id="${json.id}"]`;
+  }
+  await page.goto(`${HOST1}/?pid=${shortcutProject}&fq=${encodeURIComponent('?locale=he')}`,{waitUntil:'networkidle0'});
+  const advanceFrame = page.frames().find(f=>f.url().includes(`/embed/projects/${shortcutProject}`));
+  await page.evaluate(()=>window.__send({source:'open-locale-host',type:'ol:ping'}));
+  await advanceFrame.waitForFunction(()=>document.querySelector('#key-filter')?.disabled===false,{timeout:8000});
+  let advanceWrites = 0;
+  const watchAdvance = req=>{if(req.method()==='PUT'&&req.url().startsWith(`${API}/projects/${shortcutProject}/keys/`)) advanceWrites++;};
+  page.on('request',watchAdvance);
+  for (const [name,row] of Object.entries(advanceRows)) await advanceFrame.type(`${row} textarea`, 'Draft for '+name);
+  await advanceFrame.click('#draft-filter');
+  const activeDraft = `${advanceRows['advance.b']} textarea`;
+  const nextDraft = `${advanceRows['advance.c']} textarea`;
+  await advanceFrame.focus(activeDraft);
+  await pressSave('Control',true);
+  const savedAndMoved = await advanceFrame.waitForFunction((from,to)=>
+    document.querySelector(from+' .st')?.textContent==='Saved' && document.activeElement===document.querySelector(to),
+    {timeout:4500},advanceRows['advance.b'],nextDraft).then(()=>true).catch(error=>{if(error.name!=='TimeoutError') throw error; return false;});
+  check('Shift with the save shortcut saves only the focused draft and moves to the next visible draft', savedAndMoved && advanceWrites===1 &&
+    await advanceFrame.$eval(advanceRows['advance.b'],row=>row.hidden) &&
+    await advanceFrame.$eval(nextDraft,el=>el.value==='Draft for advance.c' && el.defaultValue===''));
+  if (savedAndMoved) {
+    const advanceHost = await page.$('#ol');
+    const advanceViewport = page.viewport();
+    const advanceHeight = await advanceHost.evaluate(el=>{const old=el.height;el.height='820';return old;});
+    await page.setViewport({...advanceViewport,height:880});
+    await advanceHost.screenshot({path:join(SHOTS,'frame-keyboard-save-and-next.png')});
+    await page.setViewport(advanceViewport);
+    await advanceHost.evaluate((el,height)=>{el.height=height;},advanceHeight);
+    let heldAdvance;
+    const holdAdvance = req=>{
+      if(!heldAdvance && req.method()==='PUT' && req.url().startsWith(`${API}/projects/${shortcutProject}/keys/`)) {heldAdvance=req;return;}
+      req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request',holdAdvance);
+    await pressSave('Meta',true);
+    for(let n=0;n<60&&!heldAdvance;n++) await new Promise(r=>setTimeout(r,25));
+    if(!heldAdvance) throw new Error('Save-and-next keyboard write did not start');
+    await advanceFrame.focus('#key-filter');
+    await heldAdvance.continue();
+    await advanceFrame.waitForFunction(sel=>document.querySelector(sel+' .st')?.textContent==='Saved',{timeout:8000},advanceRows['advance.c']);
+    page.off('request',holdAdvance);
+    await page.setRequestInterception(false);
+    check('a delayed save-and-next does not take focus back after someone moves to search',advanceWrites===2 &&
+      await advanceFrame.$eval('#key-filter',el=>el===document.activeElement) &&
+      await advanceFrame.$eval(`${advanceRows['advance.a']} textarea`,el=>el.value==='Draft for advance.a' && el.defaultValue===''));
+    await advanceFrame.$eval(activeDraft,el=>{el.value='Another draft';el.dispatchEvent(new Event('input',{bubbles:true}));});
+    const earlierDraft = `${advanceRows['advance.a']} textarea`;
+    await advanceFrame.focus(earlierDraft);
+    heldAdvance = null;
+    await page.setRequestInterception(true);
+    page.on('request',holdAdvance);
+    await pressSave('Control',true);
+    for(let n=0;n<60&&!heldAdvance;n++) await new Promise(r=>setTimeout(r,25));
+    if(!heldAdvance) throw new Error('Second save-and-next fixture did not start');
+    await advanceFrame.$eval(earlierDraft,el=>el.setSelectionRange(el.value.length,el.value.length));
+    await advanceFrame.type(earlierDraft,' with newer edits');
+    await heldAdvance.continue();
+    await advanceFrame.waitForFunction(sel=>document.querySelector(sel+' .st')?.textContent.includes('Newer edits are not saved'),{timeout:8000},advanceRows['advance.a']);
+    page.off('request',holdAdvance);
+    await page.setRequestInterception(false);
+    check('save-and-next keeps focus on a draft with newer edits that have not been saved',advanceWrites===3 &&
+      await advanceFrame.$eval(earlierDraft,el=>el===document.activeElement && el.value==='Draft for advance.a with newer edits' &&
+        el.defaultValue==='Draft for advance.a'));
+  }
+  page.off('request',watchAdvance);
 
   // A long ID with no line-break opportunities must not push controls offscreen.
   const longKeyName = 'checkout.selectedDeliveryWindowForOversizedSubscriptionRenewalBeforeTheNextLocalBusinessDayCloses';

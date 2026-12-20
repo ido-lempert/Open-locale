@@ -681,6 +681,7 @@ const FRAME_JS = `(() => {
     save.setAttribute('aria-label', 'Save ' + rowLabel);
     if (!disabled) {
       input.setAttribute('aria-describedby', 'edit-shortcut');
+      input.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter Control+Shift+Enter Meta+Shift+Enter');
       save.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
     }
     const discard = li.querySelector('.discard');
@@ -712,10 +713,10 @@ const FRAME_JS = `(() => {
     });
     input.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.isComposing || event.key !== 'Enter' ||
-          event.ctrlKey === event.metaKey || event.altKey || event.shiftKey || input.disabled || input.readOnly) return;
+          event.ctrlKey === event.metaKey || event.altKey || input.disabled || input.readOnly) return;
       event.preventDefault();
       if (event.repeat || li.hidden || save.disabled || readTranslationValue(input) === input.defaultValue || li.querySelector('.conflict')) return;
-      void saveRow(li, undefined, input);
+      void saveRow(li, undefined, input, event.shiftKey);
     });
     discard.addEventListener('click', () => {
       if (!canDiscard(li)) return;
@@ -775,7 +776,7 @@ const FRAME_JS = `(() => {
         '<span class="muted" id="draft-nav-status" role="status"></span></div>' : '') +
       (!disabled ? '<div class="discard-undo" id="discard-undo" hidden><span class="muted" role="status"></span>' +
         '<button id="undo-discard" type="button">Undo discard</button></div>' : '') +
-      (!disabled && state.keys.length && !state.branchUnavailable ? '<p class="muted" id="edit-shortcut">Save a draft: Ctrl+Enter or Command+Enter in its translation field.</p>' : '') +
+      (!disabled && state.keys.length && !state.branchUnavailable ? '<p class="muted" id="edit-shortcut">Save a draft: Ctrl+Enter or Command+Enter. Add Shift to go to the next visible draft.</p>' : '') +
       (isEmbedded && !disabled && state.keys.length ? '<div id="host-selection-status" role="status"></div>' : '') +
       '<ul></ul>' + (state.keys.length ? '' : '<p class="muted">No keys on this branch.</p>');
     const sourceToggle = document.getElementById('toggle-visible-sources');
@@ -1060,7 +1061,7 @@ const FRAME_JS = `(() => {
       if (!state.draftsOnly && !state.missingOnly) filterKeys();
     }
   };
-  const saveRow = async (li, forceIdentity, keyboardField) => {
+  const saveRow = async (li, forceIdentity, keyboardField, advanceDraft = false) => {
     if (state.withdrawn || !li.isConnected) return;
     if (isEmbedded && !state.parentOrigin) return; // locked: no handshake yet
     const keyId = li.getAttribute('data-key-id');
@@ -1097,6 +1098,8 @@ const FRAME_JS = `(() => {
         const currentStatus = current.querySelector('.st');
         currentInput.defaultValue = saved.value;
         const newer = trackDraft(keyId, currentInput);
+        const canAdvance = advanceDraft && !newer && !state.withdrawn && !state.pausedKeys.has(keyId) &&
+          !current.hidden && keyboardField === currentInput && document.hasFocus() && document.activeElement === currentInput;
         currentStatus.textContent = newer ? 'Earlier text saved. Newer edits are not saved.' : 'Saved';
         currentStatus.className = newer ? 'muted st' : 'ok st';
         // When a slow save fills a missing row, do not hide the text the
@@ -1118,6 +1121,11 @@ const FRAME_JS = `(() => {
         else if (clearSearchForDraft) filterKeys('Search was cleared to keep your newer draft visible.');
         else if (keepNewerVisible) filterKeys('Only missing was turned off to keep your newer draft visible.');
         else if (activeQuery()) filterKeys(searchStopsMatching ? 'Saved. Search no longer matches this key.' : '');
+        if (canAdvance) {
+          const remaining = visibleDraftFields().filter(field => !state.saving.has(field.closest('li').dataset.keyId));
+          const next = remaining.find(field => current.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING) || remaining[0];
+          next?.focus();
+        }
         // Disabling the focused Save button may move focus to the document
         // body. Restore a useful focus point only if this save hid its row,
         // not when someone has already moved on to another control.

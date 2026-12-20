@@ -4867,7 +4867,10 @@ stays visible, activating it from the keyboard returns focus to the target.
 While a translation field is focused, **Ctrl+Enter** or **Command+Enter** saves
 that draft across the same checks as the Save button. Plain Enter still inserts
 a line break. The shortcut does not save during text composition, retry a
-pending save, or resolve a conflict for you.
+pending save, or resolve a conflict for you. Add **Shift** to the save shortcut
+to continue to the next visible draft after a successful save. Focus stays
+where you put it if you move away, or stays in the same row if you type newer
+edits while the save is pending.
 
 If a connected in-context editor opened on an empty branch, choose **Check
 for keys** to load its first keys without reloading the frame. This does not
