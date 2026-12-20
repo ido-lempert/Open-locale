@@ -4853,6 +4853,10 @@ switch to another branch automatically.
 For a missing target with source text, **Use source as draft** fills the
 local draft. It does not replace any saved translation or existing draft,
 and does not write until you choose **Save**.
+Choose **Keep editing draft** to close the conflict without adopting the server
+text or saving your draft. Another Save still checks the original version and
+can present the conflict again.
+
 When a save conflicts with a server edit, the current server text keeps its
 line breaks and writing direction in a separate preview. A saved empty
 translation has its own label. The draft stays in the target field. If **Save**

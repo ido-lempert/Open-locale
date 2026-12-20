@@ -505,6 +505,29 @@ try {
   await page.keyboard.press('Tab');
   check('keyboard save focuses the conflict summary, then Tab reaches the first choice', focusedConflict &&
     await frame.$eval(rowSel(k1.id), row => document.activeElement === row.querySelector('.use-latest')));
+  const keepEditing = await frame.$(rowSel(k1.id) + ' .keep-draft');
+  check('a save conflict offers a way to keep editing without choosing a winning value', !!keepEditing);
+  if (keepEditing) {
+    let writesWhileKeeping = 0;
+    const watchKeepDraft = req => { if (req.method()==='PUT' && req.url()===`${API}/projects/${pid}/keys/${k1.id}/translations`) writesWhileKeeping++; };
+    page.on('request',watchKeepDraft);
+    const conflictBaseline = await frame.$eval(rowSel(k1.id) + ' textarea',el=>el.defaultValue);
+    await frame.focus(rowSel(k1.id) + ' .keep-draft');
+    await page.keyboard.press('Enter');
+    check('keeping a draft closes the conflict, restores focus, and writes nothing', writesWhileKeeping===0 &&
+      await frame.$eval(rowSel(k1.id),(row,baseline)=>{
+        const input=row.querySelector('textarea');
+        return !row.querySelector('.conflict') && input===document.activeElement && input.value==='My conflicting text' &&
+          input.defaultValue===baseline && row.querySelector('.st').textContent.includes('Draft kept');
+      },conflictBaseline));
+    await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-conflict-keep-editing.png')});
+    await frame.click(rowSel(k1.id) + ' .save');
+    await frame.waitForSelector(rowSel(k1.id) + ' .conflict',{timeout:8000});
+    page.off('request',watchKeepDraft);
+    const afterRetry = (await call(`/projects/${pid}/keys?branch=main`,{jwt})).json.find(k=>k.id===k1.id).translations.find(t=>t.localeCode==='en');
+    check('saving after keeping the draft still checks the original baseline and cannot overwrite silently', writesWhileKeeping===1 &&
+      afterRetry.value===serverConflictText && await frame.$eval(rowSel(k1.id) + ' .cur',(el,text)=>el.textContent===text,serverConflictText));
+  }
   await frame.evaluate((sel) => document.querySelector(sel + ' .overwrite').click(), rowSel(k1.id));
   await frame.waitForFunction((sel) => document.querySelector(sel + ' .st')?.textContent === 'Saved', { timeout: 8000 }, rowSel(k1.id));
   const resolved = (await call(`/projects/${pid}/keys?branch=main`, { jwt })).json.find((k) => k.id === k1.id);
