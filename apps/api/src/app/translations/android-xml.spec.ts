@@ -31,6 +31,27 @@ describe('Android plain string syntax', () => {
       '<string name="x" translatable="true" translatable="true"/>',
     ]) expect(parseAndroidXml(`<resources>${xml}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
   });
+  it('accepts Android tools:ignore on strings, plurals and items without changing their import semantics', () => {
+    const xml='<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">' +
+      '<string name="label" tools:ignore="MissingTranslation">Saved</string>' +
+      '<plurals name="count" tools:ignore="MissingQuantity"><item quantity="one" tools:ignore="MissingTranslation">one</item>' +
+      '<item quantity="other">many</item></plurals>' +
+      '<string name="held" translatable="false" tools:ignore="MissingTranslation">Protected</string></resources>';
+    const parsed=parseAndroidXml(xml);
+    expect(parsed).toEqual({rows:[['label','Saved']], plurals:[['count',{one:'one',other:'many'}]], rejected:0,nonTranslatableKeys:['held']});
+    expect(toAndroidXml(parsed.rows,parsed.plurals)).not.toContain('tools:');
+  });
+  it('rejects lint annotations without the Android tools binding and rejects other annotations', () => {
+    const row='<string name="label">Saved</string>';
+    const annotated='<string name="label" tools:ignore="MissingTranslation">Saved</string>';
+    for (const text of [
+      `<resources>${annotated}</resources>`,
+      `<resources xmlns:tools="urn:unrelated">${annotated}</resources>`,
+      `<resources tools:ignore="MissingTranslation">${row}</resources>`,
+      `<resources xmlns:tools="http://schemas.android.com/tools">${annotated.replace('tools:ignore','tools:discard')}</resources>`,
+      `<resources xmlns:tools="http://schemas.android.com/tools">${annotated.replace('tools:ignore','xmlns:tools="urn:unrelated" tools:ignore')}</resources>`,
+    ]) expect(parseAndroidXml(text)).toEqual({rows:[],plurals:[],rejected:1});
+  });
   it('accepts self-closing strings as explicit empty and parses quoted names', () => {
     const text = `<resources><string name='blank' /><string name = "quoted&#46;name">  exact  </string \t></resources>`;
     expect(parseAndroidXml(text)).toEqual({rows:[['blank', ''], ['quoted.name', '  exact  ']], plurals:[], rejected:0});

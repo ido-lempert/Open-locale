@@ -296,6 +296,23 @@ try {
   check('Android decoded resource names must be unique even when one is protected',duplicateProtectedResult.status===400 &&
     String(duplicateProtectedResult.json?.message).includes('Duplicate Android resource key') &&
     JSON.stringify(afterDuplicateProtected)===JSON.stringify(afterProtectedAndroid));
+  const androidWithTools = {xml:'<resources xmlns:tools="http://schemas.android.com/tools">' +
+    '<string name="android_lint_note" tools:ignore="MissingTranslation">Still translated</string>' +
+    '<plurals name="android_lint_count" tools:ignore="MissingTranslation"><item quantity="other" tools:ignore="MissingTranslation">Many</item></plurals></resources>'};
+  const androidToolsPreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:androidWithTools});
+  const beforeAndroidTools=(await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const androidToolsWrite=await call(`${P}/import/he`,{token:at,method:'POST',body:androidWithTools});
+  const afterAndroidTools=(await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const androidToolsExport=await (await fetch(`${API}${P}/export/he/android`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('Android tools:ignore is accepted as import metadata, not as a translation flag',
+    [androidToolsPreview,androidToolsWrite].every(r=>r.status===201&&r.json?.translationsUpserted===2&&!r.json.nonTranslatableSkipped) &&
+    !Object.hasOwn(beforeAndroidTools,'android_lint_note') && afterAndroidTools.android_lint_note==='Still translated' &&
+    afterAndroidTools.android_lint_count==='Many' && !androidToolsExport.includes('tools:ignore'));
+  const wrongToolsAndroid={xml:androidWithTools.xml.replace('http://schemas.android.com/tools','urn:unrelated').replace('Still translated','Do not replace')};
+  const wrongToolsResult=await call(`${P}/import/he`,{token:at,method:'POST',body:wrongToolsAndroid});
+  const afterWrongTools=(await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('Android rejects tools:ignore with an unrelated namespace without overwriting saved text',
+    wrongToolsResult.status===400&&JSON.stringify(afterWrongTools)===JSON.stringify(afterAndroidTools));
   const emptyAndroidKey = 'android.explicit-empty';
   const seedEmptyAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body: { entries:{[emptyAndroidKey]:'Saved text'} } });
   const selfClosingAndroid = {xml:`<resources><string name = '${emptyAndroidKey}' /></resources>`};

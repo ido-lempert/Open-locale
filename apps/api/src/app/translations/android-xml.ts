@@ -42,13 +42,23 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
 }
 
 const xmlUnescape = decodeXmlEntities;
-const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted']);
-const PLURAL_ATTRIBUTES = new Set(['name', 'translatable']);
+const TOOLS_NAMESPACE = 'http://schemas.android.com/tools';
+const LINT_ANNOTATION = 'tools:ignore';
+const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted', LINT_ANNOTATION]);
+const PLURAL_ATTRIBUTES = new Set(['name', 'translatable', LINT_ANNOTATION]);
+const ITEM_ATTRIBUTES = new Set(['quantity', LINT_ANNOTATION]);
+
+function readResourceAttributes(tail: string, allowed: ReadonlySet<string>, hasToolsNamespace: boolean) {
+  const attrs = readXmlAttributes(tail, allowed);
+  // Lint annotations are not preserved as import settings or output metadata.
+  if (attrs?.has(LINT_ANNOTATION) && !hasToolsNamespace) return null;
+  return attrs;
+}
 
 // Protected rows are validated but not stored. For any supported string,
 // formatted=false remains out of scope because the store cannot preserve it.
-function readResource(tail: string, allowed: ReadonlySet<string>) {
-  const attrs = readXmlAttributes(tail, allowed);
+function readResource(tail: string, allowed: ReadonlySet<string>, hasToolsNamespace: boolean) {
+  const attrs = readResourceAttributes(tail, allowed, hasToolsNamespace);
   const name = attrs?.get('name');
   if (!name) return undefined;
   const translatable = xmlUnescape(attrs?.get('translatable') ?? 'true');
@@ -133,6 +143,8 @@ export function parseAndroidXml(text: string): {
   if (rejected || /<!DOCTYPE|<!ENTITY/i.test(text)) return { rows, plurals, rejected: rejected || 1 };
   const document = readXmlDocumentEnvelope(text, 'resources', true);
   if (!document) return { rows, plurals, rejected: 1 };
+  const hasToolsNamespace = xmlUnescape(document.attributes.get('xmlns:tools') ?? '') === TOOLS_NAMESPACE;
+  if (document.attributes.has(LINT_ANNOTATION) && !hasToolsNamespace) return { rows, plurals, rejected: 1 };
   text = document.body;
   // Only named plain strings are supported. A self-closing named tag has
   // the same explicit empty value as <string name="..."></string>.
@@ -140,7 +152,7 @@ export function parseAndroidXml(text: string): {
   const stringBoundaries = trackXmlRecordBoundaries(text, 'string');
   for (const m of text.matchAll(re)) {
     stringBoundaries.consume(m[2] !== undefined);
-    const resource = readResource(m[1], STRING_ATTRIBUTES);
+    const resource = readResource(m[1], STRING_ATTRIBUTES, hasToolsNamespace);
     const value = m[2] ?? '';
     if (!resource || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
     const xmlDecoded = decodeXmlElementText(value);
@@ -153,12 +165,11 @@ export function parseAndroidXml(text: string): {
   // <plurals name="..."><item quantity="cat">text</item>*</plurals>: quantity must
   // be a CLDR category, unique within the element; inner markup unsupported.
   const pre = /<plurals(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/plurals[ \t\r\n]*>)/g;
-  const itemAttributes = new Set(['quantity']);
   const onlyXmlWhitespace = /^[ \t\r\n]*$/;
   const pluralBoundaries = trackXmlRecordBoundaries(text, 'plurals');
   for (const pm of text.matchAll(pre)) {
     pluralBoundaries.consume(pm[2] !== undefined);
-    const resource = readResource(pm[1], PLURAL_ATTRIBUTES);
+    const resource = readResource(pm[1], PLURAL_ATTRIBUTES, hasToolsNamespace);
     if (!resource || pm[2] === undefined) { rejected++; continue; }
     const body = pm[2];
     const forms: Record<string, string> = {};
@@ -167,7 +178,7 @@ export function parseAndroidXml(text: string): {
     const ire = /<item(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/item[ \t\r\n]*>)/g;
     let im: RegExpExecArray | null;
     while ((im = ire.exec(body)) !== null) {
-      const quantity = readXmlAttributes(im[1], itemAttributes)?.get('quantity');
+      const quantity = readResourceAttributes(im[1], ITEM_ATTRIBUTES, hasToolsNamespace)?.get('quantity');
       const value = im[2] ?? '';
       if (!onlyXmlWhitespace.test(body.slice(end, im.index)) || !quantity || !CLDR_ORDER.includes(quantity) ||
           Object.prototype.hasOwnProperty.call(forms, quantity) || /<[a-zA-Z/]/.test(value)) { ok = false; break; }

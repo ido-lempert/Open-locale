@@ -33,6 +33,27 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root,{recursive:true,force:true});
     }
   });
+  it('reads the same Android values with lint annotations as AAPT2', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-lint-'));
+    try {
+      const values=join(root,'res','values'),out=join(root,'compiled');
+      mkdirSync(values,{recursive:true}); mkdirSync(out);
+      const file=join(values,'strings.xml');
+      const xml = '<resources xmlns:tools="http://schemas.android.com/tools">' +
+        '<string name="label" tools:ignore="MissingTranslation">One label</string>' +
+        '<plurals name="photos" tools:ignore="MissingTranslation"><item quantity="one" tools:ignore="MissingTranslation">One photo</item>' +
+        '<item quantity="other">Many photos</item></plurals></resources>';
+      writeFileSync(file,xml);
+      execFileSync(compiler!,['compile',file,'-o',out],{timeout:10_000});
+      const table=execFileSync(compiler!,['dump','apc',join(out,'values_strings.arsc.flat')],{encoding:'utf8',timeout:10_000});
+      expect(table).toMatch(/string\/label\s+\(\) "One label" src=/);
+      expect(table).toContain('one="One photo"');
+      expect(table).not.toContain('MissingTranslation');
+      expect(parseAndroidXml(xml)).toEqual({rows:[['label','One label']],plurals:[['photos',{one:'One photo',other:'Many photos'}]],rejected:0});
+    } finally {
+      rmSync(root,{recursive:true,force:true});
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {
