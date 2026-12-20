@@ -181,6 +181,12 @@ function requestSurface(): void {
   const asciiProperties: Promise<string> = client.io.exportText('project', 'he', 'properties', {encoding:'ascii'});
   const asciiPropertiesBundle: Promise<Uint8Array> = client.io.exportBundle('project', 'properties', {encoding:'ascii'});
   void asciiProperties; void asciiPropertiesBundle;
+  const xliffHandoff: Promise<string> = client.io.exportText('project', 'he', 'xliff', {branch:'preview', includeUntranslated:true});
+  void xliffHandoff;
+  // @ts-expect-error the handoff option must be boolean
+  client.io.exportText('project', 'he', 'xliff', {includeUntranslated:'true'});
+  // @ts-expect-error ZIP downloads have no untranslated option
+  client.io.exportBundle('project', 'xliff', {includeUntranslated:true});
   // @ts-expect-error Java properties encoding can only be utf8 or ascii
   client.io.exportText('project', 'he', 'properties', {encoding:'latin1'});
   // @ts-expect-error CSV export mode is safe or raw

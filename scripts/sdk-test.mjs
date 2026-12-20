@@ -952,6 +952,15 @@ try {
       .some(row => row.rowId === memorySaved.rowId && row.version === memorySaved.version));
   const memoryInvalidTarget = await observer.tm.exportTmx(proj.id, 'en').catch(e => e);
   check('SDK TMX export preserves a server error for the base locale', memoryInvalidTarget instanceof OpenLocaleError && memoryInvalidTarget.status === 400);
+  const handoffBranch = 'sdk-xliff-handoff';
+  const handoffBranchReady = await call(`/projects/${proj.id}/branches`,{token:a.accessToken,method:'POST',body:{name:handoffBranch}});
+  const handoffSeed = await ol.io.importEntries(proj.id,'en',{'sdk.source.only':'Draft source & context'},{branch:handoffBranch});
+  const sdkHandoff = await observer.io.exportText(proj.id,'he','xliff',{branch:handoffBranch,includeUntranslated:true});
+  const sdkDefault = await observer.io.exportText(proj.id,'he','xliff',{branch:handoffBranch});
+  const handoffUnit = sdkHandoff.split('<trans-unit id="sdk.source.only">')[1]?.split('</trans-unit>')[0];
+  check('SDK real XLIFF handoff returns confirmed source-only text from the requested branch',
+    handoffBranchReady.status===201 && handoffSeed.translationsUpserted===1 && !sdkDefault.includes('sdk.source.only') &&
+    handoffUnit?.includes('<source>Draft source &amp; context</source>') && !handoffUnit?.includes('<target'));
   const beforeTextRuns = await observer.io.listImportRuns(proj.id);
   const textPreview = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch', dryRun:true});
   check('SDK importText previews the text file on the selected branch without writing', textPreview.dryRun === true &&

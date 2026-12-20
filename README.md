@@ -4716,8 +4716,12 @@ For a translator handoff, call `GET /api/projects/{projectId}/export/{locale}/xl
 target row as units without `<target>`. A saved empty target is still exported
 as `<target></target>`. Reimporting an unchanged source-only unit never
 clears a target translation. In the editor, select XLIFF 1.2 and a target locale, then choose **Export XLIFF
-for translation** to download this file. The regular XLIFF and ZIP buttons
-keep the default behavior.
+for translation** to download this file. From the CLI, run
+`open-locale pull --locale he --format xliff --include-untranslated -o handoff.xlf`.
+From the JavaScript SDK, use
+`client.io.exportText(projectId, locale, 'xliff', { branch, includeUntranslated: true })`.
+The CLI and SDK require the server to confirm this mode. It is not available
+for ZIP exports. Regular XLIFF and ZIP downloads keep their default behavior.
 
 Android imports read `<string>` and `<plurals>` only as direct children of
 `<resources>`. A wrapped string or plural rejects the file before any rows

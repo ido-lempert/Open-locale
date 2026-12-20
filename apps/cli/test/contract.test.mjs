@@ -985,6 +985,36 @@ test('raw CSV opts into exact single-file and bundle downloads without changing 
   assert.equal(requests.length,5);
 });
 
+test('XLIFF pull can request an exact, confirmed source-only handoff without changing regular exports', async t=>{
+  const text='<?xml version="1.0" encoding="utf-8"?>\n<xliff><trans-unit id="title"><source>Olá 世界</source></trans-unit></xliff>\n';
+  const mime='application/x-xliff+xml; charset=utf-8';
+  const receipt={'Content-Type':mime,'X-OpenLocale-XLIFF-Include-Untranslated':'true'};
+  let variant={body:text,headers:receipt};
+  const {run,read,readBytes,write,requests}=await fixture(t,()=>({status:200,...variant}));
+  const base=['pull','--format','xliff','--locale','pt-BR','--branch','release/one'];
+  const handoff=[...base,'--include-untranslated'];
+  assert.deepEqual(await run(handoff),{code:0,stdout:text,stderr:''});
+  assert.equal(requests[0].path,'/api/projects/env-project/export/pt-BR/xliff?branch=release%2Fone&includeUntranslated=true');
+  assert.equal(requests[0].method,'GET');
+  assert.equal((await run([...handoff,'-o','handoff.xlf'])).code,0);
+  assert.deepEqual(await readBytes('handoff.xlf'),Buffer.from(text));
+  const ordinary=await run(base);assert.equal(ordinary.stdout,text);
+  assert.equal(requests[2].path,'/api/projects/env-project/export/pt-BR/xliff?branch=release%2Fone');
+  const count=requests.length;
+  assertFailure(await run(['pull','--locale','pt-BR','--include-untranslated']),/only.*single-locale XLIFF/);
+  assertFailure(await run(['pull','--format','xliff','--all','--include-untranslated','-o','bundle.zip']),/only.*single-locale XLIFF/);
+  assert.equal(requests.length,count);
+  await write('keep.xlf','previous text');
+  variant={body:text,headers:{'Content-Type':mime}};
+  assertFailure(await run([...handoff,'-o','keep.xlf']),/did not confirm.*XLIFF/);
+  assert.equal(await read('keep.xlf'),'previous text');
+  variant={body:'<html>Not XLIFF</html>',headers:{...receipt,'Content-Type':'text/html'}};
+  assertFailure(await run(handoff),/expected XLIFF/);
+  variant={body:Buffer.from([0xff]),headers:receipt};
+  assertFailure(await run([...handoff,'-o','keep.xlf']),/not valid UTF-8/);
+  assert.equal(await read('keep.xlf'),'previous text');
+});
+
 test('bundle pull rejects inconsistent store-only ZIP records before replacing a file', async t=>{
   const {archive,centralOffset,payloadStart}=storeZipFixture('he.json','{}',0xa3a6bf43);
   let body=archive;

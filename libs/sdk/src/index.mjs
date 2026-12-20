@@ -582,8 +582,9 @@ export function createClient({ url, token, fetchImpl } = {}) {
         return receipt;
       },
       /** Download an all-locale store-only ZIP as bytes, without extracting entries. */
-      exportBundle: async (projectId, format, { branch, mode, encoding } = {}) => {
+      exportBundle: async (projectId, format, { branch, mode, encoding, includeUntranslated } = {}) => {
         const path = `/projects/${pathComponent(projectId)}/export-bundle/${pathComponent(format)}`;
+        if (includeUntranslated !== undefined) throw new OpenLocaleError(0, 'includeUntranslated is only supported for a single-locale XLIFF export', path);
         if (typeof format !== 'string' || (format !== 'json' && !Object.hasOwn(TEXT_IMPORT_FIELDS, format))) {
           throw new OpenLocaleError(0, 'Unsupported bundle export format', path);
         }
@@ -601,13 +602,25 @@ export function createClient({ url, token, fetchImpl } = {}) {
         return bytes;
       },
       /** Export a locale in any supported interchange format. */
-      exportText: async (projectId, locale, format, { branch, mode, encoding } = {}) => {
+      exportText: async (projectId, locale, format, { branch, mode, encoding, includeUntranslated } = {}) => {
         const path = `/projects/${pathComponent(projectId)}/export/${pathComponent(locale)}/${pathComponent(format)}`;
         checkCsvExportMode(format, mode, path);
         checkPropertiesEncoding(format, encoding, path);
-        const download = `${path}${branchQuery(branch, { mode, encoding })}`;
-        if (encoding !== 'ascii' && mode !== 'raw') return requestText(download);
+        if (includeUntranslated !== undefined && (format !== 'xliff' || typeof includeUntranslated !== 'boolean')) {
+          throw new OpenLocaleError(0, 'includeUntranslated must be a boolean and is only supported for single-locale XLIFF', path);
+        }
+        const download = `${path}${branchQuery(branch, { mode, encoding, includeUntranslated })}`;
+        if (!includeUntranslated && encoding !== 'ascii' && mode !== 'raw') return requestText(download);
         const res = await requestDownload(download);
+        if (includeUntranslated) {
+          if (res.headers.get('X-OpenLocale-XLIFF-Include-Untranslated') !== 'true') {
+            throw new OpenLocaleError(res.status, 'Export did not confirm the XLIFF export for translation', path);
+          }
+          const mime = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+          if (mime !== 'application/x-xliff+xml') throw new OpenLocaleError(res.status, 'Export did not return the expected XLIFF text', path);
+          try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await res.arrayBuffer()); }
+          catch { throw new OpenLocaleError(res.status, 'XLIFF export for translation is not complete UTF-8 text', path); }
+        }
         if (mode === 'raw') {
           confirmCsvMode(res, mode, path);
           const contentType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();

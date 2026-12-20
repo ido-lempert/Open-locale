@@ -122,8 +122,10 @@ export interface TextExportOptions extends BranchOpts {
   mode?: 'safe' | 'raw';
   /** Java properties only; ascii uses Java Unicode escapes, default utf8. */
   encoding?: 'utf8' | 'ascii';
+  /** Single-locale XLIFF only. Include units with saved source text but no target row. Requires server confirmation when true. */
+  includeUntranslated?: boolean;
 }
-export interface BundleExportOptions extends TextExportOptions {}
+export interface BundleExportOptions extends Omit<TextExportOptions, 'includeUntranslated'> { includeUntranslated?: never; }
 export interface BundleImportOptions extends BranchOpts { /** ZIP imports write immediately and have no dry run. */ dryRun?: never; }
 export interface BundleImportSummary {
   format: BundleExportFormat; branch: string; imported: ImportSummary[];

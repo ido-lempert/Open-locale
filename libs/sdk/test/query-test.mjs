@@ -341,6 +341,35 @@ pass('locale ZIP download refuses unexpected content and incomplete archive enve
 }
 
 {
+  const text='\uFEFF<xliff><trans-unit id="title"><source>Olá 世界</source></trans-unit></xliff>\n';
+  const mime='application/x-xliff+xml; charset=utf-8';
+  const receipt={'Content-Type':mime,'X-OpenLocale-XLIFF-Include-Untranslated':'true'};
+  let fixture={body:text,headers:receipt},calls=0;
+  const sdk=createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async(url,options)=>{
+    seen={url:new URL(url),options};calls++;return new Response(fixture.body,{headers:fixture.headers});
+  }});
+  const exportHandoff=()=>sdk.io.exportText('p/a','pt-BR','xliff',{branch:'release/one',includeUntranslated:true});
+  assert.equal(await exportHandoff(),text);
+  assert.equal(seen.url.pathname,'/api/projects/p%2Fa/export/pt-BR/xliff');
+  assert.deepEqual(query(),[['branch','release/one'],['includeUntranslated','true']]);
+  assert.equal(seen.options.method,'GET');
+  fixture={body:'<xliff/>',headers:{'Content-Type':mime}};
+  await assert.rejects(exportHandoff,/did not confirm.*XLIFF/);
+  assert.equal(await sdk.io.exportText('p','he','xliff',{includeUntranslated:false}),'<xliff/>');
+  assert.deepEqual(query(),[['includeUntranslated','false']]);
+  fixture={body:'<html/>',headers:{...receipt,'Content-Type':'text/html'}};
+  await assert.rejects(exportHandoff,/expected XLIFF/);
+  fixture={body:new Uint8Array([0xff]),headers:receipt};
+  await assert.rejects(exportHandoff,/not complete UTF-8/);
+  const count=calls;
+  await assert.rejects(sdk.io.exportText('p','he','po',{includeUntranslated:true}),{name:'OpenLocaleError',status:0});
+  await assert.rejects(sdk.io.exportText('p','he','xliff',{includeUntranslated:'true'}),{name:'OpenLocaleError',status:0});
+  await assert.rejects(sdk.io.exportBundle('p','xliff',{includeUntranslated:true}),{name:'OpenLocaleError',status:0});
+  assert.equal(calls,count);
+  pass('SDK only returns confirmed XLIFF handoffs with valid UTF-8 and rejects unsupported use locally');
+}
+
+{
   const csv = '\uFEFFkey,value\r\nlabel,+Sample label\r\n';
   const receipt = {'Content-Type':'text/csv; charset=utf-8','X-OpenLocale-CSV-Mode':'raw'};
   let variant = {body:csv,headers:receipt};

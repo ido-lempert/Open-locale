@@ -79,6 +79,17 @@ try {
   const afterXliff = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
   check('real XLIFF CLI import reports skips and preserves saved source-only text', xliffPush.status === 0 &&
     xliffPush.out.includes('1 unit without a target was skipped') && afterXliff.json?.['app.title'] === 'כותרת' && afterXliff.json?.['xliff.cli'] === 'Saved by CLI');
+  const handoffBranch = 'cli-xliff-handoff';
+  await call(`/projects/${proj.json.id}/branches`, {jwt,method:'POST',body:{name:handoffBranch}});
+  await call(`/projects/${proj.json.id}/import/en?branch=${handoffBranch}`,{jwt,method:'POST',body:{entries:{'cli.source.only':'Base & ready'}}});
+  const handoffArgs = ['pull','--locale','he','--format','xliff','--branch',handoffBranch];
+  const fileHandoff = cli([...handoffArgs,'--include-untranslated','-o','handoff.xlf'],workDir);
+  const ordinaryXliff = cli(handoffArgs,workDir);
+  const handoffFile = existsSync(join(workDir,'handoff.xlf')) ? readFileSync(join(workDir,'handoff.xlf'),'utf8') : '';
+  const handoffUnit = handoffFile.split('<trans-unit id="cli.source.only">')[1]?.split('</trans-unit>')[0];
+  check('real CLI XLIFF handoff includes only saved base text for the source-only branch key',
+    fileHandoff.status===0 && fileHandoff.out.includes('XLIFF for translation') && ordinaryXliff.status===0 &&
+    handoffUnit?.includes('<source>Base &amp; ready</source>') && !handoffUnit?.includes('<target') && !ordinaryXliff.out.includes('cli.source.only'));
   const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
   const { buildZip } = await import('data:text/javascript;base64,' + Buffer.from(zipSource).toString('base64'));
   writeFileSync(join(workDir, 'xliff.zip'), buildZip([
