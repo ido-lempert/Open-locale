@@ -341,12 +341,13 @@ const FRAME_JS = `(() => {
     return confirmEditLocale(fresh);
   };
   const tFor = (k) => (k.translations || []).find((t) => t.localeCode === state.editLocale);
+  const identityForKey = key => {
+    const saved = tFor(key);
+    return saved ? { version: saved.version || 0, rowId: saved.rowId || null } : { version: 0, rowId: null };
+  };
   const installKeySnapshot = keys => {
     const identities = {};
-    for (const key of keys) {
-      const saved = tFor(key);
-      identities[key.id] = saved ? { version: saved.version || 0, rowId: saved.rowId || null } : { version: 0, rowId: null };
-    }
+    for (const key of keys) identities[key.id] = identityForKey(key);
     state.keys = keys;
     state.identities = identities;
   };
@@ -529,6 +530,121 @@ const FRAME_JS = `(() => {
     setPreviewLanguage(element, hasText ? source.localeCode : null);
     element.classList.toggle('muted', !hasText);
     element.textContent = !source ? 'No saved source text.' : source.value === '' ? 'Saved source is empty.' : source.value;
+  };
+  const createKeyRow = (key, { showSource, disabled, localePaused }) => {
+    const t = tFor(key);
+    const draft = state.drafts[key.id];
+    const li = document.createElement('li');
+    li.dataset.keyId = key.id;
+    li.dataset.missing = String(!t);
+    li.innerHTML = (isEmbedded ? '<span class="host-selection-label">Selected from host page</span>' : '') +
+      '<code></code><textarea rows="2" dir="auto"></textarea><button type="button" class="save">Save</button><div class="row-footer"><span class="muted st" role="status"></span><button type="button" class="discard" hidden>Discard draft</button></div>';
+    li.querySelector('code').textContent = key.name;
+    if (showSource) {
+      const preview = document.createElement('details');
+      preview.className = 'source-preview';
+      preview.open = !state.foldedSources.has(key.id);
+      preview.addEventListener('toggle', () => {
+        if (!preview.isConnected || state.foldedSources.has(key.id) === !preview.open) return;
+        if (preview.open) state.foldedSources.delete(key.id);
+        else state.foldedSources.add(key.id);
+        refreshSourceToggle();
+      });
+      const label = document.createElement('summary');
+      label.className = 'muted';
+      label.textContent = 'Source (' + state.project.baseLocale + ')';
+      const value = document.createElement('div');
+      value.className = 'source-value';
+      displaySource(value, sourceFor(key));
+      const useSource = document.createElement('button');
+      useSource.type = 'button';
+      useSource.className = 'use-source';
+      useSource.hidden = true;
+      useSource.textContent = 'Use source as draft';
+      useSource.setAttribute('aria-label', 'Use source as draft for ' + key.name + ' (' + state.editLocale + ')');
+      useSource.addEventListener('click', () => {
+        if (!preview.open || !canUseSource(li)) return;
+        const source = sourceFor(key);
+        if (!source?.value) return;
+        const target = li.querySelector('textarea');
+        clearUndoDiscard(key.id);
+        target.value = source.value;
+        trackDraft(key.id, target);
+        refreshDraftActions(li);
+        refreshDraftFilter();
+        const message = li.querySelector('.st');
+        message.className = 'muted st';
+        message.textContent = 'Source copied into draft. Not saved.';
+        target.focus({ preventScroll: true });
+      });
+      preview.append(label, value, useSource);
+      li.prepend(preview);
+    }
+    if (!disabled) {
+      const savedPreview = document.createElement('details');
+      savedPreview.className = 'saved-preview';
+      savedPreview.hidden = true;
+      savedPreview.innerHTML = '<summary>Loaded saved translation</summary><div class="saved-value" dir="auto"></div>';
+      li.appendChild(savedPreview);
+    }
+    const input = li.querySelector('textarea');
+    const save = li.querySelector('.save');
+    const rowLabel = key.name + ' (' + state.editLocale + ')';
+    input.setAttribute('aria-label', 'Translation for ' + rowLabel);
+    save.setAttribute('aria-label', 'Save ' + rowLabel);
+    if (!disabled) {
+      input.setAttribute('aria-describedby', 'edit-shortcut');
+      save.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
+    }
+    const discard = li.querySelector('.discard');
+    discard.setAttribute('aria-label', 'Discard draft for ' + rowLabel);
+    const status = li.querySelector('.st');
+    // Keep the confirmed baseline separate from a draft rendered into the field.
+    setTranslationValue(input, t ? t.value : '');
+    if (draft !== undefined) input.value = draft;
+    // Let the editor recover their own draft without editing or saving it.
+    // An access or origin pause still disables the translation fields.
+    input.readOnly = localePaused && draft !== undefined;
+    input.disabled = Boolean(disabled) && !input.readOnly;
+    save.disabled = Boolean(disabled) || state.saving.has(key.id);
+    const dirty = trackDraft(key.id, input);
+    status.textContent = state.saving.has(key.id) ? 'Saving...' : dirty ? 'Unsaved changes' : '';
+    input.addEventListener('focus', () => {
+      state.lastTargetFocus = key.id;
+      refreshDraftNav();
+    });
+    input.addEventListener('input', () => {
+      clearUndoDiscard(key.id);
+      const changed = trackDraft(key.id, input);
+      refreshDraftActions(li);
+      refreshDraftFilter();
+      if (state.saving.has(key.id) || li.querySelector('.conflict') || status.classList.contains('error')) return;
+      const label = changed ? 'Unsaved changes' : '';
+      if (status.textContent !== label) status.textContent = label;
+      status.className = 'muted st';
+    });
+    input.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || event.key !== 'Enter' ||
+          event.ctrlKey === event.metaKey || event.altKey || event.shiftKey || input.disabled || input.readOnly) return;
+      event.preventDefault();
+      if (event.repeat || li.hidden || save.disabled || readTranslationValue(input) === input.defaultValue || li.querySelector('.conflict')) return;
+      void saveRow(li, undefined, input);
+    });
+    discard.addEventListener('click', () => {
+      if (!canDiscard(li)) return;
+      state.lastDiscard = { keyId: key.id, keyName: key.name, baseline: input.defaultValue, value: state.drafts[key.id] };
+      refreshUndoDiscard();
+      setTranslationValue(input, input.defaultValue);
+      trackDraft(key.id, input);
+      refreshDraftActions(li);
+      refreshDraftFilter();
+      status.textContent = 'Draft discarded';
+      status.className = 'muted st';
+      if (li.hidden) document.getElementById('draft-filter')?.focus({ preventScroll: true });
+      else input.focus({ preventScroll: true });
+    });
+    save.addEventListener('click', () => saveRow(li));
+    return li;
   };
   const render = () => {
     preparedDraftValues = null;
@@ -739,11 +855,31 @@ const FRAME_JS = `(() => {
             refreshDraftActions(row);
           }
         }
-        filterKeys();
         const count = state.keys.length - kept;
+        const existing = new Map(state.keys.map(key => [key.id, key]));
+        const added = keys.filter(key => !existing.has(key.id));
+        if (added.length) {
+          // Add only new rows. Old DOM, draft baselines, conflicts, and pending saves stay in place.
+          const additions = new Map(added.map(key => [key.id, createKeyRow(key, { showSource, disabled, localePaused })]));
+          const list = root.querySelector('ul');
+          let next = null;
+          for (let i = keys.length - 1; i >= 0; i--) {
+            const key = keys[i];
+            const newRow = additions.get(key.id);
+            if (newRow) {
+              state.identities[key.id] = identityForKey(key);
+              list.insertBefore(newRow, next);
+              refreshDraftActions(newRow);
+            }
+            next = newRow || rows.get(key.id);
+          }
+          state.keys = keys.map(key => existing.get(key.id) || key);
+        }
+        filterKeys();
         status.textContent = (count === 0 ? 'No loaded keys were refreshed.' : 'Refreshed ' + count + (count === 1 ? ' loaded key.' : ' loaded keys.')) +
+          (added.length ? ' Loaded ' + added.length + (added.length === 1 ? ' new key.' : ' new keys.') : '') +
           (kept ? ' Left ' + kept + (kept === 1 ? ' row' : ' rows') + ' with local work unchanged.' : '') +
-          ' No translations were saved.' + (byId.size > state.keys.length ? ' New keys are available. Copy any unsaved drafts before reloading.' : '');
+          ' No translations were saved.';
       } catch {
         if (refreshSaved.isConnected) status.textContent = wasEmpty ? 'Could not check for keys. Try again.' :
           'Could not refresh saved translations. Showing the previous translations.';
@@ -776,121 +912,7 @@ const FRAME_JS = `(() => {
       input.focus();
     });
     const rows = document.createDocumentFragment();
-    for (const key of state.keys) {
-      const t = tFor(key);
-      const draft = state.drafts[key.id];
-      const li = document.createElement('li');
-      li.dataset.keyId = key.id;
-      li.dataset.missing = String(!t);
-      li.innerHTML = (isEmbedded ? '<span class="host-selection-label">Selected from host page</span>' : '') +
-        '<code></code><textarea rows="2" dir="auto"></textarea><button type="button" class="save">Save</button><div class="row-footer"><span class="muted st" role="status"></span><button type="button" class="discard" hidden>Discard draft</button></div>';
-      li.querySelector('code').textContent = key.name;
-      if (showSource) {
-        const preview = document.createElement('details');
-        preview.className = 'source-preview';
-        preview.open = !state.foldedSources.has(key.id);
-        preview.addEventListener('toggle', () => {
-          if (!preview.isConnected || state.foldedSources.has(key.id) === !preview.open) return;
-          if (preview.open) state.foldedSources.delete(key.id);
-          else state.foldedSources.add(key.id);
-          refreshSourceToggle();
-        });
-        const label = document.createElement('summary');
-        label.className = 'muted';
-        label.textContent = 'Source (' + state.project.baseLocale + ')';
-        const value = document.createElement('div');
-        value.className = 'source-value';
-        displaySource(value, sourceFor(key));
-        const useSource = document.createElement('button');
-        useSource.type = 'button';
-        useSource.className = 'use-source';
-        useSource.hidden = true;
-        useSource.textContent = 'Use source as draft';
-        useSource.setAttribute('aria-label', 'Use source as draft for ' + key.name + ' (' + state.editLocale + ')');
-        useSource.addEventListener('click', () => {
-          if (!preview.open || !canUseSource(li)) return;
-          const source = sourceFor(key);
-          if (!source?.value) return;
-          const target = li.querySelector('textarea');
-          clearUndoDiscard(key.id);
-          target.value = source.value;
-          trackDraft(key.id, target);
-          refreshDraftActions(li);
-          refreshDraftFilter();
-          const message = li.querySelector('.st');
-          message.className = 'muted st';
-          message.textContent = 'Source copied into draft. Not saved.';
-          target.focus({ preventScroll: true });
-        });
-        preview.append(label, value, useSource);
-        li.prepend(preview);
-      }
-      if (!disabled) {
-        const savedPreview = document.createElement('details');
-        savedPreview.className = 'saved-preview';
-        savedPreview.hidden = true;
-        savedPreview.innerHTML = '<summary>Loaded saved translation</summary><div class="saved-value" dir="auto"></div>';
-        li.appendChild(savedPreview);
-      }
-      const input = li.querySelector('textarea');
-      const save = li.querySelector('.save');
-      const rowLabel = key.name + ' (' + state.editLocale + ')';
-      input.setAttribute('aria-label', 'Translation for ' + rowLabel);
-      save.setAttribute('aria-label', 'Save ' + rowLabel);
-      if (!disabled) {
-        input.setAttribute('aria-describedby', 'edit-shortcut');
-        save.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
-      }
-      const discard = li.querySelector('.discard');
-      discard.setAttribute('aria-label', 'Discard draft for ' + rowLabel);
-      const status = li.querySelector('.st');
-      // Keep the confirmed baseline separate from a draft rendered into the field.
-      setTranslationValue(input, t ? t.value : '');
-      if (draft !== undefined) input.value = draft;
-      // Let the editor recover their own draft without editing or saving it.
-      // An access or origin pause still disables the translation fields.
-      input.readOnly = localePaused && draft !== undefined;
-      input.disabled = Boolean(disabled) && !input.readOnly;
-      save.disabled = Boolean(disabled) || state.saving.has(key.id);
-      const dirty = trackDraft(key.id, input);
-      status.textContent = state.saving.has(key.id) ? 'Saving...' : dirty ? 'Unsaved changes' : '';
-      input.addEventListener('focus', () => {
-        state.lastTargetFocus = key.id;
-        refreshDraftNav();
-      });
-      input.addEventListener('input', () => {
-        clearUndoDiscard(key.id);
-        const changed = trackDraft(key.id, input);
-        refreshDraftActions(li);
-        refreshDraftFilter();
-        if (state.saving.has(key.id) || li.querySelector('.conflict') || status.classList.contains('error')) return;
-        const label = changed ? 'Unsaved changes' : '';
-        if (status.textContent !== label) status.textContent = label;
-        status.className = 'muted st';
-      });
-      input.addEventListener('keydown', event => {
-        if (event.defaultPrevented || event.isComposing || event.key !== 'Enter' ||
-            event.ctrlKey === event.metaKey || event.altKey || event.shiftKey || input.disabled || input.readOnly) return;
-        event.preventDefault();
-        if (event.repeat || li.hidden || save.disabled || readTranslationValue(input) === input.defaultValue || li.querySelector('.conflict')) return;
-        void saveRow(li, undefined, input);
-      });
-      discard.addEventListener('click', () => {
-        if (!canDiscard(li)) return;
-        state.lastDiscard = { keyId: key.id, keyName: key.name, baseline: input.defaultValue, value: state.drafts[key.id] };
-        refreshUndoDiscard();
-        setTranslationValue(input, input.defaultValue);
-        trackDraft(key.id, input);
-        refreshDraftActions(li);
-        refreshDraftFilter();
-        status.textContent = 'Draft discarded';
-        status.className = 'muted st';
-        if (li.hidden) document.getElementById('draft-filter')?.focus({ preventScroll: true });
-        else input.focus({ preventScroll: true });
-      });
-      save.addEventListener('click', () => saveRow(li));
-      rows.appendChild(li);
-    }
+    for (const key of state.keys) rows.appendChild(createKeyRow(key, { showSource, disabled, localePaused }));
     root.querySelector('ul').appendChild(rows);
     for (const row of root.querySelectorAll('li[data-key-id]')) refreshDraftActions(row);
     refreshUndoDiscard();

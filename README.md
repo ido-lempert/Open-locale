@@ -4841,10 +4841,11 @@ translations** to check saved text for the edit locale without reloading. It
 updates loaded keys that have no draft, conflict or active save, and updates
 search and missing results. Drafts keep their original saved baseline, so a
 later save can still report a conflict. The refresh does not save anything.
-If keys were added, refresh only updates loaded keys and tells you to reload
-for new keys. If a
-loaded key changed or was removed, the frame keeps the previous source. Copy
-any unsaved drafts before reloading.
+If keys were added, **Refresh saved translations** also loads those new rows
+without replacing existing editor fields or clearing filters. **Refresh source
+text** still refreshes source text for loaded rows only. If a loaded key was
+renamed or removed, the frame keeps the previous view. Copy any unsaved drafts
+before reloading.
 For a missing target with source text, **Use source as draft** fills the
 local draft. It does not replace any saved translation or existing draft,
 and does not write until you choose **Save**.

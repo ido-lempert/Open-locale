@@ -1358,6 +1358,10 @@ try {
       const queryCopyFrame = query=>copyFrame.$eval('#key-filter',(el,value)=>{
         el.value=value; el.dispatchEvent(new Event('input',{bubbles:true}));
       },query);
+      const additionKey = (await call(`/projects/${targetSearchProject}/keys`, {jwt,method:'POST',body:{name:'menu.added'}})).json.id;
+      await call(`/projects/${targetSearchProject}/keys/${additionKey}/translations`, {jwt,method:'PUT',body:{locale:'he',value:'Refreshed saved translation for new key'}});
+      const additionRow = `li[data-key-id="${additionKey}"]`;
+      await copyFrame.$eval(`${copySubtitle} textarea`, el=>{el.dataset.fixtureNode='keep';});
       await queryCopyFrame('refreshed saved translation');
       let savedRefreshReads=0, savedRefreshWrites=0;
       const watchRefreshSaved = req=>{
@@ -1374,8 +1378,21 @@ try {
         await copyFrame.$eval(copySubtitle,row=>row.hidden && row.querySelector('textarea').value==='' && row.querySelector('textarea').defaultValue==='Saved subtitle to clear') &&
         await copyFrame.$eval('#saved-refresh-status',el=>el.textContent.includes('Left 1 row with local work unchanged.')) &&
         await copyFrame.$eval('#refresh-saved',el=>document.activeElement===el));
+      const additionAvailable = !!await copyFrame.$(additionRow);
+      check('saved refresh inserts new keys in order without replacing edited rows or changing the filter', additionAvailable &&
+        await copyFrame.$eval(additionRow,row=>!row.hidden && row.querySelector('textarea').defaultValue==='Refreshed saved translation for new key') &&
+        await copyFrame.$eval(`${copySubtitle} textarea`,el=>el.dataset.fixtureNode==='keep' && el.value==='' && el.defaultValue==='Saved subtitle to clear') &&
+        await copyFrame.$eval('#key-filter',el=>el.value==='refreshed saved translation') && savedRefreshWrites===0 &&
+        await copyFrame.$$eval('li[data-key-id] > code',keys=>keys.map(key=>key.textContent).join() === 'menu.added,menu.subtitle,menu.title') &&
+        await copyFrame.$eval('#saved-refresh-status',el=>el.textContent.includes('Loaded 1 new key.')));
       page.off('request',watchRefreshSaved);
       await queryCopyFrame('');
+      const refreshViewport = page.viewport();
+      const refreshHeight = await copyHost.evaluate(frame=>{const old=frame.height;frame.height='900';return old;});
+      await page.setViewport({...refreshViewport,height:940});
+      await copyHost.screenshot({path:join(SHOTS,'frame-refresh-saved-new-key.png')});
+      await page.setViewport(refreshViewport);
+      await copyHost.evaluate((frame,height)=>{frame.height=height;},refreshHeight);
       await copyHost.screenshot({path:join(SHOTS,'frame-refresh-saved-translations.png')});
       const oldTargetRows = (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json;
       let heldRefresh;
@@ -1405,6 +1422,7 @@ try {
       await copyHost.evaluate(frame=>{frame.width='560';});
       const displayedBeforeRevocation = await copyFrame.$eval(`${targetSearchRow} textarea`,el=>el.value);
       await call(`/projects/${targetSearchProject}/keys/${targetSearchKey}/translations`,{jwt,method:'PUT',body:{locale:'he',value:'Fresh but no longer allowed'}});
+      const revokedAddition = (await call(`/projects/${targetSearchProject}/keys`,{jwt,method:'POST',body:{name:'menu.after_revoke'}})).json.id;
       const readBeforeRevocation = (await call(`/projects/${targetSearchProject}/keys`,{jwt})).json;
       heldRefresh = null;
       await page.setRequestInterception(true);
@@ -1418,7 +1436,8 @@ try {
       page.off('request',delayTargetRead);
       await page.setRequestInterception(false);
       check('saved refresh rechecks the allowlist after reading before applying text',
-        !await copyFrame.$('#refresh-saved') && await copyFrame.$eval('#withdrawn',el=>el.textContent.includes('no longer allowlisted')) &&
+        !await copyFrame.$('#refresh-saved') && !await copyFrame.$(`li[data-key-id="${revokedAddition}"]`) &&
+        await copyFrame.$eval('#withdrawn',el=>el.textContent.includes('no longer allowlisted')) &&
         await copyFrame.$eval(`${targetSearchRow} textarea`,(el,previous)=>el.value===previous,displayedBeforeRevocation) &&
         await copyFrame.$eval(`${copySubtitle} textarea`,el=>el.value==='' && el.defaultValue==='Saved subtitle to clear'));
     } else {
