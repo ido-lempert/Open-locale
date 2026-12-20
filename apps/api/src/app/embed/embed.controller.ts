@@ -185,8 +185,18 @@ const HOST_JS = `(() => {
       return true;
     };
     const onClick = (ev) => {
-      const el = ev.target && ev.target.closest ? ev.target.closest('[data-ol-key]') : null;
-      if (el && clickTarget.contains(el)) highlightKey(el.getAttribute('data-ol-key'));
+      // Host listeners see a retargeted event outside a shadow root. The
+      // composed path exposes open components without searching past the scope.
+      const path = ev.composedPath?.();
+      if (!path) {
+        const el = ev.target?.closest?.('[data-ol-key]');
+        if (el && clickTarget.contains(el)) highlightKey(el.getAttribute('data-ol-key'));
+        return;
+      }
+      const boundary = path.indexOf(clickTarget);
+      if (boundary < 0) return;
+      const marker = path.slice(0, boundary + 1).find(node => node instanceof Element && node.hasAttribute('data-ol-key'));
+      if (marker) highlightKey(marker.getAttribute('data-ol-key'));
     };
     // Multiple independent iframes can request the same presentational style.
     const markKeys = (on) => {

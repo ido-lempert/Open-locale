@@ -444,10 +444,10 @@ try {
       });
     }, HOST1);
     let clickSerial = 0;
-    const highlightPostsForClick = async selector => {
+    const highlightPostsForAction = async action => {
       await scopedFrame.evaluate(() => { window.__testHighlightCount = 0; });
       await page.evaluate(() => { window.__embedEvents.length = 0; });
-      await page.click(selector);
+      await action();
       // This test-only marker follows the click on the same host-to-frame
       // message queue, without waiting for unrelated requests to settle.
       await page.$eval('#ol', (iframe, serial) => {
@@ -456,6 +456,7 @@ try {
       await scopedFrame.waitForFunction(serial => window.__testClickBarrier === serial, { timeout: 8000 }, clickSerial);
       return scopedFrame.evaluate(() => window.__testHighlightCount);
     };
+    const highlightPostsForClick = selector => highlightPostsForAction(() => page.click(selector));
     check('a host click root does not forward annotated clicks outside its scope',
       await highlightPostsForClick('span[data-ol-key]') === 0);
     await page.focus('#scoped-text');
@@ -466,6 +467,36 @@ try {
       await page.$eval('#scoped-text',el => document.activeElement === el &&
         window.__embedEvents.filter(e => e.type === 'ol:highlighted' && e.key === 'hero.subtitle').length === 1));
     if (shots) await page.screenshot({ path: join(shots, 'host-sdk-scoped-clicks.png') });
+    await page.evaluate(() => {
+      const makeComponent = (id,key,label) => {
+        const component = document.createElement('div');
+        component.id = id;
+        const shadow = component.attachShadow({mode:'open'});
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.olKey = key;
+        button.textContent = label;
+        shadow.append(button);
+        return component;
+      };
+      const inside = makeComponent('shadow-inside','hero.subtitle','Subtitle inside an open component');
+      inside.dataset.olKey = 'hero.title';
+      document.querySelector('#editor-click-area').append(inside);
+      document.querySelector('#editor-click-area').before(makeComponent('shadow-outside','hero.title','Title outside editor scope'));
+    });
+    const activateShadowButton = async selector => {
+      await page.$eval(selector,el=>el.shadowRoot.querySelector('button').focus());
+      await page.keyboard.press('Enter');
+    };
+    check('a scoped host ignores an annotated component outside the click root',
+      await highlightPostsForAction(() => activateShadowButton('#shadow-outside')) === 0);
+    const shadowPosts = await highlightPostsForAction(() => activateShadowButton('#shadow-inside'));
+    if (shadowPosts) await page.waitForFunction(() => window.__embedEvents.some(e=>e.type==='ol:highlighted'),{timeout:8000});
+    check('the nearest annotated control in open Shadow DOM locates the key once and keeps focus', shadowPosts===1 &&
+      await page.$eval('#shadow-inside',el=>document.activeElement===el && el.shadowRoot.activeElement===el.shadowRoot.querySelector('button') &&
+        window.__embedEvents.filter(e=>e.type==='ol:highlighted').map(e=>e.key).join()==='hero.subtitle') &&
+      await scopedFrame.$eval('li.hl code',el=>el.textContent==='hero.subtitle'));
+    if(shots) await page.screenshot({path:join(shots,'host-sdk-open-shadow-component.png')});
     await page.evaluate(() => {
       const iframe = document.querySelector('#ol');
       window.__handle.destroy();

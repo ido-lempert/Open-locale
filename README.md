@@ -4932,6 +4932,10 @@ to forward markup clicks only from a host element and its descendants. Use
 `clickRoot: false` to opt out of automatic forwarding and use `highlightKey`
 from your own controls. This applies to clicks only; `markKeys` still controls
 page-wide outlines. To change `clickRoot`, destroy and re-initialize the handle.
+Click forwarding follows normal browser click propagation, including buttons
+inside open Shadow DOM. The nearest `data-ol-key` inside the configured scope
+wins. Closed component internals are not inspected, and `markKeys` does not
+style inside shadow roots.
 
 If the first connection attempt ends before someone finishes signing in, a host
 button can call `handle.reconnect()` to start another bounded handshake without
