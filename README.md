@@ -4734,7 +4734,10 @@ Android imports read `<string>` and `<plurals>` only as direct children of
 are saved. Resources marked `translatable="false"` are skipped without adding
 or changing a translation. Previews, imports and ZIP receipts count them
 separately. The flag is not saved or re-exported, and unsupported markup or
-`formatted="false"` still rejects the file.
+`formatted="false"` still rejects the file. Android resource aliases, theme
+references, `@null`, and `@empty` in translatable entries are not imported as
+plain text. Replace a reference with its text first. Quoted or backslash-escaped
+literal markers still import as text.
 
 An Android `strings.xml` upload treats a self-closing `<string name="key"/>`
 like an explicit empty string, not a skipped entry. Preview before importing if

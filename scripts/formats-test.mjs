@@ -310,6 +310,15 @@ try {
   const invalidEmptyAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body:{xml:'<resources><string name="android.do-not-write">new</string><string/></resources>'} });
   check('Android nameless self-closing string rejects the mixed upload before any write', invalidEmptyAndroid.status === 400 &&
     (await call(`${P}/export/he?flat=true`, {token:at})).json?.['android.do-not-write'] === undefined);
+  const beforeAliasRef = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const aliasRef = {xml:'<resources><string name="app.title">Do not overwrite</string>' +
+    '<plurals name="android_ref_count"><item quantity="one">@string/app.title</item><item quantity="other">Many</item></plurals></resources>'};
+  const aliasRefPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:aliasRef});
+  const aliasRefWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:aliasRef});
+  const afterAliasRef = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('Android active resource references reject the upload instead of changing them to literal text',
+    [aliasRefPreview,aliasRefWrite].every(r=>r.status===400&&String(r.json?.message).includes('reference')) &&
+    JSON.stringify(afterAliasRef)===JSON.stringify(beforeAliasRef));
   const referenceStrings = {'android.alias-text':'@string/welcome', 'android.theme-text':'?attr/title', 'android.slash-text':String.raw`\@literal`};
   const referenceSeed = await call(`${P}/import/he`, {token:at, method:'POST', body:{entries:referenceStrings}});
   const referenceXml = await (await fetch(`${API}${P}/export/he/android`, {headers:{Authorization:`Bearer ${at}`}})).text();

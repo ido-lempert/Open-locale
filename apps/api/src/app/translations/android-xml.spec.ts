@@ -44,6 +44,22 @@ describe('Android plain string syntax', () => {
     expect(xml).toContain(String.raw`<item quantity="other">\@string/count</item>`);
     expect(parseAndroidXml(xml)).toEqual({rows, plurals, rejected:0});
   });
+  it('rejects active resource aliases, theme references and null markers instead of changing them to text', () => {
+    for (const value of [' @string/title ', '@android:string/ok', '@*android:string/title', '@+id/title',
+      '&#64;string/title', '?title', '?what now', '?android:attr/windowBackground', '@null', '@empty']) {
+      expect(parseAndroidXml(`<resources><string name="alias">${value}</string></resources>`))
+        .toEqual({rows:[],plurals:[],rejected:1,rejectedReferences:1});
+      expect(parseAndroidXml(`<resources><plurals name="count"><item quantity="one">${value}</item></plurals></resources>`))
+        .toEqual({rows:[],plurals:[],rejected:1,rejectedReferences:1});
+    }
+  });
+  it('preserves literal markers and skips a resource alias already marked do not translate', () => {
+    const xml=String.raw`<resources><string name="literal">"@string/title"</string><string name="theme">\?title</string>` +
+      '<string name="handle">@hello</string><string name="separator">?</string><string name="mention">Hi @string/title</string>' +
+      '<string name="protected" translatable="false">@string/title</string></resources>';
+    expect(parseAndroidXml(xml)).toEqual({rows:[['literal','@string/title'],['theme','?title'],['handle','@hello'],
+      ['separator','?'],['mention','Hi @string/title']], plurals:[], rejected:0, nonTranslatableKeys:['protected']});
+  });
   it('roundtrips saved space padding and decodes full-value Android quoting', () => {
     const rows: [string, string][] = [['quote', '  she said "hi"  '], ['blank', '  '], ['normal', 'a b']];
     const xml = toAndroidXml(rows);

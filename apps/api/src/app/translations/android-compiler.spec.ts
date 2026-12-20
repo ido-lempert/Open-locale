@@ -7,6 +7,32 @@ import { parseAndroidXml, toAndroidXml } from './android-xml';
 const compiler = process.env.AAPT2_BIN;
 const compilerSuite = compiler ? describe : describe.skip;
 compilerSuite('Android export compiled with AAPT2', () => {
+  it('agrees with compiled string syntax on unescaped, quoted and escaped reference markers', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-references-'));
+    try {
+      const values=join(root,'res','values'),out=join(root,'compiled');
+      mkdirSync(values,{recursive:true}); mkdirSync(out);
+      const file=join(values,'strings.xml');
+      const resources = [
+        ['title', 'Title'], ['alias', ' &#64;string/title '], ['theme', '?android:attr/windowBackground'],
+        ['quoted', '"@string/title"'], ['escaped', String.raw`\?title`], ['null_value', '@null'], ['empty_value', '@empty'],
+      ];
+      const xml='<resources>'+resources.map(([key,val])=>`<string name="${key}">${val}</string>`).join('')+'</resources>';
+      writeFileSync(file,xml);
+      execFileSync(compiler!,['compile',file,'-o',out],{timeout:10_000});
+      const table=execFileSync(compiler!,['dump','apc',join(out,'values_strings.arsc.flat')],{encoding:'utf8',timeout:10_000});
+      expect(table).toMatch(/string\/alias\s+\(\) @string\/title src=/);
+      expect(table).toMatch(/string\/theme\s+\(\) \?android:attr\/windowBackground src=/);
+      expect(table).toMatch(/string\/quoted\s+\(\) "@string\/title" src=/);
+      expect(table).toMatch(/string\/escaped\s+\(\) "\?title" src=/);
+      expect(table).toMatch(/string\/null_value\s+\(\) @null src=/);
+      expect(table).toMatch(/string\/empty_value\s+\(\) @empty src=/);
+      expect(parseAndroidXml(xml)).toEqual({rows:[['title','Title'],['quoted','@string/title'],['escaped','?title']],
+        plurals:[],rejected:4,rejectedReferences:4});
+    } finally {
+      rmSync(root,{recursive:true,force:true});
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

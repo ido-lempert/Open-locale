@@ -57,10 +57,28 @@ function readResource(tail: string, allowed: ReadonlySet<string>) {
   return { name: xmlUnescape(name), translatable: translatable === 'true' };
 }
 
+// AAPT2 checks references on XML-decoded, edge-trimmed text before Android
+// string quoting or backslash unescaping. An active reference is not plain
+// text: exporting it as a literal would silently change the app's behavior.
+const RESOURCE_TYPES = new Set([
+  'anim', 'animator', 'array', 'attr', '^attr-private', 'bool', 'color', 'configVarying',
+  'dimen', 'drawable', 'font', 'fraction', 'id', 'integer', 'interpolator', 'layout',
+  'macro', 'menu', 'mipmap', 'navigation', 'plurals', 'raw', 'string', 'style',
+  'styleable', 'transition', 'xml',
+]);
+function hasActiveReference(decoded: string): boolean {
+  const ref = decoded.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  if (ref === '@null' || ref === '@empty') return true;
+  if (ref.startsWith('?')) return /^\?(?:[^:/]+:)?(?:attr\/)?[^/:]+$/.test(ref);
+  const type = /^@[+*]?(?:[^:/]+:)?([^:/]+)\/[\s\S]+$/.exec(ref)?.[1];
+  if (!type) return false;
+  const dot = type.indexOf('.');
+  return RESOURCE_TYPES.has(dot > 0 && dot < type.length - 1 ? type.slice(0, dot) : type);
+}
+
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
-const unescapeValue = (v: string): string | null => {
-  const decoded = decodeXmlElementText(v);
+const unescapeValue = (decoded: string): string | null => {
   // A single full-value quote pair is Android syntax, not literal text.
   // Do not peel escaped quotes or try to parse mixed quoted segments.
   const s = /^"((?:\\[\s\S]|[^"\\])*)"$/.exec(decoded)?.[1] ?? decoded;
@@ -92,11 +110,13 @@ const unescapeValue = (v: string): string | null => {
 };
 
 export function parseAndroidXml(text: string): {
-  rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number; nonTranslatableKeys?: string[];
+  rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number;
+  nonTranslatableKeys?: string[]; rejectedReferences?: number;
 } {
   const rows: [string, string][] = [];
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
+  let rejectedReferences = 0;
   const nonTranslatableKeys: string[] = [];
   const withEscapedCdata = escapeXmlCdata(text, path => path[0] === 'resources' &&
     ((path.length === 2 && path[1] === 'string') || (path.length === 3 && path[1] === 'plurals' && path[2] === 'item')));
@@ -123,7 +143,9 @@ export function parseAndroidXml(text: string): {
     const resource = readResource(m[1], STRING_ATTRIBUTES);
     const value = m[2] ?? '';
     if (!resource || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
-    const decoded = unescapeValue(value);
+    const xmlDecoded = decodeXmlElementText(value);
+    if (resource.translatable && hasActiveReference(xmlDecoded)) { rejected++; rejectedReferences++; continue; }
+    const decoded = unescapeValue(xmlDecoded);
     if (decoded === null) { rejected++; continue; }
     if (resource.translatable) rows.push([resource.name, decoded]);
     else nonTranslatableKeys.push(resource.name);
@@ -149,7 +171,9 @@ export function parseAndroidXml(text: string): {
       const value = im[2] ?? '';
       if (!onlyXmlWhitespace.test(body.slice(end, im.index)) || !quantity || !CLDR_ORDER.includes(quantity) ||
           Object.prototype.hasOwnProperty.call(forms, quantity) || /<[a-zA-Z/]/.test(value)) { ok = false; break; }
-      const decoded = unescapeValue(value);
+      const xmlDecoded = decodeXmlElementText(value);
+      if (resource.translatable && hasActiveReference(xmlDecoded)) { rejectedReferences++; ok = false; break; }
+      const decoded = unescapeValue(xmlDecoded);
       if (decoded === null) { ok = false; break; }
       forms[quantity] = decoded;
       end = ire.lastIndex;
@@ -163,5 +187,6 @@ export function parseAndroidXml(text: string): {
   if (!hasDirectXmlRecords(text, 'string', 'plurals')) return { rows: [], plurals: [], rejected: rejected + 1 };
   // String arrays are outside this subset and must not be silently dropped.
   rejected += (text.match(/<string-array[ \t\r\n/>]/g) ?? []).length;
-  return { rows, plurals, rejected, ...(nonTranslatableKeys.length ? { nonTranslatableKeys } : {}) };
+  return { rows, plurals, rejected, ...(nonTranslatableKeys.length ? { nonTranslatableKeys } : {}),
+    ...(rejectedReferences ? { rejectedReferences } : {}) };
 }
