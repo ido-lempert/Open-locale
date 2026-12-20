@@ -4940,7 +4940,10 @@ Destroy and re-initialize the handle when changing the frame's destination.
 
 The in-context frame also shows the number of unsaved keys. Use **Prepare draft
 copy** to select a local text snapshot of all unsaved translations in the frame,
-including rows hidden by filters. Copy it manually before leaving. It includes
+including rows hidden by filters. If your filters hide some drafts, use
+**Prepare visible drafts only** to copy only the matching drafts. Changing
+filters does not change a copy that is already open. Copy it manually before
+leaving. It includes
 the branch and edit locale, sends nothing, and is not an import file. If drafts
 change after you prepare the copy, it warns that the copy is out of date without
 changing the text you can copy. Prepare it again for the current drafts. A

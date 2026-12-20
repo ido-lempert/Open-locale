@@ -1329,6 +1329,36 @@ try {
       await navHost.evaluate(frame=>{frame.width='560';});
     }
     await filterDrafts('menu.title');
+    const visibleCopy = await copyFrame.$('#prepare-visible-draft-copy');
+    check('a filtered view offers a draft copy limited to the visible match', !!visibleCopy &&
+      await visibleCopy.evaluate(el=>!el.hidden && !el.disabled));
+    if (visibleCopy) {
+      await copyFrame.focus('#prepare-visible-draft-copy');
+      await page.keyboard.press('Enter');
+      const visibleSnapshot = await copyFrame.$eval('#draft-copy-text',el=>el.value);
+      check('visible-only recovery copies the selected row and omits filtered-out draft text without a request',
+        copyRequests===0 && JSON.parse(visibleSnapshot).drafts.length===1 &&
+        JSON.parse(visibleSnapshot).drafts[0].key==='menu.title' && JSON.parse(visibleSnapshot).drafts[0].text===draftText &&
+        await copyFrame.$eval('#draft-copy-hint',el=>el.textContent.includes('visible when prepared')));
+      await filterDrafts('menu.subtitle');
+      check('changing the filter does not silently swap the drafts already selected for the copy',
+        await copyFrame.$eval('#draft-copy-text',(el,original)=>el.value===original,visibleSnapshot));
+      await filterDrafts('menu.title');
+      await changeDraft(copySubtitle,'Hidden draft change');
+      check('editing an excluded draft does not make the visible snapshot stale',
+        await copyFrame.$eval('#draft-copy-status',el=>el.textContent==='') &&
+        await copyFrame.$eval('#draft-copy-text',(el,original)=>el.value===original,visibleSnapshot));
+      await changeDraft(copySubtitle,'');
+      await changeDraft(targetSearchRow,'New visible draft');
+      check('editing an included draft marks the visible snapshot stale without changing its contents',
+        await copyFrame.$eval('#draft-copy-status',el=>el.textContent.includes('out of date')) &&
+        await copyFrame.$eval('#draft-copy-text',(el,original)=>el.value===original,visibleSnapshot));
+      await changeDraft(targetSearchRow,draftText);
+      await (await page.$('#ol')).screenshot({path:join(SHOTS,'frame-visible-draft-copy.png')});
+      await copyFrame.click('#close-draft-copy');
+      check('closing the visible draft copy returns focus to its own action',
+        await copyFrame.$eval('#prepare-visible-draft-copy',el=>el===document.activeElement&&!el.hidden));
+    }
     await copyFrame.focus('#prepare-draft-copy');
     await page.keyboard.press('Enter');
     const snapshot = await copyFrame.$eval('#draft-copy-text',el=>({value:el.value,selection:el.readOnly && el.selectionStart===0 &&

@@ -104,6 +104,7 @@ form{display:flex;flex-direction:column;gap:.6rem;max-width:260px;margin-top:.5r
 .signin-field input{min-width:0;box-sizing:border-box;padding:.35rem .45rem}
 .discard-undo[hidden]{display:none}
 .draft-copy{margin:.5rem 0}
+.draft-copy-actions{display:flex;gap:.4rem;flex-wrap:wrap}
 .draft-copy-panel{margin:.35rem 0;padding:.45rem;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb}
 .draft-copy-panel label{display:block;font-weight:600}
 .draft-copy-panel p{margin:.25rem 0}
@@ -253,7 +254,7 @@ const FRAME_JS = `(() => {
     branch: qs.get('branch') || 'main',
     editLocale: qs.get('locale') || null,
   };
-  let preparedDraftValues = null;
+  let preparedDraftCopy = null;
   const esc = (s) => { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
   const isTemporaryReadError = error => error instanceof TypeError || error.status === 429 || error.status >= 500;
   const api = async (path, opts = {}) => {
@@ -376,8 +377,9 @@ const FRAME_JS = `(() => {
     const fallback = state.missingOnly ? 'missing-filter' : state.draftsOnly ? 'draft-filter' : 'key-filter';
     document.getElementById(fallback)?.focus({ preventScroll: true });
   };
-  const visibleDraftFields = () => Array.from(root.querySelectorAll('li[data-key-id]:not([hidden])'))
-    .filter(row => Object.hasOwn(state.drafts, row.dataset.keyId))
+  const visibleDraftRows = () => [...root.querySelectorAll('li[data-key-id]:not([hidden])')]
+    .filter(row => Object.hasOwn(state.drafts, row.dataset.keyId));
+  const visibleDraftFields = () => visibleDraftRows()
     .map(row => row.querySelector('textarea'))
     .filter(field => field && !field.disabled && !field.readOnly);
   const refreshDraftNav = () => {
@@ -419,6 +421,17 @@ const FRAME_JS = `(() => {
       ? 'Collapse visible sources' : 'Expand visible sources';
     if (button.textContent !== label) button.textContent = label;
   };
+  const refreshVisibleCopyOption = () => {
+    const button = document.getElementById('prepare-visible-draft-copy');
+    if (!button) return;
+    const count = visibleDraftRows().length;
+    const show = count > 0 && count < Object.keys(state.drafts).length;
+    if (!show && document.hasFocus() && document.activeElement === button) {
+      const fallback = document.getElementById('prepare-draft-copy');
+      (fallback?.hidden || fallback?.disabled ? document.getElementById('key-filter') : fallback)?.focus({ preventScroll: true });
+    }
+    button.hidden = !show;
+  };
   const filterKeys = (note = '') => {
     const rows = root.querySelectorAll('li[data-key-id]');
     const status = document.getElementById('key-filter-status');
@@ -448,6 +461,7 @@ const FRAME_JS = `(() => {
     if (status.textContent !== label) status.textContent = label;
     refreshDraftNav();
     refreshSourceToggle();
+    refreshVisibleCopyOption();
     if (focusHidden) focusActiveFilter();
   };
   const refreshDraftFilter = () => {
@@ -459,12 +473,13 @@ const FRAME_JS = `(() => {
       prepare.disabled = draftCount === 0;
       prepare.hidden = draftCount === 0 && document.getElementById('draft-copy-panel').hidden;
       const status = document.getElementById('draft-copy-status');
-      if (status && preparedDraftValues) {
-        const changed = draftCount !== preparedDraftValues.size || [...preparedDraftValues].some(([id, text]) =>
+      if (status && preparedDraftCopy) {
+        const { values, visibleOnly } = preparedDraftCopy;
+        const changed = (!visibleOnly && draftCount !== values.size) || [...values].some(([id, text]) =>
           !Object.hasOwn(state.drafts, id) || state.drafts[id] !== text);
         const message = !changed ? '' : draftCount === 0
           ? 'No unsaved drafts remain. This copy contains earlier text.'
-          : 'This copy is out of date. Select Prepare draft copy again before using it.';
+          : 'This copy is out of date. Prepare a new copy before using it.';
         if (status.textContent !== message) status.textContent = message;
       }
     }
@@ -472,7 +487,7 @@ const FRAME_JS = `(() => {
     if (button.textContent !== text) button.textContent = text;
     button.setAttribute('aria-pressed', String(state.draftsOnly));
     if (state.draftsOnly || state.missingOnly) filterKeys();
-    else refreshDraftNav();
+    else { refreshDraftNav(); refreshVisibleCopyOption(); }
   };
   const canDiscard = row => row.isConnected && !state.withdrawn && (!isEmbedded || state.parentOrigin) &&
     !state.pausedKeys.has(row.dataset.keyId) &&
@@ -712,7 +727,7 @@ const FRAME_JS = `(() => {
     return li;
   };
   const render = () => {
-    preparedDraftValues = null;
+    preparedDraftCopy = null;
     const locked = isEmbedded && !state.parentOrigin && !state.withdrawn;
     const disabled = state.withdrawn || locked;
     const showSource = !disabled && state.editLocale !== state.project.baseLocale;
@@ -735,7 +750,8 @@ const FRAME_JS = `(() => {
         (state.keys.length ? 'Refresh saved translations' : 'Check for keys') + '</button>' +
         '<div class="muted" role="status" id="saved-refresh-status"></div></div>' : '') +
       (canPrepareDraftCopy() && state.keys.length ? '<div class="draft-copy">' +
-        '<button type="button" id="prepare-draft-copy" aria-controls="draft-copy-panel" aria-expanded="false" hidden>Prepare draft copy</button>' +
+        '<div class="draft-copy-actions"><button type="button" id="prepare-draft-copy" aria-controls="draft-copy-panel" aria-expanded="false" hidden>Prepare draft copy</button>' +
+        '<button type="button" id="prepare-visible-draft-copy" aria-controls="draft-copy-panel" aria-expanded="false" hidden>Prepare visible drafts only</button></div>' +
         '<div class="draft-copy-panel" id="draft-copy-panel" hidden></div></div>' : '') +
       (state.keys.length ? '<div class="key-filter"><label for="key-filter">' +
         (disabled ? 'Find a key' : showSource ? 'Find a key, source text, or saved translation' : 'Find a key or saved translation') + '</label>' +
@@ -769,12 +785,15 @@ const FRAME_JS = `(() => {
     document.getElementById('previous-draft')?.addEventListener('click', () => moveToDraft(-1));
     document.getElementById('next-draft')?.addEventListener('click', () => moveToDraft(1));
     const prepare = document.getElementById('prepare-draft-copy');
-    if (prepare) prepare.addEventListener('click', () => {
-      if (!prepare.isConnected || prepare.disabled || !canPrepareDraftCopy()) return;
-      const draftKeys = state.keys.filter(key => Object.hasOwn(state.drafts, key.id));
+    const prepareVisible = document.getElementById('prepare-visible-draft-copy');
+    const openDraftCopy = (trigger, visibleOnly) => {
+      if (!trigger.isConnected || trigger.disabled || trigger.hidden || !canPrepareDraftCopy()) return;
+      const visibleIds = visibleOnly ? new Set(visibleDraftRows().map(row => row.dataset.keyId)) : null;
+      const draftKeys = state.keys.filter(key => Object.hasOwn(state.drafts, key.id) && (!visibleIds || visibleIds.has(key.id)));
       if (!draftKeys.length) return;
-      preparedDraftValues = new Map(draftKeys.map(key => [key.id, state.drafts[key.id]]));
-      const drafts = draftKeys.map(key => ({ key: key.name, text: preparedDraftValues.get(key.id) }));
+      const values = new Map(draftKeys.map(key => [key.id, state.drafts[key.id]]));
+      preparedDraftCopy = { values, visibleOnly };
+      const drafts = draftKeys.map(key => ({ key: key.name, text: values.get(key.id) }));
       const panel = document.getElementById('draft-copy-panel');
       panel.innerHTML = '<label for="draft-copy-text">Local draft copy</label>' +
         '<p class="muted" id="draft-copy-hint">Copy the selected text if it matches the drafts you need. ' +
@@ -782,23 +801,30 @@ const FRAME_JS = `(() => {
         '<p id="draft-copy-status" class="draft-copy-status" role="status"></p>' +
         '<textarea id="draft-copy-text" aria-describedby="draft-copy-hint draft-copy-status" rows="6" readonly spellcheck="false"></textarea>' +
         '<button type="button" id="close-draft-copy">Close draft copy</button>';
-      panel.querySelector('label').textContent = 'Local draft copy (' + drafts.length + (drafts.length === 1 ? ' draft)' : ' drafts)');
+      panel.querySelector('label').textContent = (visibleOnly ? 'Visible draft copy (' : 'Local draft copy (') +
+        drafts.length + (drafts.length === 1 ? ' draft)' : ' drafts)');
+      if (visibleOnly) panel.querySelector('#draft-copy-hint').prepend('Includes only drafts visible when prepared. ');
       const text = panel.querySelector('textarea');
       text.value = JSON.stringify({ kind: 'open-locale-in-context-draft-copy', version: 1,
         branch: state.branch, locale: state.editLocale, drafts }, null, 2);
       panel.hidden = false;
-      prepare.setAttribute('aria-expanded', 'true');
+      prepare.setAttribute('aria-expanded', String(!visibleOnly));
+      prepareVisible.setAttribute('aria-expanded', String(visibleOnly));
       panel.querySelector('#close-draft-copy').addEventListener('click', () => {
-        preparedDraftValues = null;
+        preparedDraftCopy = null;
         panel.replaceChildren();
         panel.hidden = true;
         prepare.setAttribute('aria-expanded', 'false');
+        prepareVisible.setAttribute('aria-expanded', 'false');
         refreshDraftFilter();
-        (prepare.disabled ? document.getElementById('key-filter') : prepare)?.focus({ preventScroll: true });
+        const fallback = prepare.disabled ? document.getElementById('key-filter') : prepare;
+        (trigger.hidden || trigger.disabled ? fallback : trigger)?.focus({ preventScroll: true });
       });
       text.focus({ preventScroll: true });
       text.select();
-    });
+    };
+    prepare?.addEventListener('click', () => openDraftCopy(prepare, false));
+    prepareVisible?.addEventListener('click', () => openDraftCopy(prepareVisible, true));
     const checkLocale = document.getElementById('check-locale');
     if (checkLocale) checkLocale.addEventListener('click', async () => {
       const status = document.getElementById('locale-check-status');
