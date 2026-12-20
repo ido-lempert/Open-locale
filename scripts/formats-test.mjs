@@ -777,6 +777,23 @@ try {
   check('XLIFF decoded IDs remain unique across groups, with atomic rejection and no extra history',
     xlBadGroupPreview.status===400 && xlBadGroupWrite.status===400 && JSON.stringify(xlAfterGroup)===JSON.stringify(await emptySourceExport()) &&
     JSON.stringify(xlGroupRunsBefore)===JSON.stringify((await call(`${P}/imports`,{token:at})).json));
+  const metadataXliff = attrs => ({xliff:`<xliff version="1.2"><file target-language="he"><body><group ${attrs}>` +
+    '<trans-unit id="xliff.metadata"><source>s</source><target>  First line\n  Second line  </target></trans-unit>' +
+    '</group></body></file></xliff>'});
+  const acceptedMetadata = metadataXliff('datatype="plaintext" resname="Main &amp; settings" restype="menu" xml:space="preserve"');
+  const metadataPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:acceptedMetadata});
+  const metadataBeforeWrite = await emptySourceExport();
+  const metadataWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:acceptedMetadata});
+  const metadataAfterWrite = await emptySourceExport();
+  check('XLIFF group resource metadata is accepted without changing keys or translation whitespace',
+    [metadataPreview,metadataWrite].every(r=>r.status===201&&r.json?.translationsUpserted===1) &&
+    !Object.hasOwn(metadataBeforeWrite,'xliff.metadata') && metadataAfterWrite['xliff.metadata']==='  First line\n  Second line  ' &&
+    !Object.keys(metadataAfterWrite).some(key=>key.includes('Main & settings')));
+  const badMetadata = metadataXliff('xml:space="collapse"');
+  badMetadata.xliff = badMetadata.xliff.replace('First line','Should not replace');
+  const badMetadataResult = await call(`${P}/import/he`,{token:at,method:'POST',body:badMetadata});
+  check('unsupported XLIFF group whitespace modes reject the upload without writes',badMetadataResult.status===400 &&
+    JSON.stringify(metadataAfterWrite)===JSON.stringify(await emptySourceExport()));
   const xlMarkup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.markup"><source>a<g id="1">bad</g></source><target>x</target></trans-unit></body></file></xliff>' } });
   check('XLIFF inline markup rejected (400)', xlMarkup.status === 400, String(xlMarkup.status));
   const xlDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();

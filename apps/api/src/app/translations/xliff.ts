@@ -112,7 +112,9 @@ function readFileSections(text: string) {
 }
 
 type XliffUnit = { attributes: string; body?: string; inheritedTranslate: string };
-const GROUP_ATTRIBUTES = new Set(['id', 'translate']);
+// The plain-text import honors translate only. The other supported group
+// attributes describe a resource but never change its key, text, or scope.
+const GROUP_ATTRIBUTES = new Set(['id', 'translate', 'datatype', 'restype', 'resname', 'xml:space']);
 
 function readUnits(text: string, explicitBody: boolean): XliffUnit[] | null {
   if (!GROUP_BOUNDARY.test(text)) {
@@ -164,6 +166,11 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | null {
       const empty = tail.endsWith('/');
       const attrs = readXmlAttributes(empty ? tail.slice(0, -1) : tail, GROUP_ATTRIBUTES);
       if (!attrs || groups.length > MAX_GROUP_DEPTH) return null;
+      const xmlSpace = attrs.get('xml:space');
+      if (xmlSpace !== undefined) {
+        const mode = xmlUnescape(xmlSpace);
+        if (mode !== 'default' && mode !== 'preserve') return null;
+      }
       const translate = xmlUnescape(attrs.get('translate') ?? parent.translate);
       if (translate !== 'yes' && translate !== 'no') return null;
       parent.startedChildren = true;

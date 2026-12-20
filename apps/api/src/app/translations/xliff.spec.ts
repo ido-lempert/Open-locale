@@ -193,6 +193,20 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('accepts group resource metadata without altering keys, whitespace, or inherited translation flags', () => {
+    const unit = (id: string) => `<trans-unit id="${id}"><source>s</source><target>  Line one\n  Line two  </target></trans-unit>`;
+    const text = '<xliff><file><body><group id="g" datatype="plaintext" xml:space="preserv&#101;" restype="menu" resname="Main &amp; settings" translate="no">' +
+      `${unit('hold')}<group resname="Nested" xml:space="default" translate="yes">${unit('title')}</group></group></body></file></xliff>`;
+    expect(parseXliff(text)).toEqual({rows:[['title','  Line one\n  Line two  ']],rejected:0,skipped:0,nonTranslatableSkipped:1});
+  });
+
+  it('rejects malformed group resource metadata rather than partially accepting the document', () => {
+    const unit = '<trans-unit id="title"><source>s</source><target>Do not save</target></trans-unit>';
+    for (const attrs of ['xml:space="collapse"','resname="Broken &unknown;"','resname="first" resname="second"','maxbytes="40"']) {
+      expect(parseXliff(`<xliff><file><body><group ${attrs}>${unit}</group></body></file></xliff>`)).toEqual({rows:[],rejected:1,skipped:0});
+    }
+  });
+
   it('rejects misplaced, unsupported or malformed groups without widening unit scope', () => {
     const unit = '<trans-unit id="k"><source>s</source><target>T</target></trans-unit>';
     for (const xml of [`<xliff><file><group>${unit}</group></file></xliff>`,

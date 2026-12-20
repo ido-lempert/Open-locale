@@ -308,8 +308,10 @@ those separately from units with no target. A single XLIFF 1.2 import can
 contain multiple direct `<file>` sections when they target the same locale and
 unit IDs are unique across the document. Import still targets one locale at a time.
 Plain XLIFF groups inside `<body>` can set a default `translate` value for
-child groups and units. Group IDs do not become prefixes and the grouping
-itself is not kept on export. Plain-text notes inside a translation unit or
+child groups and units. Groups can carry `datatype`, `restype`, `resname`,
+and `xml:space="default"` or `"preserve"`. These are metadata: imports use
+unit IDs for keys and keep the text's spacing. Group metadata is not kept on
+export. Plain-text notes inside a translation unit or
 before a group's child units or groups are accepted, including notes written
 as CDATA. Import uses only the translation text. Notes are not stored or
 included in later exports. The editor and CLI accept
