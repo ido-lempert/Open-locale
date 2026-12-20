@@ -1623,6 +1623,25 @@ try {
   const quotedAfterInvalid = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
   check('RESX typed attributes reject the preview despite different quoting and spacing', invalidQuoted.status === 400 && quotedAfterInvalid['quoted.key'] === quotedValues['quoted.key']);
 
+  const resxTypedString = {resx:'<root><data name="declared.string" type="System.String, mscorlib">' +
+    '<value>  Exact &amp; saved  </value></data><data name="declared.empty" type="System.String"><value/></data></root>'};
+  const typedStringPreview = await call(`${resxCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:resxTypedString});
+  const beforeTypedWrite = (await call(`${resxCommentBase}/export/en?flat=true`,{token:at})).json;
+  const typedStringWrite = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:resxTypedString});
+  const afterTypedWrite = (await call(`${resxCommentBase}/export/en?flat=true`,{token:at})).json;
+  const plainResxText = await (await fetch(`${API}${resxCommentBase}/export/en/resx`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('RESX preview and import accept explicitly declared plain strings and export normal string resources',
+    [typedStringPreview,typedStringWrite].every(r=>r.status===201&&r.json?.translationsUpserted===2) &&
+    !Object.hasOwn(beforeTypedWrite,'declared.string') && afterTypedWrite['declared.string']==='  Exact & saved  ' &&
+    afterTypedWrite['declared.empty']==='' && plainResxText.includes('<value>  Exact &amp; saved  </value>') &&
+    !plainResxText.includes('type="System.String'));
+  const otherTypeDocument = {resx:'<root><data name="declared.string" type="System.String"><value>Do not write</value></data>' +
+    '<data name="declared.other" type="System.Int32, mscorlib"><value>123</value></data></root>'};
+  const otherTypeResult = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:otherTypeDocument});
+  const afterOtherType = (await call(`${resxCommentBase}/export/en?flat=true`,{token:at})).json;
+  check('RESX rejects a non-string sibling without writing the valid declared string',otherTypeResult.status===400 &&
+    JSON.stringify(afterOtherType)===JSON.stringify(afterTypedWrite));
+
   const twoValues = '<root><data name="quoted.key"><value>first</value><value>second</value></data></root>';
   const duplicateValuePreview = await call(`${resxCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { resx: twoValues } });
   const duplicateValueImport = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: twoValues } });

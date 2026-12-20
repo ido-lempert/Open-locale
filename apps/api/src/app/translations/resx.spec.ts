@@ -56,6 +56,26 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(doc)).toEqual({ rows: [['cart.items', '  Items  ']], rejected: 0 });
   });
 
+  it('reads explicitly declared CLR strings as plain resource text', () => {
+    const rows: [string, string][] = [['plain', '  & exact  '], ['qualified', ''], ['framework', 'Versioned string']];
+    const fixture = '<root>' +
+      '<data name="plain" type="System.Str&#105;ng"><value>  &amp; exact  </value></data>' +
+      '<data name="qualified" type="System.String, mscorlib"><value/></data>' +
+      '<data name="framework" type="System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"><value>Versioned string</value></data>' +
+      '</root>';
+    expect(parseResx(fixture)).toEqual({rows, rejected:0});
+    const plain = toResx(rows);
+    expect(plain).not.toContain('type="System.String');
+    expect(parseResx(plain)).toEqual({rows,rejected:0});
+  });
+
+  it('rejects every non-allowlisted type and MIME declaration, even when the resource text looks plain', () => {
+    for (const attrs of ['type=""','type="System.Int32, mscorlib"','type="System.String, Example.Assembly"',
+      'type="System.String" type="System.String"','type="System.String" mimetype="text/plain"']) {
+      expect(parseResx(`<root><data name="k" ${attrs}><value>123</value></data></root>`)).toEqual({rows:[],rejected:1});
+    }
+  });
+
   it('rejects ambiguous or unsupported resource attributes regardless of quoting', () => {
     for (const attrs of [`name="k" type = 'Unsupported'`, `name="k" mimetype = 'binary'`, `name="k" name='other'`, `other:name="k"`, `name="k" xml:space`]) {
       expect(parseResx(`<root><data ${attrs}><value>v</value></data></root>`)).toEqual({ rows: [], rejected: 1 });

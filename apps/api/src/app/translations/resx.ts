@@ -2,9 +2,9 @@
 // entries with a name attribute and a <value> child. <resheader> rows are
 // emitted on export for tool compatibility and ignored on import, as are
 // <comment> children: neither survives a round trip, and that is explicit.
-// Typed or binary resources (type/mimetype attributes), <metadata> sections,
-// assembly references and inner markup inside <value> are rejected, never
-// silently dropped. CDATA in a direct string <value> is literal text. The reader is a lexical scan, not an XML parser: it has
+// An allowlisted System.String declaration is treated exactly like an untyped
+// string. Other types, any MIME declaration, <metadata>, assembly references
+// and inner markup inside <value> are rejected, not silently dropped. CDATA in a direct string <value> is literal text. The reader is a lexical scan, not an XML parser: it has
 // no DTD or entity processing at all, so anything that would require it is
 // rejected fail-closed rather than resolved or left literal: any DOCTYPE or
 // ENTITY declaration rejects the whole document, and any entity reference
@@ -43,7 +43,14 @@ export function toResx(rows: [string, string][]): string {
 }
 
 const DATA_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/data[ \t\r\n]*>)/g;
-const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space']);
+const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space', 'type']);
+// These literals describe ordinary text. Never resolve an assembly or use
+// type conversion, file references, or deserialization to interpret them.
+const STRING_TYPES = new Set([
+  'System.String',
+  'System.String, mscorlib',
+  'System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089',
+]);
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
 
 export function parseResx(text: string): { rows: [string, string][]; rejected: number } {
@@ -82,8 +89,10 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     boundaries.consume(m[2] !== undefined);
     const attrs = m[1] ?? '';
     const body = m[2] ?? '';
-    const name = readXmlAttributes(attrs, STRING_RESOURCE_ATTRIBUTES)?.get('name');
-    if (!name) { rejected++; continue; }
+    const attributes = readXmlAttributes(attrs, STRING_RESOURCE_ATTRIBUTES);
+    const name = attributes?.get('name');
+    const type = attributes?.get('type');
+    if (!name || (type !== undefined && !STRING_TYPES.has(xmlUnescape(type)))) { rejected++; continue; }
     const key = xmlUnescape(name);
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
