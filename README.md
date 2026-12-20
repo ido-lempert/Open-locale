@@ -4682,7 +4682,8 @@ Plain RESX string resources accept single- or double-quoted `name` and
 explicitly declared `System.String` are also accepted, including the supported
 `mscorlib` string forms. The declaration is read as metadata only and is not
 kept on export. Other types, MIME declarations, and duplicate or unsupported
-attributes on `<data>` reject. Value whitespace is preserved. Each resource must have exactly one plain-text
+attributes on `<data>` reject. `<metadata>` and `<assembly>` sections are
+unsupported, including self-closing forms. Value whitespace is preserved. Each resource must have exactly one plain-text
 `<value>` element; a self-closing `<value/>` is an explicit empty string.
 This is still a plain-text XML subset.
 

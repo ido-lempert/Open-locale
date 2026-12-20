@@ -88,7 +88,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   }
   text = document.body;
   if (!hasDirectXmlRecords(text, 'data')) return { rows, rejected: 1 };
-  if (/<metadata[\s>]|<assembly[\s>]/.test(text)) {
+  if (/<(?:metadata|assembly)(?=[ \t\r\n/>])/.test(text)) {
     // <metadata> sections and assembly aliases are outside the subset.
     return { rows, rejected: 1 };
   }

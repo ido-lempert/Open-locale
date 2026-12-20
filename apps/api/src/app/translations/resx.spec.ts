@@ -141,6 +141,14 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx('<data name="k"><value>v</value></data>').rejected).toBe(1);
   });
 
+  it('rejects unsupported sections even when they are written as empty tags', () => {
+    const row = '<data name="label"><value>Saved</value></data>';
+    for (const section of ['<metadata/>','<assembly/>','<metadata />','<assembly></assembly>']) {
+      expect(parseResx(`<root>${row}${section}</root>`)).toEqual({rows:[],rejected:1});
+    }
+    expect(parseResx(`<root>${row}<data name="literal"><value>&lt;assembly/&gt;</value></data></root>`))
+      .toEqual({rows:[['label','Saved'],['literal','<assembly/>']],rejected:0});
+  });
   it('rejects typed/binary resources, metadata and assembly aliases', () => {
     const typed = `<root><data name="img" type="System.Drawing.Bitmap, System.Drawing"><value>base64...</value></data></root>`;
     expect(parseResx(typed).rows).toEqual([]);

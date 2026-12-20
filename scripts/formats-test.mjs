@@ -1167,6 +1167,18 @@ try {
   check('RESX duplicate name rejected (400)', resxDup.status === 400, String(resxDup.status));
   const resxMeta = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><metadata><data name="resx.m"><value>v</value></data></metadata></root>' } });
   check('RESX metadata section rejected (400)', resxMeta.status === 400, String(resxMeta.status));
+  const beforeEmptyResxSections = await call(`${P}/export/he?flat=true`,{token:at});
+  const beforeEmptyResxRuns = await call(`${P}/imports`,{token:at});
+  for (const name of ['metadata','assembly']) {
+    const body={resx:`<root><data name="resx.title"><value>Do not replace</value></data><${name}/></root>`};
+    const preview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body});
+    const write=await call(`${P}/import/he`,{token:at,method:'POST',body});
+    check(`RESX preview and import reject self-closing ${name} without writes or history`,
+      [preview,write].every(r=>r.status===400&&String(r.json?.message).includes('metadata/assembly')) &&
+      JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(beforeEmptyResxSections.json) &&
+      JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(beforeEmptyResxRuns.json));
+  }
+
   const resxDtd = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<!DOCTYPE root [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]><root><data name="resx.xxe"><value>&xxe;</value></data></root>' } });
   const resxAfterDtd = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   check('RESX DOCTYPE/ENTITY declaration rejected (400) and leaves keys unchanged', resxDtd.status === 400 && JSON.stringify(resxAfterTyped) === JSON.stringify(resxAfterDtd) && resxAfterDtd['resx.xxe'] === undefined, String(resxDtd.status));
