@@ -163,6 +163,11 @@ const HOST_JS = `(() => {
       let n = 0;
       timer = setInterval(() => { if (ready || ++n > 10) stopPings(); else send({ type: 'ol:ping' }); }, 500);
     };
+    const reconnect = () => {
+      if (disposed || timer !== null || !iframe.contentWindow) return false;
+      startPings();
+      return true;
+    };
     const highlightKey = (key) => {
       if (disposed || !iframe.contentWindow || typeof key !== 'string' || key.length === 0 || key.length > 500) return false;
       send({ type: 'ol:highlight', key });
@@ -191,7 +196,7 @@ const HOST_JS = `(() => {
       markOwners.delete(iframe);
       syncMarkers();
     };
-    const handle = { send, highlightKey, isReady: () => ready, markKeys, destroy };
+    const handle = { send, highlightKey, reconnect, isReady: () => ready, markKeys, destroy };
     active.set(iframe, handle);
     window.addEventListener('message', onMessage);
     iframe.addEventListener('load', startPings);

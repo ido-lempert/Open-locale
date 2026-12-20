@@ -462,6 +462,55 @@ try {
     page.off('request', watchScope);
   }
 
+  const reconnectAvailable = await page.evaluate(() => typeof window.__handle.reconnect === 'function');
+  check('host SDK exposes a bounded manual reconnect action', reconnectAvailable);
+  if (reconnectAvailable) {
+    const lateContext = await browser.createBrowserContext();
+    try {
+      const late = await lateContext.newPage();
+      await late.setViewport({width:900,height:780});
+      await late.goto(`${HOST1}/sdk`,{waitUntil:'networkidle0'});
+      const lateFrame = late.frames().find(f=>f.url().includes(`/embed/projects/${pid}`));
+      await lateFrame.waitForSelector('#f',{timeout:8000});
+      await new Promise(resolve=>setTimeout(resolve,5700));
+      await lateFrame.type('input[type=email]',email);
+      await lateFrame.type('input[type=password]',password);
+      await lateFrame.evaluate(()=>document.querySelector('form').requestSubmit());
+      await lateFrame.waitForSelector('#locked',{timeout:8000});
+      await late.evaluate(()=>{
+        const button=document.createElement('button');
+        button.type='button'; button.id='retry-editor'; button.textContent='Reconnect editor';
+        const hint=document.createElement('output');
+        hint.textContent='Editor is waiting to reconnect';
+        const toolbar=document.createElement('p');
+        toolbar.append(button,' ',hint);
+        document.querySelector('#ol').before(toolbar);
+        button.addEventListener('click',()=>{
+          window.__retryStarted=window.__handle.reconnect();
+          window.__retryCoalesced=window.__handle.reconnect()===false;
+        });
+        window.addEventListener('ol:embed',event=>{
+          if(event.detail.type==='ol:pong') hint.textContent='Editor connected';
+        });
+      });
+      check('late sign-in waits for a new handshake after the initial attempt expires',
+        await late.evaluate(()=>!window.__handle.isReady() && !window.__embedEvents.some(e=>e.type==='ol:pong')));
+      await late.focus('#retry-editor');
+      await late.keyboard.press('Enter');
+      await late.waitForFunction(()=>window.__handle.isReady(),{timeout:8000});
+      check('manual reconnect unlocks the late sign-in and coalesces repeat calls',
+        await lateFrame.$eval('#key-filter',el=>!el.disabled) &&
+        await late.$eval('#retry-editor',el=>el===document.activeElement && window.__retryStarted && window.__retryCoalesced) &&
+        await late.evaluate(()=>window.__embedEvents.filter(e=>e.type==='ol:pong').length===1));
+      if(shots) await late.screenshot({path:join(shots,'host-sdk-reconnect-after-signin.png')});
+      check('a destroyed SDK handle cannot reconnect',await late.evaluate(()=>{
+        window.__handle.destroy(); return window.__handle.reconnect()===false && !window.__handle.isReady();
+      }));
+    } finally {
+      await lateContext.close();
+    }
+  }
+
   // Revocation: remove all origins; a fresh load must be blocked by CSP.
   await call(`/projects/${pid}`, { jwt, method: 'PATCH', body: { embedOrigins: [] } });
   await page.goto(`${HOST1}/`, { waitUntil: 'networkidle0' });

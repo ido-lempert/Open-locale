@@ -4897,6 +4897,12 @@ to forward markup clicks only from a host element and its descendants. Use
 from your own controls. This applies to clicks only; `markKeys` still controls
 page-wide outlines. To change `clickRoot`, destroy and re-initialize the handle.
 
+If the first connection attempt ends before someone finishes signing in, a host
+button can call `handle.reconnect()` to start another bounded handshake without
+reloading the page or frame. It returns `true` if a new attempt started, and
+`false` if an attempt is already running or the handle or frame is gone. Wait
+for `ol:pong` or `handle.isReady()` before treating the connection as ready.
+
 If a host mounts and unmounts the in-context editor, call `handle.destroy()`
 on the handle returned by `OpenLocaleEmbed.init({ iframe })` before removing
 the frame. This stops the SDK listeners and releases that handle's outlines.
