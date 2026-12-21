@@ -1275,7 +1275,8 @@ An unconfirmed glossary translation save now pauses saving/deleting that term. I
 Reports now offers independent Refresh branch reports, Refresh usage and Refresh task report controls. Refresh keeps the selected branch/usage window and sibling figures, prevents duplicate refresh while pending and uses existing section-specific error/retry guidance. Branch filters still affect progress/quality only; usage/tasks cover the project. These are separate current reads, not one database snapshot or automatic polling.
 
 Offline pseudo-localization leaves complete tags and comments unchanged, even
-when a quoted attribute contains `>`. Only the text between tags is accented.
+when a quoted attribute contains `>`. Semicolon-terminated HTML character
+references such as `&nbsp;` and `&#x1F642;` are kept verbatim.
 
 Balanced nested ICU expressions also stay intact during pseudo-localization.
 Their selectors and branch text are left unchanged; surrounding prose is accented.

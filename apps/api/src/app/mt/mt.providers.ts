@@ -5,7 +5,7 @@
 // and glossary. The unregistered DeepL adapter contract has no runtime client
 // or credentials and cannot be selected by a project.
 
-import { HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE, hasBalancedInlineTags } from '../markup-tokens.cjs';
+import { HTML_CHARACTER_REFERENCE_SOURCE, HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE, hasBalancedInlineTags } from '../markup-tokens.cjs';
 import { PRINTF_TOKEN_SOURCE, unnumberedPrintfArguments } from '../printf-tokens.cjs';
 
 export interface MtDriver {
@@ -24,7 +24,7 @@ export interface MtDriver {
 const MARKUP = String.raw`<\/?[A-Za-z][A-Za-z0-9_.:-]*(?=[ \t\r\n/>])${HTML_TAG_TAIL_SOURCE}>`;
 const FLAT_TOKENS = String.raw`${PRINTF_TOKEN_SOURCE}|${HTML_COMMENT_SOURCE}|${MARKUP}`;
 const SCORE_TOKENS = new RegExp(String.raw`\{[^}]*\}|${FLAT_TOKENS}`, 'g');
-const TRANSFORM_TOKENS = new RegExp(String.raw`[{}]|''|'|${FLAT_TOKENS}`, 'g');
+const TRANSFORM_TOKENS = new RegExp(String.raw`[{}]|''|'|${FLAT_TOKENS}|${HTML_CHARACTER_REFERENCE_SOURCE}`, 'g');
 
 const SPECIAL_ARGUMENT = /\s*[^\s,{}]+\s*,\s*(plural|selectordinal|choice|select)\s*,/y;
 

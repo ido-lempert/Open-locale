@@ -26,6 +26,13 @@ describe('pseudo driver scoring', () => {
     expect(driver.score!(source, source.replace('> keep','> edited'))).toBe(60);
   });
 
+  it('preserves semicolon-terminated HTML character references without preserving ordinary ampersand prose', async () => {
+    const source = 'Read&nbsp;&amp;&#160;&#x1F642;&#X41; more R&D';
+    const [out] = await driver.translate([source], 'en', 'he', {});
+    expect(out).toContain('Ŕèàð&nbsp;&amp;&#160;&#x1F642;&#X41; ɱòŕè Ŕ&Ð');
+    expect(driver.score!(source, out)).toBe(100);
+  });
+
   it('protects complete nested ICU blocks without changing surrounding text rules', async () => {
     const message = "{count, plural, one {You''ve read '{'one'}' item} other {{kind, select, file {# files} other {# items}}}}";
     const [out] = await driver.translate([`Read ${message} next %s`], 'en', 'he', {});

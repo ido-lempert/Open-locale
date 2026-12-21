@@ -3,6 +3,9 @@
 exports.HTML_COMMENT_SOURCE = String.raw`<!--[\s\S]*?(?:-->|$)`;
 exports.HTML_TAG_TAIL_SOURCE = String.raw`(?:[^<>"']|"(?:[^"<]|<(?![A-Za-z!/?]))*"|'(?:[^'<]|<(?![A-Za-z!/?]))*')*`;
 
+// Match the written token only. Do not decode or validate named entities.
+exports.HTML_CHARACTER_REFERENCE_SOURCE = String.raw`&(?:#(?:[0-9]+|[xX][0-9A-Fa-f]+)|[A-Za-z][A-Za-z0-9]*);`;
+
 // Check only common inline tags with explicit closing forms. Callers supply
 // complete tokens they have already scanned, not arbitrary markup.
 const PAIRED_INLINE_TAGS = new Set(['a', 'b', 'code', 'em', 'i', 'mark', 's', 'small', 'span', 'strong', 'sub', 'sup', 'u']);
