@@ -1609,12 +1609,19 @@ msgstr "Do not replace"` };
 
   const propsSlashProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties backslash', slug: 'props-backslash', locales: ['en'] } })).json;
   const propsSlashBase = `/projects/${propsSlashProject.id}`;
+  const propsBomText='\uFEFF# exported comment\nprops.bom=left\uFEFFright';
+  const propsBomPreview = await call(`${propsSlashBase}/import/en?dryRun=true`,{token:at,method:'POST',body:{properties:propsBomText}});
+  const propsBomSaved = await call(`${propsSlashBase}/import/en`,{token:at,method:'POST',body:{properties:propsBomText}});
+  const propsBomValues = (await call(`${propsSlashBase}/export/en?flat=true`,{token:at})).json;
+  check('properties preview and import ignore the leading BOM and retain a literal marker inside the value',
+    [propsBomPreview,propsBomSaved].every(r=>r.status===201&&r.json?.translationsUpserted===1) &&
+    Object.keys(propsBomValues).length===1 && propsBomValues['props.bom']==='left\uFEFFright');
   const propsSlashEntries = { 'path\\name': 'slash', 'mixed\\name=: part': 'mixed', normal: 'plain' };
   await call(`${propsSlashBase}/import/en`, { token: at, method: 'POST', body: { entries: propsSlashEntries } });
   const propsSlashOut = await (await fetch(`${API}${propsSlashBase}/export/en/properties`, { headers: { Authorization: `Bearer ${at}` } })).text();
   const propsSlashRound = await call(`${propsSlashBase}/import/en`, { token: at, method: 'POST', body: { properties: propsSlashOut } });
   const propsSlashAfter = (await call(`${propsSlashBase}/export/en?flat=true`, { token: at })).json;
-  check('properties backslash names reimport exact unchanged map', propsSlashRound.status === 201 && propsSlashRound.json?.unchangedSkipped === 3 && propsSlashRound.json?.translationsUpserted === 0 && Object.keys(propsSlashAfter).length === 3 && Object.entries(propsSlashEntries).every(([name,value]) => propsSlashAfter[name] === value));
+  check('properties backslash names reimport exact unchanged map', propsSlashRound.status === 201 && propsSlashRound.json?.unchangedSkipped === 4 && propsSlashRound.json?.translationsUpserted === 0 && Object.keys(propsSlashAfter).length === 4 && Object.entries(propsSlashEntries).every(([name,value]) => propsSlashAfter[name] === value));
 
   const propsPaddingProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties padding', slug: 'props-padding', locales: ['en'] } })).json;
   const propsPaddingBase = `/projects/${propsPaddingProject.id}`;
@@ -2164,6 +2171,12 @@ msgstr "Do not replace"` };
       headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`}, body:buildFixtureZip(entries)});
     return {status:response.status, json:await response.json()};
   };
+  const propsBomZip = await importEncodingZip('properties',[{name:'he.properties',data:Buffer.from('\uFEFFprops.zip.bom=ready')}]);
+  const propsBomZipValues = (await call(`${encodingBase}/export/he?flat=true`,{token:at})).json;
+  check('properties ZIP strips the UTF-8 BOM before the first key',propsBomZip.status===201 &&
+    propsBomZip.json.imported?.some(row=>row.locale==='he'&&row.translationsUpserted===1) &&
+    propsBomZipValues['props.zip.bom']==='ready' && !Object.hasOwn(propsBomZipValues,'\uFEFFprops.zip.bom'));
+
   const iosEncodingKey = 'ios.bundle.encoding';
   const iosPair = await importEncodingZip('ios', [
     {name:'en.strings', data:Buffer.from(`\uFEFF"${iosEncodingKey}" = "hello 😀";`, 'utf16le')},

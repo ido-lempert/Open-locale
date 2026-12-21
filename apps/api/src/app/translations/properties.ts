@@ -74,7 +74,8 @@ export function parseProperties(text: string): { rows: [string, string][]; rejec
   // nothing has been added to the logical line, so its slash is ignored.
   const logical: string[] = [];
   let parts: string[] = [];
-  for (const raw of text.split(/\r\n|\r|\n/)) {
+  // One initial UTF-8 BOM is a file marker, not part of the first key.
+  for (const raw of text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/)) {
     const line = raw.replace(/^[ \t\f]+/, '');
     if (!parts.length && (line.startsWith('#') || line.startsWith('!'))) continue;
     let tail = line.length;

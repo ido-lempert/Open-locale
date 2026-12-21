@@ -298,6 +298,8 @@ open-locale docs                                # print the OpenAPI docs URL
 ```
 
 Formats: json, csv, android, ios, stringsdict, po, pot, xliff, properties, arb, yaml, resx.
+Java `.properties` imports accept a leading UTF-8 BOM. A literal U+FEFF in
+a key or value can be written as `\uFEFF`.
 PO and POT entries do not need blank lines between them. Quoted fragments can
 span several lines or share one line. Each fragment needs a closing quote. PO
 imports and exports preserve the named gettext escapes `\a`, `\b`, `\f`,

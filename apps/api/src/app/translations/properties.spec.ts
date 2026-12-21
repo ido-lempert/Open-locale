@@ -1,6 +1,12 @@
 import { parseProperties, toProperties } from './properties';
 
 describe('Java .properties interchange', () => {
+  it('treats one initial BOM as a file marker and preserves literal markers elsewhere', () => {
+    expect(parseProperties('\uFEFF# comment\nfirst=left\uFEFFright\n' + String.raw`\uFEFFkey=literal`))
+      .toEqual({rows:[['first','left\uFEFFright'],['\uFEFFkey','literal']],rejected:0});
+    expect(parseProperties('\uFEFFfirst=value')).toEqual({rows:[['first','value']],rejected:0});
+  });
+
   it('supports CR LF and CRLF physical lines without changing escaped CR values', () => {
     for (const newline of ['\r', '\n', '\r\n']) expect(parseProperties(['one=first', 'two=second', 'three=escaped\\rvalue', ''].join(newline))).toEqual({ rows: [['one', 'first'], ['two', 'second'], ['three', 'escaped\rvalue']], rejected: 0 });
   });
