@@ -93,7 +93,12 @@ export function numberTokens(text: string): string[] {
     .replace(NON_ASCII_DECIMAL, decimalValueForComparison)
     // Retain the supported Arabic decimal mark and fullwidth punctuation.
     .replace(/\u066b/g, '.')
-    .replace(/[\uff0b\uff0d\uff0e]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
+    .replace(/[\uff0b\uff0d\uff0e]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    // Only the dedicated Arabic grouping mark is unambiguous here. Match the
+    // entire candidate so malformed grouping never loses a valid-looking suffix.
+    .replace(/[0-9\u066c]+(?:\.[0-9\u066c]+)*/g, candidate =>
+      /^[0-9]{1,3}(?:\u066c[0-9]{3})+(?:\.[0-9]+)?$/.test(candidate)
+        ? candidate.replace(/\u066c/g, '') : candidate);
   // A leading minus belongs to its number. A hyphen or minus attached to
   // a preceding word or number is treated as punctuation (e.g. a date).
   const tokens = literal.match(/(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212]\d+(?:\.\d+)?|\d+(?:\.\d+)?/gu) ?? [];

@@ -216,6 +216,18 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-bengali-decimal-finding.png'});
   }
+  await call(`${digitPath}/import/en`,{entries:{'group.changed':'Amount: -2450.75','group.same':'Amount: 12345.50'}},token);
+  await call(`${digitPath}/import/ar`,{entries:{'reference.changed':'Value -4','group.changed':'المبلغ: −٢٬٤٥٠٫٥٠','group.same':'المبلغ: ١٢٬٣٤٥٫٥٠'}},token);
+  await route(digitProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]') && document.querySelector('.qa-table')?.textContent.includes('group.changed'));
+  const groupedFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 &&
+    rows[0].textContent.includes('group.changed') && rows[0].textContent.includes('Number mismatch') &&
+    rows[0].textContent.includes('en has [-2450.75], ar has [-2450.50]'));
+  check('QA compares Arabic grouped values as amounts and flags only the changed decimal',groupedFinding);
+  if(groupedFinding){
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-arabic-grouped-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

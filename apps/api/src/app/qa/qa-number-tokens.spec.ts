@@ -25,6 +25,10 @@ describe('QA number tokens', () => {
     expect(numberTokens('<span title="৯">১<em>২</em>.&#x09EB;</span>')).toEqual(['12.5']);
     expect(numberTokens('A-१२ ১২-१३ १২３')).toEqual(['12','12','123','13']);
   });
+  it('accepts well-formed Arabic thousands grouping without merging malformed or comma-separated numbers', () => {
+    expect(numberTokens('−١٢٬٣٤٥٬٦٧٨٫٩ / ۲&#x66c;۵۰۰ / ١٬٢٣٤.')).toEqual(['-12345678.9','1234','2500']);
+    expect(numberTokens('١٢٬٣٤ / ١٬٬٢٣٤ / ١٫٢٬٣٤٥ / ١,٢٣٤')).toEqual(['1','1','1.2','12','234','234','34','345']);
+  });
   it('retains a negative sign and normalizes a typographic minus', () => {
     expect(numberTokens('Delta -12.5 / −١٢٫٥ vs 12.5 plus +2')).toEqual(['-12.5','-12.5','12.5','2']);
   });

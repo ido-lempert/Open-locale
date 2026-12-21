@@ -1302,7 +1302,8 @@ decimal digits are compared by value across scripts. The Arabic decimal mark
 and fullwidth decimal point and signs are normalized for comparison only.
 A leading minus is checked,
 while hyphens attached to other digits or letters remain
-separators. Grouping and other locale-specific number formats are not interpreted.
+separators. The dedicated Arabic thousands mark is ignored in well-formed
+three-digit groups. Commas, spaces and other grouping formats are not interpreted.
 
 QA flags crossed closing tags in common inline HTML formatting when the source
 is balanced. Attributes and comments do not determine nesting, and valid
