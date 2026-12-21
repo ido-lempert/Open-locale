@@ -62,7 +62,17 @@ describe('Flutter ARB interchange', () => {
     expect(back.rows).toEqual([['apples', '# apples'], ['braces', "it's fine"]]);
   });
 
-  it('ignores @@locale and @key metadata', () => {
+  it('treats an explicit locale as a guard without changing the selected locale', () => {
+    const text=(locale:unknown)=>JSON.stringify({'@@locale':locale,title:'Saved'});
+    expect(parseArb(text('zh_Hant_TW'),'zh-hant-TW')).toEqual({rows:[['title','Saved']],plurals:[],rejected:0});
+    expect(parseArb(text('es_419'),'es-419')).toEqual({rows:[['title','Saved']],plurals:[],rejected:0});
+    expect(parseArb(text('en-US'),'en')).toEqual({rows:[],plurals:[],rejected:1,localeError:'mismatch'});
+    for (const locale of [null,45,'','en__US',' en ']) {
+      expect(parseArb(text(locale),'en')).toEqual({rows:[],plurals:[],rejected:1,localeError:'invalid'});
+    }
+  });
+
+  it('does not store @@locale or @key metadata', () => {
     const back = parseArb(JSON.stringify({
       '@@locale': 'he',
       'app.title': 'My App',

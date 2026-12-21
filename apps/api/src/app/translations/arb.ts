@@ -1,8 +1,8 @@
 // Flutter ARB interchange. Subset: a single JSON object; keys not starting
 // with '@' are translatable entries with string values. '@key' metadata
 // objects are accepted and ignored (standard ARB resource attributes);
-// '@@locale' is accepted and ignored (the target locale comes from the
-// route). Rejected, never silently dropped: non-string entry values
+// '@@locale', if present, must agree with the selected import locale.
+// Rejected, never silently dropped: non-string entry values
 // (numbers, booleans, null), nested objects/arrays as entry values, and
 // out-of-subset ICU messages. The supported ICU subset is a value that is
 // exactly one plural message - {count, plural, one {...} other {...}} -
@@ -97,8 +97,9 @@ function hasDuplicateTopLevelNames(text: string): boolean {
   return false;
 }
 
-export function parseArb(text: string): {
-  rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number; duplicateTopLevelNames?: true;
+export function parseArb(text: string, expectedLocale?: string): {
+  rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number;
+  duplicateTopLevelNames?: true; localeError?: 'invalid' | 'mismatch';
 } {
   let parsed: unknown;
   try {
@@ -110,10 +111,21 @@ export function parseArb(text: string): {
     return { rows: [], plurals: [], rejected: 1 };
   }
   if (hasDuplicateTopLevelNames(text)) return { rows: [], plurals: [], rejected: 1, duplicateTopLevelNames: true };
+  const entries = parsed as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(entries, '@@locale')) {
+    const declared = entries['@@locale'];
+    if (typeof declared !== 'string' || declared !== declared.trim() || !/^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})*$/i.test(declared)) {
+      return { rows: [], plurals: [], rejected: 1, localeError: 'invalid' };
+    }
+    const normalize = (locale: string) => locale.replace(/_/g, '-').toLowerCase();
+    if (expectedLocale !== undefined && normalize(declared) !== normalize(expectedLocale)) {
+      return { rows: [], plurals: [], rejected: 1, localeError: 'mismatch' };
+    }
+  }
   const rows: [string, string][] = [];
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
-  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(entries)) {
     if (key.startsWith('@')) continue; // @@locale and @key metadata
     if (typeof value !== 'string') { rejected++; continue; }
     if (ICU_COMPLEX_RE.test(value)) {

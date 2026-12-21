@@ -299,7 +299,9 @@ open-locale docs                                # print the OpenAPI docs URL
 
 Formats: json, csv, android, ios, stringsdict, po, pot, xliff, properties, arb, yaml, resx.
 ARB imports reject duplicate top-level names, including JSON-escaped names
-that decode to the same text.
+that decode to the same text. An optional `@@locale` must match the chosen
+import locale (or the locale selected by a ZIP entry filename). Case and
+underscore versus dash do not affect that comparison.
 Java `.properties` imports accept a leading UTF-8 BOM. A literal U+FEFF in
 a key or value can be written as `\uFEFF`.
 PO and POT entries do not need blank lines between them. Quoted fragments can

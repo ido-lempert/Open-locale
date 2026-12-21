@@ -1049,6 +1049,15 @@ msgstr "Do not replace"` };
   });
   const impArb = await call(`${P}/import/he`, { token: at, method: 'POST', body: { arb: arbIn } });
   check('ARB import accepted (metadata ignored)', impArb.status === 201 && impArb.json.translationsUpserted === 3, JSON.stringify(impArb.json));
+  const arbLocaleProbe = {arb:JSON.stringify({'@@locale':'en','arb.title':'Do not replace','arb.wrong.locale':'Do not add'})};
+  const arbBeforeLocaleProbe = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const arbBeforeLocaleRuns = (await call(`${P}/imports`,{token:at})).json;
+  const arbWrongLocalePreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:arbLocaleProbe});
+  const arbWrongLocaleWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:arbLocaleProbe});
+  check('ARB declared locale mismatch blocks preview and import without writes or history',
+    [arbWrongLocalePreview,arbWrongLocaleWrite].every(r=>r.status===400&&String(r.json?.message).includes('does not match the import locale')) &&
+    JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(arbBeforeLocaleProbe) &&
+    JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(arbBeforeLocaleRuns));
   const arbRes = await fetch(`${API}${P}/export/he/arb`, { headers: { Authorization: `Bearer ${at}` } });
   const arbOut = await arbRes.text();
   check('ARB export content-type and @@locale', (arbRes.headers.get('content-type') || '').includes('arb+json') && JSON.parse(arbOut)['@@locale'] === 'he', arbRes.headers.get('content-type') ?? '');
@@ -2180,6 +2189,15 @@ msgstr "Do not replace"` };
       headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`}, body:buildFixtureZip(entries)});
     return {status:response.status, json:await response.json()};
   };
+  const arbLocaleZip = await importEncodingZip('arb',[
+    {name:'en.arb',data:Buffer.from(JSON.stringify({'@@locale':'he','arb.zip.wrong':'Do not save'}))},
+    {name:'he.arb',data:Buffer.from(JSON.stringify({'@@locale':'HE','arb.zip.right':'Saved'}))},
+  ]);
+  check('ARB ZIP checks each declared locale against the filename-selected locale',arbLocaleZip.status===201 &&
+    arbLocaleZip.json.failedLocales?.some(row=>row.locale==='en'&&row.status===400) &&
+    arbLocaleZip.json.imported?.some(row=>row.locale==='he'&&row.translationsUpserted===1) &&
+    (await call(`${encodingBase}/export/he?flat=true`,{token:at})).json['arb.zip.right']==='Saved' &&
+    !Object.hasOwn((await call(`${encodingBase}/export/en?flat=true`,{token:at})).json,'arb.zip.wrong'));
   const propsBomZip = await importEncodingZip('properties',[{name:'he.properties',data:Buffer.from('\uFEFFprops.zip.bom=ready')}]);
   const propsBomZipValues = (await call(`${encodingBase}/export/he?flat=true`,{token:at})).json;
   check('properties ZIP strips the UTF-8 BOM before the first key',propsBomZip.status===201 &&
