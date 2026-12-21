@@ -48,6 +48,22 @@ try {
     check(`${format} actual file preview leaves server keys forms and runs unchanged`,JSON.stringify(await call(`${P}/keys`,null,token))===before&&(await call(`${P}/imports`,null,token)).length===runs);
   }
   await page.screenshot({path:'/downloads/editor-plural-preview-desktop.png',fullPage:true});
+
+  await page.select('[name=ioFormat]', 'yaml');
+  const beforeYaml=JSON.stringify(await call(`${P}/keys`,null,token)),yamlRuns=(await call(`${P}/imports`,null,token)).length;
+  await page.evaluate(()=>{
+    const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+    data.items.add(new File(['--- # start\nen:\n  yaml.preview: "  preserved  "\n... # end\n'],'marked.yaml',{type:'text/plain'}));
+    input.files=data.files;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await page.waitForFunction(()=>[...document.querySelectorAll('.notice,.error')].some(e=>e.textContent.includes('(YAML, en, branch main)')||e.classList.contains('error')));
+  const yamlPreview=await page.$eval('.notice',e=>e.textContent.includes('Preview only - nothing imported: would create 1 key, update 1 translation, 0 unchanged (YAML, en, branch main)')).catch(()=>false);
+  check('marked YAML file previews the proposed row without saving it',yamlPreview && JSON.stringify(await call(`${P}/keys`,null,token))===beforeYaml && (await call(`${P}/imports`,null,token)).length===yamlRuns);
+  if(yamlPreview){
+    await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/editor-marked-yaml-preview.png'});
+  }
   await page.select('[name=ioFormat]','android');
   const beforeInvalid=JSON.stringify(await call(`${P}/keys`,null,token)),invalidRuns=(await call(`${P}/imports`,null,token)).length;
   await page.evaluate(()=>{const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();data.items.add(new File(['<resources><plurals name="invalid.preview"><item quantity="one">one only</item></plurals><string name="fresh.valid">valid</string></resources>'],'invalid.xml',{type:'text/xml'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));});

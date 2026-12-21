@@ -888,7 +888,7 @@ export class TranslationsService {
   private parseYamlEntries(dto: ImportJsonDto, locale?: string) {
     const { rows, rejected } = parseYaml(dto.yaml!, locale);
     if (rejected > 0) {
-      throw new BadRequestException(`${rejected} YAML ${rejected === 1 ? 'line' : 'lines'} rejected: document markers, lists, flow collections, anchors/aliases/tags, block scalars, bare null keys, duplicates, bad escapes and a root key naming a different locale are not supported`);
+      throw new BadRequestException(`${rejected} YAML ${rejected === 1 ? 'line' : 'lines'} rejected: use one YAML map with optional standalone document markers. Multiple documents, misplaced markers, lists, flow collections, anchors/aliases/tags, block scalars, bare null keys, duplicates, bad escapes and a root key naming a different locale are not supported`);
     }
     return Object.fromEntries(rows);
   }

@@ -623,7 +623,7 @@ try {
     ['duplicate-map', 'a:\n  x: first\na:\n  y: second\n'],
     ['partial-dedent', 'root:\n    a: first\n  b: second\n'],
     ['plain-key-alias', 'valid: safe\n*bad: value\n'],
-    ['document-marker', '--- # document\nvalid: safe\n'],
+    ['multiple-documents', '--- # first\nvalid: safe\n...\n--- # second\nsecond: unsafe to apply\n'],
   ]) {
     for (const suffix of ['', '?dryRun=true']) {
       const path = `${probeBase}/import/he${suffix}`;

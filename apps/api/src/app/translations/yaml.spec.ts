@@ -142,6 +142,21 @@ describe('YAML interchange (Rails-style subset)', () => {
     for (const marker of ['---', '...', '--- # comment', '... # comment', '--- value']) expect(parseYaml(`${marker}\n`).rejected).toBe(1);
   });
 
+  it('accepts one explicitly delimited map and preserves literal marker text', () => {
+    const rows = [['title', '  Padded  '], ['literal', '---']];
+    const doc = '\uFEFF# catalog\r\n--- # start\r\nen:\r\n  title: "  Padded  "\r\n  literal: "---"\r\n...\t# end\r\n# trailing comment\r\n';
+    expect(parseYaml(doc, 'en')).toEqual({ rows, rejected: 0 });
+    expect(parseYaml('a: b\n... # end\n')).toEqual({ rows: [['a', 'b']], rejected: 0 });
+    expect(parseYaml('---\nen: {}\n...\n', 'en')).toEqual({ rows: [], rejected: 0 });
+  });
+
+  it('rejects misplaced, repeated, indented and inline document markers', () => {
+    const badDocuments = ['a: b\n---\nc: d\n', '---\n---\na: b\n', 'a: b\n...\nc: d\n',
+      'a: b\n...\n...\n', '...\na: b\n', '---\n...\n', '  ---\na: b\n', 'a: b\n  ...\n',
+      '--- a: b\n', 'a: b\n... trailing\n', '---\n%YAML 1.2\na: b\n'];
+    for (const doc of badDocuments) expect(parseYaml(doc).rejected).toBeGreaterThan(0);
+  });
+
   it('ignores unsupported-looking tokens inside plain scalar comments only', () => {
     expect(parseYaml('a: first # &anchor\nb: second # *alias\nc: third # !tag\n')).toEqual({ rows: [['a', 'first'], ['b', 'second'], ['c', 'third']], rejected: 0 });
     expect(parseYaml('a: &anchor value # comment\n').rejected).toBe(1);
@@ -192,8 +207,7 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(back.rejected).toBe(0);
   });
 
-  it('rejects document markers, lists, flow collections, anchors, aliases, tags and block scalars', () => {
-    expect(parseYaml('---\na: b\n').rejected).toBe(1);
+  it('rejects lists, flow collections, anchors, aliases, tags and block scalars', () => {
     expect(parseYaml('a:\n  - item\n').rejected).toBe(2); // the list item AND the null leaf it orphaned
     expect(parseYaml('a: {b: c}\n').rejected).toBe(1);
     expect(parseYaml('a: &anc v\nb: *anc\n').rejected).toBe(2);

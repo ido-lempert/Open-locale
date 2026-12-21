@@ -4482,11 +4482,19 @@ Formats494/SDK830/permissions50/tokens48/API37/349 pass.
 [Review0983](docs/reviews/0983-yaml-plain-key-syntax.md). No UI change.
 
 
-### YAML marker token boundaries
-Document marker rejection uses token boundaries, preserving ordinary plain
-names that start with three dashes/dots. Actual document markers still reject.
+### YAML marker token boundaries (historical)
+The earlier marker check preserved ordinary plain names that start with three
+dashes/dots. Single-document markers are now supported as described below.
 Formats496/SDK830/permissions50/tokens48/API37/350 pass.
 [Review0984](docs/reviews/0984-yaml-marker-boundaries.md). No UI change.
+
+
+### YAML single-document markers
+A YAML translation map may start with a standalone `---` line and end with
+a standalone `...` line. Either marker can be omitted, and both can carry a
+trailing comment separated by whitespace. Multiple documents, indented or
+inline markers, and directives are rejected; no rows from such a file are
+applied. Export still writes one unmarked map.
 
 
 ### YAML import guard checkpoint

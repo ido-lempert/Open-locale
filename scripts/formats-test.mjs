@@ -1646,9 +1646,16 @@ msgstr "Do not replace"` };
   const markerNameYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: '---name: first\n...name: second\n---: third\n...: fourth\n' } });
   const markerNameAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML plain names with document marker prefixes remain literal', markerNameYaml.status === 201 && markerNameAfter['---name'] === 'first' && markerNameAfter['...name'] === 'second' && markerNameAfter['---'] === 'third' && markerNameAfter['...'] === 'fourth');
-  const actualMarkerYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: '--- # document\nvalid: safe\n' } });
-  const actualMarkerAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
-  check('YAML actual document marker still rejects without writes', actualMarkerYaml.status === 400 && JSON.stringify(actualMarkerAfter) === JSON.stringify(markerNameAfter));
+  const singleDocYaml = '--- # start\nen:\n  marked: "  preserved  "\n... # end\n';
+  const markerPreview = await call(`${yamlQuotedBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { yaml: singleDocYaml } });
+  const afterMarkerPreview = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  const markerImport = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: singleDocYaml } });
+  const markerImportAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML single marked document previews and imports without changing string spacing', markerPreview.status === 201 &&
+    JSON.stringify(afterMarkerPreview) === JSON.stringify(markerNameAfter) && markerImport.status === 201 && markerImportAfter.marked === '  preserved  ');
+  const multipleDocs = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: '---\nfirst: untouched\n...\n---\nsecond: untouched\n' } });
+  const multipleDocsAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML second document rejects the whole import without writes', multipleDocs.status === 400 && JSON.stringify(multipleDocsAfter) === JSON.stringify(markerImportAfter));
 
   const commentTokenYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'comment.anchor: first # &anchor\ncomment.alias: second # *alias\ncomment.tag: third # !tag\n' } });
   const commentTokenAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;

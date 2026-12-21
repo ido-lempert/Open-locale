@@ -5,7 +5,8 @@
 //   a single top-level map that is a DIFFERENT locale-shaped code is rejected
 // - keys and values may be plain, 'single-quoted' or "double-quoted"
 // - all leaf scalars are treated as strings (no YAML bool/int/null typing)
-// Rejected, never silently dropped: document markers (--- / ...), lists
+// Optional standalone --- and ... can delimit one explicit map.
+// Rejected, never silently dropped: multiple documents, directives, lists
 // (- item), flow collections ({a: b} / [a]), anchors/aliases/tags (& * !),
 // block scalars (| >), tabs in indentation, duplicate flattened keys, and
 // bare leaf keys with no value (YAML null).
@@ -146,6 +147,8 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   const rootKeys = new Set<string>();
   let rootIndent: number | null = null;
   let sawContent = false;
+  let documentStarted = false;
+  let documentEnded = false;
   let emptyCatalog = false;
   const stack: { indent: number; prefix: string; children: number; childIndent: number | null; keys: Set<string> }[] = [];
   // A file marker is not part of the first YAML line's indentation.
@@ -154,7 +157,16 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   for (const rawLine of input.split('\n')) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
-    if (emptyCatalog) { rejected++; continue; }
+    const marker = /^(---|\.\.\.)(?:[ \t]+(?:#.*)?)?$/.exec(line)?.[1];
+    if (marker === '---' && !documentStarted && !sawContent && !documentEnded) {
+      documentStarted = true;
+      continue;
+    }
+    if (marker === '...' && sawContent && !documentEnded) {
+      documentEnded = true;
+      continue;
+    }
+    if (documentEnded || emptyCatalog) { rejected++; continue; }
     const first = !sawContent;
     sawContent = true;
     if (/^(---|\.\.\.)(?:\s|$)/.test(line.trimStart())) { rejected++; continue; }
@@ -231,6 +243,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     rows.push([flat, value]);
     scalarIndent = indent;
   }
+  if (documentStarted && !sawContent) rejected++;
   while (stack.length > 0) {
     const frame = stack.pop()!;
     if (frame.children === 0) rejected++;
