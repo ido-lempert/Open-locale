@@ -850,11 +850,13 @@ export class TranslationsService {
     if (dto.strings != null) {
       const { rows, rejected } = parseIosStrings(dto.strings);
       if (rejected > 0) {
-        throw new BadRequestException('Invalid iOS .strings file. End each key = value entry or key shorthand with a semicolon. Quote text with spaces or punctuation outside the bare token set. Escape line breaks inside quotes.');
+        throw new BadRequestException({ statusCode: 400, code: 'IOS_STRINGS_CATALOG_REJECTED',
+          message: 'Invalid iOS .strings file. End each key = value entry or key shorthand with a semicolon. Quote text with spaces or punctuation outside the bare token set. Escape line breaks inside quotes.' });
       }
       const names = new Set<string>();
       for (const [name] of rows) {
-        if (names.has(name)) throw new BadRequestException('Duplicate iOS .strings key');
+        if (names.has(name)) throw new BadRequestException({ statusCode: 400, code: 'IOS_STRINGS_CATALOG_REJECTED',
+          message: 'Duplicate iOS .strings key' });
         names.add(name);
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };

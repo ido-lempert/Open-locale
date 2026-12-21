@@ -416,7 +416,7 @@ export const OPENAPI = {
             schema: { type: 'string' } },
         ],
         responses: { ...p('', 'import/export').responses,
-          '400': { description: 'Invalid body (provide only one non-null format field; parsed names, values and plural forms must not contain NUL; flattened key names, CSV row keys decoded iOS .strings/.stringsdict keys and Android resource names must be unique; JSON object nesting depth at most100), repeated scalar query or unsupported dryRun value; no import dispatched for invalid query selectors or ambiguous formats. A populated POT returns code POT_TRANSLATIONS_NOT_ALLOWED before writes. YAML rejected by the catalog parser returns YAML_CATALOG_REJECTED before writes.' },
+          '400': { description: 'Invalid body (provide only one non-null format field; parsed names, values and plural forms must not contain NUL; flattened key names, CSV row keys decoded iOS .strings/.stringsdict keys and Android resource names must be unique; JSON object nesting depth at most100), repeated scalar query or unsupported dryRun value; no import dispatched for invalid query selectors or ambiguous formats. A populated POT returns code POT_TRANSLATIONS_NOT_ALLOWED before writes. YAML rejected by the catalog parser returns YAML_CATALOG_REJECTED before writes. Malformed iOS .strings files and duplicate decoded .strings keys return IOS_STRINGS_CATALOG_REJECTED before writes.' },
           '404': { description: 'Project or branch unavailable' },
         },
       },

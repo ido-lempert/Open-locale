@@ -217,6 +217,10 @@ export class YamlCatalogRejection extends Error {
   constructor() { super('The server rejected the YAML catalog before writing'); }
 }
 
+export class IosStringsCatalogRejection extends Error {
+  constructor() { super('The server rejected the iOS .strings catalog before writing'); }
+}
+
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
   constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
@@ -580,6 +584,7 @@ export class ApiService {
         if (status !== 400 || typeof body !== 'object' || body === null || !('code' in body)) return undefined;
         if (body.code === 'POT_TRANSLATIONS_NOT_ALLOWED' && typeof payload['pot'] === 'string') return new PotTemplateRejection();
         if (body.code === 'YAML_CATALOG_REJECTED' && typeof payload['yaml'] === 'string') return new YamlCatalogRejection();
+        if (body.code === 'IOS_STRINGS_CATALOG_REJECTED' && typeof payload['strings'] === 'string') return new IosStringsCatalogRejection();
         return undefined;
       });
   }

@@ -4877,7 +4877,9 @@ quote text with spaces or other punctuation. Import accepts single or double
 quotes. Apple shorthand (`key;` or a quoted key followed by `;`) stores the
 key itself as the value. Explicit empty values
 (`"key" = "";`) stay empty. Use escapes for line
-breaks inside quoted text. A malformed entry rejects the whole file.
+breaks inside quoted text. A malformed entry or duplicate key rejects the whole
+file. When the editor confirms this rejection, it keeps the grid editable and
+explains what to check before retrying.
 
 The web editor and CLI accept UTF-8 and BOM-marked UTF-16 in single-file iOS
 `.strings` and XML `.stringsdict` previews and imports. Store-only ZIP imports

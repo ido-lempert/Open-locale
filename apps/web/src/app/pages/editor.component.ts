@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { ApiService, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, PotTemplateRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, YamlCatalogRejection } from '../api.service';
+import { ApiService, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, PotTemplateRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -182,6 +182,9 @@ interface CellState {
           }
           @if (ioFormat() === 'yaml') {
             <p class="muted csv-note" id="yamlImportGuidance">YAML imports one map of text values. Use <code>|</code> to keep line breaks or <code>&gt;</code> to join wrapped lines. If the file has a locale at the top, select that same locale below.</p>
+          }
+          @if (ioFormat() === 'ios') {
+            <p class="muted csv-note" id="iosStringsImportGuidance">Use a semicolon after every iOS .strings entry. Quote text with spaces, and use <code>\\n</code> for a line break inside quotes.</p>
           }
           <div class="muted csv-note">Exports contain saved server values only, not unsaved local drafts. TMX exports project translation memory for the selected locale, not just this branch.</div>
           @if (exportPending()) { <span role="status" name="exportPending">Export request pending. Changing branch, locale, format or export options discards its download, not the request already sent.</span> }
@@ -1692,6 +1695,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && fmt === 'yaml' && error instanceof YamlCatalogRejection) {
           this.notice.set('');
           this.error.set('YAML file rejected. No changes were made. Use one document with unique keys. Check block indentation and any locale at the top.');
+          return;
+        }
+        if (submitted && fmt === 'ios' && error instanceof IosStringsCatalogRejection) {
+          this.notice.set('');
+          this.error.set('iOS .strings file rejected. No changes were made. Use one entry per unique key and end each entry with a semicolon. Check that quotes match.');
           return;
         }
         if (!dryRun && submitted) this.prepareSaveReload();

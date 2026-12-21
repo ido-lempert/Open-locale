@@ -587,6 +587,37 @@ try {
   await pickYaml('previewFile','en:\n  alpha: |-\n    corrected first line\n    corrected second line\n');
   await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   check('corrected literal YAML previews without reload', !await page.$('.error') && await page.$eval('.notice',e=>e.textContent.includes('update 1 translation') && e.textContent.includes('nothing imported')) && await yamlState()===beforeYamlRejection);
+  await page.select('[name=ioFormat]','ios');
+  const iosBeforeRejected=await yamlState();
+  const pickIos=(picker,text)=>page.evaluate(({picker,text})=>{
+    const input=document.querySelector(`[name=${picker}]`), data=new DataTransfer();
+    data.items.add(new File([text],'Localizable.strings',{type:'text/plain'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,text});
+  for(const [picker,text,width,size] of [
+    ['previewFile','alpha = "private sample"',1280,'desktop'],
+    ['importFile',`alpha = 'private sample'; "alpha" = duplicate;`,390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickIos(picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const message=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'});
+      const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('semicolon')&&e.textContent.includes('unique key')&&
+        !e.textContent.includes('private sample')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`iOS ${picker} explains confirmed rejection with no forced reload (${size})`,response.status()===400&&
+      (await response.json()).code==='IOS_STRINGS_CATALOG_REJECTED'&&message&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===iosBeforeRejected);
+    if(message)await page.screenshot({path:`/downloads/editor-ios-strings-rejection-${size}.png`});
+  }
+  await pickIos('previewFile',`alpha = 'Corrected sample';`);
+  await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  check('corrected iOS .strings previews at the same scope without reload',!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===iosBeforeRejected);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {
