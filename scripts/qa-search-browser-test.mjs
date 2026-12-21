@@ -48,6 +48,34 @@ try {
   await page.waitForFunction(()=>document.querySelector('[name=clearQaSearch]')?.disabled===false);await page.$eval('[name=clearQaSearch]',e=>e.click());await page.waitForFunction(()=>document.querySelector('[name=qaSearch]')?.value==='');const detail=expected.issues[0].detail;await page.type('[name=qaSearch]',detail.toUpperCase());await page.waitForFunction(()=>document.querySelector('[name=qaTypeCount]')?.textContent.includes('2 of 2'));check('detail text is searchable without rerunning checks',reads===0&&writes===0);
   await page.click('[name=refreshQa]');await page.waitForFunction(()=>!document.querySelector('[name=qaLoading]')&&!!document.querySelector('[name=qaCount]'));check('explicit rerun retains local search/type',reads===1&&writes===0&&await page.$eval('[name=qaSearch]',(e,v)=>e.value===v,detail.toUpperCase()));
   await page.evaluate(p=>{window.oldQa=ng.getComponent(document.querySelector('ol-qa'));history.pushState({},'',p);dispatchEvent(new PopStateEvent('popstate'));},`/projects/${emptyProject.id}/qa`);await page.waitForFunction(()=>!document.querySelector('[name=qaLoading]')&&document.querySelector('[name=qaCount]')?.textContent.includes('0 issues'));check('reused project resets search and shows true no-issues scope',await page.$eval('[name=qaSearch]',e=>e.value==='')&&await page.$eval('tbody',e=>e.textContent.includes('No QA issues found')));
+  const canonicalProject=await call('/projects',{name:'QA canonical search',slug:'qa-canonical-search',locales:['en','he']},token);
+  const canonicalPath=`/projects/${canonicalProject.id}`;
+  const originalPlaceholder='{Cafe\u0301}';
+  await call(`${canonicalPath}/import/en`,{entries:{'canonical.prompt':`Welcome ${originalPlaceholder}`,'other.missing':'Not translated'}},token);
+  await call(`${canonicalPath}/import/he`,{entries:{'canonical.prompt':'ברוך הבא'}},token);
+  const canonicalReport=await call(`${canonicalPath}/qa`,undefined,token);
+  await page.evaluate(p=>{history.pushState({},'',p);dispatchEvent(new PopStateEvent('popstate'));},`${canonicalPath}/qa`);
+  await page.waitForFunction(()=>!document.querySelector('[name=qaLoading]')&&document.querySelector('[name=qaCount]')?.textContent.includes('2 issues'));
+  await page.waitForNetworkIdle({idleTime:100});
+  const beforeCanonicalReads=reads;
+  const setSearch=async value=>{
+    await page.$eval('[name=qaSearch]',(e,v)=>{e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));},value);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+  };
+  await setSearch(' CAFÉ ');
+  const canonical=await page.$$eval('.qa-table tbody tr',(found,placeholder)=>found.length===1 &&
+    found[0].querySelector('.qa-key')?.textContent==='canonical.prompt' && found[0].cells[3].textContent.includes(placeholder),originalPlaceholder);
+  check('canonical search finds a real unchanged QA detail without running checks again',canonical &&
+    await page.$eval('[name=qaSearch]',e=>e.value===' CAFÉ ') && reads===beforeCanonicalReads && writes===0 &&
+    canonicalReport.issues.some(issue=>issue.detail.includes(originalPlaceholder)));
+  if(canonical){
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('[name=qaSearch]',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-canonical-detail-search.png'});
+  }
+  await setSearch('cafe');
+  check('canonical QA search does not erase accents',!!await page.$('[name=qaEmpty]')&&reads===beforeCanonicalReads&&writes===0);
+  await setSearch('');
   await page.evaluate(()=>{window.lastQa=ng.getComponent(document.querySelector('ol-qa'));history.pushState({},'','/projects');dispatchEvent(new PopStateEvent('popstate'));});await page.waitForFunction(()=>!document.querySelector('ol-qa'));await page.evaluate(()=>window.lastQa.setQuery('late'));check('departed local search handler cannot change query',await page.evaluate(()=>window.lastQa.query()===''));
   check('no QA search runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}

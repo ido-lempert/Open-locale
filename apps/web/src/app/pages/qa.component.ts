@@ -3,6 +3,7 @@ import { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, BranchInfo, Project, QaIssue } from '../api.service';
+import { canonicalSearchText } from '../canonical-search-text';
 
 @Component({
   selector: 'ol-qa',
@@ -43,7 +44,7 @@ import { ApiService, BranchInfo, Project, QaIssue } from '../api.service';
       </div>
       <label>Find in loaded keys, locales or details <input type="search" name="qaSearch" maxlength="200" [ngModel]="query()" (ngModelChange)="setQuery($event)" /></label>
       <button type="button" name="clearQaSearch" [disabled]="!query()" (click)="setQuery('')">Clear search</button>
-      <p class="muted" name="qaSearchScope">Search is a literal, case-insensitive substring in loaded findings. It combines with the issue-type filter and does not run checks again.</p>
+      <p class="muted" name="qaSearchScope">Search matches equivalent Unicode spellings and ignores case, but keeps accent differences. It searches loaded findings, combines with the issue-type filter, and does not run checks again.</p>
       <button type="button" name="clearAllQaFilters" [disabled]="!hasFilters()" aria-describedby="clearAllQaFiltersScope" (click)="clearFilters()">Clear all local filters</button>
       <p class="muted" id="clearAllQaFiltersScope" name="clearAllQaFiltersScope">Clears loaded-finding search and issue type only. Branch, locale and loaded findings stay. This does not run checks again, refresh options or download findings.</p>
       <button type="button" name="downloadQa" [disabled]="loading() || !!error()" (click)="download()">Download findings (.json)</button>
@@ -77,7 +78,14 @@ export class QaComponent implements OnInit, OnDestroy {
   issueType=signal<QaIssue['type']|'unknown'|''>('');
   query=signal('');
   setQuery(value:string){if(!this.destroyed)this.query.set(value.slice(0,200));}
-  visibleIssues=computed(()=>{const type=this.issueType(),query=this.query().trim().toLowerCase();if(!type&&!query)return this.issues();return this.issues().filter(i=>(!type||(type==='unknown'?!this.knownIssueType(i.type):i.type===type))&&(!query||[i.key,i.locale,i.detail??''].some(value=>typeof value==='string'&&value.toLowerCase().includes(query))));});
+  visibleIssues = computed(() => {
+    const type = this.issueType(), query = canonicalSearchText(this.query().trim());
+    if (!type && !query) return this.issues();
+    return this.issues().filter(issue =>
+      (!type || (type === 'unknown' ? !this.knownIssueType(issue.type) : issue.type === type)) &&
+      (!query || [issue.key, issue.locale, issue.detail].some(value =>
+        typeof value === 'string' && canonicalSearchText(value).includes(query))));
+  });
   setIssueType(type:string) {if(!this.destroyed&&(type===''||type==='unknown'||this.knownIssueType(type)))this.issueType.set(type as QaIssue['type']|'unknown'|'');}
   hasFilters(){return !!this.query()||!!this.issueType();}
   clearFilters(){if(this.destroyed)return;this.query.set('');this.issueType.set('');}

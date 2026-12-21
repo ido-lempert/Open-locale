@@ -1437,8 +1437,9 @@ page only, not newer server values or server undo. Stale/pending/unknown/departe
 handlers refuse reset; copy/download the draft first if needed.
 [review0455](docs/reviews/0455-glossary-reset-local.md).
 
-QA findings support local literal case-insensitive key/locale/detail search,
-combined with the issue-type filter. Shown/loaded counts and no-match guidance
+QA findings support local literal key, locale and detail search. Search ignores
+case and recognizes equivalent Unicode spellings without erasing accents.
+Search combines with the issue-type filter. Shown/loaded counts and no-match guidance
 stay distinct from rerunning checks. Download still includes all loaded findings
 regardless of local filters, not newer server changes or editor drafts. Empty
 feedback wraps on narrow screens.
