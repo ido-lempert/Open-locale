@@ -595,6 +595,21 @@ try {
       JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(poDuplicateBefore) &&
       JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(poDuplicateRuns));
   }
+  const malformedPoQuoted = {po:'msgid "po.title"\nmsgstr "Do not replace"\n' + String.raw`msgid "po.quote-malformed"
+msgstr "Escaped terminator\"`};
+  const malformedQuoteBaseline = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const malformedQuotePreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:malformedPoQuoted});
+  const malformedQuoteWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:malformedPoQuoted});
+  const malformedQuoteAfter = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('PO rejects an escaped closing quote without overwriting another entry',
+    malformedQuotePreview.status===400 && malformedQuoteWrite.status===400 &&
+    JSON.stringify(malformedQuoteAfter)===JSON.stringify(malformedQuoteBaseline));
+  const compactQuotePo = {po:String.raw`msgid "po.quote" ".compact"
+msgstr "Part one " "and \"two\""`};
+  const compactQuoteWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:compactQuotePo});
+  const compactQuoteValues = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('PO joins quoted fragments on one line without inserting quote delimiters',compactQuoteWrite.status===201 &&
+    compactQuoteValues['po.quote.compact']==='Part one and "two"');
   const poRes = await fetch(`${API}${P}/export/he/po`, { headers: { Authorization: `Bearer ${at}` } });
   const poOut = await poRes.text();
   check('PO export content-type', (poRes.headers.get('content-type') || '').includes('text/plain'));

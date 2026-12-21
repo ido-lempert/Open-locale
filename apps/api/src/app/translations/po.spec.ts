@@ -242,6 +242,15 @@ describe('PO interchange', () => {
     expect(rows).toEqual([['good.key', 'good']]);
   });
 
+  it('requires closed quoted strings and joins adjacent fragments without keeping their quotes', () => {
+    for (const malformed of [String.raw`"an escaped closing quote\"`, '"unescaped "quote" inside"', '"closed" trailing']) {
+      expect(parsePo(`msgid "key"\nmsgstr ${malformed}`)).toMatchObject({rows:[],rejected:1});
+      expect(parsePo(`msgid ${malformed}\nmsgstr "text"`)).toMatchObject({rows:[],rejected:1});
+    }
+    expect(parsePo(String.raw`msgid "key"
+msgstr "a \\" " and \"quoted\""`)).toMatchObject({rows:[['key','a \\ and "quoted"']],rejected:0});
+  });
+
   it('keeps unknown escapes as both characters', () => {
     const { rows } = parsePo('msgid "k"\nmsgstr "a\\qb"\n');
     expect(rows).toEqual([['k', 'a\\qb']]);

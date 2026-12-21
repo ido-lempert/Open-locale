@@ -280,25 +280,30 @@ export function toPot(rows: [string, string][]): string {
   return `# Exported from Open-locale as a translation template (POT).\n# Keys are msgids; every msgstr is intentionally empty.\n\n${body}\n`;
 }
 
-// A PO string literal: double-quoted, with C-style escapes. Unknown escapes
-// keep both characters - the roundtrip must stay lossless, never drop data.
+// Concatenate complete quoted fragments on one line. Unknown escapes keep
+// both characters, but an escaped quote cannot close the fragment.
 const parseLiteral = (s: string): string | null => {
-  const t = s.trim();
-  if (t.length < 2 || !t.startsWith('"') || !t.endsWith('"')) return null;
-  const inner = t.slice(1, -1);
+  const text = s.trim();
+  if (!text.startsWith('"')) return null;
   let out = '';
-  for (let i = 0; i < inner.length; i++) {
-    if (inner[i] === '\\' && i + 1 < inner.length) {
-      const c = inner[++i];
-      if (c === 'n') { out += '\n'; continue; }
-      if (c === 't') { out += '\t'; continue; }
-      if (c === 'r') { out += '\r'; continue; }
-      if (c === '"') { out += '"'; continue; }
-      if (c === '\\') { out += '\\'; continue; }
-      out += '\\' + c;
-      continue;
+  let i = 0;
+  while (i < text.length) {
+    if (text[i++] !== '"') return null;
+    let closed = false;
+    while (i < text.length) {
+      const char = text[i++];
+      if (char === '"') { closed = true; break; }
+      if (char !== '\\') { out += char; continue; }
+      if (i === text.length) return null;
+      const escaped = text[i++];
+      if (escaped === 'n') out += '\n';
+      else if (escaped === 't') out += '\t';
+      else if (escaped === 'r') out += '\r';
+      else if (escaped === '"' || escaped === '\\') out += escaped;
+      else out += '\\' + escaped;
     }
-    out += inner[i];
+    if (!closed) return null;
+    while (text[i] === ' ' || text[i] === '\t') i++;
   }
   return out;
 };
