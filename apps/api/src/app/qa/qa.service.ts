@@ -60,6 +60,23 @@ function referenceForNumberComparison(reference: string): string {
     ? String.fromCodePoint(value) : ' ';
 }
 
+const DECIMAL_DIGIT = /^\p{Nd}$/u;
+const NON_ASCII_DECIMAL = /(?![\x00-\x7f])\p{Nd}/gu;
+const decimalDigitCache = new Map<string, string>();
+
+function decimalValueForComparison(digit: string): string {
+  const cached = decimalDigitCache.get(digit);
+  if (cached !== undefined) return cached;
+  const point = digit.codePointAt(0)!;
+  let start = point;
+  // Unicode decimal digits are encoded in ordered sets of ten starting at
+  // zero. Neighboring sets can be contiguous (e.g. the mathematical styles).
+  while (start > 0 && DECIMAL_DIGIT.test(String.fromCodePoint(start - 1))) start--;
+  const value = String((point - start) % 10);
+  decimalDigitCache.set(digit, value);
+  return value;
+}
+
 // Compare literal number tokens, not digits used by tags and placeholders.
 // Inline formatting can split the same visible number across text fragments;
 // other element boundaries separate numbers rather than joining them.
@@ -71,16 +88,12 @@ export function numberTokens(text: string): string[] {
     // Decode once, after recognizing markup and placeholders. Decoded text
     // is scanned for numbers only, never treated as markup or formatting.
     .replace(HTML_CHARACTER_REFERENCE, referenceForNumberComparison)
-    // Normalize Arabic-Indic digits, Persian digits and their decimal mark
-    // for comparison only. Leave the stored translation untouched.
-    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, digit => {
-      const code = digit.charCodeAt(0);
-      return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
-    })
+    // Normalize script-specific decimal digits, not circled digits, fractions,
+    // Roman numerals or other symbols with numeric values.
+    .replace(NON_ASCII_DECIMAL, decimalValueForComparison)
+    // Retain the supported Arabic decimal mark and fullwidth punctuation.
     .replace(/\u066b/g, '.')
-    // Fold only the fullwidth characters relevant to decimal numbers, not
-    // other compatibility symbols (such as circled or superscript digits).
-    .replace(/[\uff0b\uff0d\uff0e\uff10-\uff19]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
+    .replace(/[\uff0b\uff0d\uff0e]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
   // A leading minus belongs to its number. A hyphen or minus attached to
   // a preceding word or number is treated as punctuation (e.g. a date).
   const tokens = literal.match(/(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212]\d+(?:\.\d+)?|\d+(?:\.\d+)?/gu) ?? [];

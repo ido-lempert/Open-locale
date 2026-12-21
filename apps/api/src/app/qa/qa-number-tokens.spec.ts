@@ -20,6 +20,11 @@ describe('QA number tokens', () => {
     expect(numberTokens('<span title="８８">１<strong>．</strong>２</span> &#xFF0D;&#xff13;')).toEqual(['-3','1.2']);
     expect(numberTokens('SKU－１０ ２０－３０')).toEqual(['10','20','30']);
   });
+  it('reads Unicode decimal digits in other scripts and supplementary planes', () => {
+    expect(numberTokens('१२.५ / −২৪.৭৫ / ๑๙ / 𝟎𝟡 / ① / ² / Ⅷ')).toEqual(['-24.75','09','12.5','19']);
+    expect(numberTokens('<span title="৯">১<em>২</em>.&#x09EB;</span>')).toEqual(['12.5']);
+    expect(numberTokens('A-१२ ১২-१३ १২３')).toEqual(['12','12','123','13']);
+  });
   it('retains a negative sign and normalizes a typographic minus', () => {
     expect(numberTokens('Delta -12.5 / −١٢٫٥ vs 12.5 plus +2')).toEqual(['-12.5','-12.5','12.5','2']);
   });

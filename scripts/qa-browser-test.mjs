@@ -201,6 +201,21 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-fullwidth-number-finding.png'});
   }
+  const bengaliProject = await call('/projects',{name:'QA Bengali decimal digits',slug:'qa-bengali-decimal-digits',locales:['en','bn']},token);
+  const bengaliPath=`/projects/${bengaliProject.id}`;
+  await call(`${bengaliPath}/import/en`,{entries:{'decimal.changed':'Ratio: -24.75','decimal.same':'Ratio: 12.5'}},token);
+  await call(`${bengaliPath}/import/bn`,{entries:{'decimal.changed':'অনুপাত: −২৪.৫','decimal.same':'অনুপাত: ১২.৫'}},token);
+  await route(bengaliProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]') && document.querySelector('.qa-table')?.textContent.includes('decimal.changed'));
+  const bengaliFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 &&
+    rows[0].textContent.includes('decimal.changed') && rows[0].textContent.includes('Number mismatch') &&
+    rows[0].textContent.includes('en has [-24.75], bn has [-24.5]'));
+  check('QA flags a changed Bengali decimal but not the same amount in a different script',bengaliFinding);
+  if(bengaliFinding){
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-bengali-decimal-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {
