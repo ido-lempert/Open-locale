@@ -4497,6 +4497,14 @@ inline markers, and directives are rejected; no rows from such a file are
 applied. Export still writes one unmarked map.
 
 
+### YAML multiline translations
+For an indented translation value, `|` keeps line breaks and one final line
+break when present, `|-` drops trailing line breaks, and `|+` keeps them all.
+Extra indentation and characters like `#` within the block remain translation
+text. An explicit indentation digit (1 to 9) is optional. Folded `>` blocks
+are not supported. Export still uses quoted strings with escaped line breaks.
+
+
 ### YAML import guard checkpoint
 SDK matrix covers9 malformed YAML cases in import/preview paths with authorization
 precedence and no key/history/snapshot writes. No application behavior change.

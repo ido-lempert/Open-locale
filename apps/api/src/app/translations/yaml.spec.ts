@@ -86,7 +86,7 @@ describe('YAML interchange (Rails-style subset)', () => {
 
   it('ignores separator spaces before scalars without losing quoted interior spaces', () => {
     expect(parseYaml(`a:   "  padded  "\n"b":   'it''s'\nc:   plain\nroot:   \n  child:   value\n`)).toEqual({ rows: [['a', '  padded  '], ['b', "it's"], ['c', 'plain'], ['root.child', 'value']], rejected: 0 });
-    for (const scalar of ['!tag value', '{a: b}', '[a]', '|', '>', '- item', '"bad\\q"']) {
+    for (const scalar of ['!tag value', '{a: b}', '[a]', '>', '- item', '"bad\\q"']) {
       expect(parseYaml(`a:   ${scalar}\n`).rejected).toBe(1);
       expect(parseYaml(`"a":   ${scalar}\n`).rejected).toBe(1);
     }
@@ -207,12 +207,28 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(back.rejected).toBe(0);
   });
 
-  it('rejects lists, flow collections, anchors, aliases, tags and block scalars', () => {
+  it('reads literal block translations, preserving line breaks, padding and literal syntax', () => {
+    const doc = ['---', 'en:', '  message: |+ # keep blanks', '', '    first  ', '      indented',
+      '    # this is text', '    ---', '    &literal', '', '  next: sibling', '...'].join('\r\n');
+    expect(parseYaml(doc,'en')).toEqual({rows:[['message','\nfirst  \n  indented\n# this is text\n---\n&literal\n\n'],['next','sibling']],rejected:0});
+    expect(parseYaml('clip: |\r  one\r\rstrip: |-\r  two\r\rempty: |\r')).toEqual({rows:[['clip','one\n'],['strip','two'],['empty','']],rejected:0});
+    expect(parseYaml('a: |\n  no newline')).toEqual({rows:[['a','no newline']],rejected:0});
+  });
+
+  it('honors explicit literal block indentation and rejects ambiguous or unsupported blocks', () => {
+    expect(parseYaml('a: |2-\n   leading\n  \ttab\nb: |+2\n   \n  last\n\n')).toEqual({rows:[['a',' leading\n\ttab'],['b',' \nlast\n\n']],rejected:0});
+    for (const document of ['a: |\n    first\n   uncertain\n', 'a: |\n   \n  text\n', 'a: |2\n text\n',
+      'a: |0\n  bad\n', 'a: |>\n  bad\n', 'a: |#unseparated\n  bad\n', 'a: |\n\tbad\n', '"a":|\n  bad\n']) {
+      expect(parseYaml(document).rejected).toBeGreaterThan(0);
+    }
+  });
+
+  it('rejects lists, flow collections, anchors, aliases, tags and folded blocks', () => {
     expect(parseYaml('a:\n  - item\n').rejected).toBe(2); // the list item AND the null leaf it orphaned
     expect(parseYaml('a: {b: c}\n').rejected).toBe(1);
     expect(parseYaml('a: &anc v\nb: *anc\n').rejected).toBe(2);
     expect(parseYaml('a: !!str v\n').rejected).toBe(1);
-    expect(parseYaml('a: |\n  block\n').rejected).toBe(2); // the block-scalar marker AND its orphan content line
+    expect(parseYaml('a: >\n  block\n').rejected).toBe(2); // the block-scalar marker AND its orphan content line
   });
 
   it('rejects bare null leaves, duplicate keys and bad escapes', () => {

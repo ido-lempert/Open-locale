@@ -1596,7 +1596,7 @@ msgstr "Do not replace"` };
   const spacedYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `spaced:   "  padded  "\n"apostrophe":   'it''s'\nplain:   text\n` } });
   const spacedYamlAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML separator spaces do not change scalar values', spacedYaml.status === 201 && spacedYamlAfter.spaced === '  padded  ' && spacedYamlAfter.apostrophe === "it's" && spacedYamlAfter.plain === 'text');
-  for (const [label, scalar] of [['tag', '!tag value'], ['flow', '{a: b}'], ['list', '[a]'], ['block', '|'], ['escape', '"bad\\q"']]) {
+  for (const [label, scalar] of [['tag', '!tag value'], ['flow', '{a: b}'], ['list', '[a]'], ['folded-block', '>'], ['escape', '"bad\\q"']]) {
     const badSpacedYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `valid: safe\nmalformed:   ${scalar}\n` } });
     const badSpacedAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
     check(`YAML extra separator spaces cannot bypass ${label} rejection`, badSpacedYaml.status === 400 && JSON.stringify(badSpacedAfter) === JSON.stringify(spacedYamlAfter));
@@ -1664,10 +1664,22 @@ msgstr "Do not replace"` };
   const realAnchorAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML real syntax before a comment still rejects without writes', realAnchorYaml.status === 400 && JSON.stringify(realAnchorAfter) === JSON.stringify(commentTokenAfter));
 
+  const literalYaml = '---\nen:\n  literalBlock: |+ # keep blank lines\n    First line  \n      Extra indentation\n    # part of the translation\n\n  blockSibling: next\n...\n';
+  const literalPreview = await call(`${yamlQuotedBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { yaml: literalYaml } });
+  const afterLiteralPreview = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  const yamlBlockImport = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: literalYaml } });
+  const yamlBlockExport = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML literal block preview is read-only and import preserves exact text and sibling keys',
+    literalPreview.status === 201 && literalPreview.json.keysCreated === 2 && JSON.stringify(afterLiteralPreview) === JSON.stringify(commentTokenAfter) &&
+    yamlBlockImport.status === 201 && yamlBlockExport.literalBlock === 'First line  \n  Extra indentation\n# part of the translation\n\n' && yamlBlockExport.blockSibling === 'next');
+  const invalidLiteral = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'untouched: new\nbad: |2\n not enough indentation\n' } });
+  const afterInvalidLiteral = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
+  check('YAML rejects a partially indented literal block without writing other keys', invalidLiteral.status === 400 && JSON.stringify(afterInvalidLiteral) === JSON.stringify(yamlBlockExport));
+
   for (const [label, value] of [['mapping', 'inner: value'], ['trailing', 'trailing:'], ['tab', 'inner:\tvalue']]) {
     const colonYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `valid: safe\nbad: ${value}\n` } });
     const colonAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
-    check(`YAML plain colon ${label} rejects without writes`, colonYaml.status === 400 && JSON.stringify(colonAfter) === JSON.stringify(commentTokenAfter));
+    check(`YAML plain colon ${label} rejects without writes`, colonYaml.status === 400 && JSON.stringify(colonAfter) === JSON.stringify(yamlBlockExport));
   }
 
   const mapCommentYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'commentmap: # context\n  child: value\n' } });

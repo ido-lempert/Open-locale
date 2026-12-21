@@ -4,11 +4,12 @@
 //   top-level map equal to the target locale is stripped (Rails convention),
 //   a single top-level map that is a DIFFERENT locale-shaped code is rejected
 // - keys and values may be plain, 'single-quoted' or "double-quoted"
+// - literal block values (|, |-, |+) preserve line breaks and indentation
 // - all leaf scalars are treated as strings (no YAML bool/int/null typing)
 // Optional standalone --- and ... can delimit one explicit map.
 // Rejected, never silently dropped: multiple documents, directives, lists
 // (- item), flow collections ({a: b} / [a]), anchors/aliases/tags (& * !),
-// block scalars (| >), tabs in indentation, duplicate flattened keys, and
+// folded blocks (>), tabs in indentation, duplicate flattened keys, and
 // bare leaf keys with no value (YAML null).
 // A standalone empty map, optionally wrapped in the selected locale, is a
 // valid empty catalog. Other flow collections remain unsupported.
@@ -134,6 +135,50 @@ const FORBIDDEN_ANYWHERE_RE = /(^|\s)(?:&\w+|\*\w+|![\w!])|^\s*\.\.\.\s*$/;
 
 const EMPTY_MAP = /^\{[ \t]*\}(?:[ \t]+(?:#[\s\S]*)?)?$/;
 
+// Optional explicit indent and chomping indicator, in either YAML order.
+const LITERAL_HEADER = /^\|([1-9][+-]?|[+-][1-9]?)?(?:[ \t]+(?:#.*)?)?$/;
+
+function readLiteralBlock(lines: string[], start: number, limit: number, parentIndent: number,
+  indicator: string): { next: number; value: string | null } {
+  const explicit = /[1-9]/.exec(indicator)?.[0];
+  const chomp = /[+-]/.exec(indicator)?.[0];
+  let indent = explicit ? parentIndent + Number(explicit) : undefined;
+  let widestLeadingBlank = 0;
+  let end = start;
+  for (; end < limit; end++) {
+    const line = lines[end];
+    const spaces = /^ */.exec(line)![0].length;
+    if (spaces === line.length) {
+      if (indent === undefined) widestLeadingBlank = Math.max(widestLeadingBlank, spaces);
+      continue;
+    }
+    if (spaces <= parentIndent) break;
+    if (indent === undefined) {
+      if (widestLeadingBlank > spaces) return { next: end + 1, value: null };
+      indent = spaces;
+    }
+    if (spaces < indent) {
+      if (line[spaces] === '#') break; // outdented comment, not translation text
+      return { next: end + 1, value: null };
+    }
+  }
+  const content: string[] = [];
+  let lastTextEnd = 0;
+  for (let i = start; i < end; i++) {
+    const text = lines[i].slice(indent ?? widestLeadingBlank);
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]/u.test(text)) return { next: end, value: null };
+    content.push(text);
+    if (text.length) lastTextEnd = content.length;
+  }
+  const hasLineBreak = (line: number) => line < lines.length - 1;
+  if (chomp === '+') {
+    return { next: end, value: content.join('\n') + (end > start && hasLineBreak(end - 1) ? '\n' : '') };
+  }
+  const lastTextHasBreak = lastTextEnd > 0 && hasLineBreak(start + lastTextEnd - 1);
+  const value = content.slice(0, lastTextEnd).join('\n') + (chomp !== '-' && lastTextHasBreak ? '\n' : '');
+  return { next: end, value };
+}
+
 const LOCALE_SHAPE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 export function parseYaml(text: string, localeRoot?: string): { rows: [string, string][]; rejected: number } {
@@ -154,8 +199,11 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   // A file marker is not part of the first YAML line's indentation.
   const input = text.replace(/^\uFEFF/, '');
   if (input.startsWith('\uFEFF')) return { rows, rejected: 1 };
-  for (const rawLine of input.split('\n')) {
-    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+  const lines = input.split(/\r\n|\r|\n/);
+  // The empty split element after a final line break is not a physical line.
+  const limit = lines.length - (lines.at(-1) === '' ? 1 : 0);
+  for (let lineIndex = 0; lineIndex < limit; lineIndex++) {
+    const line = lines[lineIndex];
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     const marker = /^(---|\.\.\.)(?:[ \t]+(?:#.*)?)?$/.exec(line)?.[1];
     if (marker === '---' && !documentStarted && !sawContent && !documentEnded) {
@@ -180,11 +228,13 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     // Split key from value at the first unquoted ': ' or trailing ':'.
     let keyText = '';
     let rest = '';
+    let separated = true;
     if (content.startsWith('"') || content.startsWith("'")) {
       const end = closingQuote(content);
       if (end === -1 || content[end + 1] !== ':') { rejected++; continue; }
       keyText = content.slice(0, end + 1);
       rest = content.slice(end + 2);
+      separated = /^[ \t]/.test(rest);
     } else {
       const m = /^([^:]+):(?: (.*))?$/.exec(content);
       if (!m) { rejected++; continue; }
@@ -225,7 +275,13 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       continue;
     }
     let value: string | null;
-    if (rest.startsWith('"') || rest.startsWith("'")) {
+    const literal = separated ? LITERAL_HEADER.exec(rest) : null;
+    if (literal) {
+      const block = readLiteralBlock(lines, lineIndex + 1, limit, indent, literal[1] ?? '');
+      lineIndex = block.next - 1;
+      value = block.value;
+      if (value === null) { rejected++; continue; }
+    } else if (rest.startsWith('"') || rest.startsWith("'")) {
       const end = closingQuote(rest);
       // A comment may follow the closing quote only after separation space.
       // Do not accept extra scalar tokens or trim inside the quotes.

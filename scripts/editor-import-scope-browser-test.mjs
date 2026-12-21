@@ -53,16 +53,16 @@ try {
   const beforeYaml=JSON.stringify(await call(`${P}/keys`,null,token)),yamlRuns=(await call(`${P}/imports`,null,token)).length;
   await page.evaluate(()=>{
     const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
-    data.items.add(new File(['--- # start\nen:\n  yaml.preview: "  preserved  "\n... # end\n'],'marked.yaml',{type:'text/plain'}));
+    data.items.add(new File(['--- # start\nen:\n  yaml.preview: |+\n    first line\n    # literal text\n\n  alpha: |-\n    First paragraph\n\n    Second paragraph\n... # end\n'],'literal.yaml',{type:'text/plain'}));
     input.files=data.files;
     input.dispatchEvent(new Event('change',{bubbles:true}));
   });
   await page.waitForFunction(()=>[...document.querySelectorAll('.notice,.error')].some(e=>e.textContent.includes('(YAML, en, branch main)')||e.classList.contains('error')));
-  const yamlPreview=await page.$eval('.notice',e=>e.textContent.includes('Preview only - nothing imported: would create 1 key, update 1 translation, 0 unchanged (YAML, en, branch main)')).catch(()=>false);
-  check('marked YAML file previews the proposed row without saving it',yamlPreview && JSON.stringify(await call(`${P}/keys`,null,token))===beforeYaml && (await call(`${P}/imports`,null,token)).length===yamlRuns);
+  const yamlPreview=await page.$eval('.notice',e=>e.textContent.includes('Preview only - nothing imported: would create 1 key, update 2 translations, 0 unchanged (YAML, en, branch main)')).catch(()=>false);
+  check('YAML literal blocks preview two proposed changes without saving them',yamlPreview && JSON.stringify(await call(`${P}/keys`,null,token))===beforeYaml && (await call(`${P}/imports`,null,token)).length===yamlRuns);
   if(yamlPreview){
     await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
-    await page.screenshot({path:'/downloads/editor-marked-yaml-preview.png'});
+    await page.screenshot({path:'/downloads/editor-literal-yaml-preview.png'});
   }
   await page.select('[name=ioFormat]','android');
   const beforeInvalid=JSON.stringify(await call(`${P}/keys`,null,token)),invalidRuns=(await call(`${P}/imports`,null,token)).length;
