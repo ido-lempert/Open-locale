@@ -1,5 +1,5 @@
-// iOS .strings interchange: quoted "key" = "value"; entries, C-style escaping.
-// Keys with dots are quoted so mapping is 1:1.
+// iOS .strings interchange: semicolon-terminated flat string entries. Import
+// accepts quoted or bare Apple tokens; export always quotes keys and values.
 
 const esc = (v: string) =>
   v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t');
@@ -38,45 +38,63 @@ const unesc = (v: string): string | null => {
   return /[\uD800-\uDFFF]/u.test(out) ? null : out;
 };
 
-// Replace comments with whitespace, preserving line boundaries and quoted text.
-function maskComments(text: string): { text: string; unfinished: boolean } {
-  let out = '', quoted = false, block = false, line = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i], next = text[i + 1];
-    if (block) {
-      if (c === '*' && next === '/') { out += '  '; i++; block = false; }
-      else out += c === '\n' || c === '\r' ? c : ' ';
-    } else if (line) {
-      if (c === '\n' || c === '\r') { line = false; out += c; }
-      else out += ' ';
-    } else if (quoted) {
-      out += c;
-      if (c === '\\' && next !== undefined) { out += next; i++; }
-      else if (c === '"') quoted = false;
-    } else if (c === '"') { quoted = true; out += c; }
-    else if (c === '/' && next === '*') { block = true; out += '  '; i++; }
-    else if (c === '/' && next === '/') { line = true; out += '  '; i++; }
-    else out += c;
-  }
-  return { text: out, unfinished: block };
-}
-
 export function parseIosStrings(text: string): { rows: [string, string][]; rejected: number } {
   const rows: [string, string][] = [];
-  const masked = maskComments(text);
-  if (masked.unfinished) return { rows: [], rejected: 1 };
-  const input = masked.text.trimEnd();
-  // Line breaks can separate tokens, but not appear inside a quoted key
-  // or value. A sticky cursor never skips malformed text between entries.
-  const entry = /[ \t\r\n\ufeff]*"((?:[^"\\\r\n]|\\.)*)"[ \t\r\n]*(?:=[ \t\r\n]*"((?:[^"\\\r\n]|\\.)*)"[ \t\r\n]*)?;/y;
-  while (entry.lastIndex < input.length) {
-    const match = entry.exec(input);
-    if (!match) return { rows: [], rejected: 1 };
-    const key = unesc(match[1]);
+  const invalid = () => ({ rows: [], rejected: 1 });
+  const input = text.trimEnd();
+  // Sticky tokens start at the current cursor and never skip malformed text.
+  const whitespace = /[ \t\r\n]*/y;
+  const entryWhitespace = /[ \t\r\n\ufeff]*/y;
+  const lineComment = /\/\/[^\r\n]*/y;
+  const quoted = /"((?:[^"\\\r\n]|\\.)*)"/y;
+  const bare = /[a-zA-Z0-9_$/.:\-]+/y;
+  let cursor = 0;
+
+  function skipTrivia(allowBom = false): boolean {
+    const spacing = allowBom ? entryWhitespace : whitespace;
+    while (true) {
+      spacing.lastIndex = cursor;
+      spacing.exec(input);
+      cursor = spacing.lastIndex;
+      if (input.startsWith('/*', cursor)) {
+        const end = input.indexOf('*/', cursor + 2);
+        if (end < 0) return false;
+        cursor = end + 2;
+      } else if (input.startsWith('//', cursor)) {
+        lineComment.lastIndex = cursor;
+        lineComment.exec(input);
+        cursor = lineComment.lastIndex;
+      } else return true;
+    }
+  }
+
+  function readString(): string | null {
+    // Consume the complete token before looking for inter-token comments.
+    // For example, both slashes in a bare https:// value are part of the value.
+    const token = input[cursor] === '"' ? quoted : bare;
+    token.lastIndex = cursor;
+    const match = token.exec(input);
+    if (!match) return null;
+    cursor = token.lastIndex;
+    return token === quoted ? unesc(match[1]) : match[0];
+  }
+
+  while (true) {
+    if (!skipTrivia(true)) return invalid();
+    if (cursor === input.length) return { rows, rejected: 0 };
+    const key = readString();
+    if (key === null || !skipTrivia()) return invalid();
     // Apple shorthand uses the decoded key as text, not an empty value.
-    const value = match[2] === undefined ? key : unesc(match[2]);
-    if (key === null || value === null) return { rows: [], rejected: 1 };
+    let value = key;
+    if (input[cursor] === '=') {
+      cursor++;
+      if (!skipTrivia()) return invalid();
+      const parsed = readString();
+      if (parsed === null || !skipTrivia()) return invalid();
+      value = parsed;
+    }
+    if (input[cursor] !== ';') return invalid();
+    cursor++;
     rows.push([key, value]);
   }
-  return { rows, rejected: 0 };
 }

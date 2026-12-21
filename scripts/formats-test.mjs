@@ -515,6 +515,17 @@ try {
   check('iOS literal and escaped duplicate keys reject without writes', iosUnicodeCollision.status === 400 &&
     String(iosUnicodeCollision.json?.message).includes('Duplicate iOS .strings key') &&
     (await call(`${P}/export/he?flat=true`, {token:at})).json?.['ios.unicode'] === 'Español 😀');
+  const bareStrings = { strings:'ios.bare.title = "Translated title"; ios.bare.link = https://example.invalid/docs; ios.bare.short;' };
+  const barePreview = await call(`${P}/import/he?dryRun=true`, {token:at,method:'POST',body:bareStrings});
+  const bareBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  const bareImport = await call(`${P}/import/he`, {token:at,method:'POST',body:bareStrings});
+  const bareAfter = (await call(`${P}/export/he?flat=true`, {token:at})).json;
+  check('iOS .strings previews and imports bare tokens, shorthand and URL text', barePreview.status===201 && barePreview.json?.keysCreated===3 &&
+    bareBefore['ios.bare.title']===undefined && bareImport.status===201 && bareAfter['ios.bare.title']==='Translated title' &&
+    bareAfter['ios.bare.link']==='https://example.invalid/docs' && bareAfter['ios.bare.short']==='ios.bare.short');
+  const bareCollision = await call(`${P}/import/he`, {token:at,method:'POST',body:{strings:'new.unwritten=unused; ios.bare.title=first; "ios.bare.title"=second;'}});
+  check('mixed quoted and bare duplicate iOS names are rejected before writes', bareCollision.status===400 &&
+    /Duplicate iOS/.test(bareCollision.json?.message??'') && JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(bareAfter));
   const compactStrings = {strings:'"ios.compact.first" = "section;one"; /* translator note */ "ios.compact.second" = "section two";'};
   const compactPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:compactStrings});
   const compactBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;

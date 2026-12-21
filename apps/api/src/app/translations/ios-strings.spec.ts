@@ -38,8 +38,21 @@ describe('iOS strings comments', () => {
     const doc = String.raw`"short\U002Ekey"; "explicit" = ""; /* comment */ "tail";`;
     expect(parseIosStrings(doc)).toEqual({rows:[['short.key','short.key'],['explicit',''],['tail','tail']],rejected:0});
   });
-  it('still rejects unquoted shorthand, a missing terminator and an equals sign without a value', () => {
-    for (const doc of ['key;', '"key"', '"key" = ;']) expect(parseIosStrings(doc)).toEqual({rows:[],rejected:1});
+  it('accepts bare Apple tokens, quoted pairs and shorthand without treating URL text as a comment', () => {
+    const input='// header\napp.title = "Display title"; "app.url" = https://example.invalid/docs;\n' +
+      '/path/item-2; $variant /* context */ = Escaped_free; blank = "";';
+    expect(parseIosStrings(input)).toEqual({rows:[['app.title','Display title'],['app.url','https://example.invalid/docs'],
+      ['/path/item-2','/path/item-2'],['$variant','Escaped_free'],['blank','']],rejected:0});
+  });
+  it('starts comments only between tokens and never accepts malformed bare text or plist objects', () => {
+    expect(parseIosStrings('link=https://example.invalid;/* comment */ day=Friday;')).toEqual({rows:[['link','https://example.invalid'],['day','Friday']],rejected:0});
+    for (const doc of ['key = two words;', 'key = 非ASCII;', 'key = (list);', 'key = {nested = object;};',
+      'okay=yes; bad = incomplete', 'key = word/*not separated*/;', 'key = unquoted\\nvalue;']) {
+      expect(parseIosStrings(doc)).toEqual({rows:[],rejected:1});
+    }
+  });
+  it('still rejects a missing terminator and an equals sign without a value', () => {
+    for (const doc of ['key', '"key"', '"key" = ;']) expect(parseIosStrings(doc)).toEqual({rows:[],rejected:1});
   });
   it('rejects unfinished block comment even if it masks a valid-looking entry', () => {
     expect(parseIosStrings('/*\n"ghost" = "bad";').rejected).toBeGreaterThan(0);

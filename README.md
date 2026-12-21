@@ -4871,9 +4871,11 @@ and isolated surrogate code units reject the upload rather than changing the
 text. Export still emits UTF-8 characters directly.
 
 An iOS `.strings` import accepts multiple entries per line and line breaks
-between entry tokens. Quote each key and value and end the entry with a
-semicolon, or use Apple shorthand (`"key";`) to store the key itself as the
-value. Explicit empty values (`"key" = "";`) stay empty. Use escapes for line
+between entry tokens. End each `key = value` entry with a semicolon. Simple
+Apple tokens such as `app.title` or `https://example.invalid` can be unquoted;
+quote text with spaces or other punctuation. Apple shorthand (`key;` or
+`"key";`) stores the key itself as the value. Explicit empty values
+(`"key" = "";`) stay empty. Use escapes for line
 breaks inside quoted text. A malformed entry rejects the whole file.
 
 The web editor and CLI accept UTF-8 and BOM-marked UTF-16 in single-file iOS
