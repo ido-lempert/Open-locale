@@ -1148,6 +1148,21 @@ msgstr "Do not replace"` };
   const yamlRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { yaml: yamlOut } });
   check('YAML export-import roundtrip stable', yamlRound.status === 201 && yamlRound.json.unchangedSkipped >= 3, JSON.stringify(yamlRound.json));
   check('YAML export wraps in the target locale root', yamlOut.startsWith('# open-locale export\nhe:\n'), yamlOut.split('\n').slice(0, 2).join('|'));
+  const yamlEscapesProject = (await call('/projects', {token:at,method:'POST',body:{name:'YAML escape fixture',slug:'yaml-escape-fixture',locales:['en','he']}})).json;
+  const yamlEscapesPath = `/projects/${yamlEscapesProject.id}`;
+  const yamlEscapeDoc = String.raw`"esc\x2Etest": "one\a\Ntwo\Lthree\P\U0001F642\/end"`;
+  const importedEscapes = await call(`${yamlEscapesPath}/import/he`, {token:at,method:'POST',body:{yaml:yamlEscapeDoc}});
+  const expectedEscapes = 'one\x07\x85two\u2028three\u2029🙂/end';
+  const escapeYaml = await (await fetch(`${API}${yamlEscapesPath}/export/he/yaml`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  const escapeFlat = (await call(`${yamlEscapesPath}/export/he?flat=true`,{token:at})).json;
+  const escapeRound = await call(`${yamlEscapesPath}/import/he?dryRun=true`,{token:at,method:'POST',body:{yaml:escapeYaml}});
+  check('YAML standard escapes preserve exact stored text and round-trip without raw control characters',
+    importedEscapes.status===201 && escapeFlat['esc.test']===expectedEscapes &&
+    !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029]/.test(escapeYaml) && escapeYaml.includes('🙂') &&
+    escapeRound.status===201 && escapeRound.json.dryRun===true && escapeRound.json.translationsUpserted===0);
+  const badEscapeYaml = await call(`${yamlEscapesPath}/import/he`,{token:at,method:'POST',body:{yaml:String.raw`"esc.test": "\U00110000"`}});
+  check('YAML rejects out-of-range Unicode escapes without changing stored text', badEscapeYaml.status===400 &&
+    (await call(`${yamlEscapesPath}/export/he?flat=true`,{token:at})).json['esc.test']===expectedEscapes);
   const railsImp = await call(`${P}/import/he`, { token: at, method: 'POST', body: { yaml: 'he:\n  "rails":\n    "hello": "Shalom ✓"\n' } });
   const heAfterRails = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
   check('YAML locale root stripped on import (rails.hello, not he.rails.hello)', railsImp.status === 201 && heAfterRails['rails.hello'] === 'Shalom ✓' && heAfterRails['he.rails.hello'] === undefined, JSON.stringify(railsImp.json));

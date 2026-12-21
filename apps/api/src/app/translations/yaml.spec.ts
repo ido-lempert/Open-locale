@@ -6,6 +6,23 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml(text)).toEqual({rows:[['first','left\uFEFFright'],['second','another']],rejected:0});
     expect(parseYaml('\uFEFF'+text)).toEqual({rows:[],rejected:1});
   });
+  it('reads standard YAML Unicode and named escapes in double-quoted keys and values', () => {
+    const doc = String.raw`"key\x2E\U0001F642": "\a\b\v\f\e\N\_\L\P\/escaped\ space \\x7F"`;
+    expect(parseYaml(doc)).toEqual({rows:[['key.🙂', '\x07\b\v\f\x1b\x85\xa0\u2028\u2029/escaped space \\x7F']],rejected:0});
+  });
+  it('rejects incomplete or out-of-range numeric escapes', () => {
+    for (const value of [String.raw`\x7`,String.raw`\U0001F64`,String.raw`\U00110000`,String.raw`\U0000D800`]) {
+      expect(parseYaml(`k: "${value}"`)).toEqual({rows:[],rejected:1});
+    }
+  });
+  it('escapes stored control and line separator characters while retaining valid Unicode', () => {
+    const rows: [string,string][] = [['key\x07', 'one\x1btwo\x85three\u2028four\u2029five\x7f🙂']];
+    const yaml = toYaml(rows, 'en');
+    expect(yaml).not.toMatch(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029]/);
+    expect(yaml).toContain('🙂');
+    expect(parseYaml(yaml,'en')).toEqual({rows,rejected:0});
+  });
+
   it('exports nested maps with quoted keys and values', () => {
     const out = toYaml([['app.title', 'My "App"'], ['app.subtitle', 'hi']]);
     expect(out).toContain('"app":');

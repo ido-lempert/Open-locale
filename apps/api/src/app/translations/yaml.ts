@@ -16,7 +16,18 @@
 
 const yamlEscapeDouble = (v: string) =>
   v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')
-    .replace(/\t/g, '\\t').replace(/\r/g, '\\r');
+    .replace(/\t/g, '\\t').replace(/\r/g, '\\r')
+    // Escape controls and line separators that readers can reject or fold.
+    .replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]/g, c => {
+      const point = c.charCodeAt(0);
+      return point <= 0xff ? `\\x${point.toString(16).padStart(2, '0')}` : `\\u${point.toString(16)}`;
+    });
+
+const YAML_NAMED_ESCAPES = new Map([
+  ['0', '\0'], ['a', '\x07'], ['b', '\b'], ['t', '\t'], ['\t', '\t'], ['n', '\n'],
+  ['v', '\v'], ['f', '\f'], ['r', '\r'], ['e', '\x1b'], [' ', ' '], ['"', '"'],
+  ['/', '/'], ['\\', '\\'], ['N', '\x85'], ['_', '\xa0'], ['L', '\u2028'], ['P', '\u2029'],
+]);
 
 export function toYaml(rows: [string, string][], localeRoot?: string): string {
   const rootLine = localeRoot ? `${localeRoot}:\n` : '';
@@ -93,16 +104,18 @@ function unquote(text: string): string | null {
       if (inner[i] !== '\\') { out += inner[i]; continue; }
       if (i + 1 >= inner.length) return null;
       const c = inner[++i];
-      if (c === 'n') { out += '\n'; continue; }
-      if (c === 't') { out += '\t'; continue; }
-      if (c === 'r') { out += '\r'; continue; }
-      if (c === '"') { out += '"'; continue; }
-      if (c === '\\') { out += '\\'; continue; }
-      if (c === 'u') {
-        const hex = inner.slice(i + 1, i + 5);
-        if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
-        out += String.fromCharCode(parseInt(hex, 16));
-        i += 4;
+      const named = YAML_NAMED_ESCAPES.get(c);
+      if (named !== undefined) { out += named; continue; }
+      const digits = c === 'x' ? 2 : c === 'u' ? 4 : c === 'U' ? 8 : 0;
+      if (digits) {
+        const hex = inner.slice(i + 1, i + 1 + digits);
+        if (hex.length !== digits || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+        const point = parseInt(hex, 16);
+        // Preserve existing paired UTF-16 \u escapes. \U always represents
+        // a single Unicode scalar and cannot name a surrogate code unit.
+        if (point > 0x10ffff || (c === 'U' && point >= 0xd800 && point <= 0xdfff)) return null;
+        out += String.fromCodePoint(point);
+        i += digits;
         continue;
       }
       return null; // unknown escape: reject rather than guess

@@ -308,6 +308,9 @@ Java `.properties`, ARB, and YAML imports accept one leading UTF-8 BOM. A litera
 a key or value can be written as `\uFEFF`.
 A YAML quoted value can be followed by a comment separated by a space or tab.
 The comment is not stored, and `#` inside the quotes stays in the translation.
+Double-quoted YAML also accepts the standard named escapes and `\x`, `\u`,
+and `\U` Unicode escapes. YAML exports escape controls and line separators
+that other YAML readers might reject or normalize.
 PO and POT entries do not need blank lines between them. Quoted fragments can
 span several lines or share one line. Each fragment needs a closing quote. PO
 imports and exports preserve the named gettext escapes `\a`, `\b`, `\f`,
