@@ -299,7 +299,8 @@ open-locale docs                                # print the OpenAPI docs URL
 
 Formats: json, csv, android, ios, stringsdict, po, pot, xliff, properties, arb, yaml, resx.
 PO and POT entries do not need blank lines between them. A missing singular
-`msgstr` is not treated as an explicitly empty translation. Each format
+`msgstr` is not treated as an explicitly empty translation. Duplicate live
+message IDs reject instead of replacing one entry with another. Each format
 is a subset: constructs outside the subset are rejected with an error rather
 than approximated. RESX accepts CDATA in direct string `<value>` and
 `<comment>` fields. A comment is metadata, not a translation, and is not

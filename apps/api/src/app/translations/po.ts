@@ -4,7 +4,7 @@
 // plural imports; obsolete entries (#~) are skipped silently; contexts
 // (msgctxt) cannot roundtrip into flat keys and are rejected. Fuzzy flags
 // are translator-workflow comments and import like any entry. Duplicate
-// msgids collapse to the last occurrence (Object.fromEntries).
+// live msgids reject rather than letting one translation replace another.
 //
 // Plural subset: an entry with msgid_plural and msgstr[0..n] slots (no
 // plain msgstr) imports as a plural key. Slot indices are mapped to CLDR
@@ -308,12 +308,15 @@ export function parsePo(text: string): {
   pluralEntries: [string, Record<number, string>][];
   headerPluralForms: string | null;
   rejected: number;
+  duplicateIds?: number;
 } {
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
   const rows: [string, string][] = [];
   const pluralEntries: [string, Record<number, string>][] = [];
   let headerPluralForms: string | null = null;
   let rejected = 0;
+  let duplicateIds = 0;
+  const seenIds = new Set<string>();
   let msgid: string | null = null;
   let msgstr = '';
   let hasMsgstr = false;
@@ -330,11 +333,14 @@ export function parsePo(text: string): {
     if (!started) return;
     if (obsolete) { /* commented-out entry: skip silently */ }
     else if (unsupported || malformed || (msgid !== null && msgidPlural === null && !hasMsgstr)) rejected++;
+    else if (msgid !== null && seenIds.has(msgid)) { rejected++; duplicateIds++; }
     else if (msgid === '') {
+      seenIds.add(msgid);
       // Metadata header: skipped as an entry, but read for Plural-Forms.
       const m = /^Plural-Forms:\s*(.+)$/m.exec(msgstr);
       if (m) headerPluralForms = m[1].trim();
     } else if (msgid !== null) {
+      seenIds.add(msgid);
       if (msgidPlural !== null) {
         const idxs = Object.keys(slots).map(Number).sort((a, b) => a - b);
         // Slots must be consecutive from 0 (a gap means a missing msgstr[n]).
@@ -408,5 +414,5 @@ export function parsePo(text: string): {
     malformed = true;
   }
   flush();
-  return { rows, pluralEntries, headerPluralForms, rejected };
+  return { rows, pluralEntries, headerPluralForms, rejected, ...(duplicateIds ? { duplicateIds } : {}) };
 }

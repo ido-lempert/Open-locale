@@ -583,6 +583,18 @@ try {
   const handoffAfterIncompletePo = (await call(`${P}/export/he?flat=true`,{token:at})).json;
   check('PO incomplete entries reject the file rather than discarding a key or writing a neighbor',
     handoffIncompletePoResult.status===400 && JSON.stringify(handoffCompactSaved)===JSON.stringify(handoffAfterIncompletePo));
+  const poDuplicateBefore = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const poDuplicateRuns = (await call(`${P}/imports`,{token:at})).json;
+  for (const format of ['po','pot']) {
+    const duplicateIdFile={ [format]:'msgid "po.title"\nmsgstr "Do not overwrite"\n' +
+      'msgid "po."\n"title"\nmsgstr ""' };
+    const preview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:duplicateIdFile});
+    const write=await call(`${P}/import/he`,{token:at,method:'POST',body:duplicateIdFile});
+    check(`${format.toUpperCase()} duplicate message IDs reject preview and import without a winner or import run`,
+      [preview,write].every(r=>r.status===400&&String(r.json?.message).includes('duplicate message IDs')) &&
+      JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(poDuplicateBefore) &&
+      JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(poDuplicateRuns));
+  }
   const poRes = await fetch(`${API}${P}/export/he/po`, { headers: { Authorization: `Bearer ${at}` } });
   const poOut = await poRes.text();
   check('PO export content-type', (poRes.headers.get('content-type') || '').includes('text/plain'));

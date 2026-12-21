@@ -60,6 +60,18 @@ describe('PO interchange', () => {
     expect(parsePo('msgid "duplicate"\nmsgstr "One"\nmsgstr "Two"')).toMatchObject({rows:[],rejected:1});
   });
 
+  it('rejects duplicate decoded message IDs across singulars, plurals, and metadata headers', () => {
+    const plain='msgid "subject"\nmsgstr "First"';
+    const split='msgid "sub"\n"ject"\nmsgstr "Second"';
+    const plural='msgid "subject"\nmsgid_plural "subjects"\nmsgstr[0] "One"\nmsgstr[1] "Many"';
+    const header='msgid ""\nmsgstr "Plural-Forms: nplurals=2; plural=(n != 1);\\n"';
+    for (const [first,second] of [[plain,split],[plain,plural],[plural,plain],[plural,plural],[header,header]]) {
+      expect(parsePo(`${first}\n${second}`)).toMatchObject({rejected:1,duplicateIds:1});
+    }
+    expect(parsePo(`${plain}\n#~ msgid "subject"\n#~ msgstr "Obsolete"`))
+      .toEqual({rows:[['subject','First']],pluralEntries:[],headerPluralForms:null,rejected:0});
+  });
+
   it('skips the metadata header and obsolete entries silently', () => {
     const text = 'msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8"\n\n#~ msgid "old.key"\n#~ msgstr "old"\n\nmsgid "live.key"\nmsgstr "live"\n';
     const { rows, rejected } = parsePo(text);
