@@ -1280,8 +1280,9 @@ is not counted as a placeholder. The pseudo score still measures structure,
 not translation quality.
 
 QA compares numbers in translation text without counting digits in tag
-attributes, comments, or recognized placeholders. Number checks do not parse
-locale-specific number formats.
+attributes, comments, or recognized placeholders. Arabic-Indic and Persian
+digits and their decimal mark are normalized for comparison only. Grouping and
+other locale-specific number formats are not interpreted.
 
 QA flags crossed closing tags in common inline HTML formatting when the source
 is balanced. Attributes and comments do not determine nesting, and valid

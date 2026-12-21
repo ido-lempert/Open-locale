@@ -191,6 +191,18 @@ try {
   check('QA compares numbers in translation text, not tag metadata or printf indexes',
     numericFindings.length===1 && numericFindings[0].locale==='he' && numericFindings[0].detail==='en has [42.5], he has [43.5]' &&
     visibleNumbers.some(issue=>issue.locale==='he'&&issue.type==='placeholder_mismatch') && !visibleNumbers.some(issue=>issue.locale==='de'));
+  const digitProject = (await call('/projects',{token:at,method:'POST',body:{name:'QA numeral fixture',slug:'qa-numeral-fixture',locales:['en','ar','fa']}})).json;
+  const digitPath = `/projects/${digitProject.id}`;
+  for (const [locale,entries] of [
+    ['en',{'digit.same':'Ratio 12.5','digit.changed':'Ratio 24.75'}],
+    ['ar',{'digit.same':'النسبة ١٢٫٥','digit.changed':'النسبة ٢٤٫٥'}],
+    ['fa',{'digit.same':'نسبت ۱۲٫۵','digit.changed':'نسبت ۲۴٫۷۵'}],
+  ]) await call(`${digitPath}/import/${locale}`,{token:at,method:'POST',body:{entries}});
+  const numeralFindings = (await call(`${digitPath}/qa`,{token:at})).json?.issues?.filter(issue=>issue.type==='number_mismatch')??[];
+  check('QA accepts equivalent Arabic and Persian digits and catches a changed fractional value',
+    numeralFindings.length===1 && numeralFindings[0].locale==='ar' && numeralFindings[0].key==='digit.changed' &&
+    numeralFindings[0].detail==='en has [24.75], ar has [24.5]' &&
+    (await call(`${digitPath}/export/ar?flat=true`,{token:at})).json['digit.changed']==='النسبة ٢٤٫٥');
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

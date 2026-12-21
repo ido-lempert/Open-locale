@@ -11,4 +11,8 @@ describe('QA number tokens', () => {
   it('does not concatenate adjacent numbers across a line break or placeholder', () => {
     expect(numberTokens('1<br>2{name3}4')).toEqual(['1', '2', '4']);
   });
+  it('normalizes Arabic-Indic and extended Arabic-Indic digits and decimal separators', () => {
+    expect(numberTokens('١٢٫٥ / ۲۴٫۷۵ / ٠ / ۹ / 200')).toEqual(['0','12.5','200','24.75','9']);
+    expect(numberTokens('<span title="١٣">۱<strong>٫</strong>۵</span>')).toEqual(['1.5']);
+  });
 });

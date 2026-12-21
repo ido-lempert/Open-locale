@@ -126,6 +126,21 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-visible-number-finding.png'});
   }
+  const digitProject = await call('/projects',{name:'QA Arabic numerals',slug:'qa-arabic-numerals',locales:['en','ar']},token);
+  const digitPath=`/projects/${digitProject.id}`;
+  await call(`${digitPath}/import/en`,{entries:{'digit.same':'Ratio 12.5','digit.changed':'Ratio 24.75'}},token);
+  await call(`${digitPath}/import/ar`,{entries:{'digit.same':'النسبة ١٢٫٥','digit.changed':'النسبة ٢٤٫٥'}},token);
+  await route(digitProject.id);
+  await page.waitForFunction(()=>document.querySelector('.qa-table')?.textContent.includes('digit.changed'));
+  const arabicNumberFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 &&
+    rows[0].textContent.includes('digit.changed') && rows[0].textContent.includes('Number mismatch') &&
+    rows[0].textContent.includes('en has [24.75], ar has [24.5]'));
+  check('QA displays only the real decimal change when Arabic digit shapes differ',arabicNumberFinding);
+  if (arabicNumberFinding) {
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-arabic-number-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

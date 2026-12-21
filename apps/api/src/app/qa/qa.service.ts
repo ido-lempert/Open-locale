@@ -54,7 +54,14 @@ export function numberTokens(text: string): string[] {
   const literal = text.replace(HTML_TOKEN, (_token, _close, name?: string) =>
     !name || PAIRED_INLINE_TAGS.has(name.toLowerCase()) ? '' : ' ')
     .replace(SIMPLE_BRACE_TOKEN, ' ')
-    .replace(PRINTF_TOKEN, ' ');
+    .replace(PRINTF_TOKEN, ' ')
+    // Normalize Arabic-Indic digits, Persian digits and their decimal mark
+    // for comparison only. Leave the stored translation untouched.
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, digit => {
+      const code = digit.charCodeAt(0);
+      return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+    })
+    .replace(/\u066b/g, '.');
   return (literal.match(/\d+(?:\.\d+)?/g) ?? []).sort();
 }
 
