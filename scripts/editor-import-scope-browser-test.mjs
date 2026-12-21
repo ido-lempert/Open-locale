@@ -53,16 +53,16 @@ try {
   const beforeYaml=JSON.stringify(await call(`${P}/keys`,null,token)),yamlRuns=(await call(`${P}/imports`,null,token)).length;
   await page.evaluate(()=>{
     const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
-    data.items.add(new File(['--- # start\nen:\n  yaml.preview: |+\n    first line\n    # literal text\n\n  alpha: |-\n    First paragraph\n\n    Second paragraph\n... # end\n'],'literal.yaml',{type:'text/plain'}));
+    data.items.add(new File(['--- # start\nen:\n  yaml.preview: >+\n    first line\n    wrapped text\n\n  alpha: |-\n    First paragraph\n\n    Second paragraph\n... # end\n'],'blocks.yaml',{type:'text/plain'}));
     input.files=data.files;
     input.dispatchEvent(new Event('change',{bubbles:true}));
   });
   await page.waitForFunction(()=>[...document.querySelectorAll('.notice,.error')].some(e=>e.textContent.includes('(YAML, en, branch main)')||e.classList.contains('error')));
   const yamlPreview=await page.$eval('.notice',e=>e.textContent.includes('Preview only - nothing imported: would create 1 key, update 2 translations, 0 unchanged (YAML, en, branch main)')).catch(()=>false);
-  check('YAML literal blocks preview two proposed changes without saving them',yamlPreview && JSON.stringify(await call(`${P}/keys`,null,token))===beforeYaml && (await call(`${P}/imports`,null,token)).length===yamlRuns);
+  check('YAML literal and folded blocks preview two proposed changes without saving them',yamlPreview && JSON.stringify(await call(`${P}/keys`,null,token))===beforeYaml && (await call(`${P}/imports`,null,token)).length===yamlRuns);
   if(yamlPreview){
     await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
-    await page.screenshot({path:'/downloads/editor-literal-yaml-preview.png'});
+    await page.screenshot({path:'/downloads/editor-folded-yaml-preview.png'});
   }
   await page.select('[name=ioFormat]','android');
   const beforeInvalid=JSON.stringify(await call(`${P}/keys`,null,token)),invalidRuns=(await call(`${P}/imports`,null,token)).length;
@@ -551,16 +551,16 @@ try {
   for(const [picker,width,size] of [['previewFile',1280,'desktop'],['importFile',390,'mobile']]){
     await page.setViewport({width,height:900});
     const waiting=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/en`);
-    await pickYaml(picker,'en:\n  alpha: >\n    private fixture line\n');
+    await pickYaml(picker,'---\nen:\n  alpha: private fixture line\n...\n---\nen:\n  another: document\n');
     const rejection=await waiting;
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
     const fixed=await page.$$eval('.error',nodes=>nodes.some(e=>{
-      if(!e.textContent.includes('No changes were made') || !e.textContent.includes('folded > blocks') || e.textContent.includes('private fixture line'))return false;
+      if(!e.textContent.includes('No changes were made') || !e.textContent.includes('Use one document with unique keys') || e.textContent.includes('private fixture line'))return false;
       e.scrollIntoView({block:'center'});
       const bounds=e.getBoundingClientRect();
       return bounds.width>0 && bounds.left>=0 && bounds.right<=innerWidth;
     }));
-    const guidance=await page.$eval('#yamlImportGuidance',e=>e.textContent.includes('literal multiline text')).catch(()=>false);
+    const guidance=await page.$eval('#yamlImportGuidance',e=>e.textContent.includes('join wrapped lines')).catch(()=>false);
     const code=(await rejection.json().catch(()=>null))?.code;
     check(`YAML ${picker} explains a confirmed rejection without changing the grid (${size})`, rejection.status()===400 && code==='YAML_CATALOG_REJECTED' && fixed && guidance && !await page.$('[name=retryKeys]') && await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled && e.value==='Original'));
     if(fixed)await page.screenshot({path:`/downloads/editor-yaml-catalog-rejection-${size}.png`});

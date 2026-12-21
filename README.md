@@ -4501,8 +4501,11 @@ applied. Export still writes one unmarked map.
 For an indented translation value, `|` keeps line breaks and one final line
 break when present, `|-` drops trailing line breaks, and `|+` keeps them all.
 Extra indentation and characters like `#` within the block remain translation
-text. An explicit indentation digit (1 to 9) is optional. Folded `>` blocks
-are not supported. Export still uses quoted strings with escaped line breaks.
+text. With `>`, wrapped lines in a paragraph become spaces, while blank lines
+between paragraphs and breaks around more-indented text stay as line breaks.
+`>-` and `>+` use the same trailing line break rules as their literal equivalents.
+Either style accepts an optional indentation digit (1 to 9). Export still uses
+quoted strings with escaped line breaks.
 If preview or import rejects a YAML catalog before writing, the editor explains
 what to check and keeps the current grid editable.
 

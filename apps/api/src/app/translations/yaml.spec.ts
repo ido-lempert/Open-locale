@@ -86,7 +86,7 @@ describe('YAML interchange (Rails-style subset)', () => {
 
   it('ignores separator spaces before scalars without losing quoted interior spaces', () => {
     expect(parseYaml(`a:   "  padded  "\n"b":   'it''s'\nc:   plain\nroot:   \n  child:   value\n`)).toEqual({ rows: [['a', '  padded  '], ['b', "it's"], ['c', 'plain'], ['root.child', 'value']], rejected: 0 });
-    for (const scalar of ['!tag value', '{a: b}', '[a]', '>', '- item', '"bad\\q"']) {
+    for (const scalar of ['!tag value', '{a: b}', '[a]', '>0', '- item', '"bad\\q"']) {
       expect(parseYaml(`a:   ${scalar}\n`).rejected).toBe(1);
       expect(parseYaml(`"a":   ${scalar}\n`).rejected).toBe(1);
     }
@@ -223,12 +223,28 @@ describe('YAML interchange (Rails-style subset)', () => {
     }
   });
 
-  it('rejects lists, flow collections, anchors, aliases, tags and folded blocks', () => {
+  it('folds only ordinary adjacent lines and keeps paragraph and indented-line breaks', () => {
+    const body = ['en:', '  message: >-', '', '    First  ', '    line.', '', '    Paragraph.', '',
+      '      in code  ', '    \talso in code', '', '    # literal line', '    ...', '  sibling: stays'].join('\r\n');
+    expect(parseYaml(body,'en')).toEqual({ rows: [
+      ['message','\nFirst   line.\nParagraph.\n\n  in code  \n\talso in code\n\n# literal line ...'], ['sibling','stays'],
+    ], rejected: 0 });
+  });
+
+  it('uses folded block indentation and trailing-break rules without folding literal or quoted strings', () => {
+    const body = 'strip: >2-\n  one\n  two\n\nclip: >\n  one\n  two\n\nkeep: >+2\n  one\n  two\n\nempty: >+\n\n' +
+      'literal: |-\n  one\n  two\nquoted: "> not a block"\nfinal: >\n  no final\n  break';
+    expect(parseYaml(body)).toEqual({rows: [['strip','one two'],['clip','one two\n'],['keep','one two\n\n'],['empty','\n'],
+      ['literal','one\ntwo'],['quoted','> not a block'],['final','no final break']],rejected:0});
+    expect(parseYaml('a: >2\n too little\n').rejected).toBeGreaterThan(0);
+  });
+
+  it('rejects lists, flow collections, anchors, aliases, tags and malformed block headers', () => {
     expect(parseYaml('a:\n  - item\n').rejected).toBe(2); // the list item AND the null leaf it orphaned
     expect(parseYaml('a: {b: c}\n').rejected).toBe(1);
     expect(parseYaml('a: &anc v\nb: *anc\n').rejected).toBe(2);
     expect(parseYaml('a: !!str v\n').rejected).toBe(1);
-    expect(parseYaml('a: >\n  block\n').rejected).toBe(2); // the block-scalar marker AND its orphan content line
+    expect(parseYaml('a: >0\n  block\n').rejected).toBe(2); // the block-scalar marker AND its orphan content line
   });
 
   it('rejects bare null leaves, duplicate keys and bad escapes', () => {

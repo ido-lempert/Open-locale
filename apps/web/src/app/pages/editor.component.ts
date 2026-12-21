@@ -181,7 +181,7 @@ interface CellState {
             <div class="muted csv-note" id="csvExportGuidance">Spreadsheet-safe CSV adds protective prefixes to formula-like values. Reimporting it keeps those prefixes. Choose Raw for lossless interchange.</div>
           }
           @if (ioFormat() === 'yaml') {
-            <p class="muted csv-note" id="yamlImportGuidance">YAML imports one map of text values. Use <code>|</code> for literal multiline text. If the file has a locale at the top, select that same locale below.</p>
+            <p class="muted csv-note" id="yamlImportGuidance">YAML imports one map of text values. Use <code>|</code> to keep line breaks or <code>&gt;</code> to join wrapped lines. If the file has a locale at the top, select that same locale below.</p>
           }
           <div class="muted csv-note">Exports contain saved server values only, not unsaved local drafts. TMX exports project translation memory for the selected locale, not just this branch.</div>
           @if (exportPending()) { <span role="status" name="exportPending">Export request pending. Changing branch, locale, format or export options discards its download, not the request already sent.</span> }
@@ -1691,7 +1691,7 @@ export class EditorComponent implements OnInit, OnDestroy {
         }
         if (submitted && fmt === 'yaml' && error instanceof YamlCatalogRejection) {
           this.notice.set('');
-          this.error.set('YAML file rejected. No changes were made. Use one map with unique keys. Check indentation and any locale at the top. Use | for literal multiline text; folded > blocks are not supported.');
+          this.error.set('YAML file rejected. No changes were made. Use one document with unique keys. Check block indentation and any locale at the top.');
           return;
         }
         if (!dryRun && submitted) this.prepareSaveReload();

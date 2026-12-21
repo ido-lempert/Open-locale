@@ -4,12 +4,12 @@
 //   top-level map equal to the target locale is stripped (Rails convention),
 //   a single top-level map that is a DIFFERENT locale-shaped code is rejected
 // - keys and values may be plain, 'single-quoted' or "double-quoted"
-// - literal block values (|, |-, |+) preserve line breaks and indentation
+// - literal (|) and folded (>) block values support indentation and chomping
 // - all leaf scalars are treated as strings (no YAML bool/int/null typing)
 // Optional standalone --- and ... can delimit one explicit map.
 // Rejected, never silently dropped: multiple documents, directives, lists
 // (- item), flow collections ({a: b} / [a]), anchors/aliases/tags (& * !),
-// folded blocks (>), tabs in indentation, duplicate flattened keys, and
+// tabs in indentation, duplicate flattened keys, and
 // bare leaf keys with no value (YAML null).
 // A standalone empty map, optionally wrapped in the selected locale, is a
 // valid empty catalog. Other flow collections remain unsupported.
@@ -136,10 +136,30 @@ const FORBIDDEN_ANYWHERE_RE = /(^|\s)(?:&\w+|\*\w+|![\w!])|^\s*\.\.\.\s*$/;
 const EMPTY_MAP = /^\{[ \t]*\}(?:[ \t]+(?:#[\s\S]*)?)?$/;
 
 // Optional explicit indent and chomping indicator, in either YAML order.
-const LITERAL_HEADER = /^\|([1-9][+-]?|[+-][1-9]?)?(?:[ \t]+(?:#.*)?)?$/;
+const BLOCK_HEADER = /^([|>])([1-9][+-]?|[+-][1-9]?)?(?:[ \t]+(?:#.*)?)?$/;
 
-function readLiteralBlock(lines: string[], start: number, limit: number, parentIndent: number,
-  indicator: string): { next: number; value: string | null } {
+function foldBlockLines(lines: string[]): string {
+  const pieces: string[] = [];
+  let previous = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].length) continue;
+    if (previous < 0) {
+      pieces.push('\n'.repeat(i));
+    } else {
+      const gap = i - previous;
+      // More-indented (including tab-leading) lines keep the original breaks.
+      // Two ordinary lines use a space, or one newline per empty line between.
+      const spaced = /^[ \t]/.test(lines[previous]) || /^[ \t]/.test(lines[i]);
+      pieces.push(spaced ? '\n'.repeat(gap) : gap === 1 ? ' ' : '\n'.repeat(gap - 1));
+    }
+    pieces.push(lines[i]);
+    previous = i;
+  }
+  return pieces.join('');
+}
+
+function readBlockScalar(lines: string[], start: number, limit: number, parentIndent: number,
+  indicator: string, folded: boolean): { next: number; value: string | null } {
   const explicit = /[1-9]/.exec(indicator)?.[0];
   const chomp = /[+-]/.exec(indicator)?.[0];
   let indent = explicit ? parentIndent + Number(explicit) : undefined;
@@ -171,12 +191,16 @@ function readLiteralBlock(lines: string[], start: number, limit: number, parentI
     if (text.length) lastTextEnd = content.length;
   }
   const hasLineBreak = (line: number) => line < lines.length - 1;
-  if (chomp === '+') {
-    return { next: end, value: content.join('\n') + (end > start && hasLineBreak(end - 1) ? '\n' : '') };
+  const text = content.slice(0, lastTextEnd);
+  const body = folded ? foldBlockLines(text) : text.join('\n');
+  // Chomping operates on the original trailing breaks, not on folded text.
+  let trailingBreaks = 0;
+  if (chomp === '+' && content.length) {
+    trailingBreaks = content.length - Math.max(1, lastTextEnd) + Number(hasLineBreak(end - 1));
+  } else if (chomp !== '-' && lastTextEnd > 0 && hasLineBreak(start + lastTextEnd - 1)) {
+    trailingBreaks = 1;
   }
-  const lastTextHasBreak = lastTextEnd > 0 && hasLineBreak(start + lastTextEnd - 1);
-  const value = content.slice(0, lastTextEnd).join('\n') + (chomp !== '-' && lastTextHasBreak ? '\n' : '');
-  return { next: end, value };
+  return { next: end, value: body + '\n'.repeat(trailingBreaks) };
 }
 
 const LOCALE_SHAPE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
@@ -275,9 +299,9 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       continue;
     }
     let value: string | null;
-    const literal = separated ? LITERAL_HEADER.exec(rest) : null;
-    if (literal) {
-      const block = readLiteralBlock(lines, lineIndex + 1, limit, indent, literal[1] ?? '');
+    const blockHeader = separated ? BLOCK_HEADER.exec(rest) : null;
+    if (blockHeader) {
+      const block = readBlockScalar(lines, lineIndex + 1, limit, indent, blockHeader[2] ?? '', blockHeader[1] === '>');
       lineIndex = block.next - 1;
       value = block.value;
       if (value === null) { rejected++; continue; }
