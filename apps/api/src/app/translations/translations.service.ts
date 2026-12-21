@@ -573,6 +573,11 @@ export class TranslationsService {
     const rows: [string, string][] = [];
     const plurals: [string, Record<string, string>][] = [];
     for (const t of translations) {
+      // ARB reserves leading @ for metadata, including our @@locale field.
+      // Never produce a file that would reinterpret a translation as metadata.
+      if (t.key.name.startsWith('@')) {
+        throw new UnprocessableEntityException(`Cannot export ARB for ${locale}: translation keys starting with @ are interpreted as metadata. Rename the affected keys or export as JSON instead.`);
+      }
       const forms = t.pluralForms as Record<string, string> | null;
       // Plural key with stored forms -> one ICU plural message (variable
       // name normalized to "count", documented). A plural key without forms

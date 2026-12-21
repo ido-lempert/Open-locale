@@ -304,6 +304,8 @@ ARB imports reject duplicate top-level names, including JSON-escaped names
 that decode to the same text. An optional `@@locale` must match the chosen
 import locale (or the locale selected by a ZIP entry filename). Case and
 underscore versus dash do not affect that comparison.
+ARB file and ZIP exports reject translation names starting with `@` rather
+than exporting them as metadata. Rename those keys or use JSON to keep them as-is.
 Java `.properties`, ARB, and YAML imports accept one leading UTF-8 BOM. A literal U+FEFF in
 a key or value can be written as `\uFEFF`.
 A YAML quoted value can be followed by a comment separated by a space or tab.

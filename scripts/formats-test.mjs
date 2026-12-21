@@ -1061,6 +1061,26 @@ msgstr "Do not replace"` };
   const arbRes = await fetch(`${API}${P}/export/he/arb`, { headers: { Authorization: `Bearer ${at}` } });
   const arbOut = await arbRes.text();
   check('ARB export content-type and @@locale', (arbRes.headers.get('content-type') || '').includes('arb+json') && JSON.parse(arbOut)['@@locale'] === 'he', arbRes.headers.get('content-type') ?? '');
+  const arbReservedProject = (await call('/projects',{token:at,method:'POST',body:{name:'ARB reserved names',slug:'arb-reserved-names',locales:['en','he']}})).json;
+  const arbReservedPath = `/projects/${arbReservedProject.id}`;
+  await call(`${arbReservedPath}/import/en`,{token:at,method:'POST',body:{entries:{'supportLabel':'Export this'}}});
+  const arbExportFixture = async path => fetch(`${API}${arbReservedPath}${path}`,{headers:{Authorization:`Bearer ${at}`}});
+  const arbReservedPrefixOnly = await call(`${arbReservedPath}/import/he`,{token:at,method:'POST',body:{entries:{'@privateFixture':'Keep saved wording'}}});
+  const arbReservedPrefix = await arbExportFixture('/export/he/arb');
+  await call(`${arbReservedPath}/import/he`,{token:at,method:'POST',body:{entries:{'@@locale':'A translation, not metadata'}}});
+  const arbReservedLocale = await arbExportFixture('/export/he/arb');
+  const arbReservedZip = await arbExportFixture('/export-bundle/arb');
+  for (const [label,response] of [['@ prefix',arbReservedPrefix],['@@locale',arbReservedLocale],['ZIP',arbReservedZip]]) {
+    const text = await response.text();
+    check(`ARB export rejects reserved names without a partial file (${label})`, arbReservedPrefixOnly.status===201 && response.status===422 &&
+      /metadata/.test(text) && /JSON/.test(text) && !/@privateFixture|Keep saved wording|A translation, not metadata/.test(text) &&
+      !(response.headers.get('content-disposition')??'').includes('attachment'));
+  }
+  const arbReservedEn = await arbExportFixture('/export/en/arb');
+  const arbReservedHeJson = (await call(`${arbReservedPath}/export/he?flat=true`,{token:at})).json;
+  check('ARB reserved names do not block another locale or change data available to JSON export',
+    arbReservedEn.status===200 && (await arbReservedEn.json())['supportLabel']==='Export this' &&
+    arbReservedHeJson['@privateFixture']==='Keep saved wording' && arbReservedHeJson['@@locale']==='A translation, not metadata');
   const arbParsed = JSON.parse(arbOut);
   check('ARB export carries the entries', arbParsed['arb.title'] === 'My App ✓' && arbParsed['arb.multi'] === 'line1\nline2' && arbParsed['arb.simple'] === 'Total: {amount}');
   const arbRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { arb: arbOut } });
