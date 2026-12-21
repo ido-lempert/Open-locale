@@ -789,7 +789,8 @@ export class TranslationsService {
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.arb != null) {
-      const { rows, plurals, rejected } = parseArb(dto.arb);
+      const { rows, plurals, rejected, duplicateTopLevelNames } = parseArb(dto.arb);
+      if (duplicateTopLevelNames) throw new BadRequestException('ARB contains duplicate top-level names. Keep one field per name.');
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} ARB ${rejected === 1 ? 'entry' : 'entries'} rejected: non-string or nested values, ICU select/selectordinal, out-of-subset ICU plural messages (mixed text, offset, exact-value selectors, nested braces, unsupported quoting) and malformed JSON are not supported`);
       }

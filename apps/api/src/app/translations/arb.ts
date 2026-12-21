@@ -72,7 +72,34 @@ function parsePluralMessage(v: string): Record<string, string> | null {
 
 const ICU_COMPLEX_RE = /\{[^{}]*,\s*(plural|select|selectordinal)\s*,/;
 
-export function parseArb(text: string): { rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number } {
+// JSON.parse validates the document but drops duplicate object members.
+// Inspect top-level key tokens in the original text. Ignore any names in
+// nested annotation metadata, which the ARB importer does not store.
+function hasDuplicateTopLevelNames(text: string): boolean {
+  const seen = new Set<string>();
+  let depth = 0;
+  let expectName = false;
+  for (const [token] of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\],]/g)) {
+    if (token === '{' || token === '[') {
+      depth++;
+      if (depth === 1) expectName = true;
+    } else if (token === '}' || token === ']') {
+      depth--;
+    } else if (depth === 1 && token === ',') {
+      expectName = true;
+    } else if (depth === 1 && expectName) {
+      const name = JSON.parse(token) as string;
+      if (seen.has(name)) return true;
+      seen.add(name);
+      expectName = false;
+    }
+  }
+  return false;
+}
+
+export function parseArb(text: string): {
+  rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number; duplicateTopLevelNames?: true;
+} {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -82,6 +109,7 @@ export function parseArb(text: string): { rows: [string, string][]; plurals: [st
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return { rows: [], plurals: [], rejected: 1 };
   }
+  if (hasDuplicateTopLevelNames(text)) return { rows: [], plurals: [], rejected: 1, duplicateTopLevelNames: true };
   const rows: [string, string][] = [];
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;

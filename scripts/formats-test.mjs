@@ -1079,6 +1079,15 @@ msgstr "Do not replace"` };
   check('ARB plural with nested message rejected (400)', arbNested.status === 400, String(arbNested.status));
   const arbMixed = await call(`${P}/import/he`, { token: at, method: 'POST', body: { arb: JSON.stringify({ 'arb.mixed': 'You have {count, plural, one {# apple} other {# apples}}' }) } });
   check('ARB mixed text-plus-message rejected (400)', arbMixed.status === 400, String(arbMixed.status));
+  const arbDuplicateBefore = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const arbDuplicateRuns = (await call(`${P}/imports`,{token:at})).json;
+  const arbDuplicateBody={arb:String.raw`{"arb.title":"Do not replace","arb.titl\u0065":"Do not choose either"}`};
+  const arbDuplicatePreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:arbDuplicateBody});
+  const arbDuplicateWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:arbDuplicateBody});
+  check('ARB duplicate decoded keys reject the upload and create no history',
+    [arbDuplicatePreview,arbDuplicateWrite].every(r=>r.status===400&&String(r.json?.message).includes('duplicate top-level names')) &&
+    JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(arbDuplicateBefore) &&
+    JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(arbDuplicateRuns));
   const arbQuote = await call(`${P}/import/he`, { token: at, method: 'POST', body: { arb: JSON.stringify({ 'arb.brace': "{n, plural, other {literal '{ brace}}" }) } });
   check('ARB ICU quoting for literal braces imports unescaped', arbQuote.status === 201 && (await call(`${P}/keys`, { token: at })).json.find((k) => k.name === 'arb.brace')?.translations.find((t) => t.localeCode === 'he')?.pluralForms?.other === 'literal { brace', `${arbQuote.status} ${JSON.stringify(arbQuote.json)}`);
   const arbBraceOut = JSON.parse(await (await fetch(`${API}${P}/export/he/arb`, { headers: { Authorization: `Bearer ${at}` } })).text());

@@ -1,6 +1,17 @@
 import { parseArb, toArb } from './arb';
 
 describe('Flutter ARB interchange', () => {
+  it('rejects duplicate decoded top-level names without treating metadata content as entries', () => {
+    for (const text of [String.raw`{"title":"First","titl\u0065":"Last"}`,
+      '{"@@locale":"en","@@locale":"fr","title":"Text"}',
+      '{"title":"Text","@title":{},"@title":{}}',
+      '{"title":"Text","title":{"description":"not a translation"}}']) {
+      expect(parseArb(text)).toEqual({rows:[],plurals:[],rejected:1,duplicateTopLevelNames:true});
+    }
+    const valid=JSON.stringify({title:'Quoted text: "a", [b] and {c}', '@title':{title:'nested',examples:['title','@title']}});
+    expect(parseArb(valid)).toEqual({rows:[['title','Quoted text: "a", [b] and {c}']],plurals:[],rejected:0});
+  });
+
   it('preserves prototype-named plain entries as own literal data', () => {
     const rows: [string, string][] = [['__proto__', 'literal'], ['constructor', 'ctor'], ['toString', 'string']];
     const out = toArb(rows, [], 'en');
