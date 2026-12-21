@@ -1,4 +1,17 @@
-import { flattenJson, unflattenJson } from './json-flatten';
+import { flattenJson, parseBundleJson, unflattenJson } from './json-flatten';
+
+describe('bundle JSON text', () => {
+  it('rejects duplicate decoded members within the same object', () => {
+    for (const text of [String.raw`{"title":"one","titl\u0065":"two"}`,
+      '{"outer":{"title":"one","title":"two"}}', '{"array":[{"title":"one","title":"two"}]}']) {
+      expect(() => parseBundleJson(text)).toThrow('duplicate object names');
+    }
+  });
+  it('keeps distinct object scopes and literal JSON syntax inside values', () => {
+    const data = { a: { title: 'literal {"title":"value"}' }, b: { title: 'other' }, list: [{k: 'a'}, {k: 'b'}] };
+    expect(parseBundleJson('\uFEFF'+JSON.stringify(data))).toEqual(data);
+  });
+});
 
 describe('json-flatten', () => {
   it('flattens nested objects with dotted names', () => {

@@ -2189,6 +2189,17 @@ msgstr "Do not replace"` };
       headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`}, body:buildFixtureZip(entries)});
     return {status:response.status, json:await response.json()};
   };
+  const duplicateJson = await importEncodingZip('json', [
+    {name:'en.json',data:Buffer.from(String.raw`{"bom":{"literal":"bad","li\u0074eral":"worse"},"duplicateNew":"no"}`)},
+    {name:'he.json',data:Buffer.from('{"neighbor":{"a":{"name":"first"},"b":{"name":"second"}}}')},
+  ]);
+  const duplicateJsonEn = (await call(`${encodingBase}/export/en?flat=true`, {token:at})).json;
+  const duplicateJsonHe = (await call(`${encodingBase}/export/he?flat=true`, {token:at})).json;
+  check('bundle JSON duplicate decoded object names fail only the affected locale without writes',
+    duplicateJson.status===201 && duplicateJson.json.failedLocales?.some(row=>row.locale==='en'&&row.status===400&&row.error.includes('duplicate object names')) &&
+    !duplicateJson.json.imported?.some(row=>row.locale==='en') && duplicateJsonEn['bom.literal']==='left\uFEFFright' && duplicateJsonEn.duplicateNew===undefined &&
+    duplicateJson.json.imported?.some(row=>row.locale==='he'&&row.translationsUpserted===2) &&
+    duplicateJsonHe['neighbor.a.name']==='first' && duplicateJsonHe['neighbor.b.name']==='second');
   for (const [format,ext,text] of [
     ['arb','arb','\uFEFF{"@@locale":"he","first.bom":"left\uFEFFright","second.bom":"saved"}'],
     ['yaml','yaml','\uFEFFfirst.bom: "left\uFEFFright"\nsecond.bom: saved\n'],

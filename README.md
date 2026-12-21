@@ -4281,7 +4281,9 @@ tokens48/API34/326 pass. [Review0962](docs/reviews/0962-bundle-utf8-text.md). No
 
 ### Bundle JSON entry validation
 Malformed JSON and non-object roots report locale400 instead of bundle500,
-bogus numbered keys or empty runs. Valid neighbor locales still import.
+bogus numbered keys or empty runs. Duplicate names in the same object (including
+inside nested objects and with equivalent escape spellings) reject that locale
+instead of keeping the last value. Valid neighbor locales still import.
 Formats460/SDK715/permissions50/tokens48/API34/326 pass.
 [Review0963](docs/reviews/0963-bundle-json-root-validation.md). No UI change.
 
