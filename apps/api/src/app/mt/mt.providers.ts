@@ -5,6 +5,8 @@
 // and glossary. The unregistered DeepL adapter contract has no runtime client
 // or credentials and cannot be selected by a project.
 
+import { PRINTF_TOKEN_SOURCE } from '../printf-tokens.cjs';
+
 export interface MtDriver {
   type: string;
   translate(texts: string[], sourceLocale: string, targetLocale: string, config: Record<string, unknown>): Promise<string[]>;
@@ -17,7 +19,7 @@ export interface MtDriver {
 
 // Tokens that must survive translation untouched: ICU/printf placeholders and
 // HTML-ish tags.
-const PRESERVE = /(\{[^}]*\}|%[\d$]*[sdif]|%\([^)]+\)[sdif]|<[^>]+>)/g;
+const PRESERVE = new RegExp(String.raw`(\{[^}]*\}|${PRINTF_TOKEN_SOURCE}|<[^>]+>)`, 'g');
 
 const ACCENT: Record<string, string> = {
   a: 'à', b: 'ƀ', c: 'ç', d: 'ð', e: 'è', f: 'ƒ', g: 'ğ', h: 'ħ', i: 'ì',
@@ -42,11 +44,11 @@ function pseudoOne(text: string, targetLocale: string): string {
   return `[${out} ${pad}·${targetLocale}]`;
 }
 
-// Structural preservation score: the tokens PRESERVE protects must appear in
+// Structural preservation score: protected placeholders and tags must appear in
 // the output exactly as often as in the source. 100 minus 20 per mismatching
-// token, floored at 0. Deterministic; a regression in pseudoOne drops it.
+// token, floored at 0. Literal percent pairs are preserved but not scored.
 function preservedTokens(text: string): string[] {
-  return text.match(PRESERVE) ?? [];
+  return (text.match(PRESERVE) ?? []).filter(token => token !== '%%');
 }
 function pseudoScore(source: string, translated: string): number {
   const want = preservedTokens(source);

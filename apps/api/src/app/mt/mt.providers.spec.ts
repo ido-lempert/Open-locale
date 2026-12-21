@@ -8,6 +8,15 @@ describe('pseudo driver scoring', () => {
     expect(driver.score!('Hello {name}, you have %d messages', out)).toBe(100);
   });
 
+  it('preserves named and positional printf arguments but localizes text after literal percent pairs', async () => {
+    const source = 'Status %(user)s / %1$02d / %%s / %%%d';
+    const [out] = await driver.translate([source], 'en', 'he', {});
+    expect(out).toContain('%(user)s / %1$02d / %%š / %%%d');
+    expect(driver.score!(source, out)).toBe(100);
+    expect(driver.score!('literal %%s', 'literal %%d')).toBe(100);
+    expect(driver.score!('number %1$02d', 'missing')).toBe(80);
+  });
+
   it('drops 20 per missing preserved token', () => {
     expect(driver.score!('Hello {name} at {place}', 'Hello {name}')).toBe(80);
   });

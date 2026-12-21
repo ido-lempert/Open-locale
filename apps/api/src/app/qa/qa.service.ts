@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BranchesService } from '../branches/branches.service';
 import { ProjectsService } from '../projects/projects.service';
+import { PRINTF_TOKEN_SOURCE } from '../printf-tokens.cjs';
 
 export interface QaIssue {
   keyId: string;
@@ -11,11 +12,12 @@ export interface QaIssue {
   detail: string;
 }
 
-// Placeholder families: ICU/simple {var} tokens and printf %s/%d/%f tokens.
+// Placeholder families: ICU/simple {var} tokens and the shared printf subset.
+const PRINTF_TOKEN = new RegExp(PRINTF_TOKEN_SOURCE, 'g');
 export function placeholders(text: string): string[] {
   const braces = text.match(/\{[^{}]+\}/g) ?? [];
   // Consume literal percent pairs before looking for argument tokens.
-  const printf = (text.match(/%%|%[0-9]*\$?[sdif]/g) ?? []).filter(token => token !== '%%');
+  const printf = (text.match(PRINTF_TOKEN) ?? []).filter(token => token !== '%%');
   return [...braces, ...printf].sort();
 }
 
@@ -112,7 +114,7 @@ export class QaService {
   ) {
     const srcPh = placeholders(source);
     const tgtPh = placeholders(value);
-    if (srcPh.join('|') !== tgtPh.join('|')) {
+    if (srcPh.length !== tgtPh.length || srcPh.some((token, i) => token !== tgtPh[i])) {
       issues.push({
         keyId: key.id, key: key.name, locale: target, type: 'placeholder_mismatch',
         detail: `${prefix}${base} has [${srcPh.join(', ') || 'none'}], ${target} has [${tgtPh.join(', ') || 'none'}]`,

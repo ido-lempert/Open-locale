@@ -159,6 +159,19 @@ try {
   const percentIssues = (await call(`${P}/qa`, { token: at })).json?.issues?.filter(issue => issue.key === 'k.percent') ?? [];
   check('QA ignores a literal printf percent escape but flags an escaped real parameter',
     percentIssues.length === 1 && percentIssues[0].locale === 'de' && percentIssues[0].type === 'placeholder_mismatch', JSON.stringify(percentIssues));
+  const printfKey = (await call(`${P}/keys`, { token: at, method: 'POST', body: { name:'k.printf.named' } })).json;
+  for (const [locale,value] of [
+    ['en','Hello %(user)s / %1$02d / %%s'],
+    ['he','%1$02d / %(user)s / literal'],
+    ['de','%1$02d / missing / %%(user)s'],
+  ]) {
+    const saved = await call(`${P}/keys/${printfKey.id}/translations`, {token:at,method:'PUT',body:{locale,value}});
+    if (saved.status!==200) throw new Error(`Could not save printf fixture in ${locale}: ${saved.status}`);
+  }
+  const printfIssues = (await call(`${P}/qa`,{token:at})).json?.issues?.filter(issue=>issue.key==='k.printf.named'&&issue.type==='placeholder_mismatch')??[];
+  check('QA flags a missing named printf argument but accepts reordered arguments and literal percent text',
+    printfIssues.length===1 && printfIssues[0].locale==='de' && printfIssues[0].detail.includes('%(user)s') &&
+    printfIssues[0].detail.includes('%1$02d'));
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

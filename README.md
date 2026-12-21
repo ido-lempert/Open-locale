@@ -1274,6 +1274,11 @@ An unconfirmed glossary translation save now pauses saving/deleting that term. I
 
 Reports now offers independent Refresh branch reports, Refresh usage and Refresh task report controls. Refresh keeps the selected branch/usage window and sibling figures, prevents duplicate refresh while pending and uses existing section-specific error/retry guidance. Branch filters still affect progress/quality only; usage/tasks cover the project. These are separate current reads, not one database snapshot or automatic polling.
 
+QA and offline pseudo-localization recognize simple printf placeholders,
+including named `%(user)s` and positional `%1$02d` arguments. A literal `%%`
+is not counted as a placeholder. The pseudo score still measures structure,
+not translation quality.
+
 QA checks now offers a branch selector with independent branch-option retry. Checks capture the selected branch and locale, clear stale findings while loading and ignore older responses after a scope change. Project visits reset to main; failed branch discovery leaves main checks available. Scope and empty guidance name the branch. For nonmain findings, open Editor and select that branch manually; no editor focus/deep-link is added.
 
 Projects now offers Refresh projects without leaving the page. It reads only the project list and retains the new-project draft, confirmed receipt and two-factor state. Pending refresh rejects duplicates; failed reads use Retry projects without replaying a create. No automatic polling or draft persistence across navigation is added.
