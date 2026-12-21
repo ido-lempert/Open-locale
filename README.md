@@ -1273,6 +1273,8 @@ Unconfirmed task row update/delete now pauses row changes without an automatic f
 Editor glossary hints match canonically equivalent Unicode spellings, such as
 precomposed and decomposed accents. Combining marks and join controls do not
 create word boundaries. Hints retain the original glossary text and notes.
+The glossary page also finds canonically equivalent text in loaded terms,
+notes and local translations without folding meaningful accent differences.
 
 An unconfirmed glossary translation save now pauses saving/deleting that term. Its local text remains read-only and selectable: copy drafts before Refresh, which replaces translation fields with saved values. Failed reads or reads begun during the save do not clear the pause; a successful later current read does. Unrelated terms and the new-term draft remain separate. This is page-local replay protection, not durable recovery, outcome reconciliation or exactly-once saving.
 

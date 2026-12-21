@@ -145,6 +145,28 @@ try {
     await page.$eval('[aria-label="a.canonical in he"]',el=>el.closest('tr').scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/editor-unicode-glossary-hint.png'});
   }
+  await page.goto(`${WEB}${hintPath}/glossary`,{waitUntil:'networkidle0'});
+  await page.waitForSelector('.glossary-table tbody code');
+  let canonicalNetwork=0;
+  const observeCanonicalSearch=req=>{if(new URL(req.url()).pathname.startsWith(`/api${hintPath}/glossary`))canonicalNetwork++;};
+  page.on('request',observeCanonicalSearch);
+  const setSearch=async query=>{
+    await page.$eval('[name=glossarySearch]',(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},query);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+  };
+  await setSearch('CAFÉ');
+  const canonicalRow=await page.$$eval('.glossary-table tbody code',nodes=>nodes.map(node=>node.textContent));
+  check('glossary search finds canonical accents locally and preserves the original text',
+    canonicalNetwork===0 && canonicalRow.length===1 && canonicalRow[0]===originalTerm &&
+    await page.$eval('[name=glossarySearch]',el=>el.value==='CAFÉ'));
+  if (canonicalRow.length) {
+    await page.$eval('[name=glossarySearch]',el=>el.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/glossary-canonical-accent-search.png'});
+  }
+  await setSearch('cafe');
+  check('glossary search does not erase accents when there is no equivalent match',
+    canonicalNetwork===0 && !await page.$('.glossary-table tbody code'));
+  page.off('request',observeCanonicalSearch);
   console.log(failures?'GLOSSARY BROWSER CHECKS FAILED':'ALL GLOSSARY BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {
