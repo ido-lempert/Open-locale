@@ -15,6 +15,11 @@ describe('QA number tokens', () => {
     expect(numberTokens('١٢٫٥ / ۲۴٫۷۵ / ٠ / ۹ / 200')).toEqual(['0','12.5','200','24.75','9']);
     expect(numberTokens('<span title="١٣">۱<strong>٫</strong>۵</span>')).toEqual(['1.5']);
   });
+  it('matches fullwidth decimal digits, decimal points and minus signs without folding other symbols', () => {
+    expect(numberTokens('値：－１２．５／＋４／１２３４５６７８９０／①／²')).toEqual(['-12.5','1234567890','4']);
+    expect(numberTokens('<span title="８８">１<strong>．</strong>２</span> &#xFF0D;&#xff13;')).toEqual(['-3','1.2']);
+    expect(numberTokens('SKU－１０ ２０－３０')).toEqual(['10','20','30']);
+  });
   it('retains a negative sign and normalizes a typographic minus', () => {
     expect(numberTokens('Delta -12.5 / −١٢٫٥ vs 12.5 plus +2')).toEqual(['-12.5','-12.5','12.5','2']);
   });

@@ -182,6 +182,25 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-html-reference-number.png'});
   }
+  const wideProject = await call('/projects',{name:'QA fullwidth numbers',slug:'qa-fullwidth-numbers',locales:['en','ja']},token);
+  const widePath=`/projects/${wideProject.id}`;
+  await call(`${widePath}/import/en`,{entries:{'width.changed':'Value: -12.5','width.same':'Ratio: 24.75'}},token);
+  await call(`${widePath}/import/ja`,{entries:{'width.changed':'値：－１２．６','width.same':'比率：２４．７５'}},token);
+  const wideReport=await call(`${widePath}/qa`,undefined,token);
+  await route(wideProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]') && document.querySelector('.qa-table')?.textContent.includes('width.changed'));
+  const wideFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 &&
+    rows[0].textContent.includes('width.changed') && rows[0].textContent.includes('Number mismatch') &&
+    rows[0].textContent.includes('en has [-12.5], ja has [-12.6]'));
+  check('QA reports the actual fullwidth numeric change without flagging a width-only difference',wideFinding &&
+    wideReport.issues.length===1 && wideReport.issues[0].locale==='ja' && wideReport.issues[0].detail==='en has [-12.5], ja has [-12.6]');
+  const wideSaved=await call(`${widePath}/export/ja?flat=true`,undefined,token);
+  check('QA leaves the original fullwidth translation data unchanged',wideSaved['width.changed']==='値：－１２．６' && wideSaved['width.same']==='比率：２４．７５');
+  if(wideFinding){
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-fullwidth-number-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

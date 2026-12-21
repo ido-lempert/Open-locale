@@ -77,7 +77,10 @@ export function numberTokens(text: string): string[] {
       const code = digit.charCodeAt(0);
       return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
     })
-    .replace(/\u066b/g, '.');
+    .replace(/\u066b/g, '.')
+    // Fold only the fullwidth characters relevant to decimal numbers, not
+    // other compatibility symbols (such as circled or superscript digits).
+    .replace(/[\uff0b\uff0d\uff0e\uff10-\uff19]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
   // A leading minus belongs to its number. A hyphen or minus attached to
   // a preceding word or number is treated as punctuation (e.g. a date).
   const tokens = literal.match(/(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212]\d+(?:\.\d+)?|\d+(?:\.\d+)?/gu) ?? [];
