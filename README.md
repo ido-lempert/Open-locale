@@ -306,6 +306,8 @@ import locale (or the locale selected by a ZIP entry filename). Case and
 underscore versus dash do not affect that comparison.
 Java `.properties`, ARB, and YAML imports accept one leading UTF-8 BOM. A literal U+FEFF in
 a key or value can be written as `\uFEFF`.
+A YAML quoted value can be followed by a comment separated by a space or tab.
+The comment is not stored, and `#` inside the quotes stays in the translation.
 PO and POT entries do not need blank lines between them. Quoted fragments can
 span several lines or share one line. Each fragment needs a closing quote. PO
 imports and exports preserve the named gettext escapes `\a`, `\b`, `\f`,

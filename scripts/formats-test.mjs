@@ -1538,14 +1538,24 @@ msgstr "Do not replace"` };
   const yamlQuotedRound = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: yamlQuotedOut } });
   const yamlQuotedAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML quoted syntax-like values reimport unchanged', yamlQuotedRound.status === 201 && yamlQuotedRound.json?.unchangedSkipped === 5 && yamlQuotedRound.json?.translationsUpserted === 0 && Object.keys(yamlQuotedAfter).length === 5 && Object.entries(yamlQuotedEntries).every(([name,value]) => yamlQuotedAfter[name] === value));
+  const commentedYaml = {yaml:[String.raw`annotated: "say \"hi\" # literal" # keep in source only`,
+    "alsoAnnotated: 'it''s # another'  # notes", 'emptyAnnotated: "" # no words'].join('\n')};
+  const yamlCommentPreview = await call(`${yamlQuotedBase}/import/en?dryRun=true`,{token:at,method:'POST',body:commentedYaml});
+  const beforeYamlComments = (await call(`${yamlQuotedBase}/export/en?flat=true`,{token:at})).json;
+  const yamlCommentWrite = await call(`${yamlQuotedBase}/import/en`,{token:at,method:'POST',body:commentedYaml});
+  const afterYamlComments = (await call(`${yamlQuotedBase}/export/en?flat=true`,{token:at})).json;
+  check('YAML preview and import accept quoted translator comments and store only literal values',
+    yamlCommentPreview.status===201 && yamlCommentPreview.json.dryRun===true && yamlCommentPreview.json.keysCreated===3 &&
+    beforeYamlComments.annotated===undefined && yamlCommentWrite.status===201 && yamlCommentWrite.json.keysCreated===3 &&
+    afterYamlComments.annotated==='say "hi" # literal' && afterYamlComments.alsoAnnotated==="it's # another" && afterYamlComments.emptyAnnotated==='');
   const yamlPlainSyntax = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'bad: use &name here\nother: use *name here\nthird: use !name here\n' } });
   const yamlPlainAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
-  check('YAML unquoted syntax-like values still rejected without writes', yamlPlainSyntax.status === 400 && JSON.stringify(yamlPlainAfter) === JSON.stringify(yamlQuotedAfter));
+  check('YAML unquoted syntax-like values still rejected without writes', yamlPlainSyntax.status === 400 && JSON.stringify(yamlPlainAfter) === JSON.stringify(afterYamlComments));
 
-  for (const [label, scalar] of [['double', '"one" "two"'], ['single', "'one' 'two'"], ['double-junk', '"one"junk"'], ['single-junk', "'one'junk'"]]) {
+  for (const [label, scalar] of [['double', '"one" "two"'], ['single', "'one' 'two'"], ['double-junk', '"one"junk"'], ['single-junk', "'one'junk'"], ['unseparated-comment', '"one"# note']]) {
     const malformedYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `valid: safe\nmalformed: ${scalar}\n` } });
     const malformedYamlAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
-    check(`YAML malformed ${label} quotes reject whole import without writes`, malformedYaml.status === 400 && JSON.stringify(malformedYamlAfter) === JSON.stringify(yamlQuotedAfter));
+    check(`YAML malformed ${label} quotes reject whole import without writes`, malformedYaml.status === 400 && JSON.stringify(malformedYamlAfter) === JSON.stringify(afterYamlComments));
   }
 
   const spacedYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: `spaced:   "  padded  "\n"apostrophe":   'it''s'\nplain:   text\n` } });

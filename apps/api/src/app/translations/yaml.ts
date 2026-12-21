@@ -57,6 +57,20 @@ export function toYaml(rows: [string, string][], localeRoot?: string): string {
   return `# open-locale export\n${rootLine}${lines.join('\n')}\n`;
 }
 
+// Locate the end of the token without treating a literal quote or hash as
+// syntax. Callers still validate the token's escapes with unquote.
+function closingQuote(text: string): number {
+  const quote = text[0];
+  for (let i = 1; i < text.length; i++) {
+    if (quote === '"' && text[i] === '\\') { i++; continue; }
+    if (text[i] === quote) {
+      if (quote === "'" && text[i + 1] === "'") { i++; continue; }
+      return i;
+    }
+  }
+  return -1;
+}
+
 function unquote(text: string): string | null {
   if (text.startsWith("'")) {
     if (text.length < 2 || !text.endsWith("'")) return null;
@@ -131,15 +145,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     let keyText = '';
     let rest = '';
     if (content.startsWith('"') || content.startsWith("'")) {
-      const q = content[0];
-      let end = -1;
-      for (let i = 1; i < content.length; i++) {
-        if (q === '"' && content[i] === '\\') { i++; continue; }
-        if (content[i] === q) {
-          if (q === "'" && content[i + 1] === "'") { i++; continue; }
-          end = i; break;
-        }
-      }
+      const end = closingQuote(content);
       if (end === -1 || content[end + 1] !== ':') { rejected++; continue; }
       keyText = content.slice(0, end + 1);
       rest = content.slice(end + 2);
@@ -183,7 +189,11 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     }
     let value: string | null;
     if (rest.startsWith('"') || rest.startsWith("'")) {
-      value = unquote(rest);
+      const end = closingQuote(rest);
+      // A comment may follow the closing quote only after separation space.
+      // Do not accept extra scalar tokens or trim inside the quotes.
+      if (end < 0 || !/^(?:[ \t]+(?:#[\s\S]*)?)?$/.test(rest.slice(end + 1))) { rejected++; continue; }
+      value = unquote(rest.slice(0, end + 1));
       if (value === null) { rejected++; continue; }
     } else {
       // Plain scalar comments are not value syntax. No scalar typing.

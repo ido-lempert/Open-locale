@@ -35,6 +35,17 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('a: use &name here\nb: use *name here\nc: use !name here\n').rejected).toBe(3);
   });
 
+  it('accepts separated trailing comments after complete quoted values', () => {
+    const text = [String.raw`a: "say \"hi\" # literal"  # note " ignored`,
+      "b: 'it''s # literal'\t# note ' ignored", 'c: "  padded  "  ', 'd: "" # empty'].join('\n');
+    expect(parseYaml(text)).toEqual({rows:[['a','say "hi" # literal'],['b',"it's # literal"],['c','  padded  '],['d','']],rejected:0});
+  });
+  it('still rejects non-comment suffixes following a quoted value', () => {
+    for (const scalar of ['"x"#no separator', "'x' suffix # note", '"x" "second token" # note', '"unfinished # note']) {
+      expect(parseYaml(`a: ${scalar}\n`)).toEqual({rows:[],rejected:1});
+    }
+  });
+
   it('rejects unescaped interior quotes in quoted scalars', () => {
     for (const scalar of ['"one" "two"', "'one' 'two'", '"one"junk"', "'one'junk'"]) {
       expect(parseYaml(`a: ${scalar}\n`)).toEqual({ rows: [], rejected: 1 });
