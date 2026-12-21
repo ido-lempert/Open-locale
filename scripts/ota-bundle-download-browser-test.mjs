@@ -73,8 +73,9 @@ try {
   // A separate publication keeps the existing flat download assertions intact.
   const pluralProject = await call('/projects', {name:'Plural bundle fixture',slug:'plural-bundle-fixture',locales:['en','he']}, token);
   const pluralBase = `/projects/${pluralProject.id}`;
+  const publishedPluralText = '{count} items at Cafe\u0301';
   const pluralKey = await call(`${pluralBase}/keys`, {name:'cart.items',isPlural:true}, token);
-  await call(`${pluralBase}/keys/${pluralKey.id}/translations`, {locale:'en',value:'Items',pluralForms:{one:'',other:'{count} items'}}, token, 'PUT');
+  await call(`${pluralBase}/keys/${pluralKey.id}/translations`, {locale:'en',value:'Items',pluralForms:{one:'',other:publishedPluralText}}, token, 'PUT');
   const pluralPub = await call(`${pluralBase}/ota/publish`, {}, token);
   const pluralPath = `${pluralBase}/ota/1/en?branch=main&publicationId=${pluralPub.id}`;
   await page.goto(`${WEB}${pluralPath}`, {waitUntil:'networkidle0'});
@@ -96,7 +97,7 @@ try {
     await page.click('[name=downloadBundle]');
     const pluralFile = await readDownload();
     check('opt-in download retains the complete locale forms and pinned identity', pluralFile.publicationId === pluralPub.id &&
-      pluralFile.bundle.translations['cart.items'] === 'Items' && pluralFile.bundle.pluralForms['cart.items'].one === '' && pluralFile.bundle.pluralForms['cart.items'].other === '{count} items');
+      pluralFile.bundle.translations['cart.items'] === 'Items' && pluralFile.bundle.pluralForms['cart.items'].one === '' && pluralFile.bundle.pluralForms['cart.items'].other === publishedPluralText);
     rmSync(file);
     const readsBeforeLocalSearch = reads;
     await page.type('[name=bundleSearch]', '{COUNT}');
@@ -105,6 +106,23 @@ try {
       await page.$eval('[name=bundlePluralForms]', e => e.textContent.includes('{count} items')));
     await page.$eval('[name=bundleSearch]', e => e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/ota-search-published-form-mobile.png'});
+    const setSearch=async query=>{
+      await page.$eval('[name=bundleSearch]', (e,q)=>{e.value=q;e.dispatchEvent(new Event('input',{bubbles:true}));},query);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    };
+    await setSearch('CAFÉ');
+    const matches=await page.$('[name=bundlePluralForms]');
+    check('canonical plural search finds the unchanged published spelling locally', !!matches &&
+      await page.$eval('[name=bundlePluralForms] dd:last-child', (e, original)=>e.textContent===original,publishedPluralText) &&
+      await page.$eval('[name=bundleSearch]',e=>e.value==='CAFÉ') && reads===readsBeforeLocalSearch && writes===0);
+    if(matches){
+      await page.setViewport({width:1280,height:900});
+      await page.$eval('[name=bundleSearch]',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:'/downloads/ota-canonical-plural-search.png'});
+    }
+    await setSearch('cafe');
+    check('canonical plural search does not erase accents', !await page.$('[name=bundlePluralForms]') && reads===readsBeforeLocalSearch);
+    await setSearch('{COUNT}');
     await page.click('[name=includeBundlePluralForms]');
     await page.waitForFunction(() => document.querySelector('[name=bundleMatches]')?.textContent.includes('0 of 1'));
     check('turning off forms keeps the query but no longer matches plural text',

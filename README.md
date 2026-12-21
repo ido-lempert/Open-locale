@@ -2931,6 +2931,9 @@ See [review0753](docs/reviews/0753-settings-locale-browser-harness.md).
 Retained OTA value search skips nonstring value text without coercion, while
 valid key matching, exact empty filtering and raw full-bundle download stay intact.
 See [review0754](docs/reviews/0754-ota-search-metadata.md).
+Search finds equivalent Unicode spellings in published keys, flat values and
+loaded plural forms. It keeps differences in accents and does not rewrite the
+query, displayed text or downloaded bundle.
 
 Member-settings refresh, discard, email-discard and pending-draft browser checks
 fail closed on incomplete startup cleanup. Run

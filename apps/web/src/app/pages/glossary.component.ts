@@ -3,9 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ApiService, GlossaryTermItem, Project } from '../api.service';
-
-// Compare canonical forms without changing the search field or loaded rows.
-const glossarySearchText = (value: string) => value.normalize('NFC').toLowerCase().normalize('NFC');
+import { canonicalSearchText } from '../canonical-search-text';
 
 @Component({
   selector: 'ol-glossary',
@@ -175,13 +173,13 @@ export class GlossaryComponent implements OnInit, OnDestroy {
   attention=signal<'all'|'save'|'delete'>('all');
   setAttention(value:string){if(!this.destroyed&&['all','save','delete'].includes(value))this.attention.set(value as 'all'|'save'|'delete');}
   visibleTerms = computed(() => {
-    const query = glossarySearchText(this.query());
+    const query = canonicalSearchText(this.query());
     const attention = this.attention();
     if (!query && attention === 'all') return this.terms();
     const flaggedIds = attention === 'all' ? null : attention === 'save' ? this.unknownSaveIds() : this.unknownDeleteIds();
     return this.terms().filter(t => (!flaggedIds || flaggedIds.includes(t.id)) && (!query ||
       [t.term, t.notes ?? '', ...Object.values(t.translations)]
-        .some(value => typeof value === 'string' && glossarySearchText(value).includes(query))));
+        .some(value => typeof value === 'string' && canonicalSearchText(value).includes(query))));
   });
   search(query:string) {if(!this.destroyed)this.query.set(query.slice(0,200));}
   locales = signal<string[]>([]);

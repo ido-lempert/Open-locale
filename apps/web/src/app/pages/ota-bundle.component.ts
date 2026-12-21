@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { combineLatest, Subscription } from 'rxjs';
 import { ApiService, OtaBundle } from '../api.service';
+import { canonicalSearchText } from '../canonical-search-text';
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
@@ -33,7 +34,7 @@ import { ApiService, OtaBundle } from '../api.service';
      <p class="muted" name="bundleValueScope">Empty means exactly an empty string in this retained locale. Whitespace is non-empty. Nonstring values are not classified as empty or non-empty; all values and the raw download retain them. This filter does not find missing keys, run QA, read live editor values or confirm client delivery.</p>
      <label>Find in published keys or values <input type="search" name="bundleSearch" maxlength="200" [ngModel]="query()" (ngModelChange)="search($event)" /></label>
      <button type="button" name="clearBundleSearch" [disabled]="!query()" (click)="search('')">Clear search</button>
-     <p class="muted" role="status" name="bundleMatches">{{filteredRows().length}} of {{rows().length}} values match. Search is a literal, case-insensitive substring {{searchesPluralForms()?'in published keys, flat values, and loaded plural forms':'in published keys and flat values'}} for this locale only and combines with the value filter.</p>
+     <p class="muted" role="status" name="bundleMatches">{{filteredRows().length}} of {{rows().length}} values match. Search matches equivalent Unicode spellings and ignores case, but keeps accent differences. It searches {{searchesPluralForms()?'published keys, flat values, and loaded plural forms':'published keys and flat values'}} for this locale only and combines with the value filter.</p>
      <nav class="bundle-pages" aria-label="Bundle pages"><button type="button" name="previousBundlePage" [disabled]="page()===0" (click)="changePage(-1)">Previous</button><span>{{page()+1}} / {{pageCount()}}</span><button type="button" name="nextBundlePage" [disabled]="page()+1>=pageCount()" (click)="changePage(1)">Next</button></nav>
      <ul class="bundle-list" aria-live="polite">
        @for(row of visibleRows();track row[0]){
@@ -58,13 +59,13 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  query=signal('');valueFilter=signal<''|'empty'|'nonempty'>('');downloadNotice=signal('');
  searchesPluralForms=computed(()=>this.includePluralForms() && !!this.bundle()?.pluralForms);
  filteredRows=computed(()=>{
-   const query=this.query().toLowerCase(),filter=this.valueFilter(),forms=this.searchesPluralForms()?this.bundle()?.pluralForms:null;
+   const query=canonicalSearchText(this.query()),filter=this.valueFilter(),forms=this.searchesPluralForms()?this.bundle()?.pluralForms:null;
    if(!query&&!filter)return this.rows();
    return this.rows().filter(([key,value])=>{
      const matchesFilter=!filter||(filter==='empty'?value==='':typeof value==='string'&&value!=='');
      if(!matchesFilter)return false;
-     if(!query||key.toLowerCase().includes(query)||(typeof value==='string'&&value.toLowerCase().includes(query)))return true;
-     return !!forms&&Object.prototype.hasOwnProperty.call(forms,key)&&Object.values(forms[key]).some(text=>text.toLowerCase().includes(query));
+     if(!query||canonicalSearchText(key).includes(query)||(typeof value==='string'&&canonicalSearchText(value).includes(query)))return true;
+     return !!forms&&Object.prototype.hasOwnProperty.call(forms,key)&&Object.values(forms[key]).some(text=>canonicalSearchText(text).includes(query));
    });
  });
  setValueFilter(value:string){if(this.destroyed||!['','empty','nonempty'].includes(value))return;this.valueFilter.set(value as ''|'empty'|'nonempty');this.page.set(0);}
