@@ -82,6 +82,14 @@ describe('glossary driver (offline)', () => {
     expect(driver.score!('Name %s / count %d / amount %f','Count %d / name %s')).toBe(80);
   });
 
+  it('scores crossed inline tags lower only with a balanced source and matching tag tokens', () => {
+    const complete = '<b><em>Read</em></b><br>';
+    expect(driver.score!(complete, '<b><em>Lire</b></em><br>')).toBe(80);
+    expect(driver.score!(complete, '<em><b>Lire</b></em><br>')).toBe(100);
+    expect(driver.score!(complete, '<b><em>Lire</em><br>')).toBe(80);
+    expect(driver.score!('<b><em>Read</b></em>', '<b><em>Lire</b></em>')).toBe(100);
+  });
+
   it('matches canonically equivalent spelling without converting compatibility characters or target text', async () => {
     const configured = {glossary:{he:{'Café':'  re\u0301ponse  ', 'file':'distinct'}}};
     expect(await driver.translate([' CAFE\u0301 ', 'ﬁle'], 'en', 'he', configured)).toEqual(['  re\u0301ponse  ', 'ﬁle']);

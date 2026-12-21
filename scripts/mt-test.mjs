@@ -366,9 +366,11 @@ try {
   const orderedFixtures = [
     ['glossary.printf.order','Name %s / count %d','Count %d / name %s',80],
     ['glossary.printf.numbered','Name %1$s / count %2$d','Count %2$d / name %1$s',100],
+    ['glossary.html.crossed','<b><em>Read this</em></b>','<b><em>Lire ceci</b></em>',80],
+    ['glossary.html.reordered','<b><em>Read more</em></b>','<em><b>Lire la suite</b></em>',100],
   ];
   const orderingProvider = await call(`/projects/${pid}/mt/providers`,{jwt,method:'POST',body:{
-    name:'Offline printf ordering',type:'glossary',config:{glossary:{he:Object.fromEntries(orderedFixtures.map(([,source,target])=>[source,target]))}},
+    name:'Offline markup and printf ordering',type:'glossary',config:{glossary:{he:Object.fromEntries(orderedFixtures.map(([,source,target])=>[source,target]))}},
   }});
   const orderingIds = [];
   for (const [name,value] of orderedFixtures) {
@@ -379,9 +381,11 @@ try {
   const orderingRun = await call(`/projects/${pid}/mt/pretranslate`,{jwt,method:'POST',body:{providerId:orderingProvider.json.id,locale:'he',keyIds:orderingIds}});
   const orderingRows = await Promise.all(orderingIds.map(fetchHe));
   check('offline glossary scores swapped unnumbered printf arguments lower without changing translations',
-    orderingRun.status===201 && orderingRun.json.scored===2 && orderingRun.json.scoreMin===80 &&
-    orderingRun.json.scoreMax===100 && orderingRun.json.scoreAvg===90 &&
-    orderingRows.every((row,i)=>row?.value===orderedFixtures[i][2]&&row.mtScore===orderedFixtures[i][3]&&row.status==='UNVERIFIED'));
+    orderingRun.status===201 && orderingRun.json.scored===4 && orderingRun.json.scoreMin===80 && orderingRun.json.scoreMax===100 &&
+    orderingRows.slice(0,2).every((row,i)=>row?.value===orderedFixtures[i][2]&&row.mtScore===orderedFixtures[i][3]&&row.status==='UNVERIFIED'));
+  check('offline glossary scores crossed inline tags lower while keeping balanced reordering and exact text',
+    orderingRun.status===201 && orderingRun.json.scoreAvg===90 && orderingRows.slice(2).every((row,i)=>
+      row?.value===orderedFixtures[i+2][2]&&row.mtScore===orderedFixtures[i+2][3]&&row.status==='UNVERIFIED'));
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

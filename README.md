@@ -1282,7 +1282,8 @@ including named `%(user)s` and positional `%1$02d` arguments. A literal `%%`
 is not counted as a placeholder. QA flags when unnumbered arguments change
 order, without requiring a fixed order for named or numbered arguments. The
 offline structural score also deducts 20 points for reordering the same
-unnumbered arguments. The score does not measure translation quality.
+unnumbered arguments or crossing the same inline tags. The score does not
+measure translation quality.
 
 QA compares numbers in translation text without counting digits in tag
 attributes, comments, or recognized placeholders. Arabic-Indic and Persian

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BranchesService } from '../branches/branches.service';
 import { ProjectsService } from '../projects/projects.service';
-import { HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE } from '../markup-tokens.cjs';
+import { HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE, hasBalancedInlineTags, isPairedInlineTag } from '../markup-tokens.cjs';
 import { PRINTF_TOKEN_SOURCE, unnumberedPrintfArguments } from '../printf-tokens.cjs';
 
 export interface QaIssue {
@@ -32,23 +32,17 @@ function sameTokens(a: string[], b: string[]) {
 
 // Check nesting only for common inline tags with explicit closing tags. This
 // is a translation quality check, not a parser for all HTML or optional ends.
-const PAIRED_INLINE_TAGS = new Set(['a', 'b', 'code', 'em', 'i', 'mark', 's', 'small', 'span', 'strong', 'sub', 'sup', 'u']);
 const HTML_TOKEN = new RegExp(String.raw`${HTML_COMMENT_SOURCE}|<(\/?)([a-z][a-z0-9]*)(?=[ \t\r\n/>])(${HTML_TAG_TAIL_SOURCE})>`, 'gi');
 
 function htmlTagInfo(text: string) {
   const tags: string[] = [];
-  const open: string[] = [];
-  let balanced = true;
-  for (const [, close, rawName, tail] of text.matchAll(HTML_TOKEN)) {
+  const markup: string[] = [];
+  for (const [token, close, rawName] of text.matchAll(HTML_TOKEN)) {
     if (!rawName) continue; // Comment.
-    const name = rawName.toLowerCase();
-    tags.push(close + name);
-    if (!PAIRED_INLINE_TAGS.has(name)) continue;
-    if (close) {
-      if (open.pop() !== name) balanced = false;
-    } else if (!tail.endsWith('/')) open.push(name);
+    tags.push(close + rawName.toLowerCase());
+    markup.push(token);
   }
-  return { tags: tags.sort(), balanced: balanced && open.length === 0 };
+  return { tags: tags.sort(), balanced: hasBalancedInlineTags(markup) };
 }
 
 export function htmlTags(text: string): string[] {
@@ -60,7 +54,7 @@ export function htmlTags(text: string): string[] {
 // other element boundaries separate numbers rather than joining them.
 export function numberTokens(text: string): string[] {
   const literal = text.replace(HTML_TOKEN, (_token, _close, name?: string) =>
-    !name || PAIRED_INLINE_TAGS.has(name.toLowerCase()) ? '' : ' ')
+    !name || isPairedInlineTag(name.toLowerCase()) ? '' : ' ')
     .replace(SIMPLE_BRACE_TOKEN, ' ')
     .replace(PRINTF_TOKEN, ' ')
     // Normalize Arabic-Indic digits, Persian digits and their decimal mark

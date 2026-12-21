@@ -5,7 +5,7 @@
 // and glossary. The unregistered DeepL adapter contract has no runtime client
 // or credentials and cannot be selected by a project.
 
-import { HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE } from '../markup-tokens.cjs';
+import { HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE, hasBalancedInlineTags } from '../markup-tokens.cjs';
 import { PRINTF_TOKEN_SOURCE, unnumberedPrintfArguments } from '../printf-tokens.cjs';
 
 export interface MtDriver {
@@ -49,7 +49,8 @@ function pseudoOne(text: string, targetLocale: string): string {
 // Structural preservation score: protected placeholders and tags must appear in
 // the output exactly as often as in the source. 100 minus 20 per mismatching
 // token, floored at 0. A reordered unnumbered argument sequence costs one
-// additional step. Literal percent pairs and comments are preserved but not scored.
+// additional step, as do crossed inline tags with an unchanged tag set.
+// Literal percent pairs and comments are preserved but not scored.
 function preservedTokens(text: string): string[] {
   return (text.match(PRESERVE) ?? []).filter(token => token !== '%%' && !token.startsWith('<!--'));
 }
@@ -63,13 +64,20 @@ function pseudoScore(source: string, translated: string): number {
   const reordered = originalOrder.length === resultOrder.length &&
     originalOrder.some((token, i) => token !== resultOrder[i]) &&
     JSON.stringify(originalOrder.sort()) === JSON.stringify(resultOrder.sort());
+  const originalMarkup = want.filter(token => token.startsWith('<'));
+  const translatedMarkup = got.filter(token => token.startsWith('<'));
+  // Keep the tag-count penalty for missing or changed tags. Only add a
+  // nesting penalty when the same raw tags are present on both sides.
+  const crossed = originalMarkup.length === translatedMarkup.length &&
+    hasBalancedInlineTags(originalMarkup) && !hasBalancedInlineTags(translatedMarkup) &&
+    JSON.stringify(originalMarkup.sort()) === JSON.stringify(translatedMarkup.sort());
   const missing = want.filter((t) => {
     const i = got.indexOf(t);
     if (i === -1) return true;
     got.splice(i, 1);
     return false;
   });
-  return Math.max(0, 100 - 20 * (missing.length + got.length + Number(reordered)));
+  return Math.max(0, 100 - 20 * (missing.length + got.length + Number(reordered) + Number(crossed)));
 }
 
 const pseudoDriver: MtDriver = {

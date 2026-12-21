@@ -2,3 +2,22 @@
 // attribute may contain > without ending the tag. These are not validators.
 exports.HTML_COMMENT_SOURCE = String.raw`<!--[\s\S]*?(?:-->|$)`;
 exports.HTML_TAG_TAIL_SOURCE = String.raw`(?:[^<>"']|"(?:[^"<]|<(?![A-Za-z!/?]))*"|'(?:[^'<]|<(?![A-Za-z!/?]))*')*`;
+
+// Check only common inline tags with explicit closing forms. Callers supply
+// complete tokens they have already scanned, not arbitrary markup.
+const PAIRED_INLINE_TAGS = new Set(['a', 'b', 'code', 'em', 'i', 'mark', 's', 'small', 'span', 'strong', 'sub', 'sup', 'u']);
+const INLINE_TOKEN_HEAD = /^<(\/?)([A-Za-z][A-Za-z0-9]*)(?=[ \t\r\n/>])/;
+exports.isPairedInlineTag = name => PAIRED_INLINE_TAGS.has(name);
+exports.hasBalancedInlineTags = tokens => {
+  const open = [];
+  for (const token of tokens) {
+    const head = INLINE_TOKEN_HEAD.exec(token);
+    if (!head) continue;
+    const name = head[2].toLowerCase();
+    if (!PAIRED_INLINE_TAGS.has(name)) continue;
+    if (head[1]) {
+      if (open.pop() !== name) return false;
+    } else if (!token.endsWith('/>')) open.push(name);
+  }
+  return open.length === 0;
+};
