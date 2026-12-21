@@ -212,6 +212,15 @@ try {
   check('QA flags changed negative sign without confusing equivalent minus glyphs or range punctuation',
     signFindings.length===1 && signFindings[0].key==='sign.flipped' && signFindings[0].locale==='ar' &&
     signFindings[0].detail==='en has [-4], ar has [4]');
+  for (const [locale,entries] of [
+    ['en',{'qa.printf.order':'Name %s, count %d', 'qa.printf.numbered':'Name %1$s, count %2$d', 'qa.printf.escape':'Literal %%d, name %s, count %d'}],
+    ['he',{'qa.printf.order':'Count %d, name %s', 'qa.printf.numbered':'Count %2$d, name %1$s', 'qa.printf.escape':'Name %s, count %d, literal %%s'}],
+    ['de',{'qa.printf.order':'Name %s, Anzahl %d', 'qa.printf.numbered':'Anzahl %2$d, Name %1$s', 'qa.printf.escape':'Name %s, Anzahl %d, literal %%s'}],
+  ]) await call(`${P}/import/${locale}`,{token:at,method:'POST',body:{entries}});
+  const orderFindings = (await call(`${P}/qa`,{token:at})).json?.issues?.filter(issue=>issue.key.startsWith('qa.printf.')&&issue.type==='placeholder_mismatch')??[];
+  check('QA catches reordered unnumbered printf arguments while allowing numbered reordering and escaped text',
+    orderFindings.length===1 && orderFindings[0].locale==='he' && orderFindings[0].key==='qa.printf.order' &&
+    orderFindings[0].detail.includes('Keep their original order'));
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

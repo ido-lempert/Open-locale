@@ -154,6 +154,20 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-negative-number-finding.png'});
   }
+  await call(`${digitPath}/import/en`,{entries:{'printf.swapped':'Name %s, count %d','printf.numbered':'Name %1$s, count %2$d'}},token);
+  await call(`${digitPath}/import/ar`,{entries:{'sign.flipped':'الحرارة −٤','printf.swapped':'Count %d, name %s',
+    'printf.numbered':'Count %2$d, name %1$s'}},token);
+  await page.click('[name=refreshQa]');
+  await page.waitForFunction(()=>document.querySelector('.qa-table')?.textContent.includes('printf.swapped'));
+  const orderFinding = await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 &&
+    rows[0].textContent.includes('printf.swapped') && rows[0].textContent.includes('Placeholder mismatch') &&
+    rows[0].textContent.includes('Keep their original order'));
+  check('QA shows unsafe unnumbered placeholder reordering and does not flag the numbered form',orderFinding);
+  if (orderFinding) {
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-printf-argument-order.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

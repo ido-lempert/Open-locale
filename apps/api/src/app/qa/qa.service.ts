@@ -15,11 +15,18 @@ export interface QaIssue {
 // Placeholder families: ICU/simple {var} tokens and the shared printf subset.
 const PRINTF_TOKEN = new RegExp(PRINTF_TOKEN_SOURCE, 'g');
 const SIMPLE_BRACE_TOKEN = /\{[^{}]+\}/g;
-export function placeholders(text: string): string[] {
+export function placeholderInfo(text: string) {
   const braces = text.match(SIMPLE_BRACE_TOKEN) ?? [];
   // Consume literal percent pairs before looking for argument tokens.
   const printf = (text.match(PRINTF_TOKEN) ?? []).filter(token => token !== '%%');
-  return [...braces, ...printf].sort();
+  // Without a name or argument number, the formatter consumes values in
+  // this order. Numbered, named and brace arguments stay order-independent.
+  const unnumbered = printf.filter(token => /^%\d*[sdif]$/.test(token));
+  return { all: [...braces, ...printf].sort(), unnumbered };
+}
+
+function sameTokens(a: string[], b: string[]) {
+  return a.length === b.length && a.every((token, i) => token === b[i]);
 }
 
 // Check nesting only for common inline tags with explicit closing tags. This
@@ -142,12 +149,17 @@ export class QaService {
     key: { id: string; name: string; maxLength: number | null },
     base: string, target: string, source: string, value: string, prefix: string,
   ) {
-    const srcPh = placeholders(source);
-    const tgtPh = placeholders(value);
-    if (srcPh.length !== tgtPh.length || srcPh.some((token, i) => token !== tgtPh[i])) {
+    const srcPh = placeholderInfo(source);
+    const tgtPh = placeholderInfo(value);
+    if (!sameTokens(srcPh.all, tgtPh.all)) {
       issues.push({
         keyId: key.id, key: key.name, locale: target, type: 'placeholder_mismatch',
-        detail: `${prefix}${base} has [${srcPh.join(', ') || 'none'}], ${target} has [${tgtPh.join(', ') || 'none'}]`,
+        detail: `${prefix}${base} has [${srcPh.all.join(', ') || 'none'}], ${target} has [${tgtPh.all.join(', ') || 'none'}]`,
+      });
+    } else if (!sameTokens(srcPh.unnumbered, tgtPh.unnumbered)) {
+      issues.push({
+        keyId: key.id, key: key.name, locale: target, type: 'placeholder_mismatch',
+        detail: `${prefix}${target} has reordered unnumbered printf placeholders. Keep their original order: ${srcPh.unnumbered.join(', ')}.`,
       });
     }
     if (key.maxLength != null && value.length > key.maxLength) {
