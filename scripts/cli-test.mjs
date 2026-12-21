@@ -65,6 +65,13 @@ try {
   const viaApi = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
   check('pushed values visible via API export', viaApi.json?.['app.title'] === 'כותרת');
 
+  writeFileSync(join(workDir, 'he-duplicates.json'), String.raw`{"app":{"title":"wrong","titl\u0065":"also wrong"},"newKey":"no"}`);
+  const duplicates = cli(['push', 'he-duplicates.json', '--locale', 'he'], workDir);
+  const afterDuplicates = await call(`/projects/${proj.json.id}/export/he?flat=true`, {jwt});
+  check('CLI rejects ambiguous JSON without changing the saved locale', duplicates.status === 1 &&
+    /duplicate object names/.test(duplicates.out) && afterDuplicates.json?.['app.title'] === 'כותרת' &&
+    afterDuplicates.json?.newKey === undefined);
+
   // Source-only XLIFF units must not erase a saved translation or look like failures.
   const xlfDoc = body => `<xliff version="1.2"><file><body>${body}</body></file></xliff>`;
   const sourceOnly = id => `<trans-unit id="${id}"><source>Only source</source></trans-unit>`;

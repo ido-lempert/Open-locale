@@ -425,6 +425,8 @@ Single-file uploads must be valid UTF-8. iOS `.strings` and XML `.stringsdict`,
 XLIFF `.xlf`/`.xliff`, RESX `.resx`, and Android XML `.xml` can also use
 BOM-marked UTF-16 in either byte order. The CLI rejects malformed bytes before preview or import rather than
 replacing characters.
+For single-file JSON, duplicate names in the same object are rejected locally
+before preview or upload, even when the two names use different escape spellings.
 
 ## Tests
 

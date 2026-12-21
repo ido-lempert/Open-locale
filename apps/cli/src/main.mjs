@@ -20,6 +20,7 @@
 import { readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
+import { hasDuplicateJsonNames } from './json-object-names.mjs';
 
 const fail = (msg, code = 1) => { console.error(`error: ${msg}`); process.exit(code); };
 const branchQuery = () => { const b = opt('branch'); return b ? `?branch=${encodeURIComponent(b)}` : ''; };
@@ -242,11 +243,15 @@ async function push() {
   let body;
   if (ext === 'json') {
     // JSON.parse diagnostics can quote the file contents. Don't put translations in CI logs.
+    const source = text.replace(/^\uFEFF/, '');
     let entries;
-    try { entries = JSON.parse(text.replace(/^\uFEFF/, '')); }
+    try { entries = JSON.parse(source); }
     catch { fail('translation file is not valid JSON; fix its syntax and try again'); }
     if (entries === null || typeof entries !== 'object' || Array.isArray(entries)) {
       fail('translation JSON must have an object at the top level');
+    }
+    if (hasDuplicateJsonNames(source)) {
+      fail('translation JSON has duplicate object names; keep only one copy of each name in the same object');
     }
     body = { entries };
   } else {

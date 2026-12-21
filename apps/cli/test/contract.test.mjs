@@ -372,6 +372,24 @@ test('push rejects non-object JSON roots locally but passes nested objects to th
   assert.deepEqual(JSON.parse(requests[0].body), { entries: { heading: { title: 'Welcome' } } });
 });
 
+test('JSON push rejects duplicate decoded names before preview or import', async (t) => {
+  const { run, write, requests } = await fixture(t, () => json({
+    status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 2, keysCreated: 2, unchangedSkipped: 0, failed: 0,
+  }, 201));
+  await write('locale.json', '\uFEFF'+String.raw`{"group":{"synthetic-private-key":"synthetic-private-value","synthetic-private-ke\u0079":"different"}}`);
+  for (const flags of [[], ['--dry-run']]) {
+    const result = await run(['push', 'locale.json', '--locale', 'en', ...flags]);
+    assertFailure(result, /^error: translation JSON has duplicate object names/);
+    assert.doesNotMatch(result.stderr, /synthetic-private-(key|value)/);
+  }
+  assert.deepEqual(requests, []);
+  const entries = { a: { title: 'literal {"title":"value"}' }, b: { title: 'separate scope' } };
+  await write('locale.json', JSON.stringify(entries));
+  assert.equal((await run(['push', 'locale.json', '--locale', 'en'])).code, 0);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(JSON.parse(requests[0].body), { entries });
+});
+
 test('push rejects malformed UTF-8 locally without encoding replacement characters', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
     status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
