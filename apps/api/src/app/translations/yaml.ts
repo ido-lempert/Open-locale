@@ -114,7 +114,10 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   const rootKeys = new Set<string>();
   let rootIndent: number | null = null;
   const stack: { indent: number; prefix: string; children: number; childIndent: number | null; keys: Set<string> }[] = [];
-  for (const rawLine of text.split('\n')) {
+  // A file marker is not part of the first YAML line's indentation.
+  const input = text.replace(/^\uFEFF/, '');
+  if (input.startsWith('\uFEFF')) return { rows, rejected: 1 };
+  for (const rawLine of input.split('\n')) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     if (/^(---|\.\.\.)(?:\s|$)/.test(line.trimStart())) { rejected++; continue; }

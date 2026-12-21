@@ -101,16 +101,17 @@ export function parseArb(text: string, expectedLocale?: string): {
   rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number;
   duplicateTopLevelNames?: true; localeError?: 'invalid' | 'mismatch';
 } {
+  const json = text.replace(/^\uFEFF/, '');
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(json);
   } catch {
     return { rows: [], plurals: [], rejected: 1 };
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return { rows: [], plurals: [], rejected: 1 };
   }
-  if (hasDuplicateTopLevelNames(text)) return { rows: [], plurals: [], rejected: 1, duplicateTopLevelNames: true };
+  if (hasDuplicateTopLevelNames(json)) return { rows: [], plurals: [], rejected: 1, duplicateTopLevelNames: true };
   const entries = parsed as Record<string, unknown>;
   if (Object.prototype.hasOwnProperty.call(entries, '@@locale')) {
     const declared = entries['@@locale'];

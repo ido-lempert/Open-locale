@@ -1,6 +1,11 @@
 import { parseYaml, toYaml } from './yaml';
 
 describe('YAML interchange (Rails-style subset)', () => {
+  it('does not count the initial file BOM as indentation or strip a marker inside quoted text', () => {
+    const text='\uFEFFfirst: "left\uFEFFright"\nsecond: another\n';
+    expect(parseYaml(text)).toEqual({rows:[['first','left\uFEFFright'],['second','another']],rejected:0});
+    expect(parseYaml('\uFEFF'+text)).toEqual({rows:[],rejected:1});
+  });
   it('exports nested maps with quoted keys and values', () => {
     const out = toYaml([['app.title', 'My "App"'], ['app.subtitle', 'hi']]);
     expect(out).toContain('"app":');

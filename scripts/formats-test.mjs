@@ -2189,6 +2189,16 @@ msgstr "Do not replace"` };
       headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`}, body:buildFixtureZip(entries)});
     return {status:response.status, json:await response.json()};
   };
+  for (const [format,ext,text] of [
+    ['arb','arb','\uFEFF{"@@locale":"he","first.bom":"left\uFEFFright","second.bom":"saved"}'],
+    ['yaml','yaml','\uFEFFfirst.bom: "left\uFEFFright"\nsecond.bom: saved\n'],
+  ]) {
+    const zip=await importEncodingZip(format,[{name:`he.${ext}`,data:Buffer.from(text.replaceAll('.bom',`.bom.${format}`))}]);
+    const values=(await call(`${encodingBase}/export/he?flat=true`,{token:at})).json;
+    check(`${format.toUpperCase()} ZIP accepts one UTF-8 BOM and preserves a literal marker inside the value`,
+      zip.status===201 && zip.json.imported?.some(row=>row.locale==='he'&&row.translationsUpserted===2) &&
+      values[`first.bom.${format}`]==='left\uFEFFright' && values[`second.bom.${format}`]==='saved');
+  }
   const arbLocaleZip = await importEncodingZip('arb',[
     {name:'en.arb',data:Buffer.from(JSON.stringify({'@@locale':'he','arb.zip.wrong':'Do not save'}))},
     {name:'he.arb',data:Buffer.from(JSON.stringify({'@@locale':'HE','arb.zip.right':'Saved'}))},

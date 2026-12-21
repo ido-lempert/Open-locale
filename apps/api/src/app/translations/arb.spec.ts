@@ -1,6 +1,13 @@
 import { parseArb, toArb } from './arb';
 
 describe('Flutter ARB interchange', () => {
+  it('consumes an initial BOM without weakening key, locale, or string checks', () => {
+    expect(parseArb('\uFEFF'+JSON.stringify({'@@locale':'he',title:'left\uFEFFright'}),'he'))
+      .toEqual({rows:[['title','left\uFEFFright']],plurals:[],rejected:0});
+    expect(parseArb('\uFEFF'+String.raw`{"title":"first","titl\u0065":"second"}`)).toMatchObject({rejected:1,duplicateTopLevelNames:true});
+    expect(parseArb('\uFEFF{"@@locale":"en","title":"x"}','he')).toMatchObject({rejected:1,localeError:'mismatch'});
+    expect(parseArb('\uFEFF\uFEFF{"title":"x"}')).toEqual({rows:[],plurals:[],rejected:1});
+  });
   it('rejects duplicate decoded top-level names without treating metadata content as entries', () => {
     for (const text of [String.raw`{"title":"First","titl\u0065":"Last"}`,
       '{"@@locale":"en","@@locale":"fr","title":"Text"}',
