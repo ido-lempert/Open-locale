@@ -85,6 +85,19 @@ describe('PO interchange', () => {
       .toEqual({rows:[['subject','First']],pluralEntries:[],headerPluralForms:null,rejected:0});
   });
 
+  it('checks stated gettext encodings against the supported text input', () => {
+    const doc=(header:string, value='Saved')=>`msgid ""\nmsgstr ""\n${JSON.stringify(header)}\n\nmsgid "k"\nmsgstr "${value}"`;
+    for (const header of ['Content-Type: text/plain; charset=utf-8\n','content-type: text/plain; CHARSET="UTF8"\n',
+      'Content-Type: text/plain; charset=CHARSET\n','Content-Type: text/plain; charset=US-ASCII\n']) {
+      expect(parsePo(doc(header))).toMatchObject({rows:[['k','Saved']],rejected:0});
+    }
+    for (const text of [doc('Content-Type: text/plain; charset=ISO-8859-1\n'),
+      doc('Content-Type: text/plain; charset=UTF-8; charset=ISO-8859-1\n'),
+      doc('Content-Type: text/plain; charset=\n'),doc('Content-Type: text/plain; charset=ASCII\n','שלום')]) {
+      expect(parsePo(text)).toMatchObject({rejected:1,invalidCharset:true});
+    }
+  });
+
   it('skips the metadata header and obsolete entries silently', () => {
     const text = 'msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8"\n\n#~ msgid "old.key"\n#~ msgstr "old"\n\nmsgid "live.key"\nmsgstr "live"\n';
     const { rows, rejected } = parsePo(text);

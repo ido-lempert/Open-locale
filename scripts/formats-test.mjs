@@ -620,6 +620,22 @@ msgstr "A\aB\bC\fD\vE"`;
     poControlWrite.status===201 && poControlsSaved['po.controls']==='A\u0007B\bC\fD\vE');
   const poControlsExport = await (await fetch(`${API}${poControlScope}/export/en/po`,{headers:{Authorization:`Bearer ${at}`}})).text();
   check('PO export uses standard escape spellings for saved control characters',poControlsExport.includes(poControlText));
+  const charsetPoBaseline = (await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const charsetPoRuns = (await call(`${P}/imports`,{token:at})).json;
+  for (const format of ['po','pot']) {
+    const body={ [format]:String.raw`msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=ISO-8859-1\n"
+
+msgid "po.title"
+msgstr "Do not replace"` };
+    const preview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body});
+    const write=await call(`${P}/import/he`,{token:at,method:'POST',body});
+    check(`${format.toUpperCase()} unsupported charset asks for UTF-8 without changing translations or history`,
+      [preview,write].every(r=>r.status===400&&String(r.json?.message).includes('UTF-8')) &&
+      JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(charsetPoBaseline) &&
+      JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(charsetPoRuns));
+  }
   const poRes = await fetch(`${API}${P}/export/he/po`, { headers: { Authorization: `Bearer ${at}` } });
   const poOut = await poRes.text();
   check('PO export content-type', (poRes.headers.get('content-type') || '').includes('text/plain'));

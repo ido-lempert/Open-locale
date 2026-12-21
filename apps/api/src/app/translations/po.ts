@@ -317,19 +317,39 @@ const parseLiteral = (s: string): string | null => {
   return out;
 };
 
+// PO input reaches this parser as text, not as bytes to transcode. Accept
+// the gettext template placeholder and reject conflicting or incompatible
+// declarations rather than silently ignoring them.
+function supportsCatalogCharset(header: string, text: string): boolean {
+  const fields = header.split(/\r\n?|\n/).filter(line => /^Content-Type[ \t]*:/i.test(line));
+  if (fields.length > 1) return false;
+  if (!fields.length) return true;
+  const params = fields[0].match(/(?:"[^"]*"|[^;"])+/g)?.slice(1) ?? [];
+  const labels = params.filter(param => /^[ \t]*charset(?=[ \t=]|$)/i.test(param));
+  if (labels.length === 0) return true;
+  if (labels.length !== 1) return false;
+  const parsed = /^[ \t]*charset[ \t]*=[ \t]*(?:"([A-Za-z0-9-]+)"|([A-Za-z0-9-]+))[ \t]*$/i.exec(labels[0]);
+  const charset = (parsed?.[1] ?? parsed?.[2] ?? '').toUpperCase();
+  return charset === 'UTF-8' || charset === 'UTF8' || charset === 'CHARSET' ||
+    ((charset === 'ASCII' || charset === 'US-ASCII') && !/[^\x00-\x7f]/.test(text));
+}
+
 export function parsePo(text: string): {
   rows: [string, string][];
   pluralEntries: [string, Record<number, string>][];
   headerPluralForms: string | null;
   rejected: number;
   duplicateIds?: number;
+  invalidCharset?: true;
 } {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
+  const input = text.replace(/^\uFEFF/, '');
+  const lines = input.split(/\r\n|\r|\n/);
   const rows: [string, string][] = [];
   const pluralEntries: [string, Record<number, string>][] = [];
   let headerPluralForms: string | null = null;
   let rejected = 0;
   let duplicateIds = 0;
+  let invalidCharset = false;
   const seenIds = new Set<string>();
   let msgid: string | null = null;
   let msgstr = '';
@@ -350,7 +370,8 @@ export function parsePo(text: string): {
     else if (msgid !== null && seenIds.has(msgid)) { rejected++; duplicateIds++; }
     else if (msgid === '') {
       seenIds.add(msgid);
-      // Metadata header: skipped as an entry, but read for Plural-Forms.
+      // Metadata is not a translation. Validate charset before write mapping.
+      if (!supportsCatalogCharset(msgstr, input)) { rejected++; invalidCharset = true; }
       const m = /^Plural-Forms:\s*(.+)$/m.exec(msgstr);
       if (m) headerPluralForms = m[1].trim();
     } else if (msgid !== null) {
@@ -428,5 +449,6 @@ export function parsePo(text: string): {
     malformed = true;
   }
   flush();
-  return { rows, pluralEntries, headerPluralForms, rejected, ...(duplicateIds ? { duplicateIds } : {}) };
+  return { rows, pluralEntries, headerPluralForms, rejected, ...(duplicateIds ? { duplicateIds } : {}),
+    ...(invalidCharset ? { invalidCharset: true } : {}) };
 }
