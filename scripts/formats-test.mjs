@@ -537,6 +537,22 @@ try {
   const singleIosDuplicate=await call(`${P}/import/he`,{token:at,method:'POST',body:{strings:`unwritten=valid; 'ios.single.title'=first; "ios.single.title"=second;`}});
   check('iOS duplicate names across quote styles reject without writes', singleIosDuplicate.status===400 &&
     /Duplicate iOS/.test(singleIosDuplicate.json?.message??'') && JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(afterSingleIos));
+  // XML exports reject control characters that are valid in .strings.
+  const iosEscapeProject=(await call('/projects',{token:at,method:'POST',body:{name:'iOS control escapes',slug:'ios-control-escapes',locales:['en','he']}})).json;
+  const iosEscapePath=`/projects/${iosEscapeProject.id}`;
+  const escapedIos={strings:String.raw`"ios\056appleEscapes" = "Bell\aPage\fNext\040line\012done";`};
+  const escapedIosPreview=await call(`${iosEscapePath}/import/he?dryRun=true`,{token:at,method:'POST',body:escapedIos});
+  const escapedIosBefore=(await call(`${iosEscapePath}/export/he?flat=true`,{token:at})).json;
+  const escapedIosWrite=await call(`${iosEscapePath}/import/he`,{token:at,method:'POST',body:escapedIos});
+  const escapedIosAfter=(await call(`${iosEscapePath}/export/he?flat=true`,{token:at})).json;
+  const escapedIosFile=await (await fetch(`${API}${iosEscapePath}/export/he/ios`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('iOS named and ASCII octal escapes preview without writes, store decoded text and export safe escapes',
+    escapedIosPreview.status===201 && escapedIosPreview.json.keysCreated===1 && !Object.hasOwn(escapedIosBefore,'ios.appleEscapes') &&
+    escapedIosWrite.status===201 && escapedIosAfter['ios.appleEscapes']==='Bell\x07Page\fNext line\ndone' &&
+    escapedIosFile.includes(String.raw`"ios.appleEscapes" = "Bell\aPage\fNext line\ndone";`));
+  const unsupportedOctal=await call(`${iosEscapePath}/import/he`,{token:at,method:'POST',body:{strings:String.raw`not.written = before; ios.appleEscapes="\200";`}});
+  check('iOS non-ASCII octal bytes fail before any write', unsupportedOctal.status===400 &&
+    JSON.stringify((await call(`${iosEscapePath}/export/he?flat=true`,{token:at})).json)===JSON.stringify(escapedIosAfter));
   const compactStrings = {strings:'"ios.compact.first" = "section;one"; /* translator note */ "ios.compact.second" = "section two";'};
   const compactPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:compactStrings});
   const compactBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;

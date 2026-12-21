@@ -1,8 +1,14 @@
 // iOS .strings interchange: semicolon-terminated flat string entries. Import
 // accepts quoted or bare Apple tokens; export always quotes keys and values.
 
+const CONTROL_ESCAPES = new Map([
+  ['a', '\x07'], ['b', '\b'], ['f', '\f'], ['n', '\n'], ['r', '\r'], ['t', '\t'], ['v', '\v'],
+]);
+const ESCAPED_CONTROLS = new Map([...CONTROL_ESCAPES].map(([escape, text]) => [text, `\\${escape}`]));
+
 const esc = (v: string) =>
-  v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t');
+  v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    .replace(/[\x07-\x0d]/g, text => ESCAPED_CONTROLS.get(text)!);
 
 export function toIosStrings(rows: [string, string][]): string {
   return rows.map(([k, v]) => `"${esc(k)}" = "${esc(v)}";`).join('\n') + '\n';
@@ -23,9 +29,18 @@ const unesc = (v: string, quote: string): string | null => {
         i += hex.length;
         continue;
       }
-      if (c === 'n') { out += '\n'; continue; }
-      if (c === 'r') { out += '\r'; continue; }
-      if (c === 't') { out += '\t'; continue; }
+      if (c >= '0' && c <= '7') {
+        const octal = /^[0-7]{1,3}/.exec(v.slice(i, i + 3))![0];
+        const byte = parseInt(octal, 8);
+        // Apple interprets octal as legacy NextStep Latin bytes. Only ASCII
+        // is portable here; use UTF-8 characters or \U escapes otherwise.
+        if (byte === 0 || byte > 0x7f) return null;
+        out += String.fromCharCode(byte);
+        i += octal.length - 1;
+        continue;
+      }
+      const control = CONTROL_ESCAPES.get(c);
+      if (control !== undefined) { out += control; continue; }
       if (c === '"' || c === quote) { out += c; continue; }
       if (c === '\\') { out += '\\'; continue; }
       out += '\\' + c; // unknown escape: keep both characters, never drop data
@@ -34,8 +49,8 @@ const unesc = (v: string, quote: string): string | null => {
     out += v[i];
   }
   // In Unicode regex mode paired surrogates are one scalar, so this only
-  // detects isolated code units that cannot be preserved in PostgreSQL text.
-  return /[\uD800-\uDFFF]/u.test(out) ? null : out;
+  // detects isolated code units; PostgreSQL also cannot store NUL.
+  return /[\u0000\uD800-\uDFFF]/u.test(out) ? null : out;
 };
 
 export function parseIosStrings(text: string): { rows: [string, string][]; rejected: number } {

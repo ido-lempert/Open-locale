@@ -4868,7 +4868,10 @@ AAPT2_BIN=/path/to/aapt2 npx nx test api --skipNxCache --runInBand --testPathPat
 The iOS `.strings` importer decodes Apple's uppercase `\U` Unicode escapes
 in keys and values. An escaped backslash remains literal; malformed escapes
 and isolated surrogate code units reject the upload rather than changing the
-text. Export still emits UTF-8 characters directly.
+text. iOS `.strings` also accepts named control escapes and one to three octal
+digits for non-NUL ASCII. Use Unicode escapes or literal Unicode text instead
+of legacy octal bytes above ASCII. Export escapes named controls and writes
+other Unicode characters directly in UTF-8.
 
 An iOS `.strings` import accepts multiple entries per line and line breaks
 between entry tokens. End each `key = value` entry with a semicolon. Simple

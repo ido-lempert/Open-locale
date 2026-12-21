@@ -5,6 +5,20 @@ describe('iOS strings Unicode escapes', () => {
     const input = String.raw`"app\U002Etitle" = "a\U20 \UD83D\UDE00 \U00F1";`;
     expect(parseIosStrings(input)).toEqual({rows:[['app.title','a  😀 ñ']],rejected:0});
   });
+  it('decodes Apple named controls and ASCII octal escapes without interpreting escaped backslashes', () => {
+    const input=String.raw`'ios\056title' = 'A\aB\bC\fD\vE\040F\1177\\a\\040'; key="a\11b\12c";`;
+    const rows:[string,string][]=[['ios.title','A\x07B\bC\fD\vE FO7'+String.raw`\a\040`],['key','a\tb\nc']];
+    expect(parseIosStrings(input)).toEqual({rows,rejected:0});
+    const exported=toIosStrings(rows);
+    expect(exported).not.toMatch(/[\x07\x08\x0b\x0c]/);
+    expect(exported).toContain(String.raw`\aB\bC\fD\v`);
+    expect(parseIosStrings(exported)).toEqual({rows,rejected:0});
+  });
+  it('rejects NUL and unsupported octal bytes instead of guessing a legacy encoding', () => {
+    for(const val of [String.raw`\000`,String.raw`\200`,String.raw`\777`,String.raw`\U0000`]){
+      expect(parseIosStrings(`kept=before; key="${val}";`)).toEqual({rows:[],rejected:1});
+    }
+  });
   it('preserves escaped backslashes and refuses malformed Unicode escapes', () => {
     expect(parseIosStrings(String.raw`"key" = "\\U0041 \u0041";`).rows).toEqual([['key',String.raw`\U0041 \u0041`]]);
     for (const text of [String.raw`"key" = "\U";`, String.raw`"\UD83D" = "value";`, String.raw`"key" = "\UDE00";`]) {
