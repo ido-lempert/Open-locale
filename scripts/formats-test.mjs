@@ -2100,6 +2100,26 @@ msgstr "Do not replace"` };
     }
   }
 
+  const emptyYamlCatalog = (await call('/projects',{token:at,method:'POST',body:{name:'Empty YAML catalog',slug:'empty-yaml-catalog',locales:['en','he']}})).json;
+  const emptyYamlPath = `/projects/${emptyYamlCatalog.id}`;
+  const emptyYamlResponse = await fetch(`${API}${emptyYamlPath}/export/en/yaml`,{headers:{Authorization:`Bearer ${at}`}});
+  const emptyYamlBody = await emptyYamlResponse.text();
+  const emptyYamlZipResponse = await fetch(`${API}${emptyYamlPath}/export-bundle/yaml`,{headers:{Authorization:`Bearer ${at}`}});
+  const emptyYamlZip = Buffer.from(await emptyYamlZipResponse.arrayBuffer());
+  const sameLocaleEmptyYaml = await call(`${emptyYamlPath}/import/en?dryRun=true`,{token:at,method:'POST',body:{yaml:emptyYamlBody}});
+  const wrongLocaleEmptyYaml = await call(`${emptyYamlPath}/import/he`,{token:at,method:'POST',body:{yaml:emptyYamlBody}});
+  check('empty YAML exports preview as zero translations only for the matching wrapper locale',
+    emptyYamlResponse.status===200 && /en: \{\}/.test(emptyYamlBody) && sameLocaleEmptyYaml.status===201 &&
+    sameLocaleEmptyYaml.json.keysCreated===0 && sameLocaleEmptyYaml.json.translationsUpserted===0 && wrongLocaleEmptyYaml.status===400);
+  await call(`${emptyYamlPath}/import/he`,{token:at,method:'POST',body:{entries:{title:'Keep this'}}});
+  const emptyYamlZipImport = await fetch(`${API}${emptyYamlPath}/import-bundle/yaml`,{method:'POST',
+    headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`},body:emptyYamlZip});
+  const emptyYamlZipReceipt = await emptyYamlZipImport.json();
+  check('empty YAML ZIP round-trips both locales without clearing existing translations',
+    emptyYamlZipResponse.status===200 && emptyYamlZipImport.status===201 && emptyYamlZipReceipt.failedLocales?.length===0 &&
+    ['en','he'].every(locale=>emptyYamlZipReceipt.imported?.some(row=>row.locale===locale&&row.keysCreated===0&&row.translationsUpserted===0)) &&
+    (await call(`${emptyYamlPath}/export/he?flat=true`,{token:at})).json.title==='Keep this');
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };

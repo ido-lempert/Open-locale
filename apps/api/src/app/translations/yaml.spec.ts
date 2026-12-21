@@ -23,6 +23,20 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml(yaml,'en')).toEqual({rows,rejected:0});
   });
 
+  it('exports empty catalogs as explicit maps and imports them as no translations', () => {
+    expect(toYaml([], 'en')).toBe('# open-locale export\nen: {}\n');
+    expect(toYaml([])).toBe('# open-locale export\n{}\n');
+    for (const doc of [toYaml([], 'en'), toYaml([]), '\uFEFF# catalog\n"en": { }  # empty\n']) {
+      expect(parseYaml(doc, 'en')).toEqual({rows:[],rejected:0});
+    }
+  });
+  it('does not extend empty-catalog acceptance to other locale wrappers or mixed maps', () => {
+    for (const doc of ['he: {}', 'catalog: {}', 'en: {title: text}', 'en: {}\ntitle: text', 'title: text\nen: {}',
+      '{}\ntitle: text', 'en:\n  title: {}', 'en: {}#unseparated', 'en:']) {
+      expect(parseYaml(doc, 'en').rejected).toBeGreaterThan(0);
+    }
+  });
+
   it('exports nested maps with quoted keys and values', () => {
     const out = toYaml([['app.title', 'My "App"'], ['app.subtitle', 'hi']]);
     expect(out).toContain('"app":');

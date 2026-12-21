@@ -9,7 +9,9 @@
 // (- item), flow collections ({a: b} / [a]), anchors/aliases/tags (& * !),
 // block scalars (| >), tabs in indentation, duplicate flattened keys, and
 // bare leaf keys with no value (YAML null).
-// Export always double-quotes keys and values: uniform and lossless.
+// A standalone empty map, optionally wrapped in the selected locale, is a
+// valid empty catalog. Other flow collections remain unsupported.
+// Export always double-quotes translation keys and values: uniform and lossless.
 // If one stored key is a dot-prefix of another (cannot nest), the whole
 // file falls back to a flat map of quoted keys. Empty dotted segments and
 // names beyond 100 nested map levels also use complete flat fallback.
@@ -30,6 +32,7 @@ const YAML_NAMED_ESCAPES = new Map([
 ]);
 
 export function toYaml(rows: [string, string][], localeRoot?: string): string {
+  if (!rows.length) return `# open-locale export\n${localeRoot ? `${localeRoot}: ` : ''}{}\n`;
   const rootLine = localeRoot ? `${localeRoot}:\n` : '';
   const base = localeRoot ? 1 : 0;
   const pad1 = localeRoot ? '  ' : '';
@@ -128,6 +131,8 @@ function unquote(text: string): string | null {
 const FORBIDDEN_PLAIN_START = /^(?:!|&|\*|\{|\[|\||>|@|`|-\s)/;
 const FORBIDDEN_ANYWHERE_RE = /(^|\s)(?:&\w+|\*\w+|![\w!])|^\s*\.\.\.\s*$/;
 
+const EMPTY_MAP = /^\{[ \t]*\}(?:[ \t]+(?:#[\s\S]*)?)?$/;
+
 const LOCALE_SHAPE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 export function parseYaml(text: string, localeRoot?: string): { rows: [string, string][]; rejected: number } {
@@ -140,6 +145,8 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   let scalarIndent: number | null = null;
   const rootKeys = new Set<string>();
   let rootIndent: number | null = null;
+  let sawContent = false;
+  let emptyCatalog = false;
   const stack: { indent: number; prefix: string; children: number; childIndent: number | null; keys: Set<string> }[] = [];
   // A file marker is not part of the first YAML line's indentation.
   const input = text.replace(/^\uFEFF/, '');
@@ -147,12 +154,16 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   for (const rawLine of input.split('\n')) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
+    if (emptyCatalog) { rejected++; continue; }
+    const first = !sawContent;
+    sawContent = true;
     if (/^(---|\.\.\.)(?:\s|$)/.test(line.trimStart())) { rejected++; continue; }
     const indent = line.length - line.trimStart().length;
     if (line.slice(0, indent).includes('\t')) { rejected++; continue; }
     if (scalarIndent !== null && indent > scalarIndent) { rejected++; continue; }
     scalarIndent = null;
     const content = line.trimStart();
+    if (first && indent === 0 && EMPTY_MAP.test(content)) { emptyCatalog = true; continue; }
     if (content.startsWith('- ') || content === '-') { rejected++; continue; } // list item
     // Split key from value at the first unquoted ': ' or trailing ':'.
     let keyText = '';
@@ -175,6 +186,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     if (rest.startsWith('#')) rest = ''; // comment-only value opens a map, never a string
     const key = keyText.startsWith('"') || keyText.startsWith("'") ? unquote(keyText) : keyText;
     if (key === null || key === '') { rejected++; continue; }
+    if (first && indent === 0 && key === localeRoot && EMPTY_MAP.test(rest)) { emptyCatalog = true; continue; }
     // Popped frames with no children were bare `key:` null leaves: reject.
     while (stack.length > 0 && indent <= stack[stack.length - 1].indent) {
       const frame = stack.pop()!;
