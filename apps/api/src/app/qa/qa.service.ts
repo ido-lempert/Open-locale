@@ -27,15 +27,29 @@ export function numberTokens(text: string): string[] {
   return (text.match(/\d+(?:\.\d+)?/g) ?? []).sort();
 }
 
-// HTML tag signature: tag name lowercased with a closing marker, attributes
-// ignored. Compared as sorted multisets between source and target.
+// Check nesting only for common inline tags with explicit closing tags. This
+// is a translation quality check, not a parser for all HTML or optional ends.
+const PAIRED_INLINE_TAGS = new Set(['a', 'b', 'code', 'em', 'i', 'mark', 's', 'small', 'span', 'strong', 'sub', 'sup', 'u']);
+const HTML_TOKEN = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][a-z0-9]*)(?=[ \t\r\n/>])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/gi;
+
+function htmlTagInfo(text: string) {
+  const tags: string[] = [];
+  const open: string[] = [];
+  let balanced = true;
+  for (const [, close, rawName, tail] of text.matchAll(HTML_TOKEN)) {
+    if (!rawName) continue; // Comment.
+    const name = rawName.toLowerCase();
+    tags.push(close + name);
+    if (!PAIRED_INLINE_TAGS.has(name)) continue;
+    if (close) {
+      if (open.pop() !== name) balanced = false;
+    } else if (!tail.endsWith('/')) open.push(name);
+  }
+  return { tags: tags.sort(), balanced: balanced && open.length === 0 };
+}
+
 export function htmlTags(text: string): string[] {
-  return (text.match(/<\/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^>]*)?>/g) ?? [])
-    .map((t) => {
-      const m = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)/.exec(t);
-      return m ? `${m[1]}${m[2].toLowerCase()}` : t;
-    })
-    .sort();
+  return htmlTagInfo(text).tags;
 }
 
 @Injectable()
@@ -144,12 +158,17 @@ export class QaService {
         detail: `${prefix}${base} has [${srcNums.join(', ') || 'none'}], ${target} has [${tgtNums.join(', ') || 'none'}]`,
       });
     }
-    const srcTags = htmlTags(source);
-    const tgtTags = htmlTags(value);
-    if (srcTags.join('|') !== tgtTags.join('|')) {
+    const srcMarkup = htmlTagInfo(source);
+    const tgtMarkup = htmlTagInfo(value);
+    if (srcMarkup.tags.join('|') !== tgtMarkup.tags.join('|')) {
       issues.push({
         keyId: key.id, key: key.name, locale: target, type: 'html_mismatch',
-        detail: `${prefix}${base} has [${srcTags.join(', ') || 'none'}], ${target} has [${tgtTags.join(', ') || 'none'}]`,
+        detail: `${prefix}${base} has [${srcMarkup.tags.join(', ') || 'none'}], ${target} has [${tgtMarkup.tags.join(', ') || 'none'}]`,
+      });
+    } else if (srcMarkup.balanced && !tgtMarkup.balanced) {
+      issues.push({
+        keyId: key.id, key: key.name, locale: target, type: 'html_mismatch',
+        detail: `${prefix}${target} has out-of-order inline HTML tags. Close the innermost tag first.`,
       });
     }
   }

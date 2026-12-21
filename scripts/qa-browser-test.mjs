@@ -94,6 +94,23 @@ try {
   check('late failed selected-locale QA refresh cannot replace newer all-locale success',oldLocaleBody.message==='private-old-qa-locale'&&await page.$eval('[name=qaLocale]',e=>e.value==='')&&await page.$eval('.qa-table',(e,text)=>e.textContent===text,latestLocaleTable)&&await page.$eval('[name=qaCount]',(e,text)=>e.textContent===text,latestLocaleCount)&&!(await page.$('[name=retryQa]'))&&!(await page.$('[name=qaLoading]'))&&await page.$eval('[name=refreshQa]',e=>!e.disabled));
   check('superseded failed QA locale request stays private without runtime error or document overflow',!(await page.content()).includes('private-old-qa-locale')&&!(await page.$('[role=alert]'))&&!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));page.off('request',failOldLocale);await page.setRequestInterception(false);await page.screenshot({path:'/downloads/qa-late-locale-failure-full.png',fullPage:true});
   await route(next.id);await page.waitForSelector('[name=qaEmpty]');check('all-locales empty QA retains unfiltered no-findings guidance',await page.$eval('[name=qaEmpty]',e=>e.textContent==='No QA issues found on branch main')&&await page.$eval('[name=qaLocale]',e=>e.value===''));await page.select('[name=qaLocale]','fr');await page.waitForSelector('[name=qaEmpty]');check('selected-locale empty QA names checked locale without implying all locales',await page.$eval('[name=qaEmpty]',e=>e.textContent==='No QA issues found for fr on branch main')&&await page.$eval('[name=qaLocale]',e=>e.value==='fr')&&await page.$eval('[name=qaCount]',e=>e.textContent==='0 issues')&&!(await page.$('[role=alert]')));await page.screenshot({path:'/downloads/qa-selected-locale-empty-full.png',fullPage:true});
+  const htmlPath=`/projects/${next.id}`;
+  await call(`${htmlPath}/import/en`,{entries:{'inline.formatting':'<b><em>Read the details</em></b>'}},token);
+  await call(`${htmlPath}/import/fr`,{entries:{'inline.formatting':'<b><em>Lire les détails</b></em>'}},token);
+  await page.click('[name=refreshQa]');
+  await page.waitForSelector('[name=qaCount]');
+  const inlineFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.some(row=>
+    row.textContent.includes('inline.formatting')&&row.textContent.includes('HTML mismatch')&&row.textContent.includes('Close the innermost tag first')));
+  check('QA displays crossed inline tags as an actionable HTML mismatch',inlineFinding);
+  if (inlineFinding) {
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-inline-nesting-finding.png'});
+  }
+  await call(`${htmlPath}/import/fr`,{entries:{'inline.formatting':'<b><em>Lire les détails</em></b>'}},token);
+  await page.click('[name=refreshQa]');
+  await page.waitForSelector('[name=qaEmpty]');
+  check('fixing the closing-tag order clears the QA finding on refresh',await page.$eval('[name=qaCount]',e=>e.textContent==='0 issues'));
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

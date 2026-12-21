@@ -172,6 +172,15 @@ try {
   check('QA flags a missing named printf argument but accepts reordered arguments and literal percent text',
     printfIssues.length===1 && printfIssues[0].locale==='de' && printfIssues[0].detail.includes('%(user)s') &&
     printfIssues[0].detail.includes('%1$02d'));
+  for (const [locale,entries] of [
+    ['en',{'qa.nesting':'<b><i>Read</i></b><br>', 'qa.nesting.source':'<b><i>Read</b></i>'}],
+    ['he',{'qa.nesting':'<b><i>Read</b></i><br>', 'qa.nesting.source':'<B><i>Read</B></i>'}],
+    ['de',{'qa.nesting':'<i><b title="higher > lower">Lesen</b></i><br><!-- <b><i></b></i> -->', 'qa.nesting.source':'<i><b>Lesen</b></i>'}],
+  ]) await call(`${P}/import/${locale}`,{token:at,method:'POST',body:{entries}});
+  const nestingIssues = (await call(`${P}/qa`,{token:at})).json?.issues?.filter(issue=>issue.key.startsWith('qa.nesting')&&issue.type==='html_mismatch')??[];
+  check('QA catches crossed inline tags without flagging balanced markup or comparing against an unbalanced source',
+    nestingIssues.length===1 && nestingIssues[0].key==='qa.nesting' && nestingIssues[0].locale==='he' &&
+    nestingIssues[0].detail.includes('Close the innermost tag first'));
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch
