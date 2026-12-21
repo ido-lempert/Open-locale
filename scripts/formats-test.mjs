@@ -2189,6 +2189,37 @@ msgstr "Do not replace"` };
       headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`}, body:buildFixtureZip(entries)});
     return {status:response.status, json:await response.json()};
   };
+  const potSafety = (await call('/projects',{token:at,method:'POST',body:{name:'POT template fixture',slug:'pot-template-fixture',locales:['en','he']}})).json;
+  const potSafetyPath = `/projects/${potSafety.id}`;
+  await call(`${potSafetyPath}/import/en`,{token:at,method:'POST',body:{entries:{title:'Keep this'}}});
+  const readPotSafety = async () => ({
+    translations:(await call(`${potSafetyPath}/export/en?flat=true`,{token:at})).json,
+    runs:(await call(`${potSafetyPath}/imports`,{token:at})).json,
+    snapshots:(await call(`${potSafetyPath}/snapshots`,{token:at})).json,
+  });
+  const beforePotSafety = await readPotSafety();
+  const populatedPot = 'msgid "new.blank"\nmsgstr ""\n\nmsgid "title"\nmsgstr ""\n"New text"\n';
+  const potPreviewSafety = await call(`${potSafetyPath}/import/en?dryRun=true`,{token:at,method:'POST',body:{pot:populatedPot}});
+  const potWriteSafety = await call(`${potSafetyPath}/import/en`,{token:at,method:'POST',body:{pot:populatedPot}});
+  const afterPotSafety = await readPotSafety();
+  check('populated POT rejects preview and import as a whole without changing saved text or creating history',
+    [potPreviewSafety,potWriteSafety].every(r=>r.status===400&&String(r.json?.message).includes('non-empty msgstr')) &&
+    beforePotSafety.translations.title==='Keep this' && JSON.stringify(afterPotSafety)===JSON.stringify(beforePotSafety));
+  const potSafetyBundleResponse = await fetch(`${API}${potSafetyPath}/import-bundle/pot`,{method:'POST',
+    headers:{'Content-Type':'application/zip',Authorization:`Bearer ${at}`},body:buildFixtureZip([
+      {name:'en.pot',data:Buffer.from('msgid "zip.bad"\nmsgstr " "\n')},
+      {name:'he.pot',data:Buffer.from('msgid "zip.good"\nmsgstr ""\n')},
+    ])});
+  const potSafetyBundle = await potSafetyBundleResponse.json();
+  check('POT bundle rejects a populated locale file while importing its valid template neighbor',
+    potSafetyBundleResponse.status===201 && potSafetyBundle.failedLocales?.some(row=>row.locale==='en'&&row.status===400&&row.error.includes('non-empty msgstr')) &&
+    !potSafetyBundle.imported?.some(row=>row.locale==='en') && potSafetyBundle.imported?.some(row=>row.locale==='he'&&row.keysCreated===1) &&
+    (await call(`${potSafetyPath}/export/en?flat=true`,{token:at})).json['zip.bad']===undefined &&
+    (await call(`${potSafetyPath}/export/he?flat=true`,{token:at})).json['zip.good']==='');
+  const deliveredPo = await call(`${potSafetyPath}/import/en`,{token:at,method:'POST',body:{po:'msgid "title"\nmsgstr "Intentional update"\n'}});
+  check('PO still imports populated msgstr as intentional translation delivery', deliveredPo.status===201 &&
+    (await call(`${potSafetyPath}/export/en?flat=true`,{token:at})).json.title==='Intentional update');
+
   const duplicateJson = await importEncodingZip('json', [
     {name:'en.json',data:Buffer.from(String.raw`{"bom":{"literal":"bad","li\u0074eral":"worse"},"duplicateNew":"no"}`)},
     {name:'he.json',data:Buffer.from('{"neighbor":{"a":{"name":"first"},"b":{"name":"second"}}}')},

@@ -749,6 +749,11 @@ export class TranslationsService {
       if (total > 0) {
         throw new BadRequestException(`${total} POT ${total === 1 ? 'entry' : 'entries'} rejected: plurals (msgid_plural/msgstr[n]), contexts (msgctxt), missing msgstr and malformed strings are not supported`);
       }
+      // POT is a template, not a translation delivery. The metadata header
+      // is already omitted from rows; evaluate the fully decoded msgstr.
+      if (rows.some(([, value]) => value !== '')) {
+        throw new BadRequestException('POT template contains a non-empty msgstr. Leave translation values empty for POT, or import the translated catalog as PO.');
+      }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.xliff != null) {
