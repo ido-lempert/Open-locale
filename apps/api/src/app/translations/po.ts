@@ -26,7 +26,8 @@
 // msgid/msgstr entry from value (documented, lossy for the plural intent).
 
 const esc = (v: string) =>
-  v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
+  v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r')
+    .replace(/\u0007/g, '\\a').replace(/\u0008/g, '\\b').replace(/\f/g, '\\f').replace(/\v/g, '\\v');
 
 // Curated Plural-Forms expressions for PO export. Every entry is
 // verified against Intl.PluralRules in po.spec.ts: the expression must
@@ -299,6 +300,10 @@ const parseLiteral = (s: string): string | null => {
       if (escaped === 'n') out += '\n';
       else if (escaped === 't') out += '\t';
       else if (escaped === 'r') out += '\r';
+      else if (escaped === 'a') out += '\u0007';
+      else if (escaped === 'b') out += '\b';
+      else if (escaped === 'f') out += '\f';
+      else if (escaped === 'v') out += '\v';
       else if (escaped === '"' || escaped === '\\') out += escaped;
       else out += '\\' + escaped;
     }

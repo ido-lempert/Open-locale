@@ -299,7 +299,9 @@ open-locale docs                                # print the OpenAPI docs URL
 
 Formats: json, csv, android, ios, stringsdict, po, pot, xliff, properties, arb, yaml, resx.
 PO and POT entries do not need blank lines between them. Quoted fragments can
-span several lines or share one line. Each fragment needs a closing quote. A missing singular
+span several lines or share one line. Each fragment needs a closing quote. PO
+imports and exports preserve the named gettext escapes `\a`, `\b`, `\f`,
+and `\v` for bell, backspace, form feed, and vertical tab. A missing singular
 `msgstr` is not treated as an explicitly empty translation. Duplicate live
 message IDs reject instead of replacing one entry with another. Each format
 is a subset: constructs outside the subset are rejected with an error rather

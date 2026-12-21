@@ -251,6 +251,17 @@ describe('PO interchange', () => {
 msgstr "a \\" " and \"quoted\""`)).toMatchObject({rows:[['key','a \\ and "quoted"']],rejected:0});
   });
 
+  it('round-trips gettext bell, backspace, form feed, and vertical tab escapes', () => {
+    const text=String.raw`msgid "controls"
+msgstr "A\aB\bC\fD\vE"`;
+    const rows: [string, string][] = [['controls','A\u0007B\bC\fD\vE']];
+    expect(parsePo(text)).toMatchObject({rows,rejected:0});
+    expect(toPo(rows,[])).toContain(text);
+    expect(parsePo(toPo(rows,[]))).toMatchObject({rows,rejected:0});
+    expect(parsePo(String.raw`msgid "k"
+msgstr "\\a\\b\\f\\v"`).rows).toEqual([['k',String.raw`\a\b\f\v`]]);
+  });
+
   it('keeps unknown escapes as both characters', () => {
     const { rows } = parsePo('msgid "k"\nmsgstr "a\\qb"\n');
     expect(rows).toEqual([['k', 'a\\qb']]);

@@ -610,6 +610,16 @@ msgstr "Part one " "and \"two\""`};
   const compactQuoteValues = (await call(`${P}/export/he?flat=true`,{token:at})).json;
   check('PO joins quoted fragments on one line without inserting quote delimiters',compactQuoteWrite.status===201 &&
     compactQuoteValues['po.quote.compact']==='Part one and "two"');
+  const poControlProject = (await call('/projects',{token:at,method:'POST',body:{name:'PO control characters',slug:'po-control-characters',locales:['en']}})).json;
+  const poControlScope = `/projects/${poControlProject.id}`;
+  const poControlText = String.raw`msgid "po.controls"
+msgstr "A\aB\bC\fD\vE"`;
+  const poControlWrite = await call(`${poControlScope}/import/en`,{token:at,method:'POST',body:{po:poControlText}});
+  const poControlsSaved = (await call(`${poControlScope}/export/en?flat=true`,{token:at})).json;
+  check('PO import decodes standard gettext control escapes without changing literal backslash handling',
+    poControlWrite.status===201 && poControlsSaved['po.controls']==='A\u0007B\bC\fD\vE');
+  const poControlsExport = await (await fetch(`${API}${poControlScope}/export/en/po`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('PO export uses standard escape spellings for saved control characters',poControlsExport.includes(poControlText));
   const poRes = await fetch(`${API}${P}/export/he/po`, { headers: { Authorization: `Bearer ${at}` } });
   const poOut = await poRes.text();
   check('PO export content-type', (poRes.headers.get('content-type') || '').includes('text/plain'));
