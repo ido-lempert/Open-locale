@@ -181,6 +181,16 @@ try {
   check('QA catches crossed inline tags without flagging balanced markup or comparing against an unbalanced source',
     nestingIssues.length===1 && nestingIssues[0].key==='qa.nesting' && nestingIssues[0].locale==='he' &&
     nestingIssues[0].detail.includes('Close the innermost tag first'));
+  for (const [locale,value] of [
+    ['en','Use %1$02d <span title="ticket 111">42.5</span><!-- 555 -->'],
+    ['he','Use %2$02d <span title="ticket 222">43.5</span><!-- 666 -->'],
+    ['de','Use %1$02d <span title="ticket 333">42.5</span><!-- 777 -->'],
+  ]) await call(`${P}/import/${locale}`,{token:at,method:'POST',body:{entries:{'qa.visible.number':value}}});
+  const visibleNumbers = (await call(`${P}/qa`,{token:at})).json?.issues?.filter(issue=>issue.key==='qa.visible.number')??[];
+  const numericFindings = visibleNumbers.filter(issue=>issue.type==='number_mismatch');
+  check('QA compares numbers in translation text, not tag metadata or printf indexes',
+    numericFindings.length===1 && numericFindings[0].locale==='he' && numericFindings[0].detail==='en has [42.5], he has [43.5]' &&
+    visibleNumbers.some(issue=>issue.locale==='he'&&issue.type==='placeholder_mismatch') && !visibleNumbers.some(issue=>issue.locale==='de'));
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

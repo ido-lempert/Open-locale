@@ -14,17 +14,12 @@ export interface QaIssue {
 
 // Placeholder families: ICU/simple {var} tokens and the shared printf subset.
 const PRINTF_TOKEN = new RegExp(PRINTF_TOKEN_SOURCE, 'g');
+const SIMPLE_BRACE_TOKEN = /\{[^{}]+\}/g;
 export function placeholders(text: string): string[] {
-  const braces = text.match(/\{[^{}]+\}/g) ?? [];
+  const braces = text.match(SIMPLE_BRACE_TOKEN) ?? [];
   // Consume literal percent pairs before looking for argument tokens.
   const printf = (text.match(PRINTF_TOKEN) ?? []).filter(token => token !== '%%');
   return [...braces, ...printf].sort();
-}
-
-// Number tokens: digit sequences with an optional decimal part. Compared
-// as sorted multisets between source and target.
-export function numberTokens(text: string): string[] {
-  return (text.match(/\d+(?:\.\d+)?/g) ?? []).sort();
 }
 
 // Check nesting only for common inline tags with explicit closing tags. This
@@ -50,6 +45,17 @@ function htmlTagInfo(text: string) {
 
 export function htmlTags(text: string): string[] {
   return htmlTagInfo(text).tags;
+}
+
+// Compare literal number tokens, not digits used by tags and placeholders.
+// Inline formatting can split the same visible number across text fragments;
+// other element boundaries separate numbers rather than joining them.
+export function numberTokens(text: string): string[] {
+  const literal = text.replace(HTML_TOKEN, (_token, _close, name?: string) =>
+    !name || PAIRED_INLINE_TAGS.has(name.toLowerCase()) ? '' : ' ')
+    .replace(SIMPLE_BRACE_TOKEN, ' ')
+    .replace(PRINTF_TOKEN, ' ');
+  return (literal.match(/\d+(?:\.\d+)?/g) ?? []).sort();
 }
 
 @Injectable()

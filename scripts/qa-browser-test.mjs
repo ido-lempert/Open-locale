@@ -98,7 +98,7 @@ try {
   await call(`${htmlPath}/import/en`,{entries:{'inline.formatting':'<b><em>Read the details</em></b>'}},token);
   await call(`${htmlPath}/import/fr`,{entries:{'inline.formatting':'<b><em>Lire les détails</b></em>'}},token);
   await page.click('[name=refreshQa]');
-  await page.waitForSelector('[name=qaCount]');
+  await page.waitForFunction(()=>document.querySelector('.qa-table')?.textContent.includes('inline.formatting'));
   const inlineFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.some(row=>
     row.textContent.includes('inline.formatting')&&row.textContent.includes('HTML mismatch')&&row.textContent.includes('Close the innermost tag first')));
   check('QA displays crossed inline tags as an actionable HTML mismatch',inlineFinding);
@@ -111,6 +111,21 @@ try {
   await page.click('[name=refreshQa]');
   await page.waitForSelector('[name=qaEmpty]');
   check('fixing the closing-tag order clears the QA finding on refresh',await page.$eval('[name=qaCount]',e=>e.textContent==='0 issues'));
+  await call(`${htmlPath}/import/en`,{entries:{'number.metadata.only':'<span title="reference 900">Hours: 12</span>',
+    'number.changed':'<span title="reference 902">Hours: 24</span>'}},token);
+  await call(`${htmlPath}/import/fr`,{entries:{'number.metadata.only':'<span title="reference 901">Heures : 12</span>',
+    'number.changed':'<span title="reference 903">Heures : 25</span>'}},token);
+  await page.click('[name=refreshQa]');
+  await page.waitForFunction(()=>document.querySelector('.qa-table')?.textContent.includes('number.changed'));
+  const visibleNumberFinding = await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 &&
+    rows[0].textContent.includes('number.changed') && rows[0].textContent.includes('Number mismatch') &&
+    rows[0].textContent.includes('en has [24], fr has [25]') && !rows[0].textContent.includes('902'));
+  check('Number mismatch shows changed text without a finding for changed markup metadata',visibleNumberFinding);
+  if (visibleNumberFinding) {
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-visible-number-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

@@ -1279,6 +1279,10 @@ including named `%(user)s` and positional `%1$02d` arguments. A literal `%%`
 is not counted as a placeholder. The pseudo score still measures structure,
 not translation quality.
 
+QA compares numbers in translation text without counting digits in tag
+attributes, comments, or recognized placeholders. Number checks do not parse
+locale-specific number formats.
+
 QA flags crossed closing tags in common inline HTML formatting when the source
 is balanced. Attributes and comments do not determine nesting, and valid
 reordering is allowed. This check does not validate all HTML.
