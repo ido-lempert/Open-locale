@@ -15,4 +15,10 @@ describe('QA number tokens', () => {
     expect(numberTokens('١٢٫٥ / ۲۴٫۷۵ / ٠ / ۹ / 200')).toEqual(['0','12.5','200','24.75','9']);
     expect(numberTokens('<span title="١٣">۱<strong>٫</strong>۵</span>')).toEqual(['1.5']);
   });
+  it('retains a negative sign and normalizes a typographic minus', () => {
+    expect(numberTokens('Delta -12.5 / −١٢٫٥ vs 12.5 plus +2')).toEqual(['-12.5','-12.5','12.5','2']);
+  });
+  it('does not count attached hyphens as a sign in compact dates, ranges or identifiers', () => {
+    expect(numberTokens('2026-04-01 10−12 SKU-18 Á-20')).toEqual(['01','04','10','12','18','20','2026']);
+  });
 });

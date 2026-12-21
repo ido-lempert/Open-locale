@@ -141,6 +141,19 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-arabic-number-finding.png'});
   }
+  await call(`${digitPath}/import/en`,{entries:{'sign.flipped':'Temperature: -4','sign.same':'Temperature: -5'}},token);
+  await call(`${digitPath}/import/ar`,{entries:{'digit.changed':'النسبة ٢٤٫٧٥','sign.flipped':'الحرارة ٤','sign.same':'الحرارة −٥'}},token);
+  await page.click('[name=refreshQa]');
+  await page.waitForFunction(()=>document.querySelector('.qa-table')?.textContent.includes('sign.flipped'));
+  const signFinding = await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 &&
+    rows[0].textContent.includes('sign.flipped') && rows[0].textContent.includes('Number mismatch') &&
+    rows[0].textContent.includes('en has [-4], ar has [4]'));
+  check('QA displays a flipped negative sign without flagging an equivalent typographic minus',signFinding);
+  if (signFinding) {
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-negative-number-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

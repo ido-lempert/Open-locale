@@ -203,6 +203,15 @@ try {
     numeralFindings.length===1 && numeralFindings[0].locale==='ar' && numeralFindings[0].key==='digit.changed' &&
     numeralFindings[0].detail==='en has [24.75], ar has [24.5]' &&
     (await call(`${digitPath}/export/ar?flat=true`,{token:at})).json['digit.changed']==='النسبة ٢٤٫٥');
+  for (const [locale,entries] of [
+    ['en',{'sign.same':'Change -5','sign.flipped':'Change -4','sign.range':'10-12 days'}],
+    ['ar',{'sign.same':'التغير −٥','sign.flipped':'التغير ٤','sign.range':'١٠–١٢ يومًا'}],
+    ['fa',{'sign.same':'تغییر −۵','sign.flipped':'تغییر −۴','sign.range':'۱۰-۱۲ روز'}],
+  ]) await call(`${digitPath}/import/${locale}`,{token:at,method:'POST',body:{entries}});
+  const signFindings = (await call(`${digitPath}/qa`,{token:at})).json?.issues?.filter(issue=>issue.key.startsWith('sign.')&&issue.type==='number_mismatch')??[];
+  check('QA flags changed negative sign without confusing equivalent minus glyphs or range punctuation',
+    signFindings.length===1 && signFindings[0].key==='sign.flipped' && signFindings[0].locale==='ar' &&
+    signFindings[0].detail==='en has [-4], ar has [4]');
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

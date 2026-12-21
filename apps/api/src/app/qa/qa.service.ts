@@ -62,7 +62,10 @@ export function numberTokens(text: string): string[] {
       return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
     })
     .replace(/\u066b/g, '.');
-  return (literal.match(/\d+(?:\.\d+)?/g) ?? []).sort();
+  // A leading minus belongs to its number. A hyphen or minus attached to
+  // a preceding word or number is treated as punctuation (e.g. a date).
+  const tokens = literal.match(/(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212]\d+(?:\.\d+)?|\d+(?:\.\d+)?/gu) ?? [];
+  return tokens.map(token => token.replace(/^\u2212/, '-')).sort();
 }
 
 @Injectable()

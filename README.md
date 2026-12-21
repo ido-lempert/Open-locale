@@ -1281,8 +1281,9 @@ not translation quality.
 
 QA compares numbers in translation text without counting digits in tag
 attributes, comments, or recognized placeholders. Arabic-Indic and Persian
-digits and their decimal mark are normalized for comparison only. Grouping and
-other locale-specific number formats are not interpreted.
+digits and their decimal mark are normalized for comparison only. A leading
+minus is checked, while hyphens attached to other digits or letters remain
+separators. Grouping and other locale-specific number formats are not interpreted.
 
 QA flags crossed closing tags in common inline HTML formatting when the source
 is balanced. Attributes and comments do not determine nesting, and valid
