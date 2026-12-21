@@ -14,12 +14,19 @@ export interface GlossaryHint {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Unicode-aware word boundary: letters/numbers in any script count as word chars,
-// so Hebrew/Arabic terms do not falsely match inside longer words.
+// Letters, digits, combining marks and join controls can occur within a
+// word. Check canonical equivalence without folding compatibility forms
+// or altering the original term shown in the hint.
+const WORD_CHARACTERS = String.raw`\p{L}\p{N}\p{M}_\u200c\u200d`;
+
+function matchesNormalizedText(term: string, normalizedText: string): boolean {
+  if (!term || !normalizedText) return false;
+  const literal = escapeRe(term.normalize('NFC'));
+  return new RegExp(`(^|[^${WORD_CHARACTERS}])${literal}([^${WORD_CHARACTERS}]|$)`, 'iu').test(normalizedText);
+}
+
 export function termInText(term: string, text: string): boolean {
-  if (!term || !text) return false;
-  const re = new RegExp(`(^|[^\\p{L}\\p{N}_])${escapeRe(term)}([^\\p{L}\\p{N}_]|$)`, 'iu');
-  return re.test(text);
+  return matchesNormalizedText(term, text.normalize('NFC'));
 }
 
 export function hintsForTarget(
@@ -29,8 +36,9 @@ export function hintsForTarget(
 ): GlossaryHint[] {
   if (!sourceText) return [];
   const out: GlossaryHint[] = [];
+  const normalizedSource = sourceText.normalize('NFC');
   for (const g of terms) {
-    if (!termInText(g.term, sourceText)) continue;
+    if (!matchesNormalizedText(g.term, normalizedSource)) continue;
     out.push({
       term: g.term,
       locale: targetLocale,

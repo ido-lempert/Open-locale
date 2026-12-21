@@ -122,6 +122,29 @@ try {
   const oldFailedListResponse=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname===`/api/projects/${next.id}/glossary`);releaseOldFailedList();const oldFailedListBody=await(await oldFailedListResponse).json();await new Promise(r=>setTimeout(r,200));
   check('late failed first-visit glossary list cannot hide current repeated-visit rows or whole draft',oldFailedListBody.message==='private-old-glossary-list'&&await page.$eval('.glossary-table',(e,text)=>e.textContent===text,currentListTable)&&await page.$eval('[name=gTerm]',e=>e.value==='Draft after older list')&&await page.$eval('[name=gNotes]',e=>e.value==='Keep current context')&&await page.$eval('[name=gDnt]',e=>e.checked)&&!(await page.$('[name=glossaryListError]'))&&!(await page.$('[name=retryGlossaryList]'))&&!(await page.$('[name=glossaryListLoading]'))&&!await page.$eval('[name=refreshGlossaryList]',e=>e.disabled));
   check('superseded glossary list failure stays private without alert runtime error or document overflow',!(await page.content()).includes('private-old-glossary-list')&&!(await page.$('[role=alert]'))&&!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));page.off('request',failOldList);await page.setRequestInterception(false);await page.screenshot({path:'/downloads/glossary-late-list-failure-full.png',fullPage:true});
+  const hintProject=await call('/projects',{name:'Unicode glossary hints',slug:'unicode-glossary-hints',locales:['en','he']},token);
+  const hintPath=`/projects/${hintProject.id}`;
+  const originalTerm='Cafe\u0301';
+  await call(`${hintPath}/glossary`,{term:originalTerm,notes:'Use the glossary target',translations:{he:'בית קפה'}},token);
+  await call(`${hintPath}/glossary`,{term:'क',notes:'Match the complete term',translations:{he:'לא להציג כאן'}},token);
+  await call(`${hintPath}/glossary`,{term:'می',notes:'Match the complete term',translations:{he:'לא להציג כאן'}},token);
+  await call(`${hintPath}/import/en`,{entries:{'a.canonical':'Café noir','b.mark':'का','c.joiner':'می\u200cروم'}},token);
+  await page.setViewport({width:1280,height:900});
+  await page.goto(`${WEB}${hintPath}`,{waitUntil:'networkidle0'});
+  await page.waitForSelector('[aria-label="a.canonical in he"]');
+  const unicodeHints=await page.evaluate(() => {
+    const tokens = name => Array.from(document.querySelector(`[aria-label="${name} in he"]`)?.closest('td')?.querySelectorAll('.glossary-hint')??[],node=>({
+      term:node.querySelector('code')?.textContent, value:node.querySelector('strong')?.textContent, note:node.getAttribute('title'),
+    }));
+    return {canonical:tokens('a.canonical'),mark:tokens('b.mark'),joiner:tokens('c.joiner')};
+  });
+  check('editor shows a canonical glossary match using the original term, target, and note',unicodeHints.canonical.length===1 &&
+    unicodeHints.canonical[0].term===originalTerm && unicodeHints.canonical[0].value==='בית קפה' && unicodeHints.canonical[0].note==='Use the glossary target');
+  check('editor omits partial glossary matches before a combining mark or joiner',unicodeHints.mark.length===0&&unicodeHints.joiner.length===0);
+  if (unicodeHints.canonical.length) {
+    await page.$eval('[aria-label="a.canonical in he"]',el=>el.closest('tr').scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/editor-unicode-glossary-hint.png'});
+  }
   console.log(failures?'GLOSSARY BROWSER CHECKS FAILED':'ALL GLOSSARY BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

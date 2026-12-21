@@ -14,6 +14,19 @@ describe('termInText', () => {
     expect(termInText('مرحبا', 'مرحبا بكم في المتجر')).toBe(true);
     expect(termInText('مرح', 'مرحبا بكم')).toBe(false);
   });
+  it('matches canonically equivalent spellings without dropping accent distinctions', () => {
+    expect(termInText('Café', 'Un Cafe\u0301 noir')).toBe(true);
+    expect(termInText('Cafe\u0301', 'Un CAFÉ noir')).toBe(true);
+    expect(termInText('Cafe', 'Un Cafe\u0301 noir')).toBe(false);
+    expect(termInText('office', 'oﬃce')).toBe(false);
+  });
+  it('does not match prefixes before combining marks or script joiners', () => {
+    expect(termInText('क', 'का')).toBe(false);
+    expect(termInText('का', 'का')).toBe(true);
+    expect(termInText('می', 'می\u200cروم')).toBe(false);
+    expect(termInText('می\u200cروم', 'می\u200cروم')).toBe(true);
+    expect(termInText('क', 'क्\u200dष')).toBe(false);
+  });
   it('handles regex-special terms literally', () => {
     expect(termInText('C++', 'Ship with C++ support')).toBe(true);
     expect(termInText('price (USD)', 'Total price (USD) shown')).toBe(true);
@@ -36,6 +49,11 @@ describe('hintsForTarget', () => {
       { term: 'Welcome', locale: 'he', value: 'ברוכים', notes: '' },
       { term: 'Open-locale', locale: 'he', value: 'keep as-is', notes: 'brand' },
     ]);
+  });
+  it('returns original term, note and target text for a canonically matched hint', () => {
+    const term = 'Cafe\u0301';
+    expect(hintsForTarget('Café', 'he', [{term,notes:'Verbatim note',doNotTranslate:false,translations:{he:'נוסח'}}]))
+      .toEqual([{term,locale:'he',value:'נוסח',notes:'Verbatim note'}]);
   });
   it('reports missing translations per target locale', () => {
     const hints = hintsForTarget('Welcome to Open-locale', 'ar', terms);
