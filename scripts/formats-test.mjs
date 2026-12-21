@@ -526,6 +526,17 @@ try {
   const bareCollision = await call(`${P}/import/he`, {token:at,method:'POST',body:{strings:'new.unwritten=unused; ios.bare.title=first; "ios.bare.title"=second;'}});
   check('mixed quoted and bare duplicate iOS names are rejected before writes', bareCollision.status===400 &&
     /Duplicate iOS/.test(bareCollision.json?.message??'') && JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(bareAfter));
+  const singleQuotedIos = {strings:String.raw`'ios.single.title' = 'It\'s a title'; ios.single.empty = ''; 'ios.single.short';`};
+  const singleIosPreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:singleQuotedIos});
+  const beforeSingleIos=(await call(`${P}/export/he?flat=true`,{token:at})).json;
+  const singleIosWrite=await call(`${P}/import/he`,{token:at,method:'POST',body:singleQuotedIos});
+  const afterSingleIos=(await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('iOS single-quoted entry preview is read-only and import preserves escapes, empty text and shorthand',
+    singleIosPreview.status===201 && singleIosPreview.json?.keysCreated===3 && !Object.hasOwn(beforeSingleIos,'ios.single.title') && singleIosWrite.status===201 &&
+    afterSingleIos['ios.single.title']==="It's a title" && afterSingleIos['ios.single.empty']==='' && afterSingleIos['ios.single.short']==='ios.single.short');
+  const singleIosDuplicate=await call(`${P}/import/he`,{token:at,method:'POST',body:{strings:`unwritten=valid; 'ios.single.title'=first; "ios.single.title"=second;`}});
+  check('iOS duplicate names across quote styles reject without writes', singleIosDuplicate.status===400 &&
+    /Duplicate iOS/.test(singleIosDuplicate.json?.message??'') && JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(afterSingleIos));
   const compactStrings = {strings:'"ios.compact.first" = "section;one"; /* translator note */ "ios.compact.second" = "section two";'};
   const compactPreview = await call(`${P}/import/he?dryRun=true`, {token:at, method:'POST', body:compactStrings});
   const compactBefore = (await call(`${P}/export/he?flat=true`, {token:at})).json;

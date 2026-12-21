@@ -44,6 +44,17 @@ describe('iOS strings comments', () => {
     expect(parseIosStrings(input)).toEqual({rows:[['app.title','Display title'],['app.url','https://example.invalid/docs'],
       ['/path/item-2','/path/item-2'],['$variant','Escaped_free'],['blank','']],rejected:0});
   });
+  it('reads single-quoted strings with escapes, punctuation and shorthand', () => {
+    const doc=String.raw`'ios\U002Etitle' = 'It\'s a "title"; // text'; plain='line\nnext'; 'short.key'; empty=''; double="keep \' literal";`;
+    const rows:[string,string][]=[['ios.title',`It's a "title"; // text`],['plain','line\nnext'],['short.key','short.key'],['empty',''],['double',String.raw`keep \' literal`]];
+    expect(parseIosStrings(doc)).toEqual({rows,rejected:0});
+    expect(parseIosStrings(toIosStrings(rows))).toEqual({rows,rejected:0});
+  });
+  it('rejects an incomplete single-quoted catalog instead of keeping preceding rows', () => {
+    for(const tail of ["'unfinished = value;", "key = 'line\nbreak';", String.raw`key = '\UD800';`, "key = 'malformed' 'suffix';"]){
+      expect(parseIosStrings(`valid=one; ${tail}`)).toEqual({rows:[],rejected:1});
+    }
+  });
   it('starts comments only between tokens and never accepts malformed bare text or plist objects', () => {
     expect(parseIosStrings('link=https://example.invalid;/* comment */ day=Friday;')).toEqual({rows:[['link','https://example.invalid'],['day','Friday']],rejected:0});
     for (const doc of ['key = two words;', 'key = 非ASCII;', 'key = (list);', 'key = {nested = object;};',

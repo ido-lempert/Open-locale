@@ -69,17 +69,17 @@ try {
   const waitBare=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');
   await page.evaluate(()=>{
     const input=document.querySelector('[name=previewFile]'), data=new DataTransfer();
-    data.items.add(new File(['alpha = Updated; quick.link = https://example.invalid/help; quick.short;'],'Localizable.strings',{type:'text/plain'}));
+    data.items.add(new File([String.raw`alpha = 'It\'s updated'; quick.link = https://example.invalid/help; 'quick.short';`],'Localizable.strings',{type:'text/plain'}));
     input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
   });
   const bareResponse=await waitBare;
   await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   const bareNotice=await page.$eval('.notice',e=>e.textContent.includes('would create 2 keys, update 3 translations, 0 unchanged (iOS strings, en, branch main)') && e.textContent.includes('nothing imported')).catch(()=>false);
-  check('iOS .strings file with bare entries previews all proposed changes without saving', bareResponse.status()===201 && bareNotice &&
+  check('iOS .strings file with single-quoted and bare entries previews all proposed changes without saving', bareResponse.status()===201 && bareNotice &&
     JSON.stringify(await call(`${P}/keys`,null,token))===beforeBare && (await call(`${P}/imports`,null,token)).length===bareRuns);
   if(bareNotice){
     await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
-    await page.screenshot({path:'/downloads/editor-ios-bare-strings-preview.png'});
+    await page.screenshot({path:'/downloads/editor-ios-single-quoted-preview.png'});
   }
   await page.select('[name=ioFormat]','android');
   const beforeInvalid=JSON.stringify(await call(`${P}/keys`,null,token)),invalidRuns=(await call(`${P}/imports`,null,token)).length;

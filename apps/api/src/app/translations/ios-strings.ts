@@ -10,7 +10,7 @@ export function toIosStrings(rows: [string, string][]): string {
 
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
-const unesc = (v: string): string | null => {
+const unesc = (v: string, quote: string): string | null => {
   let out = '';
   for (let i = 0; i < v.length; i++) {
     if (v[i] === '\\' && i + 1 < v.length) {
@@ -26,7 +26,7 @@ const unesc = (v: string): string | null => {
       if (c === 'n') { out += '\n'; continue; }
       if (c === 'r') { out += '\r'; continue; }
       if (c === 't') { out += '\t'; continue; }
-      if (c === '"') { out += '"'; continue; }
+      if (c === '"' || c === quote) { out += c; continue; }
       if (c === '\\') { out += '\\'; continue; }
       out += '\\' + c; // unknown escape: keep both characters, never drop data
       continue;
@@ -46,7 +46,8 @@ export function parseIosStrings(text: string): { rows: [string, string][]; rejec
   const whitespace = /[ \t\r\n]*/y;
   const entryWhitespace = /[ \t\r\n\ufeff]*/y;
   const lineComment = /\/\/[^\r\n]*/y;
-  const quoted = /"((?:[^"\\\r\n]|\\.)*)"/y;
+  const doubleQuoted = /"((?:[^"\\\r\n]|\\.)*)"/y;
+  const singleQuoted = /'((?:[^'\\\r\n]|\\.)*)'/y;
   const bare = /[a-zA-Z0-9_$/.:\-]+/y;
   let cursor = 0;
 
@@ -71,12 +72,13 @@ export function parseIosStrings(text: string): { rows: [string, string][]; rejec
   function readString(): string | null {
     // Consume the complete token before looking for inter-token comments.
     // For example, both slashes in a bare https:// value are part of the value.
-    const token = input[cursor] === '"' ? quoted : bare;
+    const quote = input[cursor];
+    const token = quote === '"' ? doubleQuoted : quote === "'" ? singleQuoted : bare;
     token.lastIndex = cursor;
     const match = token.exec(input);
     if (!match) return null;
     cursor = token.lastIndex;
-    return token === quoted ? unesc(match[1]) : match[0];
+    return token === bare ? match[0] : unesc(match[1], quote);
   }
 
   while (true) {
