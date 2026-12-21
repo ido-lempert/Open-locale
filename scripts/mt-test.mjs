@@ -361,6 +361,25 @@ try {
     check('legacy blank glossary target fails before writing a translation or history', blankLegacyRun.status === 400 &&
       !await fetchHe(skipKeys[1]) && await legacyDb.translationHistory.count({where:{keyId:skipKeys[1],localeCode:'he'}}) === 0);
   } finally { await legacyDb.$disconnect(); }
+  const orderedFixtures = [
+    ['glossary.printf.order','Name %s / count %d','Count %d / name %s',80],
+    ['glossary.printf.numbered','Name %1$s / count %2$d','Count %2$d / name %1$s',100],
+  ];
+  const orderingProvider = await call(`/projects/${pid}/mt/providers`,{jwt,method:'POST',body:{
+    name:'Offline printf ordering',type:'glossary',config:{glossary:{he:Object.fromEntries(orderedFixtures.map(([,source,target])=>[source,target]))}},
+  }});
+  const orderingIds = [];
+  for (const [name,value] of orderedFixtures) {
+    const created = await call(`/projects/${pid}/keys`,{jwt,method:'POST',body:{name}});
+    orderingIds.push(created.json.id);
+    await call(`/projects/${pid}/keys/${created.json.id}/translations`,{jwt,method:'PUT',body:{locale:'en',value}});
+  }
+  const orderingRun = await call(`/projects/${pid}/mt/pretranslate`,{jwt,method:'POST',body:{providerId:orderingProvider.json.id,locale:'he',keyIds:orderingIds}});
+  const orderingRows = await Promise.all(orderingIds.map(fetchHe));
+  check('offline glossary scores swapped unnumbered printf arguments lower without changing translations',
+    orderingRun.status===201 && orderingRun.json.scored===2 && orderingRun.json.scoreMin===80 &&
+    orderingRun.json.scoreMax===100 && orderingRun.json.scoreAvg===90 &&
+    orderingRows.every((row,i)=>row?.value===orderedFixtures[i][2]&&row.mtScore===orderedFixtures[i][3]&&row.status==='UNVERIFIED'));
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch

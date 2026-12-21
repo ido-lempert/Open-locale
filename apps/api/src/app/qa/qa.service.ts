@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BranchesService } from '../branches/branches.service';
 import { ProjectsService } from '../projects/projects.service';
-import { PRINTF_TOKEN_SOURCE } from '../printf-tokens.cjs';
+import { PRINTF_TOKEN_SOURCE, unnumberedPrintfArguments } from '../printf-tokens.cjs';
 
 export interface QaIssue {
   keyId: string;
@@ -21,7 +21,7 @@ export function placeholderInfo(text: string) {
   const printf = (text.match(PRINTF_TOKEN) ?? []).filter(token => token !== '%%');
   // Without a name or argument number, the formatter consumes values in
   // this order. Numbered, named and brace arguments stay order-independent.
-  const unnumbered = printf.filter(token => /^%\d*[sdif]$/.test(token));
+  const unnumbered = unnumberedPrintfArguments(printf);
   return { all: [...braces, ...printf].sort(), unnumbered };
 }
 

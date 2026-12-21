@@ -1278,8 +1278,8 @@ QA and offline pseudo-localization recognize simple printf placeholders,
 including named `%(user)s` and positional `%1$02d` arguments. A literal `%%`
 is not counted as a placeholder. QA flags when unnumbered arguments change
 order, without requiring a fixed order for named or numbered arguments. The
-pseudo score still measures structure,
-not translation quality.
+offline structural score also deducts 20 points for reordering the same
+unnumbered arguments. The score does not measure translation quality.
 
 QA compares numbers in translation text without counting digits in tag
 attributes, comments, or recognized placeholders. Arabic-Indic and Persian

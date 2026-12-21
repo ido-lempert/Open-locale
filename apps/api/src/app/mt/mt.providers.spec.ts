@@ -66,6 +66,13 @@ describe('glossary driver (offline)', () => {
     expect(driver.score!('Hi {name}', out)).toBe(80);
   });
 
+  it('scores reordered unnumbered arguments lower without penalizing numbered or named reordering', () => {
+    expect(driver.score!('Name %s / count %d','Count %d / name %s')).toBe(80);
+    expect(driver.score!('Name %1$s / count %2$d','Count %2$d / name %1$s')).toBe(100);
+    expect(driver.score!('Name %(name)s / count %(count)d','Count %(count)d / name %(name)s')).toBe(100);
+    expect(driver.score!('Name %s / count %d / amount %f','Count %d / name %s')).toBe(80);
+  });
+
   it('matches canonically equivalent spelling without converting compatibility characters or target text', async () => {
     const configured = {glossary:{he:{'Café':'  re\u0301ponse  ', 'file':'distinct'}}};
     expect(await driver.translate([' CAFE\u0301 ', 'ﬁle'], 'en', 'he', configured)).toEqual(['  re\u0301ponse  ', 'ﬁle']);

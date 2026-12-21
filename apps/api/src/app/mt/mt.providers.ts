@@ -5,7 +5,7 @@
 // and glossary. The unregistered DeepL adapter contract has no runtime client
 // or credentials and cannot be selected by a project.
 
-import { PRINTF_TOKEN_SOURCE } from '../printf-tokens.cjs';
+import { PRINTF_TOKEN_SOURCE, unnumberedPrintfArguments } from '../printf-tokens.cjs';
 
 export interface MtDriver {
   type: string;
@@ -46,20 +46,28 @@ function pseudoOne(text: string, targetLocale: string): string {
 
 // Structural preservation score: protected placeholders and tags must appear in
 // the output exactly as often as in the source. 100 minus 20 per mismatching
-// token, floored at 0. Literal percent pairs are preserved but not scored.
+// token, floored at 0. A reordered unnumbered argument sequence costs one
+// additional step. Literal percent pairs are preserved but not scored.
 function preservedTokens(text: string): string[] {
   return (text.match(PRESERVE) ?? []).filter(token => token !== '%%');
 }
 function pseudoScore(source: string, translated: string): number {
   const want = preservedTokens(source);
   const got = preservedTokens(translated);
+  // Only apply an order penalty if the same unnumbered arguments are
+  // present on both sides. A missing or changed argument is counted below.
+  const originalOrder = unnumberedPrintfArguments(want);
+  const resultOrder = unnumberedPrintfArguments(got);
+  const reordered = originalOrder.length === resultOrder.length &&
+    originalOrder.some((token, i) => token !== resultOrder[i]) &&
+    JSON.stringify(originalOrder.sort()) === JSON.stringify(resultOrder.sort());
   const missing = want.filter((t) => {
     const i = got.indexOf(t);
     if (i === -1) return true;
     got.splice(i, 1);
     return false;
   });
-  return Math.max(0, 100 - 20 * (missing.length + got.length));
+  return Math.max(0, 100 - 20 * (missing.length + got.length + Number(reordered)));
 }
 
 const pseudoDriver: MtDriver = {
