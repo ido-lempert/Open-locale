@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BranchesService } from '../branches/branches.service';
 import { ProjectsService } from '../projects/projects.service';
+import { HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE } from '../markup-tokens.cjs';
 import { PRINTF_TOKEN_SOURCE, unnumberedPrintfArguments } from '../printf-tokens.cjs';
 
 export interface QaIssue {
@@ -32,7 +33,7 @@ function sameTokens(a: string[], b: string[]) {
 // Check nesting only for common inline tags with explicit closing tags. This
 // is a translation quality check, not a parser for all HTML or optional ends.
 const PAIRED_INLINE_TAGS = new Set(['a', 'b', 'code', 'em', 'i', 'mark', 's', 'small', 'span', 'strong', 'sub', 'sup', 'u']);
-const HTML_TOKEN = /<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][a-z0-9]*)(?=[ \t\r\n/>])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/gi;
+const HTML_TOKEN = new RegExp(String.raw`${HTML_COMMENT_SOURCE}|<(\/?)([a-z][a-z0-9]*)(?=[ \t\r\n/>])(${HTML_TAG_TAIL_SOURCE})>`, 'gi');
 
 function htmlTagInfo(text: string) {
   const tags: string[] = [];

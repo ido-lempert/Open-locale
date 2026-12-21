@@ -17,6 +17,15 @@ describe('pseudo driver scoring', () => {
     expect(driver.score!('number %1$02d', 'missing')).toBe(80);
   });
 
+  it('preserves complete markup attributes with quoted > and only accents text between tags', async () => {
+    const openingTag = `<custom-link aria-label="x > keep" title='y < 5 > unchanged'>`;
+    const source = `${openingTag}Read</custom-link><!-- preserve > this note -->`;
+    const [out] = await driver.translate([source], 'en', 'he', {});
+    expect(out).toContain(`${openingTag}Ŕèàð</custom-link><!-- preserve > this note -->`);
+    expect(driver.score!(source, out)).toBe(100);
+    expect(driver.score!(source, source.replace('> keep','> edited'))).toBe(60);
+  });
+
   it('drops 20 per missing preserved token', () => {
     expect(driver.score!('Hello {name} at {place}', 'Hello {name}')).toBe(80);
   });

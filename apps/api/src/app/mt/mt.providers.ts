@@ -5,6 +5,7 @@
 // and glossary. The unregistered DeepL adapter contract has no runtime client
 // or credentials and cannot be selected by a project.
 
+import { HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE } from '../markup-tokens.cjs';
 import { PRINTF_TOKEN_SOURCE, unnumberedPrintfArguments } from '../printf-tokens.cjs';
 
 export interface MtDriver {
@@ -17,9 +18,10 @@ export interface MtDriver {
   score?(source: string, translated: string): number | null;
 }
 
-// Tokens that must survive translation untouched: ICU/printf placeholders and
-// HTML-ish tags.
-const PRESERVE = new RegExp(String.raw`(\{[^}]*\}|${PRINTF_TOKEN_SOURCE}|<[^>]+>)`, 'g');
+// Tokens that must survive translation untouched: ICU/printf placeholders,
+// markup tags with complete attributes, and comments.
+const MARKUP = String.raw`<\/?[A-Za-z][A-Za-z0-9_.:-]*(?=[ \t\r\n/>])${HTML_TAG_TAIL_SOURCE}>`;
+const PRESERVE = new RegExp(String.raw`(\{[^}]*\}|${PRINTF_TOKEN_SOURCE}|${HTML_COMMENT_SOURCE}|${MARKUP})`, 'g');
 
 const ACCENT: Record<string, string> = {
   a: 'à', b: 'ƀ', c: 'ç', d: 'ð', e: 'è', f: 'ƒ', g: 'ğ', h: 'ħ', i: 'ì',
@@ -47,9 +49,9 @@ function pseudoOne(text: string, targetLocale: string): string {
 // Structural preservation score: protected placeholders and tags must appear in
 // the output exactly as often as in the source. 100 minus 20 per mismatching
 // token, floored at 0. A reordered unnumbered argument sequence costs one
-// additional step. Literal percent pairs are preserved but not scored.
+// additional step. Literal percent pairs and comments are preserved but not scored.
 function preservedTokens(text: string): string[] {
-  return (text.match(PRESERVE) ?? []).filter(token => token !== '%%');
+  return (text.match(PRESERVE) ?? []).filter(token => token !== '%%' && !token.startsWith('<!--'));
 }
 function pseudoScore(source: string, translated: string): number {
   const want = preservedTokens(source);

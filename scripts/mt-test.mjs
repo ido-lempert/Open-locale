@@ -81,7 +81,7 @@ try {
   const k1 = (await call(`/projects/${pid}/keys`, { jwt, method: 'POST', body: { name: 'a.hello' } })).json;
   await call(`/projects/${pid}/keys/${k1.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Hello {name}!' } });
   const k2 = (await call(`/projects/${pid}/keys`, { jwt, method: 'POST', body: { name: 'a.cta' } })).json;
-  await call(`/projects/${pid}/keys/${k2.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Click <b>here</b> %s %(user)s / %1$02d / %%s' } });
+  await call(`/projects/${pid}/keys/${k2.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Click <b>here</b> <a title="x > keep attribute">Read</a> %s %(user)s / %1$02d / %%s' } });
   const k3 = (await call(`/projects/${pid}/keys`, { jwt, method: 'POST', body: { name: 'a.empty' } })).json;
   const k4 = (await call(`/projects/${pid}/keys`, { jwt, method: 'POST', body: { name: 'a.bye' } })).json;
   await call(`/projects/${pid}/keys/${k4.id}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Bye' } });
@@ -104,6 +104,8 @@ try {
   check('placeholders and html survive untouched', t2.value.includes('<b>') && t2.value.includes('</b>') && t2.value.includes('%s'), t2.value);
   check('pseudo pre-translate preserves named and positional printf arguments and localizes escaped-percent text',
     t2.value.includes('%(user)s / %1$02d / %%š') && t2.mtScore===100);
+  check('pseudo pre-translate does not alter markup after a quoted > inside an attribute',
+    t2.value.includes('<a title="x > keep attribute">Ŕèàð</a>') && t2.mtScore===100);
   check('placeholder token preserved verbatim', t1.value.includes('{name}'), t1.value);
   check('existing human value untouched and unversioned', t4.value === ' existing human ' && t4.version === 1, JSON.stringify({ v: t4.version, val: t4.value }));
   const k4v2 = (await call(`/projects/${pid}/keys/${k4.id}/translations/he/history`, { jwt })).json.length;
