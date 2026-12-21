@@ -1290,7 +1290,8 @@ unnumbered arguments or crossing the same inline tags. The score does not
 measure translation quality.
 
 QA compares numbers in translation text without counting digits in tag
-attributes, comments, or recognized placeholders. Arabic-Indic and Persian
+attributes, comments, or recognized placeholders. Numeric HTML references and
+common named sign/decimal marks are compared by their decoded value. Arabic-Indic and Persian
 digits and their decimal mark are normalized for comparison only. A leading
 minus is checked, while hyphens attached to other digits or letters remain
 separators. Grouping and other locale-specific number formats are not interpreted.

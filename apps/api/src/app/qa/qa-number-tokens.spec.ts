@@ -21,4 +21,8 @@ describe('QA number tokens', () => {
   it('does not count attached hyphens as a sign in compact dates, ranges or identifiers', () => {
     expect(numberTokens('2026-04-01 10−12 SKU-18 Á-20')).toEqual(['01','04','10','12','18','20','2026']);
   });
+  it('compares characters represented by references rather than digits in entity syntax', () => {
+    expect(numberTokens('&#49;&#x32;&period;5 &minus;&#x0664; &frac12; &#x1F642;')).toEqual(['-4','12.5']);
+    expect(numberTokens('SK&#85;-18 1&nbsp;2 &#0; &#x110000; &#xD800;')).toEqual(['1','18','2']);
+  });
 });

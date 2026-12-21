@@ -168,6 +168,20 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-printf-argument-order.png'});
   }
+  await call(`${digitPath}/import/en`,{entries:{'reference.changed':'Value -4','reference.same':'Ratio 12.5'}},token);
+  await call(`${digitPath}/import/ar`,{entries:{'printf.swapped':'Name %s, count %d',
+    'reference.changed':'Value &minus;&#x0665;','reference.same':'Ratio &#49;&#x32;&period;5'}},token);
+  await page.click('[name=refreshQa]');
+  await page.waitForFunction(()=>document.querySelector('.qa-table')?.textContent.includes('reference.changed'));
+  const referenceFinding = await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 &&
+    rows[0].textContent.includes('reference.changed') && rows[0].textContent.includes('Number mismatch') &&
+    rows[0].textContent.includes('en has [-4], ar has [-5]'));
+  check('QA shows the changed encoded value and does not flag an equivalent reference spelling',referenceFinding);
+  if (referenceFinding) {
+    await page.setViewport({width:1280,height:900});
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-html-reference-number.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

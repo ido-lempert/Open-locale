@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BranchesService } from '../branches/branches.service';
 import { ProjectsService } from '../projects/projects.service';
-import { HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE, hasBalancedInlineTags, isPairedInlineTag } from '../markup-tokens.cjs';
+import { HTML_CHARACTER_REFERENCE_SOURCE, HTML_COMMENT_SOURCE, HTML_TAG_TAIL_SOURCE, hasBalancedInlineTags, isPairedInlineTag } from '../markup-tokens.cjs';
 import { PRINTF_TOKEN_SOURCE, unnumberedPrintfArguments } from '../printf-tokens.cjs';
 
 export interface QaIssue {
@@ -49,6 +49,17 @@ export function htmlTags(text: string): string[] {
   return htmlTagInfo(text).tags;
 }
 
+const HTML_CHARACTER_REFERENCE = new RegExp(HTML_CHARACTER_REFERENCE_SOURCE, 'g');
+const NAMED_NUMBER_MARKS = new Map([['&minus;', '\u2212'], ['&plus;', '+'], ['&period;', '.']]);
+
+function referenceForNumberComparison(reference: string): string {
+  if (reference[1] !== '#') return NAMED_NUMBER_MARKS.get(reference) ?? ' ';
+  const hex = reference[2]?.toLowerCase() === 'x';
+  const value = parseInt(reference.slice(hex ? 3 : 2, -1), hex ? 16 : 10);
+  return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff)
+    ? String.fromCodePoint(value) : ' ';
+}
+
 // Compare literal number tokens, not digits used by tags and placeholders.
 // Inline formatting can split the same visible number across text fragments;
 // other element boundaries separate numbers rather than joining them.
@@ -57,6 +68,9 @@ export function numberTokens(text: string): string[] {
     !name || isPairedInlineTag(name.toLowerCase()) ? '' : ' ')
     .replace(SIMPLE_BRACE_TOKEN, ' ')
     .replace(PRINTF_TOKEN, ' ')
+    // Decode once, after recognizing markup and placeholders. Decoded text
+    // is scanned for numbers only, never treated as markup or formatting.
+    .replace(HTML_CHARACTER_REFERENCE, referenceForNumberComparison)
     // Normalize Arabic-Indic digits, Persian digits and their decimal mark
     // for comparison only. Leave the stored translation untouched.
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, digit => {

@@ -221,6 +221,16 @@ try {
   check('QA catches reordered unnumbered printf arguments while allowing numbered reordering and escaped text',
     orderFindings.length===1 && orderFindings[0].locale==='he' && orderFindings[0].key==='qa.printf.order' &&
     orderFindings[0].detail.includes('Keep their original order'));
+  for (const [locale,entries] of [
+    ['en',{'qa.reference.same':'Ratio 12.5', 'qa.reference.changed':'Value -4'}],
+    ['he',{'qa.reference.same':'Ratio &#49;&#x32;&period;5', 'qa.reference.changed':'Value &minus;&#x0665;'}],
+    ['de',{'qa.reference.same':'Ratio 12.5', 'qa.reference.changed':'Value &#45;&#52;'}],
+  ]) await call(`${P}/import/${locale}`,{token:at,method:'POST',body:{entries}});
+  const referenceFindings = (await call(`${P}/qa`,{token:at})).json?.issues?.filter(issue=>issue.key.startsWith('qa.reference.')&&issue.type==='number_mismatch')??[];
+  check('QA treats encoded numbers as visible values and still detects an encoded change',
+    referenceFindings.length===1 && referenceFindings[0].key==='qa.reference.changed' && referenceFindings[0].locale==='he' &&
+    referenceFindings[0].detail==='en has [-4], he has [-5]' &&
+    (await call(`${P}/export/he?flat=true`,{token:at})).json['qa.reference.changed']==='Value &minus;&#x0665;');
 } catch (err) {
   // embedded-postgres can reject with `undefined` when the postmaster dies at
   // startup; through an async finally that exception exits 0 SILENTLY. Catch
