@@ -539,6 +539,37 @@ try {
   await pickPot('previewFile','msgid "alpha"\nmsgstr ""\n');
   await page.waitForFunction(()=>!document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('Preview only'));
   check('corrected blank POT can be previewed without reload', !await page.$('.error'));
+  await page.select('[name=ioFormat]', 'yaml');
+  const yamlState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(path=>call(`${P}/${path}`,null,token))));
+  const beforeYamlRejection=await yamlState();
+  const pickYaml=(picker,text)=>page.evaluate(({picker,text})=>{
+    const input=document.querySelector(`[name=${picker}]`), data=new DataTransfer();
+    data.items.add(new File([text],'catalog.yaml',{type:'text/plain'}));
+    input.files=data.files;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,text});
+  for(const [picker,width,size] of [['previewFile',1280,'desktop'],['importFile',390,'mobile']]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickYaml(picker,'en:\n  alpha: >\n    private fixture line\n');
+    const rejection=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$$eval('.error',nodes=>nodes.some(e=>{
+      if(!e.textContent.includes('No changes were made') || !e.textContent.includes('folded > blocks') || e.textContent.includes('private fixture line'))return false;
+      e.scrollIntoView({block:'center'});
+      const bounds=e.getBoundingClientRect();
+      return bounds.width>0 && bounds.left>=0 && bounds.right<=innerWidth;
+    }));
+    const guidance=await page.$eval('#yamlImportGuidance',e=>e.textContent.includes('literal multiline text')).catch(()=>false);
+    const code=(await rejection.json().catch(()=>null))?.code;
+    check(`YAML ${picker} explains a confirmed rejection without changing the grid (${size})`, rejection.status()===400 && code==='YAML_CATALOG_REJECTED' && fixed && guidance && !await page.$('[name=retryKeys]') && await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled && e.value==='Original'));
+    if(fixed)await page.screenshot({path:`/downloads/editor-yaml-catalog-rejection-${size}.png`});
+  }
+  check('YAML rejection leaves keys, import runs and snapshots unchanged', await yamlState()===beforeYamlRejection);
+  // Recover at the same scope, without a forced reload or another write.
+  await pickYaml('previewFile','en:\n  alpha: |-\n    corrected first line\n    corrected second line\n');
+  await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  check('corrected literal YAML previews without reload', !await page.$('.error') && await page.$eval('.notice',e=>e.textContent.includes('update 1 translation') && e.textContent.includes('nothing imported')) && await yamlState()===beforeYamlRejection);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

@@ -4503,6 +4503,8 @@ break when present, `|-` drops trailing line breaks, and `|+` keeps them all.
 Extra indentation and characters like `#` within the block remain translation
 text. An explicit indentation digit (1 to 9) is optional. Folded `>` blocks
 are not supported. Export still uses quoted strings with escaped line breaks.
+If preview or import rejects a YAML catalog before writing, the editor explains
+what to check and keeps the current grid editable.
 
 
 ### YAML import guard checkpoint

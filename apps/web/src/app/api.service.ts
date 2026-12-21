@@ -213,6 +213,10 @@ export class PotTemplateRejection extends Error {
   constructor() { super('The server rejected a POT template with translations before writing'); }
 }
 
+export class YamlCatalogRejection extends Error {
+  constructor() { super('The server rejected the YAML catalog before writing'); }
+}
+
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
   constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
@@ -572,9 +576,12 @@ export class ApiService {
     const q = [branch ? `branch=${encodeURIComponent(branch)}` : '', dryRun ? 'dryRun=true' : ''].filter(Boolean).join('&');
     return this.request<{ keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; failures?: string[]; error?: string; dryRun?: boolean; importId?: string; locale?: string; untranslatedSkipped?: number; nonTranslatableSkipped?: number }>(
       `/projects/${projectId}/import/${locale}${q ? `?${q}` : ''}`, { method: 'POST', body: JSON.stringify(payload) }, undefined,
-      (status, body) => status === 400 && typeof payload['pot'] === 'string' &&
-        typeof body === 'object' && body !== null && 'code' in body && body.code === 'POT_TRANSLATIONS_NOT_ALLOWED'
-        ? new PotTemplateRejection() : undefined);
+      (status, body) => {
+        if (status !== 400 || typeof body !== 'object' || body === null || !('code' in body)) return undefined;
+        if (body.code === 'POT_TRANSLATIONS_NOT_ALLOWED' && typeof payload['pot'] === 'string') return new PotTemplateRejection();
+        if (body.code === 'YAML_CATALOG_REJECTED' && typeof payload['yaml'] === 'string') return new YamlCatalogRejection();
+        return undefined;
+      });
   }
   runQa(projectId: string, locale?: string, branch?: string) {
     const query=new URLSearchParams();if(locale)query.set('locale',locale);if(branch)query.set('branch',branch);

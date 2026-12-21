@@ -1,4 +1,4 @@
-import { ApiService, PotTemplateRejection } from './api.service';
+import { ApiService, PotTemplateRejection, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -18,5 +18,24 @@ describe('POT import rejection identity', () => {
       await expect(result).rejects.not.toBeInstanceOf(PotTemplateRejection);
       await expect(result).rejects.toThrow(text);
     }
+  });
+});
+
+
+describe('YAML catalog rejection identity', () => {
+  const code = 'YAML_CATALOG_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {yaml:'fixture'}, {code}, true],
+    [400, {yaml:'fixture'}, {message:code}, false],
+    [400, {yaml:'fixture'}, {code:'POT_TRANSLATIONS_NOT_ALLOWED'}, false],
+    [400, {pot:'fixture'}, {code}, false],
+    [500, {yaml:'fixture'}, {code}, false],
+  ])('requires the expected status, YAML payload and dedicated code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main',false);
+    if (classified) await expect(result).rejects.toBeInstanceOf(YamlCatalogRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(YamlCatalogRejection);
   });
 });
