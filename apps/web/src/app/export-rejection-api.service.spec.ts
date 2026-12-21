@@ -1,0 +1,21 @@
+import { ApiService, ArbReservedKeyExportError, ExportRequestError } from './api.service';
+
+describe('ARB export rejection identity', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    ['file', 'arb', 422, 'ARB_RESERVED_KEY', true],
+    ['bundle', 'arb', 422, 'ARB_RESERVED_KEY', true],
+    ['file', 'arb', 422, 'DIFFERENT', false],
+    ['file', 'arb', 503, 'ARB_RESERVED_KEY', false],
+    ['bundle', 'resx', 422, 'ARB_RESERVED_KEY', false],
+  ] as const)('classifies %s %s only with the exact status and code', async (kind, format, status, code, recognized) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>({code,message:'private fixture message'})});
+    const api = new ApiService();
+    const request = kind === 'file' ? api.exportText('p','en',format) : api.exportBundle('p',format);
+    if (recognized) await expect(request).rejects.toBeInstanceOf(ArbReservedKeyExportError);
+    else await expect(request).rejects.not.toBeInstanceOf(ArbReservedKeyExportError);
+    await expect(request).rejects.toBeInstanceOf(ExportRequestError);
+    await expect(request).rejects.not.toThrow('private fixture message');
+  });
+});

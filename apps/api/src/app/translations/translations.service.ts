@@ -576,7 +576,8 @@ export class TranslationsService {
       // ARB reserves leading @ for metadata, including our @@locale field.
       // Never produce a file that would reinterpret a translation as metadata.
       if (t.key.name.startsWith('@')) {
-        throw new UnprocessableEntityException(`Cannot export ARB for ${locale}: translation keys starting with @ are interpreted as metadata. Rename the affected keys or export as JSON instead.`);
+        throw new UnprocessableEntityException({ statusCode: 422, code: 'ARB_RESERVED_KEY',
+          message: `Cannot export ARB for ${locale}: translation keys starting with @ are interpreted as metadata. Rename the affected keys or export as JSON instead.` });
       }
       const forms = t.pluralForms as Record<string, string> | null;
       // Plural key with stored forms -> one ICU plural message (variable

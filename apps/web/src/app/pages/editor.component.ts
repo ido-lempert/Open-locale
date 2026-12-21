@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { ApiService, BranchInfo, ExportRepresentationError, ExportRequestError, PotTemplateRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
+import { ApiService, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, PotTemplateRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1520,7 +1520,9 @@ export class EditorComponent implements OnInit, OnDestroy {
     } catch (error) {
       if (current()) {
         const xml = kind === 'tmx' || fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict';
-        const message = xml && error instanceof ExportRequestError && error.status === 422
+        const message = fmt === 'arb' && (kind === 'file' || kind === 'bundle') && error instanceof ArbReservedKeyExportError
+          ? 'ARB reserves keys starting with @ for metadata. Rename those keys or choose JSON to keep their names. No file was downloaded.'
+          : xml && error instanceof ExportRequestError && error.status === 422
           ? kind === 'tmx'
             ? 'TMX export unavailable. Translation memory contains text XML 1.0 cannot represent. No file was downloaded.'
             : kind === 'xliff-handoff'

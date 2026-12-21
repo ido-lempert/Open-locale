@@ -1073,7 +1073,7 @@ msgstr "Do not replace"` };
   for (const [label,response] of [['@ prefix',arbReservedPrefix],['@@locale',arbReservedLocale],['ZIP',arbReservedZip]]) {
     const text = await response.text();
     check(`ARB export rejects reserved names without a partial file (${label})`, arbReservedPrefixOnly.status===201 && response.status===422 &&
-      /metadata/.test(text) && /JSON/.test(text) && !/@privateFixture|Keep saved wording|A translation, not metadata/.test(text) &&
+      /ARB_RESERVED_KEY/.test(text) && /metadata/.test(text) && /JSON/.test(text) && !/@privateFixture|Keep saved wording|A translation, not metadata/.test(text) &&
       !(response.headers.get('content-disposition')??'').includes('attachment'));
   }
   const arbReservedEn = await arbExportFixture('/export/en/arb');

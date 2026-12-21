@@ -217,6 +217,34 @@ try {
       window.__downloads.at(-1).filename==='sync-browser.he.for-translation.xlf')&&
     await page.evaluate(n=>window.__downloads.length===n+2,xlfCount));
   page.removeAllListeners('request');await page.setRequestInterception(false);
+  await call(`${P}/import/en`,{entries:{'@fixture-note':'Fixture text'}},token);
+  const selectedBeforeArb = 'en';
+  await page.select('[name=ioLocale]',selectedBeforeArb);
+  await page.select('[name=ioFormat]','arb');
+  const arbDownloadCount = await page.evaluate(()=>window.__downloads.length);
+  for (const [control,size,width,height] of [['exportFile','desktop',1280,900],['exportBundle','mobile',390,844]]) {
+    await page.setViewport({width,height});
+    const reply=page.waitForResponse(r=>r.url().includes(control==='exportFile'?'/export/en/arb':'/export-bundle/arb'));
+    await page.click(`[name=${control}]`);
+    const response=await reply;
+    await page.waitForSelector('[name=exportError]');
+    const correctHint=await page.$eval('[name=exportError]',el=> {
+      el.scrollIntoView({block:'center'});
+      const bounds=el.getBoundingClientRect();
+      return el.textContent.includes('starting with @') && el.textContent.includes('JSON') &&
+        el.textContent.includes('No file was downloaded') && !el.textContent.includes('@fixture-note') &&
+        bounds.left>=0 && bounds.right<=innerWidth && bounds.top>=0 && bounds.bottom<=innerHeight;
+    });
+    check(`ARB ${control} explains the metadata naming conflict without a download (${size})`,
+      response.status()===422 && correctHint && await page.evaluate(count=>window.__downloads.length===count,arbDownloadCount));
+    await page.screenshot({path:`/downloads/editor-arb-export-block-${size}.png`});
+  }
+  await page.select('[name=ioFormat]','json');
+  await page.click('[name=exportFile]');
+  await page.waitForSelector('[name=exportNotice]');
+  check('the JSON alternative exports the saved ARB-incompatible key unchanged', !await page.$('[name=exportError]') &&
+    await page.evaluate(async count=>window.__downloads.length===count+1 &&
+      JSON.parse(await window.__downloads.at(-1).blob.text())['@fixture-note']==='Fixture text',arbDownloadCount));
   check('no export continuation runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

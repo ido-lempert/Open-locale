@@ -195,6 +195,20 @@ export class ExportRequestError extends Error {
   }
 }
 
+export class ArbReservedKeyExportError extends ExportRequestError {
+  constructor() { super(422); }
+}
+
+async function rejectExport(response: Response, format: string): Promise<never> {
+  if (format === 'arb' && response.status === 422) {
+    const body: unknown = await response.json().catch(() => null);
+    if (typeof body === 'object' && body !== null && 'code' in body && body.code === 'ARB_RESERVED_KEY') {
+      throw new ArbReservedKeyExportError();
+    }
+  }
+  throw new ExportRequestError(response.status);
+}
+
 export class PotTemplateRejection extends Error {
   constructor() { super('The server rejected a POT template with translations before writing'); }
 }
@@ -524,7 +538,7 @@ export class ApiService {
     const res = await fetch(`${this.base}/projects/${projectId}/export-bundle/${format}${exportQuery(branch, representation)}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok) throw new ExportRequestError(res.status);
+    if (!res.ok) return rejectExport(res, format);
     requireExportRepresentation(res, representation);
     return res.blob();
   }
@@ -532,7 +546,7 @@ export class ApiService {
     const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${exportQuery(branch, encoding)}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok) throw new ExportRequestError(res.status);
+    if (!res.ok) return rejectExport(res, kind);
     requireExportRepresentation(res, encoding);
     return res.text();
   }
