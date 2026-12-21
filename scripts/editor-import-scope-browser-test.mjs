@@ -437,7 +437,7 @@ try {
   check('genuine preview after the guard still shows real counters without changing keys', await page.$eval('.notice', e =>
     e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged')) && !(await page.$('.error')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === keysBeforeMalformed);
-  let held,imports=0,reads=0;await page.setRequestInterception(true);page.on('request',req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import/`)){imports++;held=req;return;}if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();});
+  let held,imports=0,reads=0;await page.setRequestInterception(true);const holdImport=req=>{const path=new URL(req.url()).pathname;if(req.method()==='POST'&&path.includes(`/api${P}/import/`)){imports++;held=req;return;}if(req.method()==='GET'&&path===`/api${P}/keys`)reads++;req.continue();};page.on('request',holdImport);
   const pick=async(delayed)=>page.evaluate(delayed=>{const input=document.querySelector('[name=importFile]');const data=new DataTransfer();const file=new File(['{"scoped":"value"}'],'scope.json',{type:'application/json'});if(delayed)file.arrayBuffer=()=>new Promise(resolve=>{window.releaseImportRead=()=>resolve(new TextEncoder().encode('{"scoped":"value"}').buffer);});data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));},delayed);
   await pick(true);await page.select('[name=ioLocale]','he');await page.evaluate(()=>window.releaseImportRead());await new Promise(r=>setTimeout(r,200));check('scope change while file bytes pending prevents any request',imports===0&&!(await page.$('.import-conflict')));
   await page.select('[name=ioFormat]','csv');await pick(false);await page.waitForSelector('.import-conflict');await page.select('[name=ioLocale]','en');check('scope change clears conflict before it can retarget a write',!(await page.$('.import-conflict'))&&imports===0);
@@ -482,6 +482,47 @@ try {
     JSON.stringify(await call(`${P}/keys`,null,token)) === beforeFalseWrite.keys);
   await page.$$eval('.error', nodes => nodes.find(e => e.textContent.includes('Import result could not be confirmed'))?.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-write-unconfirmed.png'});
+  page.off('request',holdImport);
+  await page.setRequestInterception(false);
+  await page.reload({waitUntil:'networkidle0'});
+  await page.waitForSelector('[aria-label="alpha in en"]');
+  await page.select('[name=ioLocale]','en');
+  await page.select('[name=ioFormat]','pot');
+  const potBefore = {
+    keys:JSON.stringify(await call(`${P}/keys`,null,token)),
+    imports:JSON.stringify(await call(`${P}/imports`,null,token)),
+    snapshots:JSON.stringify(await call(`${P}/snapshots`,null,token)),
+  };
+  const pickPot = (picker,text) => page.evaluate(({picker,text}) => {
+    const input = document.querySelector(`[name=${picker}]`), data = new DataTransfer();
+    data.items.add(new File([text], 'template.pot', {type:'text/plain'}));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  }, {picker,text});
+  for (const [picker,width,size] of [['previewFile',1280,'desktop'],['importFile',390,'mobile']]) {
+    await page.setViewport({width,height:900});
+    const waiting = page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickPot(picker,'msgid "alpha"\nmsgstr "private fixture translation"\n');
+    const rejection = await waiting;
+    await page.waitForFunction(()=> !document.querySelector('[name=importPending]') && document.querySelector('.error'));
+    const message = await page.$$eval('.error',nodes=>nodes.some(e=> {
+      if (!e.textContent.includes('Use PO for translated catalogs') || !e.textContent.includes('No changes were made') || e.textContent.includes('private fixture translation')) return false;
+      e.scrollIntoView({block:'center'});
+      const bounds=e.getBoundingClientRect();
+      return bounds.width>0 && bounds.left>=0 && bounds.right<=innerWidth;
+    }));
+    check(`POT ${picker} gives fixed guidance after confirmed rejection (${size})`,
+      rejection.status()===400 && message && !await page.$('[name=retryKeys]') &&
+      await page.$eval('[aria-label="alpha in en"]',e=> !e.disabled && e.value==='Original'));
+    await page.screenshot({path:`/downloads/editor-pot-template-error-${size}.png`});
+  }
+  check('POT template rejection leaves keys, imports and snapshots unchanged',
+    JSON.stringify(await call(`${P}/keys`,null,token))===potBefore.keys &&
+    JSON.stringify(await call(`${P}/imports`,null,token))===potBefore.imports &&
+    JSON.stringify(await call(`${P}/snapshots`,null,token))===potBefore.snapshots);
+  await pickPot('previewFile','msgid "alpha"\nmsgstr ""\n');
+  await page.waitForFunction(()=>!document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('Preview only'));
+  check('corrected blank POT can be previewed without reload', !await page.$('.error'));
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

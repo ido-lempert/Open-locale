@@ -752,7 +752,8 @@ export class TranslationsService {
       // POT is a template, not a translation delivery. The metadata header
       // is already omitted from rows; evaluate the fully decoded msgstr.
       if (rows.some(([, value]) => value !== '')) {
-        throw new BadRequestException('POT template contains a non-empty msgstr. Leave translation values empty for POT, or import the translated catalog as PO.');
+        throw new BadRequestException({ statusCode: 400, code: 'POT_TRANSLATIONS_NOT_ALLOWED',
+          message: 'POT template contains a non-empty msgstr. Leave translation values empty for POT, or import the translated catalog as PO.' });
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }

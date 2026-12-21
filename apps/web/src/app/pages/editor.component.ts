@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { ApiService, BranchInfo, ExportRepresentationError, ExportRequestError, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
+import { ApiService, BranchInfo, ExportRepresentationError, ExportRequestError, PotTemplateRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1677,8 +1677,13 @@ export class EditorComponent implements OnInit, OnDestroy {
           this.notice.set(retainedReceipt);
         } else await this.reload();
       }
-    } catch {
+    } catch (error) {
       if (this.importScopeCurrent(scope)) {
+        if (submitted && fmt === 'pot' && error instanceof PotTemplateRejection) {
+          this.notice.set('');
+          this.error.set('This POT template contains translations. Use PO for translated catalogs, or leave translation values empty for POT. No changes were made.');
+          return;
+        }
         if (!dryRun && submitted) this.prepareSaveReload();
         this.notice.set('');
         if (!submitted) this.error.set('File could not be parsed in the selected format. Nothing was sent.');
