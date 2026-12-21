@@ -8,6 +8,19 @@ import { canonicalPluralKey, evalPluralExpr, importSlotCategories, parsePluralFo
     expect(out).not.toContain('msgstr "Hello"');
   });
 
+  it('declares UTF-8 on PO and POT exports without adding a translation or guessing plural rules', () => {
+    const rows: [string, string][] = [['app.title','שלום café']];
+    const header=String.raw`msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"`;
+    for (const [doc, entries] of [[toPo(rows,[], 'he'),rows],[toPot(rows),[['app.title','']]],
+      [toPo([],[], 'he'),[]]] as const) {
+      expect(doc).toContain(header);
+      expect(doc).not.toContain('Plural-Forms:');
+      expect(parsePo(doc)).toMatchObject({rows:entries,rejected:0,headerPluralForms:null});
+    }
+  });
+
   it('imports a POT through the PO parser: keys land with empty values', () => {
     const pot = toPot([['a.b', 'ignored'], ['c.d', 'x']]);
     const back = parsePo(pot);

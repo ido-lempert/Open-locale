@@ -624,6 +624,8 @@ msgstr "A\aB\bC\fD\vE"`;
   const poOut = await poRes.text();
   check('PO export content-type', (poRes.headers.get('content-type') || '').includes('text/plain'));
   check('PO export has escaped entries', poOut.includes('msgid "po.title"\nmsgstr "My \\"App\\""') && poOut.includes('msgstr "line1\\nline2"'), poOut.split('\n').find((l) => l.includes('po.title')) ?? '');
+  check('PO export declares UTF-8 for a singular-only catalog without adding a plural rule',
+    poControlsExport.includes(String.raw`"Content-Type: text/plain; charset=UTF-8\n"`) && !poControlsExport.includes('Plural-Forms:'));
   const poRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: poOut } });
   check('PO export-import roundtrip stable', poRound.status === 201 && poRound.json.unchangedSkipped >= 2, JSON.stringify(poRound.json));
   const poPlural = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: 'msgid "apple"\nmsgid_plural "apples"\nmsgstr[0] "%d"\nmsgstr[1] "%d"\n' } });
@@ -1266,6 +1268,8 @@ msgstr "A\aB\bC\fD\vE"`;
   const potJson = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
   check('POT-imported keys hold empty values in the flat export', potJson['pot.title'] === '' && potJson['pot.chars'] === '', JSON.stringify(potJson['pot.title']));
   const potOut = await (await fetch(`${API}${P}/export/he/pot`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('POT export declares UTF-8 without treating a header as a translation entry',
+    potOut.includes(String.raw`"Content-Type: text/plain; charset=UTF-8\n"`) && !potOut.includes('Plural-Forms:'));
   check('POT export emits every msgid with msgstr empty, blanking translated keys too', potOut.includes('msgid "pot.title"\nmsgstr ""') && potOut.includes('msgid "resx.title"\nmsgstr ""') && potOut.includes('translation template (POT)') && !/msgstr "[^"]/.test(potOut), potOut.split('\n').find((l) => l.includes('pot.title')) ?? '');
   // Roundtrip into a fresh empty branch: a template import writes empty values, so it must not touch main.
   await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'pot-round' } });

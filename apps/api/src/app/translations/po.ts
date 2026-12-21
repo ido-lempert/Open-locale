@@ -257,6 +257,12 @@ export function exportSlotCategories(locale: string): string[] | null {
   return slotCategories(parsed.expr, parsed.nplurals, locale);
 }
 
+// On-disk catalogs have no HTTP Content-Type header. Declare the bytes we
+// write even if there are no plural rows or no translation entries at all.
+const gettextHeader = (pluralForms?: string): string =>
+  `msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n` +
+  (pluralForms ? `"Plural-Forms: ${pluralForms}\\n"\n` : '') + '\n';
+
 export function toPo(rows: [string, string][], plurals: [string, Record<string, string>][], locale?: string): string {
   const plain = rows.map(([k, v]) => `msgid "${esc(k)}"\nmsgstr "${esc(v)}"`);
   const slotCats = locale ? exportSlotCategories(locale) : null;
@@ -265,9 +271,7 @@ export function toPo(rows: [string, string][], plurals: [string, Record<string, 
         [`msgid "${esc(k)}"`, `msgid_plural "${esc(k)}"`,
          ...slotCats.map((c, i) => `msgstr[${i}] "${esc(forms[c] ?? '')}"`)].join('\n'))
     : [];
-  const header = slotCats && pl.length > 0
-    ? `msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n"Plural-Forms: ${PO_PLURAL_FORMS[locale!]}\\n"\n\n`
-    : '';
+  const header = gettextHeader(slotCats && pl.length > 0 ? PO_PLURAL_FORMS[locale!] : undefined);
   const body = [...plain, ...pl].join('\n\n');
   return `# Exported from Open-locale.\n# Keys are msgids; context forms (msgctxt) are not used.\n\n${header}${body}\n`;
 }
@@ -278,7 +282,7 @@ export function toPo(rows: [string, string][], plurals: [string, Record<string, 
 // land as empty translations.
 export function toPot(rows: [string, string][]): string {
   const body = rows.map(([k]) => `msgid "${esc(k)}"\nmsgstr ""`).join('\n\n');
-  return `# Exported from Open-locale as a translation template (POT).\n# Keys are msgids; every msgstr is intentionally empty.\n\n${body}\n`;
+  return `# Exported from Open-locale as a translation template (POT).\n# Keys are msgids; every translation msgstr is intentionally empty.\n\n${gettextHeader()}${body}\n`;
 }
 
 // Concatenate complete quoted fragments on one line. Unknown escapes keep

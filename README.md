@@ -303,7 +303,8 @@ span several lines or share one line. Each fragment needs a closing quote. PO
 imports and exports preserve the named gettext escapes `\a`, `\b`, `\f`,
 and `\v` for bell, backspace, form feed, and vertical tab. A missing singular
 `msgstr` is not treated as an explicitly empty translation. Duplicate live
-message IDs reject instead of replacing one entry with another. Each format
+message IDs reject instead of replacing one entry with another. The PO and
+POT export headers declare UTF-8, even for catalogs with no plural entries. Each format
 is a subset: constructs outside the subset are rejected with an error rather
 than approximated. RESX accepts CDATA in direct string `<value>` and
 `<comment>` fields. A comment is metadata, not a translation, and is not
