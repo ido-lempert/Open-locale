@@ -366,6 +366,26 @@ try {
   }
   await page.$$eval('.error', nodes => nodes.find(e => e.textContent.includes('Translation JSON'))?.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-json-root-error.png'});
+  for (const [picker,width,size] of [['previewFile',1280,'desktop'],['importFile',390,'mobile']]) {
+    await page.setViewport({width,height:900});
+    await page.evaluate(picker => {
+      const input = document.querySelector(`[name=${picker}]`), data = new DataTransfer();
+      data.items.add(new File([String.raw`{"group":{"private-name":"private-value","private-nam\u0065":"different"}}`], 'duplicate.json', {type:'application/json'}));
+      input.files = data.files;
+      input.dispatchEvent(new Event('change', {bubbles:true}));
+    }, picker);
+    await page.waitForFunction(() => !document.querySelector('[name=importPending]') && (document.querySelector('.error') || document.querySelector('.notice')));
+    const localError = await page.$$eval('.error', nodes => nodes.some(e => {
+      if (!e.textContent.includes('duplicate names') || !e.textContent.includes('Nothing was sent.') || /private-(name|value)/.test(e.textContent)) return false;
+      e.scrollIntoView({block:'center'});
+      const box = e.getBoundingClientRect();
+      return box.width > 0 && box.left >= 0 && box.right <= innerWidth;
+    }));
+    check(`${picker} rejects duplicate JSON locally and keeps the grid editable (${size})`, localError && invalidPosts === 0 &&
+      await page.$eval('[aria-label="alpha in en"]', e => !e.disabled));
+    await page.screenshot({path:`/downloads/editor-json-duplicate-${size}.png`});
+  }
+  await page.setViewport({width:1280,height:900});
   await page.evaluate(() => {
     const input = document.querySelector('[name=previewFile]'), data = new DataTransfer();
     data.items.add(new File(['{"broken":"', new Uint8Array([0xc3, 0x28]), '"}'], 'broken.json', { type: 'application/json' }));

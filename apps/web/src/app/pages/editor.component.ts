@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
+import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
 import { ApiService, BranchInfo, ExportRepresentationError, ExportRequestError, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus } from '../api.service';
 
@@ -1619,6 +1620,10 @@ export class EditorComponent implements OnInit, OnDestroy {
         jsonEntries = JSON.parse(text);
         if (jsonEntries === null || typeof jsonEntries !== 'object' || Array.isArray(jsonEntries)) {
           this.error.set('Translation JSON must have an object at the top level. Nothing was sent.');
+          return;
+        }
+        if (hasDuplicateJsonNames(text)) {
+          this.error.set('Translation JSON has duplicate names. Keep only one copy of each name in the same object. Nothing was sent.');
           return;
         }
       }

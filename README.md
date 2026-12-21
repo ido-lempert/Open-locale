@@ -298,6 +298,8 @@ open-locale docs                                # print the OpenAPI docs URL
 ```
 
 Formats: json, csv, android, ios, stringsdict, po, pot, xliff, properties, arb, yaml, resx.
+The editor rejects duplicate names in a single JSON file before preview or
+import, including equivalent escaped names. Names may repeat across separate objects.
 ARB imports reject duplicate top-level names, including JSON-escaped names
 that decode to the same text. An optional `@@locale` must match the chosen
 import locale (or the locale selected by a ZIP entry filename). Case and

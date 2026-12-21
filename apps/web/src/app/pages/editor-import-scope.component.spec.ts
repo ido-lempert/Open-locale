@@ -11,6 +11,21 @@ describe('single-file import captured scope',()=>{
  it('conflict invalidated by locale change cannot retarget write',async()=>{const api={importPayload:jest.fn()},c=make(api);c.onFormatPick('csv');await c.importFile(event(Promise.resolve('{}')));expect(c.importConflict()).not.toBeNull();c.onIoLocalePick('he');await c.resolveImportConflict(true);expect(api.importPayload).not.toHaveBeenCalled();});
  it('conflict resolution sends captured scope once while pending',async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);c.onFormatPick('csv');await c.importFile(event(Promise.resolve('{}')));const p=c.resolveImportConflict(true);await c.resolveImportConflict(true);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload).toHaveBeenCalledWith('p','en',{entries:{}},'main',false);held.resolve({...result,locale:'en',importId:'fixture-run'});await p;expect(api.listKeys).toHaveBeenCalled();expect(c.importPending()).toBe(false);});
  for(const failed of [false,true])it(`late ${failed?'error':'success'} after scope change never replaces feedback or reloads`,async()=>{const held=wait(),api={importPayload:jest.fn().mockReturnValue(held.promise),listKeys:jest.fn().mockResolvedValue([])},c=make(api);const p=c.importFile(event(Promise.resolve('{}')));await Promise.resolve();await Promise.resolve();expect(api.importPayload).toHaveBeenCalledTimes(1);c.onIoLocalePick('he');c.notice.set('new scope');failed?held.reject(new Error('PRIVATE')):held.resolve(result);await p;expect(api.listKeys).not.toHaveBeenCalled();expect(c.notice()).toBe('new scope');expect(c.error()).toBe('');expect(c.importPending()).toBe(false);});
+ it('rejects duplicate decoded JSON names before preview or import and accepts a corrected file', async () => {
+   const api = { importPayload: jest.fn().mockResolvedValue({...result, dryRun:true}) }, c = make(api);
+   const duplicate = '\uFEFF'+String.raw`{"outer":{"private-name":"private-value","private-nam\u0065":"different"}}`;
+   for (const pick of [c.previewFile.bind(c), c.importFile.bind(c)]) {
+     await pick(event(duplicate));
+     expect(api.importPayload).not.toHaveBeenCalled();
+     expect(c.error()).toBe('Translation JSON has duplicate names. Keep only one copy of each name in the same object. Nothing was sent.');
+     expect(c.importPending()).toBe(false);
+     expect(c.importWritePending()).toBe(false);
+     expect(c.keysError()).toBe(false);
+   }
+   const distinct = {a:{label:'literal {"label":"value"}'},b:{label:'separate'}};
+   await c.previewFile(event(JSON.stringify(distinct)));
+   expect(api.importPayload).toHaveBeenCalledWith('p','en',{entries:distinct},'main',true);
+ });
  const bytePick=(bytes:Uint8Array,name:string)=>({target:{value:'file',files:[{name,arrayBuffer:()=>Promise.resolve(bytes.buffer)}]}} as any);
  function utf16(text:string, little:boolean) {
    const data = new Uint8Array(2 + text.length * 2), view = new DataView(data.buffer);
