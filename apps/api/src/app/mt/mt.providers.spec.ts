@@ -26,6 +26,23 @@ describe('pseudo driver scoring', () => {
     expect(driver.score!(source, source.replace('> keep','> edited'))).toBe(60);
   });
 
+  it('protects complete nested ICU blocks without changing surrounding text rules', async () => {
+    const message = "{count, plural, one {You''ve read '{'one'}' item} other {{kind, select, file {# files} other {# items}}}}";
+    const [out] = await driver.translate([`Read ${message} next %s`], 'en', 'he', {});
+    expect(out).toContain(`Ŕèàð ${message} ñèẋţ %s`);
+    expect(driver.score!(`Read ${message} next %s`, out)).toBe(100);
+  });
+  it('does not treat an apostrophe before # as quoting in a plain select branch', async () => {
+    const message = "{kind, select, file {Use '# 5} other {Use # 6}}";
+    const [out] = await driver.translate([`Read ${message} next`], 'en', 'he', {});
+    expect(out).toContain(`Ŕèàð ${message} ñèẋţ`);
+  });
+
+  it('still protects complete tokens following an unmatched opening brace', async () => {
+    const [out] = await driver.translate(['Start { typo {name} and %d'], 'en', 'he', {});
+    expect(out).toContain('{ ţýþò {name} àñð %d');
+  });
+
   it('drops 20 per missing preserved token', () => {
     expect(driver.score!('Hello {name} at {place}', 'Hello {name}')).toBe(80);
   });

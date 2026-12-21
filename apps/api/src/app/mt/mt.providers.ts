@@ -18,10 +18,55 @@ export interface MtDriver {
   score?(source: string, translated: string): number | null;
 }
 
-// Tokens that must survive translation untouched: ICU/printf placeholders,
-// markup tags with complete attributes, and comments.
+// Markup and formatter tokens are matched as complete spans. Scoring keeps
+// its existing token rules; the pseudo transform additionally protects whole
+// balanced ICU blocks so it cannot accent a branch selector.
 const MARKUP = String.raw`<\/?[A-Za-z][A-Za-z0-9_.:-]*(?=[ \t\r\n/>])${HTML_TAG_TAIL_SOURCE}>`;
-const PRESERVE = new RegExp(String.raw`(\{[^}]*\}|${PRINTF_TOKEN_SOURCE}|${HTML_COMMENT_SOURCE}|${MARKUP})`, 'g');
+const FLAT_TOKENS = String.raw`${PRINTF_TOKEN_SOURCE}|${HTML_COMMENT_SOURCE}|${MARKUP}`;
+const SCORE_TOKENS = new RegExp(String.raw`\{[^}]*\}|${FLAT_TOKENS}`, 'g');
+const TRANSFORM_TOKENS = new RegExp(String.raw`[{}]|''|'|${FLAT_TOKENS}`, 'g');
+
+const SPECIAL_ARGUMENT = /\s*[^\s,{}]+\s*,\s*(plural|selectordinal|choice|select)\s*,/y;
+
+type ProtectedSpan = { start: number; end: number };
+
+function protectedSpans(text: string): ProtectedSpan[] {
+  const spans: ProtectedSpan[] = [];
+  const braces: { start: number; spanCount: number; special?: '#' | '|' }[] = [];
+  let quoted = false;
+  for (const match of text.matchAll(TRANSFORM_TOKENS)) {
+    const [token] = match;
+    const start = match.index;
+    const end = start + token.length;
+    if (token === "''") continue; // Doubled ICU apostrophes are literal.
+    if (token === "'") {
+      if (quoted) quoted = false;
+      else if (braces.length) {
+        const frame = braces[braces.length - 1];
+        const next = text[end];
+        quoted = next === '{' || next === '}' || (frame.special !== undefined && next === frame.special);
+      }
+      continue;
+    }
+    if (quoted) continue;
+    if (token === '{') {
+      SPECIAL_ARGUMENT.lastIndex = end;
+      const kind = SPECIAL_ARGUMENT.exec(text)?.[1];
+      const special = kind === 'choice' ? '|' : kind === 'select' ? undefined
+        : kind ? '#' : braces[braces.length - 1]?.special;
+      braces.push({ start, spanCount: spans.length, special });
+    } else if (token === '}') {
+      const frame = braces.pop();
+      if (frame) {
+        // The complete block supersedes its inner spans. If the outer
+        // brace never closes, those already-complete inner tokens survive.
+        spans.length = frame.spanCount;
+        spans.push({ start: frame.start, end });
+      }
+    } else spans.push({ start, end });
+  }
+  return spans;
+}
 
 const ACCENT: Record<string, string> = {
   a: 'à', b: 'ƀ', c: 'ç', d: 'ð', e: 'è', f: 'ƒ', g: 'ğ', h: 'ħ', i: 'ì',
@@ -37,11 +82,15 @@ const ACCENT: Record<string, string> = {
 // brackets, accents ASCII letters, and pads to ~140% length; placeholders and
 // tags pass through untouched.
 function pseudoOne(text: string, targetLocale: string): string {
-  const parts = text.split(PRESERVE);
-  const out = parts.map((part, i) => {
-    if (i % 2 === 1) return part; // preserved token
-    return part.replace(/[A-Za-z]/g, (ch) => ACCENT[ch] ?? ch);
-  }).join('');
+  const accent = (value: string) => value.replace(/[A-Za-z]/g, ch => ACCENT[ch] ?? ch);
+  const parts: string[] = [];
+  let offset = 0;
+  for (const { start, end } of protectedSpans(text)) {
+    parts.push(accent(text.slice(offset, start)), text.slice(start, end));
+    offset = end;
+  }
+  parts.push(accent(text.slice(offset)));
+  const out = parts.join('');
   const pad = '~'.repeat(Math.max(1, Math.round(out.length * 0.2)));
   return `[${out} ${pad}·${targetLocale}]`;
 }
@@ -52,7 +101,7 @@ function pseudoOne(text: string, targetLocale: string): string {
 // additional step, as do crossed inline tags with an unchanged tag set.
 // Literal percent pairs and comments are preserved but not scored.
 function preservedTokens(text: string): string[] {
-  return (text.match(PRESERVE) ?? []).filter(token => token !== '%%' && !token.startsWith('<!--'));
+  return (text.match(SCORE_TOKENS) ?? []).filter(token => token !== '%%' && !token.startsWith('<!--'));
 }
 function pseudoScore(source: string, translated: string): number {
   const want = preservedTokens(source);

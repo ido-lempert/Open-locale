@@ -1277,6 +1277,9 @@ Reports now offers independent Refresh branch reports, Refresh usage and Refresh
 Offline pseudo-localization leaves complete tags and comments unchanged, even
 when a quoted attribute contains `>`. Only the text between tags is accented.
 
+Balanced nested ICU expressions also stay intact during pseudo-localization.
+Their selectors and branch text are left unchanged; surrounding prose is accented.
+
 QA and offline pseudo-localization recognize simple printf placeholders,
 including named `%(user)s` and positional `%1$02d` arguments. A literal `%%`
 is not counted as a placeholder. QA flags when unnumbered arguments change
