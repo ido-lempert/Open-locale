@@ -267,6 +267,29 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-turkish-percent-finding.png'});
   }
+  const categoryFindings=actualQa.issues.filter(i=>i.keyId===plural.id&&i.type==='placeholder_mismatch');
+  check('QA API identifies each plural category as structured data',categoryFindings.map(i=>i.pluralCategory).sort().join(',')==='one,other');
+  await call(`${P}/keys/${plural.id}/translations`,{locale:'he',value:'items',pluralForms:{one:'item',other:'items'}},token,'PUT');
+  await route(project.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]')&&document.querySelector('.qa-table')?.textContent.includes('plural.categories'));
+  const pluralLinks=await page.$$('.qa-table .qa-key');
+  let oneLink;
+  for(const link of pluralLinks){
+    if(await link.evaluate((a,id)=>{const q=new URL(a.href).searchParams;return q.get('qaKeyId')===id&&q.get('qaLocale')==='he'&&q.get('qaCategory')==='one';},plural.id))oneLink=link;
+  }
+  check('the one finding links to the specific plural form',!!oneLink);
+  if(oneLink){
+    await oneLink.click();await page.waitForSelector('[name=jumpToQaLinkedKey]');await page.waitForNetworkIdle({idleTime:100});
+    const requests=[];const observeJump=req=>{if(new URL(req.url()).pathname.startsWith(`/api${P}/`))requests.push(req.method());};
+    page.on('request',observeJump);
+    await page.click('[name=jumpToQaLinkedKey]');
+    const focus=await page.evaluate(()=>({category:document.activeElement?.getAttribute('data-linked-qa-category'),locale:document.activeElement?.closest('td')?.dataset.locale,tag:document.activeElement?.tagName}));
+    check('jump focuses only the Hebrew one form without starting to edit or fetching',focus.category==='one'&&focus.locale==='he'&&focus.tag==='LABEL'&&requests.length===0);
+    page.off('request',observeJump);await page.screenshot({path:'/downloads/qa-exact-plural-form-jump.png'});
+    const invalid=new URL(page.url());invalid.searchParams.set('qaCategory','bogus');
+    await page.goto(invalid.href,{waitUntil:'networkidle0'});
+    check('unavailable plural category does not offer a different form',!!await page.$('[name=linkedQaCategoryUnavailable]')&&!await page.$('[name=jumpToQaLinkedKey]'));
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

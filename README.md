@@ -1453,7 +1453,8 @@ loading main first. The Editor QA link runs checks on the selected branch.
 If a linked branch was removed, neither page silently falls back to main.
 A QA finding link also identifies its key and locale, so the editor can jump
 to the exact translation cell without putting it in edit mode. It does not
-select another row or locale if the linked one is absent.
+select another row or locale if the linked one is absent. Category-specific
+findings can jump directly to that plural form.
 [review0456](docs/reviews/0456-qa-search.md).
 
 Reports can separately download loaded whole-project usage/task dashboard figures

@@ -578,7 +578,7 @@ export const OPENAPI = {
         description: 'Requires explicit branch, locale, baselineJson, remoteJson and remoteSha. JSON file fields are raw strings, each max 32768 characters. Rejects duplicates, nested or plural data. Baseline and remote are unverified caller input. Response canApply=false; fingerprint is diagnostic, not an execution token.',
       },
     },
-    '/api/projects/{projectId}/qa': { get: p('Run QA checks over translations', 'qa') },
+    '/api/projects/{projectId}/qa': { get: p('Run QA checks over translations. Category-specific findings include optional pluralCategory alongside the readable detail.', 'qa') },
     '/api/projects/{projectId}/reports/quality': { get: p('Quality dashboard: QA findings aggregated by type and locale', 'projects') },
     '/api/projects/{projectId}/reports/usage': { get: {...p('Usage dashboard: activity volume over a trailing window', 'projects'),description:'Project ID must be a UUID (malformed400,unavailable404). Optional days is a decimal safe integer; defaults to30 and clamps to1..90. Malformed,non-finite,fractional or unsafe values return400. Successful report responses use Cache-Control:no-store. Returns since/asOf captured trailing-window bounds and timezone=UTC;all aggregates exclude future events and byDay uses UTC calendar dates. Separate reads are not one database snapshot.'} },
     '/api/projects/{projectId}/reports/tasks': { get: p('Task dashboard: status/deadline totals with ISO asOf and inclusive dueSoonThrough; workload is read separately', 'projects') },

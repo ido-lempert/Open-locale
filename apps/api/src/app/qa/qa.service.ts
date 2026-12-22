@@ -11,6 +11,7 @@ export interface QaIssue {
   locale: string;
   type: 'untranslated' | 'placeholder_mismatch' | 'max_length' | 'whitespace' | 'number_mismatch' | 'html_mismatch';
   detail: string;
+  pluralCategory?: string;
 }
 
 // Placeholder families: ICU/simple {var} tokens and the shared printf subset.
@@ -177,42 +178,43 @@ export class QaService {
             if (!sv) continue;
             const tv = tgtForms?.[cat] ?? '';
             if (!tv) {
-              issues.push({ keyId: key.id, key: key.name, locale: target, type: 'untranslated', detail: `no ${target} translation for category "${cat}" of non-empty ${base} source` });
+              issues.push({ keyId: key.id, key: key.name, locale: target, type: 'untranslated', pluralCategory: cat, detail: `no ${target} translation for category "${cat}" of non-empty ${base} source` });
               continue;
             }
-            this.checkPair(issues, key, base, target, sv, tv, `category "${cat}": `);
+            this.checkPair(issues, key, base, target, sv, tv, cat);
           }
           continue;
         }
-        this.checkPair(issues, key, base, target, source, value, '');
+        this.checkPair(issues, key, base, target, source, value);
       }
     }
     return { issues };
   }
 
-  // All per-text checks for one source/target pair. prefix labels the
-  // detail when the pair is one plural category form (category "one": ...).
+  // Keep category metadata structured as well as in human-readable detail.
   private checkPair(
     issues: QaIssue[],
     key: { id: string; name: string; maxLength: number | null },
-    base: string, target: string, source: string, value: string, prefix: string,
+    base: string, target: string, source: string, value: string, pluralCategory?: string,
   ) {
+    const prefix = pluralCategory === undefined ? '' : `category "${pluralCategory}": `;
+    const scope = { keyId: key.id, key: key.name, locale: target, ...(pluralCategory === undefined ? {} : { pluralCategory }) };
     const srcPh = placeholderInfo(source);
     const tgtPh = placeholderInfo(value);
     if (!sameTokens(srcPh.all, tgtPh.all)) {
       issues.push({
-        keyId: key.id, key: key.name, locale: target, type: 'placeholder_mismatch',
+        ...scope, type: 'placeholder_mismatch',
         detail: `${prefix}${base} has [${srcPh.all.join(', ') || 'none'}], ${target} has [${tgtPh.all.join(', ') || 'none'}]`,
       });
     } else if (!sameTokens(srcPh.unnumbered, tgtPh.unnumbered)) {
       issues.push({
-        keyId: key.id, key: key.name, locale: target, type: 'placeholder_mismatch',
+        ...scope, type: 'placeholder_mismatch',
         detail: `${prefix}${target} has reordered unnumbered printf placeholders. Keep their original order: ${srcPh.unnumbered.join(', ')}.`,
       });
     }
     if (key.maxLength != null && value.length > key.maxLength) {
       issues.push({
-        keyId: key.id, key: key.name, locale: target, type: 'max_length',
+        ...scope, type: 'max_length',
         detail: `${prefix}${value.length} chars exceeds maxLength ${key.maxLength}`,
       });
     }
@@ -224,13 +226,13 @@ export class QaService {
       const parts: string[] = [];
       if (srcLead !== tgtLead) parts.push(`leading whitespace: ${base} ${srcLead ? 'yes' : 'no'}, ${target} ${tgtLead ? 'yes' : 'no'}`);
       if (srcTrail !== tgtTrail) parts.push(`trailing whitespace: ${base} ${srcTrail ? 'yes' : 'no'}, ${target} ${tgtTrail ? 'yes' : 'no'}`);
-      issues.push({ keyId: key.id, key: key.name, locale: target, type: 'whitespace', detail: prefix + parts.join('; ') });
+      issues.push({ ...scope, type: 'whitespace', detail: prefix + parts.join('; ') });
     }
     const srcNums = numberTokens(source, base);
     const tgtNums = numberTokens(value, target);
     if (srcNums.join('|') !== tgtNums.join('|')) {
       issues.push({
-        keyId: key.id, key: key.name, locale: target, type: 'number_mismatch',
+        ...scope, type: 'number_mismatch',
         detail: `${prefix}${base} has [${srcNums.join(', ') || 'none'}], ${target} has [${tgtNums.join(', ') || 'none'}]`,
       });
     }
@@ -238,12 +240,12 @@ export class QaService {
     const tgtMarkup = htmlTagInfo(value);
     if (srcMarkup.tags.join('|') !== tgtMarkup.tags.join('|')) {
       issues.push({
-        keyId: key.id, key: key.name, locale: target, type: 'html_mismatch',
+        ...scope, type: 'html_mismatch',
         detail: `${prefix}${base} has [${srcMarkup.tags.join(', ') || 'none'}], ${target} has [${tgtMarkup.tags.join(', ') || 'none'}]`,
       });
     } else if (srcMarkup.balanced && !tgtMarkup.balanced) {
       issues.push({
-        keyId: key.id, key: key.name, locale: target, type: 'html_mismatch',
+        ...scope, type: 'html_mismatch',
         detail: `${prefix}${target} has out-of-order inline HTML tags. Close the innermost tag first.`,
       });
     }

@@ -25,7 +25,7 @@ interface CellState {
 @Component({
   selector: 'ol-editor',
   styles: [`.notice.import-warning { color: #854d0e; }
-    .grid tr[data-linked-qa-key]:focus, .grid td[data-linked-qa-locale]:focus { outline:2px solid #2563eb; outline-offset:-2px; }
+    .grid tr[data-linked-qa-key]:focus, .grid td[data-linked-qa-locale]:focus, .grid [data-linked-qa-category]:focus { outline:2px solid #2563eb; outline-offset:-2px; }
     .plural-field:has([name=pluralLengthGuidance]) { flex-wrap:wrap; }
   .plural-field [name=pluralLengthGuidance] { flex-basis:100%; }
   .length-guidance { white-space:normal; overflow-wrap:anywhere; margin:.3rem 0; }
@@ -83,13 +83,21 @@ interface CellState {
           @if (linkedQaKey(); as key) {
             <p class="muted">QA finding for <code>{{key.name}}</code> on branch {{branch()}}.
               @if (linkedQaLocale(); as locale) {
-                <button type="button" name="jumpToQaLinkedKey" (mousedown)="$event.preventDefault()" (click)="jumpToQaKey(keyGrid)">Go to {{locale}} translation</button>
-              } @else if (!hasLinkedQaLocale()) {
+                @if (linkedQaCategory(); as category) {
+                  <button type="button" name="jumpToQaLinkedKey" (mousedown)="$event.preventDefault()" (click)="jumpToQaKey(keyGrid)">Go to {{locale}} {{category}} form</button>
+                } @else if (!hasLinkedQaCategory()) {
+                  <button type="button" name="jumpToQaLinkedKey" (mousedown)="$event.preventDefault()" (click)="jumpToQaKey(keyGrid)">Go to {{locale}} translation</button>
+                }
+
+              } @else if (!hasLinkedQaLocale() && !hasLinkedQaCategory()) {
                 <button type="button" name="jumpToQaLinkedKey" (mousedown)="$event.preventDefault()" (click)="jumpToQaKey(keyGrid)">Go to key</button>
               }
             </p>
             @if (hasLinkedQaLocale() && !linkedQaLocale()) {
               <p class="muted" role="status" name="linkedQaLocaleUnavailable">The linked QA locale is not in the current grid. No other translation was selected.</p>
+            }
+            @if (hasLinkedQaCategory() && !linkedQaCategory() && (!hasLinkedQaLocale() || linkedQaLocale())) {
+              <p class="muted" role="status" name="linkedQaCategoryUnavailable">The linked QA plural form is not in the current grid. No other form was selected.</p>
             }
           } @else {
             <p class="muted" role="status" name="linkedQaKeyUnavailable">The linked QA key is not in the current grid. No other key was selected.</p>
@@ -275,7 +283,7 @@ interface CellState {
                 @for (l of p.locales; track l.code) {
                   <td [attr.data-locale]="l.code"
                     [attr.data-linked-qa-locale]="linkedQaKey()?.id === k.id && linkedQaLocale() === l.code ? l.code : null"
-                    [attr.tabindex]="linkedQaKey()?.id === k.id && linkedQaLocale() === l.code ? -1 : null">
+                    [attr.tabindex]="linkedQaKey()?.id === k.id && linkedQaLocale() === l.code && !hasLinkedQaCategory() ? -1 : null">
                     <textarea rows="1" [attr.dir]="isRtl(l.code) ? 'rtl' : 'ltr'"
                       [ngModel]="cell(k.id, l.code)().value"
                       (ngModelChange)="edit(k, l.code, $event)"
@@ -286,7 +294,9 @@ interface CellState {
                     @if (k.isPlural) {
                       <div class="plural-forms">
                         @for (cat of pluralCategories(l.code); track cat) {
-                          <label class="plural-field"><span class="plural-cat">{{ cat }}</span>
+                          <label class="plural-field"
+                            [attr.data-linked-qa-category]="linkedQaKey()?.id === k.id && linkedQaLocale() === l.code && linkedQaCategory() === cat ? cat : null"
+                            [attr.tabindex]="linkedQaKey()?.id === k.id && linkedQaLocale() === l.code && linkedQaCategory() === cat ? -1 : null"><span class="plural-cat">{{ cat }}</span>
                             <input type="text" [attr.dir]="isRtl(l.code) ? 'rtl' : 'ltr'"
                               [ngModel]="cell(k.id, l.code)().forms[cat] ?? ''"
                               (ngModelChange)="editForm(k, l.code, cat, $event)"
@@ -597,6 +607,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   private readonly linkedBranchIds: string[];
   private readonly linkedQaKeyId: string | undefined;
   private readonly linkedQaLocaleCode: string | undefined;
+  private readonly linkedQaCategoryCode: string | undefined;
   private linkedBranchResolved = false;
   private projectGeneration = 0;
 
@@ -612,6 +623,8 @@ export class EditorComponent implements OnInit, OnDestroy {
     this.linkedQaKeyId = qaKeyIds.length === 1 ? qaKeyIds[0] : undefined;
     const qaLocales = route.snapshot.queryParamMap?.getAll('qaLocale') ?? [];
     this.linkedQaLocaleCode = qaLocales.length ? (qaLocales.length === 1 ? qaLocales[0] : '') : undefined;
+    const categories = route.snapshot.queryParamMap?.getAll('qaCategory') ?? [];
+    this.linkedQaCategoryCode = categories.length ? (categories.length === 1 ? categories[0] : '') : undefined;
   }
   async ngOnInit() { await this.loadProject(); }
   async loadProject() {
@@ -657,14 +670,25 @@ export class EditorComponent implements OnInit, OnDestroy {
     return locale && project && locale !== project.baseLocale && project.locales.some(l => l.code === locale) ? locale : undefined;
   });
 
+  hasLinkedQaCategory() { return this.linkedQaCategoryCode !== undefined; }
+  linkedQaCategory = computed(() => {
+    const category = this.linkedQaCategoryCode, locale = this.linkedQaLocale();
+    return category && locale && this.linkedQaKey()?.isPlural && this.pluralCategories(locale).includes(category) ? category : undefined;
+  });
+
   jumpToQaKey(grid: HTMLTableElement) {
     const key = this.linkedQaKey();
     if (this.destroyed || !key) return;
     const row = Array.from(grid.rows).find(item => item.dataset['linkedQaKey'] === key.id);
     const locale = this.linkedQaLocale();
-    const target = this.hasLinkedQaLocale()
+    const cellOrRow = this.hasLinkedQaLocale()
       ? row && locale ? Array.from(row.cells).find(cell => cell.dataset['linkedQaLocale'] === locale) : undefined
       : row;
+    const category = this.linkedQaCategory();
+    const target = this.hasLinkedQaCategory()
+      ? cellOrRow && category ? Array.from(cellOrRow.querySelectorAll<HTMLElement>('[data-linked-qa-category]'))
+        .find(form => form.dataset['linkedQaCategory'] === category) : undefined
+      : cellOrRow;
     // Focus the whole cell, not the input, so simply jumping does not start
     // translation-memory suggestions or enter edit mode.
     target?.focus({ preventScroll: true });
