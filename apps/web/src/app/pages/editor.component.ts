@@ -59,7 +59,7 @@ interface CellState {
     <header class="bar">
       <a routerLink="/projects" class="back">&larr; Projects</a>
       <h1>{{ project()?.name ?? (projectError() ? 'Project unavailable' : 'Loading…') }}</h1>
-      <a [routerLink]="['/projects', projectId, 'qa']" class="qa-link">QA</a>
+      <a [routerLink]="['/projects', projectId, 'qa']" [queryParams]="qaBranchLink()" class="qa-link">QA</a>
       <a [routerLink]="['/projects', projectId, 'reports']" class="reports-link">Progress</a>
       <a [routerLink]="['/projects', projectId, 'glossary']" class="glossary-link">Glossary</a>
       <a [routerLink]="['/projects', projectId, 'tasks']" class="tasks-link">Tasks</a>
@@ -614,6 +614,11 @@ export class EditorComponent implements OnInit, OnDestroy {
       await this.reload();
     } catch { if (current()) this.projectError.set(true); }
     finally { if (current()) this.projectLoading.set(false); }
+  }
+  qaBranchLink() {
+    const branch = this.branch();
+    const id = this.branches().find(option => option.name === branch)?.id;
+    return id ? { branchId: id } : branch !== 'main' ? { branchId: '' } : null;
   }
   canOpenSavedSearch() {
     return !!this.project() && !this.projectLoading() && !this.projectError()

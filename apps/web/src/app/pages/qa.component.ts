@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { auditTime, combineLatest, Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, BranchInfo, Project, QaIssue } from '../api.service';
@@ -13,23 +13,28 @@ import { canonicalSearchText } from '../canonical-search-text';
     <header class="bar">
       <a [routerLink]="['/projects', projectId]" class="back">&larr; Editor</a>
       <h1>QA checks</h1>
-      <select aria-label="QA branch" name="qaBranch" style="min-width:0;max-width:100%" [attr.aria-busy]="branchesLoading()" [ngModel]="branch()" (ngModelChange)="branch.set($event); void fetch()">
+      <select aria-label="QA branch" name="qaBranch" style="min-width:0;max-width:100%" [attr.aria-busy]="branchesLoading()" [disabled]="!branch() && branchesLoading()" [ngModel]="branch()" (ngModelChange)="branch.set($event); void fetch()">
+        @if(!branch()){<option value="" disabled>Choose a branch</option>}
         @if(branchMissing()){<option [value]="branch()">Selected branch outside options</option>}
         @for (b of branches(); track b.id) { <option [value]="b.name">{{ b.name }}</option> }
       </select>
     </header>
     <main [attr.aria-busy]="loading()">
-      <p class="muted" name="qaBranchScope">Checks cover saved translations on branch {{ branch() }} only.</p>
+      @if(branch()){<p class="muted" name="qaBranchScope">Checks cover saved translations on branch {{ branch() }} only.</p>}
       @if(editorBranch(); as selected){
         <p><a name="openQaBranchInEditor" [routerLink]="['/projects',projectId]" [queryParams]="{branchId:selected.id}">Open {{selected.name}} in Editor</a></p>
-      } @else {
+      } @else if(branch()) {
         <p class="muted">To fix findings, open Editor and select this branch.</p>
       }
       @if(branchMissing() || localeMissing()){<p class="muted" role="status" name="qaRetainedScope" style="overflow-wrap:anywhere">Selected scope outside loaded options: @if(branchMissing()){branch {{branch()}}; } @if(localeMissing()){locale {{locale()}}; } Selections and loaded findings are retained, not verified as currently available. Option refresh does not run checks again. Choose another scope to change it.</p>}
       @if(branchMissing()){<button type="button" name="refreshQaBranches" [disabled]="branchesLoading()" (click)="void loadBranches()">Refresh branch options</button>}
       @if(localeMissing()){<button type="button" name="refreshQaLocales" [disabled]="localesLoading()" (click)="void loadLocales()">Refresh locale options</button>}
       @if (branchesLoading()) { <p role="status" name="qaBranchesLoading">Loading branch options. Main checks load independently.</p> }
-      @if (branchesError()) { <p role="alert" class="error" name="qaBranchesError">Branch options unavailable. Current checks remain available.</p><button type="button" name="retryQaBranches" (click)="void loadBranches()">Retry branch options</button> }
+      @if (branchesError() && branch()) { <p role="alert" class="error" name="qaBranchesError">Branch options unavailable. Current checks remain available.</p><button type="button" name="retryQaBranches" (click)="void loadBranches()">Retry branch options</button> }
+      @if (linkedBranchUnavailable() && !branch()) {
+        <p class="error" role="alert" name="qaLinkedBranchUnavailable">The linked branch is unavailable. Checks did not run on another branch. Choose a branch or retry this link.</p>
+        <button type="button" (click)="retryLinkedBranch()">Retry linked branch</button>
+      }
       @if (error(); as e) { <p class="error" role="alert">{{ e }}</p><button type="button" name="retryQa" (click)="void fetch()">Retry QA checks</button> }
       @if (localesLoading()) { <p role="status" name="qaLocalesLoading">Loading locale filter options. Checks load independently.</p> }
       @if (localesError()) { <p class="error" role="alert" name="qaLocalesError">Locale filter options unavailable. Checks remain available.</p><button type="button" name="retryQaLocales" (click)="void loadLocales()">Retry locale options</button> }
@@ -39,24 +44,24 @@ import { canonicalSearchText } from '../canonical-search-text';
           @if(localeMissing()){<option [value]="locale()">Selected locale outside options</option>}
           @for (l of targetLocales(); track l) { <option [value]="l">{{ l }}</option> }
         </select>
-        @if (!error()) { <button type="button" name="refreshQa" [disabled]="loading()" (click)="refresh()">Run checks again</button> }
-        @if (!loading() && !error()) { <span class="muted" name="qaCount">{{ issues().length }} issue{{ issues().length === 1 ? '' : 's' }}</span> }
+        @if (!error() && branch()) { <button type="button" name="refreshQa" [disabled]="loading()" (click)="refresh()">Run checks again</button> }
+        @if (!loading() && !error() && branch()) { <span class="muted" name="qaCount">{{ issues().length }} issue{{ issues().length === 1 ? '' : 's' }}</span> }
       </div>
       <div class="toolbar">
         <label>Issue type <select name="qaType" [ngModel]="issueType()" (ngModelChange)="setIssueType($event)"><option value="">all issue types</option><option value="unknown">Unknown issue</option>@for(type of issueTypes;track type){<option [value]="type">{{ label(type) }}</option>}</select></label>
         <button type="button" name="clearQaType" [disabled]="!issueType()" (click)="setIssueType('')">Clear type filter</button>
-        @if (!loading() && !error()) { <span class="muted" role="status" name="qaTypeCount">{{ visibleIssues().length }} of {{ issues().length }} loaded findings shown. Local search and type filtering do not run checks again.</span> }
+        @if (!loading() && !error() && branch()) { <span class="muted" role="status" name="qaTypeCount">{{ visibleIssues().length }} of {{ issues().length }} loaded findings shown. Local search and type filtering do not run checks again.</span> }
       </div>
       <label>Find in loaded keys, locales or details <input type="search" name="qaSearch" maxlength="200" [ngModel]="query()" (ngModelChange)="setQuery($event)" /></label>
       <button type="button" name="clearQaSearch" [disabled]="!query()" (click)="setQuery('')">Clear search</button>
       <p class="muted" name="qaSearchScope">Search matches equivalent Unicode spellings and ignores case, but keeps accent differences. It searches loaded findings, combines with the issue-type filter, and does not run checks again.</p>
       <button type="button" name="clearAllQaFilters" [disabled]="!hasFilters()" aria-describedby="clearAllQaFiltersScope" (click)="clearFilters()">Clear all local filters</button>
       <p class="muted" id="clearAllQaFiltersScope" name="clearAllQaFiltersScope">Clears loaded-finding search and issue type only. Branch, locale and loaded findings stay. This does not run checks again, refresh options or download findings.</p>
-      <button type="button" name="downloadQa" [disabled]="loading() || !!error()" (click)="download()">Download findings (.json)</button>
+      <button type="button" name="downloadQa" [disabled]="loading() || !!error() || !branch()" (click)="download()">Download findings (.json)</button>
       <p class="muted" name="qaDownloadScope">Downloads all current loaded findings, regardless of local search or the type filter, and project, branch and locale scope, not newer server changes or live editor drafts. The file can contain private project text. Downloading does not share it.</p>
       @if (downloadNotice()) { <p role="status" name="qaDownloadNotice">{{ downloadNotice() }}</p> }
       @if (loading()) { <p role="status" name="qaLoading">Loading QA checks...</p> }
-      @if (!loading() && !error()) {
+      @if (!loading() && !error() && branch()) {
       <p class="muted" id="qaTableScrollHelp">On narrow screens, focus the findings table and use Left or Right arrow keys to scroll across columns.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Loaded QA findings" aria-describedby="qaTableScrollHelp"><table class="qa-table" [class.qa-empty]="!visibleIssues().length">
         <thead><tr><th scope="col">Key</th><th scope="col">Locale</th><th scope="col">Issue</th><th scope="col">Detail</th></tr></thead>
@@ -111,13 +116,48 @@ export class QaComponent implements OnInit, OnDestroy {
   private projectGeneration=0;
   private destroyed=false;
 
+  linkedBranchUnavailable = signal(false);
+  private linkedBranchIds: string[] = [];
+
   ngOnInit() {
-    this.subscription=this.route.paramMap.subscribe(params=>{void this.loadProject(params.get('id')??'');});
+    const query = this.route.queryParamMap;
+    if (!query) {
+      this.subscription = this.route.paramMap.subscribe(params => { void this.loadProject(params.get('id') ?? ''); });
+      return;
+    }
+    // Angular can emit query parameters and project parameters separately for
+    // a single navigation. Never read a mixed old-project/new-link scope.
+    this.subscription = combineLatest([this.route.paramMap, query]).pipe(auditTime(0)).subscribe(([params, query]) => {
+      void this.loadProject(params.get('id') ?? '', query.getAll('branchId'));
+    });
   }
-  async loadProject(projectId:string) {
-    if(this.destroyed)return;
-    ++this.projectGeneration;this.projectId=projectId;this.locale.set('');this.targetLocales.set([]);this.branch.set('main');this.branches.set([]);this.issueType.set('');this.query.set('');
-    await Promise.all([this.loadLocales(),this.loadBranches(),this.fetch()]);
+  retryLinkedBranch() { if (!this.branch() && !this.branchesLoading()) void this.loadProject(this.projectId, this.linkedBranchIds); }
+
+  async loadProject(projectId: string, linkedBranchIds: string[] = []) {
+    if (this.destroyed) return;
+    const scope = ++this.projectGeneration;
+    this.projectId = projectId;
+    this.linkedBranchIds = linkedBranchIds;
+    this.linkedBranchUnavailable.set(false);
+    this.locale.set(''); this.targetLocales.set([]); this.branch.set(linkedBranchIds.length ? '' : 'main');
+    this.branches.set([]); this.issueType.set(''); this.query.set('');
+    this.loading.set(true); this.error.set(''); this.issues.set([]); this.downloadNotice.set('');
+    const branchRead = this.loadBranches(), localeRead = this.loadLocales();
+    if (!linkedBranchIds.length) {
+      await Promise.all([branchRead, localeRead, this.fetch()]);
+      return;
+    }
+    await branchRead;
+    if (this.destroyed || scope !== this.projectGeneration) return;
+    const [id] = linkedBranchIds;
+    const selected = id && linkedBranchIds.length === 1 ? this.branches().find(branch => branch.id === id) : undefined;
+    if (!selected) {
+      this.linkedBranchUnavailable.set(true); this.loading.set(false);
+      await localeRead;
+      return;
+    }
+    this.branch.set(selected.name);
+    await Promise.all([localeRead, this.fetch()]);
   }
   editorBranch = computed(() => !this.branchesLoading() && !this.branchesError()
     ? this.branches().find(option => option.name === this.branch() && !!option.id) : undefined);
@@ -147,7 +187,7 @@ export class QaComponent implements OnInit, OnDestroy {
   refresh() { if(!this.loading())void this.fetch(); }
 
   async fetch() {
-    if(this.destroyed)return;
+    if(this.destroyed || !this.branch())return;
     const generation=++this.generation,scope=this.projectGeneration,projectId=this.projectId,locale=this.locale()||undefined,branch=this.branch();
     const current=()=>!this.destroyed&&scope===this.projectGeneration&&generation===this.generation;
     this.loading.set(true);this.error.set('');this.issues.set([]);this.downloadNotice.set('');
@@ -159,7 +199,7 @@ export class QaComponent implements OnInit, OnDestroy {
   }
 
   download() {
-    if(this.destroyed||this.loading()||this.error())return;
+    if(this.destroyed||this.loading()||this.error()||!this.branch())return;
     let url:string|undefined;
     try {
       const content=JSON.stringify({schemaVersion:1,projectId:this.projectId,branch:this.branch(),locale:this.locale()||null,issues:this.issues()},null,2)+'\n';

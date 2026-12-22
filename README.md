@@ -1449,8 +1449,8 @@ Search combines with the issue-type filter. Shown/loaded counts and no-match gui
 stay distinct from rerunning checks. Download still includes all loaded findings
 regardless of local filters, not newer server changes or editor drafts. Empty
 feedback wraps on narrow screens. Open the selected QA branch in Editor without
-loading main first. If the linked branch was removed, the editor does not open
-a different branch.
+loading main first. The Editor QA link runs checks on the selected branch.
+If a linked branch was removed, neither page silently falls back to main.
 [review0456](docs/reviews/0456-qa-search.md).
 
 Reports can separately download loaded whole-project usage/task dashboard figures

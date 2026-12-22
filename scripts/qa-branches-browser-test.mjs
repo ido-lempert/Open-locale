@@ -59,11 +59,30 @@ try {
       await page.$eval('[name=branch]',e=>e.value==='release') && !await page.$('[aria-label="main.after.branch in en"]'));
     await page.$eval('[aria-label="release.only in en"]',e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-branch-editor-landing.png'});
+    const qaLink=await page.$('a.qa-link');
+    const correctReturn=await qaLink.evaluate((a,id)=>new URL(a.href).searchParams.get('branchId')===id,releaseBranch.id);
+    const beforeReturn=qaReads;
+    await qaLink.click();
+    await page.waitForSelector('ol-qa');
+    for(let n=0;n<120&&qaReads===beforeReturn;n++)await new Promise(r=>setTimeout(r,25));
+    const heldReturn=held.shift();if(heldReturn)await heldReturn.continue();
+    await page.waitForSelector('[name=qaCount]');
+    const correctScope=await page.$eval('[name=qaBranch]',e=>e.value==='release')&&await page.$eval('.qa-table',e=>e.textContent.includes('release.only'));
+    check('returning from Editor to QA checks release only and never falls back to main',correctReturn&&qaReads===beforeReturn+1&&!!heldReturn&&correctScope);
+    if(correctScope) await page.screenshot({path:'/downloads/editor-qa-branch-return.png'});
   }
   const beforeMissing=editorReads.length;
   await page.goto(`${WEB}${P}?branchId=deleted-branch-fixture`,{waitUntil:'networkidle0'});
   check('missing linked branch refuses to open main or show an editable grid',editorReads.length===beforeMissing &&
     !!await page.$('[name=editorLinkedBranchUnavailable]') && !await page.$('[name=branch]'));
+  const beforeMissingQa=qaReads;
+  await page.goto(`${WEB}${P}/qa?branchId=deleted-branch-fixture`,{waitUntil:'networkidle0'});
+  check('missing linked QA branch does not trigger a fallback check',qaReads===beforeMissingQa&&
+    !!await page.$('[name=qaLinkedBranchUnavailable]')&&!await page.$('.qa-table'));
+  await page.select('[name=qaBranch]','main');
+  await page.waitForSelector('[name=qaCount]');
+  check('explicit branch selection after an unavailable link runs only the chosen check',qaReads===beforeMissingQa+1 &&
+    !await page.$('[name=qaLinkedBranchUnavailable]') && await page.$eval('[name=qaBranch]',e=>e.value==='main'));
   page.off('request',countEditorReads);
   check('no QA branch runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
