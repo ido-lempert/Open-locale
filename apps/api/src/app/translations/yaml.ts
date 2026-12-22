@@ -34,8 +34,11 @@ const YAML_NAMED_ESCAPES = new Map([
 ]);
 
 export function toYaml(rows: [string, string][], localeRoot?: string): string {
-  if (!rows.length) return `# open-locale export\n${localeRoot ? `${localeRoot}: ` : ''}{}\n`;
-  const rootLine = localeRoot ? `${localeRoot}:\n` : '';
+  // YAML 1.1 readers otherwise interpret the Norwegian locale `no` and
+  // other boolean-looking locale codes as non-string mapping keys.
+  const rootKey = localeRoot && /^(?:yes|no|on|off)$/i.test(localeRoot) ? `"${localeRoot}"` : localeRoot;
+  if (!rows.length) return `# open-locale export\n${rootKey ? `${rootKey}: ` : ''}{}\n`;
+  const rootLine = rootKey ? `${rootKey}:\n` : '';
   const base = localeRoot ? 1 : 0;
   const pad1 = localeRoot ? '  ' : '';
   const keys = rows.map(([k]) => k);

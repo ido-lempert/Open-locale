@@ -30,6 +30,24 @@ describe('YAML interchange (Rails-style subset)', () => {
       expect(parseYaml(doc, 'en')).toEqual({rows:[],rejected:0});
     }
   });
+  it('quotes locale wrappers that legacy YAML readers would mistake for booleans', () => {
+    for (const locale of ['no', 'on', 'off', 'yes']) {
+      const rows: [string, string][] = [['navigation.save', 'Lagre']];
+      const empty = toYaml([], locale);
+      const populated = toYaml(rows, locale);
+      const flat = toYaml([['navigation', 'Menu'], ...rows], locale);
+      expect(empty).toContain(`\n"${locale}": {}\n`);
+      expect(populated).toContain(`\n"${locale}":\n`);
+      expect(flat).toContain(`\n"${locale}":\n`);
+      expect(parseYaml(empty, locale)).toEqual({ rows: [], rejected: 0 });
+      expect(parseYaml(populated, locale)).toEqual({ rows, rejected: 0 });
+      expect(parseYaml(flat, locale)).toEqual({ rows: [['navigation', 'Menu'], ...rows], rejected: 0 });
+      expect(parseYaml(populated, 'en').rejected).toBeGreaterThan(0);
+    }
+    expect(toYaml([], 'no-NO')).toContain('\nno-NO: {}\n');
+    expect(parseYaml('no:\n  save: Lagre\n', 'no')).toEqual({ rows: [['save', 'Lagre']], rejected: 0 });
+  });
+
   it('does not extend empty-catalog acceptance to other locale wrappers or mixed maps', () => {
     for (const doc of ['he: {}', 'catalog: {}', 'en: {title: text}', 'en: {}\ntitle: text', 'title: text\nen: {}',
       '{}\ntitle: text', 'en:\n  title: {}', 'en: {}#unseparated', 'en:']) {

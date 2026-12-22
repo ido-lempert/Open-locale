@@ -2274,6 +2274,28 @@ msgstr "Do not replace"` };
     ['en','he'].every(locale=>emptyYamlZipReceipt.imported?.some(row=>row.locale===locale&&row.keysCreated===0&&row.translationsUpserted===0)) &&
     (await call(`${emptyYamlPath}/export/he?flat=true`,{token:at})).json.title==='Keep this');
 
+  const norwegianProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Norwegian YAML', slug: 'norwegian-yaml', locales: ['en', 'no'] } })).json;
+  const norwegianBase = `/projects/${norwegianProject.id}`;
+  const norwegianHeaders = { Authorization: `Bearer ${at}` };
+  const norwegianEmpty = await fetch(`${API}${norwegianBase}/export/no/yaml`, { headers: norwegianHeaders });
+  const norwegianEmptyText = await norwegianEmpty.text();
+  const norwegianSeed = await call(`${norwegianBase}/import/no`, { token: at, method: 'POST', body: { entries: { 'navigation.save': 'Lagre' } } });
+  const norwegianYaml = await fetch(`${API}${norwegianBase}/export/no/yaml`, { headers: norwegianHeaders });
+  const norwegianText = await norwegianYaml.text();
+  const norwegianRound = await call(`${norwegianBase}/import/no`, { token: at, method: 'POST', body: { yaml: norwegianText } });
+  check('Norwegian YAML exports keep the locale root a string in empty and populated files', norwegianEmpty.status === 200 &&
+    norwegianEmptyText.includes('\n"no": {}\n') && norwegianSeed.status === 201 && norwegianYaml.status === 200 &&
+    norwegianText.includes('\n"no":\n') && norwegianRound.status === 201 && norwegianRound.json?.unchangedSkipped === 1);
+  const norwegianZip = await fetch(`${API}${norwegianBase}/export-bundle/yaml`, { headers: norwegianHeaders });
+  const norwegianZipBytes = Buffer.from(await norwegianZip.arrayBuffer());
+  const norwegianZipRound = await fetch(`${API}${norwegianBase}/import-bundle/yaml`, { method: 'POST', headers: { ...norwegianHeaders,
+    'Content-Type': 'application/zip' }, body: norwegianZipBytes });
+  const norwegianZipReceipt = await norwegianZipRound.json();
+  check('Norwegian YAML ZIP keeps the exact locale filename and stable value', norwegianZip.status === 200 &&
+    readZip(norwegianZipBytes).get('no.yaml')?.toString('utf8') === norwegianText && norwegianZipRound.status === 201 &&
+    norwegianZipReceipt.failedLocales?.length === 0 && norwegianZipReceipt.imported?.some(row=>row.locale === 'no' && row.unchangedSkipped === 1) &&
+    (await call(`${norwegianBase}/export/no?flat=true`, { token: at })).json?.['navigation.save'] === 'Lagre');
+
   const yamlEmptyProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML segments', slug: 'yaml-segments', locales: ['en'] } })).json;
   const yamlEmptyBase = `/projects/${yamlEmptyProject.id}`;
   const yamlEmptyEntries = { '.leading': 'lead', 'trailing.': 'trail', 'middle..segment': 'middle', 'normal.child': 'normal' };
