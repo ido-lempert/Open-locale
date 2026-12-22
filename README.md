@@ -4966,7 +4966,10 @@ reject the file.
 
 Import preview and write reject unpaired UTF-16 surrogate code units in
 parsed names, values and plural forms rather than storing replacement text.
-Valid supplementary characters are preserved.
+Valid supplementary characters are preserved. For confirmed NUL or unpaired
+surrogate rejection in parsed text, the editor explains the problem, keeps the
+current editor open and allows a corrected preview.
+[Review1318](docs/reviews/1318-import-text-guidance.md).
 
 A trailing Java `.properties` continuation marker at EOF is consumed even
 if the file has no final newline, matching the Java reader. Doubled

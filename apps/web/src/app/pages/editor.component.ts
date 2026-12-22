@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1788,6 +1788,11 @@ export class EditorComponent implements OnInit, OnDestroy {
       }
     } catch (error) {
       if (this.importScopeCurrent(scope)) {
+        if (submitted && error instanceof ImportTextRejection) {
+          this.notice.set('');
+          this.error.set('Translation text rejected. No changes were made. Remove NUL characters and fix unpaired UTF-16 surrogate codes in keys or translations.');
+          return;
+        }
         if (submitted && (fmt === 'po' || fmt === 'pot') && error instanceof GettextCharsetRejection) {
           this.notice.set('');
           this.error.set('Gettext charset rejected. No changes were made. Save the file as UTF-8 and use charset=UTF-8 once in a single Content-Type header.');

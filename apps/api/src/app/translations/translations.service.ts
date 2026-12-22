@@ -1041,11 +1041,13 @@ export class TranslationsService {
       entries.some(([name, value]) => predicate(name) || predicate(value)) ||
       pluralValues.some(forms => Object.values(forms).some(predicate));
     if (hasText(value => value.includes('\u0000'))) {
-      throw new BadRequestException('Import names and values must not contain NUL characters');
+      throw new BadRequestException({ statusCode: 400, code: 'IMPORT_TEXT_REJECTED',
+        message: 'Import names and values must not contain NUL characters' });
     }
     // The Unicode flag recognizes paired surrogates as a single scalar.
     if (hasText(value => /[\uD800-\uDFFF]/u.test(value))) {
-      throw new BadRequestException('Import names and values must not contain unpaired UTF-16 surrogate code units');
+      throw new BadRequestException({ statusCode: 400, code: 'IMPORT_TEXT_REJECTED',
+        message: 'Import names and values must not contain unpaired UTF-16 surrogate code units' });
     }
   }
 

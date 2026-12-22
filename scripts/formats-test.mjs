@@ -2500,18 +2500,26 @@ msgstr "Do not replace"` };
     values:(await call(`${encodingBase}/export/en?flat=true`,{token:at})).json,
     runs:(await call(`${encodingBase}/imports`,{token:at})).json,
   });
-  for (const [label, body] of [
-    ['key', {entries:{['unicode.invalid.\uD800']:'value','unicode.sibling':'not written'}}],
-    ['value', {properties:'unicode.invalid=\\uDE00\nunicode.sibling=not written'}],
-    ['plural form', {xml:'<resources><plurals name="unicode.invalid"><item quantity="one">\uD800</item><item quantity="other">valid</item></plurals></resources>'}],
+  for (const [label, body, expectedCode] of [
+    ['key', {entries:{['unicode.invalid.\uD800']:'value','unicode.sibling':'not written'}}, 'IMPORT_TEXT_REJECTED'],
+    ['value', {properties:'unicode.invalid=\\uDE00\nunicode.sibling=not written'}, 'IMPORT_TEXT_REJECTED'],
+    ['parsed ARB plural form', {arb:JSON.stringify({'unicode.invalid':'{count, plural, one {\uD800} other {valid}}'})}, 'IMPORT_TEXT_REJECTED'],
+    ['XML preflight', {xml:'<resources><plurals name="unicode.invalid"><item quantity="one">\uD800</item><item quantity="other">valid</item></plurals></resources>'}],
   ]) {
     const before = await unicodeImportState();
     const preview = await call(`${encodingBase}/import/en?dryRun=true`,{token:at, method:'POST', body});
     const write = await call(`${encodingBase}/import/en`,{token:at, method:'POST', body});
     const after = await unicodeImportState();
-    check(`unpaired Unicode in an import ${label} fails preview and write before changing state`, preview.status === 400 && write.status === 400 &&
+    check(`unpaired Unicode in an import ${label} fails preview and write before changing state`, [preview,write].every(r=>r.status===400&&r.json?.code===expectedCode) &&
       String(preview.json?.message).includes('unpaired UTF-16') && String(write.json?.message).includes('unpaired UTF-16') && before === after);
   }
+  const nulBaseline = await unicodeImportState();
+  const nulBody = { entries:{'unicode.nul':'NUL\u0000text', 'unicode.sibling':'not written'} };
+  const nulPreview = await call(`${encodingBase}/import/en?dryRun=true`,{token:at,method:'POST',body:nulBody});
+  const nulWrite = await call(`${encodingBase}/import/en`,{token:at,method:'POST',body:nulBody});
+  check('decoded NUL rejects the whole catalog before preview or writes',
+    [nulPreview,nulWrite].every(r=>r.status===400&&r.json?.code==='IMPORT_TEXT_REJECTED'&&String(r.json?.message).includes('NUL')) &&
+    await unicodeImportState() === nulBaseline);
   const validPair = await call(`${encodingBase}/import/en`,{token:at,method:'POST',body:{properties:'unicode.paired=\\uD83D\\uDE00'}});
   check('paired Unicode escapes still store a supplementary character', validPair.status === 201 &&
     (await call(`${encodingBase}/export/en?flat=true`,{token:at})).json?.['unicode.paired'] === '😀');

@@ -947,7 +947,7 @@ msgstr ""
 msgid "alpha"
 msgstr "${value}"
 `;
-  const pickGettext=(format,picker,text)=>page.evaluate(({format,picker,text})=>{
+  const pickTextCatalog=(format,picker,text)=>page.evaluate(({format,picker,text})=>{
     const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
     data.items.add(new File([text],`messages.${format}`,{type:'text/plain'}));
     input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
@@ -959,7 +959,7 @@ msgstr "${value}"
     await page.select('[name=ioFormat]',format);
     await page.setViewport({width,height:900});
     const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
-    await pickGettext(format,picker,rawGettext('ISO-8859-1',value));
+    await pickTextCatalog(format,picker,rawGettext('ISO-8859-1',value));
     const response=await waiting;
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
     const fixed=await page.$eval('.error',e=>{
@@ -975,7 +975,7 @@ msgstr "${value}"
   const gettextCharsetRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
   if(gettextCharsetRetry){
     await page.select('[name=ioFormat]','po');
-    await pickGettext('po','previewFile',rawGettext('UTF-8','Corrected gettext wording'));
+    await pickTextCatalog('po','previewFile',rawGettext('UTF-8','Corrected gettext wording'));
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   }
   check('corrected UTF-8 PO catalog can be previewed without a reload',gettextCharsetRetry&&!await page.$('.error')&&
@@ -988,7 +988,7 @@ msgstr "${value}"
     await page.select('[name=ioFormat]',format);
     await page.setViewport({width,height:900});
     const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
-    await pickGettext(format,picker,text);
+    await pickTextCatalog(format,picker,text);
     const response=await waiting;
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
     const fixed=await page.$eval('.error',(e,format)=>{
@@ -1005,7 +1005,7 @@ msgstr "${value}"
   }
   const gettextCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
   if(gettextCatalogRetry){
-    await pickGettext('pot','previewFile','msgid "alpha"\nmsgstr ""');
+    await pickTextCatalog('pot','previewFile','msgid "alpha"\nmsgstr ""');
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   }
   check('corrected POT catalog can be previewed without a reload',gettextCatalogRetry&&!await page.$('.error')&&
@@ -1025,7 +1025,7 @@ msgstr ""
   ]){
     await page.setViewport({width,height:900});
     const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
-    await pickGettext('po',picker,text);
+    await pickTextCatalog('po',picker,text);
     const response=await waiting;
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
     const fixed=await page.$eval('.error',e=>{
@@ -1041,11 +1041,40 @@ msgstr ""
   }
   const poPluralRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
   if(poPluralRetry){
-    await pickGettext('po','previewFile',poPluralHeader+poPluralStem+poPluralOther);
+    await pickTextCatalog('po','previewFile',poPluralHeader+poPluralStem+poPluralOther);
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   }
   check('corrected PO plurals can be previewed without a reload',poPluralRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforePoPlural);
+  const beforeImportText=await yamlState();
+  for(const [format,picker,text,width,size] of [
+    ['json','previewFile',String.raw`{"alpha":"Private import text\u0000"}`,1280,'desktop'],
+    ['properties','importFile',String.raw`alpha=Private import text \uD800`,390,'mobile'],
+  ]){
+    await page.select('[name=ioFormat]',format);
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickTextCatalog(format,picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      const copy=e.textContent;
+      return copy.includes('No changes were made')&&copy.includes('NUL')&&copy.includes('unpaired')&&
+        !copy.includes('Private import text')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`${format} ${picker} explains a confirmed invalid-text rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='IMPORT_TEXT_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeImportText);
+    if(fixed)await page.screenshot({path:`/downloads/editor-import-text-rejection-${size}.png`});
+  }
+  const importTextRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(importTextRetry){
+    await pickTextCatalog('properties','previewFile',String.raw`alpha=Corrected \uD83D\uDE00`);
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected paired Unicode can be previewed without a reload',importTextRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeImportText);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {
