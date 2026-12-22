@@ -1685,6 +1685,17 @@ msgstr "Do not replace"` };
       rejectedKey.json?.code === 'YAML_CATALOG_REJECTED' && await colonCatalogState() === colonCommentBefore);
   }
 
+  const spaceKeyFile = { yaml: 'en:\n  \u00a0caption: nonbreaking first\n  caption: ordinary\n  caption\u00a0: nonbreaking last\n  \u2003wide: em space\n' };
+  const spaceKeyPreview = await call(`${separatorBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: spaceKeyFile });
+  const spaceKeyBefore = await call(`${separatorBase}/export/en?flat=true`, { token: at });
+  const spaceKeyWrite = await call(`${separatorBase}/import/en`, { token: at, method: 'POST', body: spaceKeyFile });
+  const spaceKeyAfter = await call(`${separatorBase}/export/en?flat=true`, { token: at });
+  check('YAML preview and import distinguish non-ASCII whitespace in plain keys from indentation', spaceKeyPreview.status === 201 &&
+    spaceKeyPreview.json?.dryRun === true && spaceKeyPreview.json?.keysCreated === 4 && spaceKeyBefore.json?.caption === undefined &&
+    spaceKeyWrite.status === 201 && spaceKeyWrite.json?.keysCreated === 4 && spaceKeyAfter.json?.caption === 'ordinary' &&
+    spaceKeyAfter.json?.['\u00a0caption'] === 'nonbreaking first' && spaceKeyAfter.json?.['caption\u00a0'] === 'nonbreaking last' &&
+    spaceKeyAfter.json?.['\u2003wide'] === 'em space');
+
   const yamlPlainSyntax = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'bad: use &name here\nother: use *name here\nthird: use !name here\n' } });
   const yamlPlainAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML unquoted syntax-like values still rejected without writes', yamlPlainSyntax.status === 400 && JSON.stringify(yamlPlainAfter) === JSON.stringify(afterYamlComments));

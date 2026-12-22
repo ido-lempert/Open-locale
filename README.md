@@ -319,6 +319,9 @@ A plain YAML key can contain a colon without a following space, for example
 `dialog:open: Open dialog`. The final colon and space separate the value. Quote
 keys that contain `: ` or ` #`. A colon in a trailing comment does not start a
 translation entry. [Review1331](docs/reviews/1331-yaml-plain-key-colons.md).
+A nonbreaking space or em space in a plain YAML key stays part of its name,
+including at the start or end. Only ordinary spaces indent mappings.
+[Review1333](docs/reviews/1333-yaml-unicode-key-whitespace.md).
 Double-quoted YAML also accepts the standard named escapes and `\x`, `\u`,
 and `\U` Unicode escapes. YAML exports escape controls and line separators
 that other YAML readers might reject or normalize.

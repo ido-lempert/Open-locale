@@ -104,6 +104,26 @@ try {
     await page.setViewport({width:1280,height:900});
   }
 
+  const beforeYamlSpaces = JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const yamlSpacesResponse = page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');
+  await page.evaluate(()=>{
+    const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+    data.items.add(new File(['en:\n  \u00a0alpha: Leading space key\n  alpha: Updated existing title\n  alpha\u00a0: Trailing space key\n  \u2003wide: Wide-space key\n'],'unicode-keys.yaml',{type:'text/plain'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  const yamlSpacesReceipt = await yamlSpacesResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 3 keys, update 4 translations'));
+  const yamlSpacesNotice = yamlSpacesReceipt.status()===201 && await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 3 keys, update 4 translations')&&e.textContent.includes('(YAML, en, branch main)')).catch(()=>false);
+  check('YAML preview keeps Unicode-space variants as separate keys and leaves project data unchanged', yamlSpacesNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===beforeYamlSpaces);
+  if(yamlSpacesNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-yaml-unicode-keys-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
+
   await page.select('[name=ioFormat]', 'ios');
   const beforeBare=JSON.stringify(await call(`${P}/keys`,null,token)),bareRuns=(await call(`${P}/imports`,null,token)).length;
   const waitBare=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');

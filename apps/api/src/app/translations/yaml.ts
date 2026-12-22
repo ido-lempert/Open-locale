@@ -238,7 +238,9 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
   const limit = lines.length - (lines.at(-1) === '' ? 1 : 0);
   for (let lineIndex = 0; lineIndex < limit; lineIndex++) {
     const line = lines[lineIndex];
-    if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
+    const indentation = /^[ \t]*/.exec(line)![0];
+    const content = line.slice(indentation.length);
+    if (content === '' || content.startsWith('#')) continue;
     const marker = /^(---|\.\.\.)(?:[ \t]+(?:#.*)?)?$/.exec(line)?.[1];
     if (marker === '---' && !documentStarted && !sawContent && !documentEnded) {
       documentStarted = true;
@@ -251,12 +253,11 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     if (documentEnded || emptyCatalog) { rejected++; continue; }
     const first = !sawContent;
     sawContent = true;
-    if (/^(---|\.\.\.)(?:\s|$)/.test(line.trimStart())) { rejected++; continue; }
-    const indent = line.length - line.trimStart().length;
-    if (line.slice(0, indent).includes('\t')) { rejected++; continue; }
+    if (/^(---|\.\.\.)(?:[ \t]|$)/.test(content)) { rejected++; continue; }
+    const indent = indentation.length;
+    if (indentation.includes('\t')) { rejected++; continue; }
     if (scalarIndent !== null && indent > scalarIndent) { rejected++; continue; }
     scalarIndent = null;
-    const content = line.trimStart();
     if (first && indent === 0 && EMPTY_MAP.test(content)) { emptyCatalog = true; continue; }
     if (content.startsWith('- ') || content === '-') { rejected++; continue; } // list item
     // Split key from value at a colon followed by horizontal whitespace or end of line.
@@ -272,7 +273,9 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     } else {
       const colon = content.search(/:(?=[ \t]|$)/);
       if (colon < 0) { rejected++; continue; }
-      keyText = content.slice(0, colon).trim();
+      let keyEnd = colon;
+      while (keyEnd > 0 && (content[keyEnd - 1] === ' ' || content[keyEnd - 1] === '\t')) keyEnd--;
+      keyText = content.slice(0, keyEnd);
       rest = content.slice(colon + 1);
       // The line would be a bare scalar if a comment starts before its colon.
       // An unseparated hash, like the earlier unseparated colons, is key text.

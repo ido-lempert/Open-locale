@@ -169,6 +169,26 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml(toYaml([['a', 'left\tright']]))).toEqual({ rows: [['a', 'left\tright']], rejected: 0 });
   });
 
+  it('keeps non-ASCII whitespace in plain YAML keys rather than treating it as indentation or padding', () => {
+    const text = [
+      'en:',
+      '  \u00a0title: leading',
+      '  title: ordinary',
+      '  title\u00a0: trailing',
+      '  \u2003wide: em space',
+      '  \u00a0#label: literal hash',
+      '  ---\u00a0: literal marker',
+      '  ascii\t: separator',
+    ].join('\n');
+    expect(parseYaml(text, 'en')).toEqual({ rows: [
+      ['\u00a0title', 'leading'], ['title', 'ordinary'], ['title\u00a0', 'trailing'], ['\u2003wide', 'em space'],
+      ['\u00a0#label', 'literal hash'], ['---\u00a0', 'literal marker'], ['ascii', 'separator'],
+    ], rejected: 0 });
+    expect(parseYaml('\u00a0: literal key')).toEqual({ rows: [['\u00a0', 'literal key']], rejected: 0 });
+    expect(parseYaml('\u00a0')).toEqual({ rows: [], rejected: 1 });
+    expect(parseYaml('en:\n \t\u00a0invalid: tab\n', 'en').rejected).toBeGreaterThan(0);
+  });
+
   it('rejects indented children of scalar leaves', () => {
     expect(parseYaml('a: leaf\n  b: child\n').rejected).toBe(1);
     expect(parseYaml('root:\n  a: leaf\n    b: child\n').rejected).toBe(1);
