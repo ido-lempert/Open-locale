@@ -872,6 +872,39 @@ try {
   }
   check('corrected ARB catalog can be previewed without a reload',arbCatalogRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeArbCatalog);
+  await page.select('[name=ioFormat]','csv');
+  const beforeCsvCatalog=await yamlState();
+  const pickCsvCatalog=(picker,text)=>page.evaluate(({picker,text})=>{
+    const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
+    data.items.add(new File([text],'messages.csv',{type:'text/csv'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,text});
+  for(const [picker,text,width,size] of [
+    ['previewFile','key,value\nalpha,"Private CSV text\n',1280,'desktop'],
+    ['importFile','key,value\nalpha,Private CSV text\n"alpha",Duplicate\n',390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickCsvCatalog(picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('two columns')&&e.textContent.includes('unique keys')&&
+        !e.textContent.includes('Private CSV text')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`CSV ${picker} explains a confirmed catalog rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='CSV_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeCsvCatalog);
+    if(fixed)await page.screenshot({path:`/downloads/editor-csv-catalog-rejection-${size}.png`});
+  }
+  const csvCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(csvCatalogRetry){
+    await pickCsvCatalog('previewFile','key,value\nalpha,"Corrected, CSV value"\n');
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected CSV catalog can be previewed without a reload',csvCatalogRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeCsvCatalog);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

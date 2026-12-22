@@ -4308,7 +4308,10 @@ unchanged. SDK633/formats430/permissions50/tokens48/API34/321 pass.
 Repeated parsed CSV keys reject400 before preview or writes, including equal
 values/quoted-equivalent/prototype names. Ordinary CSV roundtrip unchanged.
 SDK658/formats430/permissions50/tokens48/API34/321 pass.
-[Review0955](docs/reviews/0955-csv-duplicate-import-keys.md). No UI change.
+[Review0955](docs/reviews/0955-csv-duplicate-import-keys.md). The editor explains
+confirmed CSV rejections for duplicate keys, quoting or column count and lets
+you preview a corrected file without reloading.
+[Review1313](docs/reviews/1313-csv-catalog-guidance.md).
 
 
 ### Reject malformed CSV quoting

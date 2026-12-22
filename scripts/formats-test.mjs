@@ -222,7 +222,7 @@ try {
   check('CSV export he has unicode values', heText.includes('app.title,האפליקציה'), heText.slice(0, 60));
 
   const threeCol = await call(`${P}/import/en`, { token: at, method: 'POST', body: { csv: 'a,b,c\n' } });
-  check('3-column row rejected (400)', threeCol.status === 400, String(threeCol.status));
+  check('3-column row rejected (400)', threeCol.status === 400 && threeCol.json?.code === 'CSV_CATALOG_REJECTED', String(threeCol.status));
 
   const cross = await fetch(`${API}${P}/export/en/csv`, { headers: { Authorization: `Bearer ${bt}` } });
   const crossImp = await call(`${P}/import/en`, { token: bt, method: 'POST', body: { csv: 'x,y\n' } });
