@@ -26,10 +26,11 @@ const cases = [
   ['translation history locale', x => client.translations.history('project', 'key', x), `/api/projects/project/keys/key/translations/${encoded}/history`],
   ['OTA latest project', x => client.ota.latest(x, 'en'), `/api/projects/${encoded}/ota/latest`],
   ['OTA version project', x => client.ota.version(x, 1, 'en'), `/api/projects/${encoded}/ota/1/en`],
-  ['OTA version number', x => client.ota.version('project', x, 'en'), `/api/projects/project/ota/${encoded}/en`],
   ['OTA version locale', x => client.ota.version('project', 1, x), `/api/projects/project/ota/1/${encoded}`],
   ['import project', x => client.io.importEntries(x, 'en', {}), `/api/projects/${encoded}/import/en`],
   ['import locale', x => client.io.importEntries('project', x, {}), `/api/projects/project/import/${encoded}`],
+  ['import text project', x => client.io.importText(x, 'en', 'csv', 'key,value'), `/api/projects/${encoded}/import/en`],
+  ['import text locale', x => client.io.importText('project', x, 'csv', 'key,value'), `/api/projects/project/import/${encoded}`],
   ['export project', x => client.io.exportText(x, 'en', 'po'), `/api/projects/${encoded}/export/en/po`],
   ['export locale', x => client.io.exportText('project', x, 'po'), `/api/projects/project/export/${encoded}/po`],
   ['export format', x => client.io.exportText('project', 'en', x), `/api/projects/project/export/en/${encoded}`],
@@ -56,6 +57,27 @@ for (const [name, run, path] of cases) {
     console.log(`PASS invalid component ${name} ${dot || '(empty)'}`); passed++;
   }
 }
+// Versions are typed numbers rather than arbitrary path identifiers.
+for (const named of ['version', 'versionCached']) {
+  for (const version of [1, 2147483647]) {
+    const before = count;
+    await assert.rejects(() => client.ota[named]('project', version, 'en'),
+      error => error instanceof OpenLocaleError && error.status === 200 && /integrity digest/.test(error.message));
+    assert.equal(count, before + 1);
+    assert.equal(request.url.pathname, `/api/projects/project/ota/${version}/en`);
+    assert.equal(request.url.search, '');
+    assert.equal(request.url.hash, '');
+    console.log(`PASS ${named} valid numeric version ${version}`); passed++;
+  }
+  for (const version of [value, '1', '', '.', '..', undefined, null, 0, -1, 1.5, 2147483648, NaN, Infinity]) {
+    const before = count;
+    await assert.rejects(() => client.ota[named]('project', version, 'en'),
+      error => error instanceof OpenLocaleError && error.status === 0 && /positive 32-bit integer/.test(error.message));
+    assert.equal(count, before);
+    console.log(`PASS ${named} rejects invalid version ${JSON.stringify(String(version))} without fetch`); passed++;
+  }
+}
+
 const queryValue = 'branch&dryRun=false#fragment+percent%';
 for (const [name, run, expected] of [
   ['key search and branch', () => client.keys.list('project', { branch: queryValue, search: queryValue }), { branch: queryValue, search: queryValue }],
@@ -66,10 +88,13 @@ for (const [name, run, expected] of [
   ['OTA version query', () => client.ota.version('project', 1, 'en', { branch: queryValue, publicationId: queryValue }), { branch: queryValue, publicationId: queryValue }],
   ['OTA empty pin', () => client.ota.latest('project', 'en', { publicationId: '' }), { locale: 'en', publicationId: '' }],
   ['import dryRun branch', () => client.io.importEntries('project', 'en', {}, { branch: queryValue, dryRun: true }), { branch: queryValue, dryRun: 'true' }],
+  ['text import dryRun branch', () => client.io.importText('project', 'en', 'csv', 'key,value', { branch: queryValue, dryRun: true }), { branch: queryValue, dryRun: 'true' }],
   ['export branch', () => client.io.exportText('project', 'en', 'po', { branch: queryValue }), { branch: queryValue }],
 ]) {
+  const before = count;
   if (name.startsWith('OTA ')) await assert.rejects(run, error => error instanceof OpenLocaleError && /integrity digest/.test(error.message));
   else await run();
+  assert.equal(count, before + 1);
   assert.deepEqual([...request.url.searchParams], Object.entries(expected));
   assert.equal(request.url.hash, '');
   console.log(`PASS literal query ${name}`); passed++;

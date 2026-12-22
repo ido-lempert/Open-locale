@@ -3819,6 +3819,10 @@ Fast SDK URL contract58 checks now covers literal query options, empty pin and
 dryRun. Real SDK66/OTA117 pass; no SDK implementation change.
 [Review0878](docs/reviews/0878-sdk-query-contract.md).
 
+The current `npm run test:sdk-path` suite covers numeric OTA version bounds
+for both version readers and encoded project, locale and branch values for
+text imports. [Review1328](docs/reviews/1328-sdk-url-contract-refresh.md).
+
 
 ### SDK startup fail-closed proof
 Real SDK occupied-port startup abort now exits nonzero, not false green.
