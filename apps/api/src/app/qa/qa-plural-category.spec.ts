@@ -62,3 +62,22 @@ it('reports an unsaved applicable target form when the source has content only o
   key.translations[0].pluralForms!.one='';
   expect((await qa.run('user','project')).issues).toEqual([]);
 });
+
+it('checks length once per saved target form, even without a matching source form', async () => {
+  const keys=[{id:'paired',name:'paired',isPlural:true,maxLength:5,translations:[
+    {localeCode:'en',value:'items',pluralForms:{one:'item',other:'items'}},
+    {localeCode:'ar',value:'a long other',pluralForms:{one:'short',two:'a long two',other:'a long other'}},
+  ]},{id:'target-only',name:'target-only',isPlural:true,maxLength:5,translations:[
+    {localeCode:'ar',value:'',pluralForms:{two:'a long two',other:''}},
+  ]},{id:'plain',name:'plain',isPlural:false,maxLength:5,translations:[
+    {localeCode:'en',value:'items'},{localeCode:'ar',value:'longer'},
+  ]}];
+  const qa=new QaService({key:{findMany:async()=>keys}} as any,
+    {getFor:async()=>({baseLocale:'en',locales:['en','ar'].map(code=>({code}))})} as any,
+    {branchFor:async()=>({id:'branch'})} as any);
+  const {issues}=await qa.run('user','project');
+  expect(issues.map(({key,pluralCategory,type})=>[key,pluralCategory,type])).toEqual([
+    ['paired','two','max_length'],['paired','other','max_length'],
+    ['target-only','two','max_length'],['plain',undefined,'max_length'],
+  ]);
+});

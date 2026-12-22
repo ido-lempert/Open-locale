@@ -346,6 +346,22 @@ try {
   },sourceKey.id);
   check('QA finds the missing applicable form when only the source one form is saved',sourceFinding);
   if(sourceFinding)await page.screenshot({path:'/downloads/qa-partial-plural-source.png'});
+  const limitProject=await call('/projects',{name:'QA plural length limit',slug:'qa-plural-length-limit',locales:['en','ar']},token);
+  const limitPath=`/projects/${limitProject.id}`;
+  const limitKey=await call(`${limitPath}/keys`,{name:'plural.length_limit',isPlural:true,maxLength:8},token);
+  await call(`${limitPath}/keys/${limitKey.id}/translations`,{locale:'en',value:'items',pluralForms:{one:'item',other:'items'}},token,'PUT');
+  await call(`${limitPath}/keys/${limitKey.id}/translations`,{locale:'ar',value:'عناصر كثيرة',pluralForms:{one:'عنصر',two:'عنصران طويلان',other:'عناصر كثيرة'}},token,'PUT');
+  await route(limitProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]')&&document.querySelector('.qa-table tbody'));
+  const limits=await page.$$eval('.qa-table tbody tr',rows=>rows.map(row=>({
+    label:row.cells[2]?.textContent.trim(),
+    form:row.cells[0]?.querySelector('a')?.href?.split('?')[1],
+    detail:row.cells[3]?.textContent,
+  })).map(({form,...row})=>({...row,form:new URLSearchParams(form).get('qaCategory')})));
+  const correctLimits=limits.length===2&&limits.every(row=>row.label==='Too long'&&row.detail.includes('maxLength 8'))&&
+    limits.some(row=>row.form==='two')&&limits.some(row=>row.form==='other');
+  check('QA length limit covers a saved Arabic two form without a matching source category and reports other once',correctLimits);
+  if(correctLimits)await page.screenshot({path:'/downloads/qa-target-only-plural-length.png'});
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

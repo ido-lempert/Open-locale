@@ -170,9 +170,8 @@ export class QaService {
         const value = tRow?.value ?? '';
         // Plural keys with source forms are checked per category, anchored
         // on source forms applicable to the target locale. A missing or
-        // empty applicable form is untranslated; placeholder sets and
-        // maxLength are compared per category form. The value-level checks
-        // below would double-report the 'other' form, so they are skipped.
+        // empty applicable form is untranslated. Paired checks compare
+        // matching forms; the scalar fallback would double-report `other`.
         // Categories the target locale needs beyond the source set (e.g.
         // Arabic zero/two on an English source) are NOT derived here -
         // documented limitation.
@@ -182,8 +181,17 @@ export class QaService {
         // no translation yet. Keep the aggregate finding for a nonempty
         // flat source against an empty target with no saved forms.
         const savedForms = tRow?.pluralForms;
-        const tgtForms = savedForms && typeof savedForms === 'object' && !Array.isArray(savedForms)
+        const tgtForms = key.isPlural && savedForms && typeof savedForms === 'object' && !Array.isArray(savedForms)
           ? savedForms as Record<string, string> : null;
+        // A key's length limit applies to saved target forms independently
+        // of whether there is corresponding source text for comparison.
+        if (tgtForms && key.maxLength != null) {
+          for (const [cat, text] of Object.entries(tgtForms)) {
+            if (typeof text === 'string' && (!categories || categories.has(cat))) {
+              this.checkLength(issues, key, target, text, cat);
+            }
+          }
+        }
         if (key.isPlural && srcForms && (value || tgtForms || !source)) {
           for (const [cat, sv] of Object.entries(srcForms)) {
             if (!sv || (categories && !categories.has(cat))) continue;
@@ -201,16 +209,30 @@ export class QaService {
           continue;
         }
         if (!value) continue;
+        if (!tgtForms) this.checkLength(issues, key, target, value);
         this.checkPair(issues, key, base, target, source, value);
       }
     }
     return { issues };
   }
 
+  private checkLength(
+    issues: QaIssue[], key: { id: string; name: string; maxLength: number | null },
+    locale: string, value: string, pluralCategory?: string,
+  ) {
+    if (key.maxLength == null || value.length <= key.maxLength) return;
+    const prefix = pluralCategory === undefined ? '' : `category "${pluralCategory}": `;
+    issues.push({
+      keyId: key.id, key: key.name, locale, type: 'max_length',
+      ...(pluralCategory === undefined ? {} : { pluralCategory }),
+      detail: `${prefix}${value.length} chars exceeds maxLength ${key.maxLength}`,
+    });
+  }
+
   // Keep category metadata structured as well as in human-readable detail.
   private checkPair(
     issues: QaIssue[],
-    key: { id: string; name: string; maxLength: number | null },
+    key: { id: string; name: string },
     base: string, target: string, source: string, value: string, pluralCategory?: string,
   ) {
     const prefix = pluralCategory === undefined ? '' : `category "${pluralCategory}": `;
@@ -226,12 +248,6 @@ export class QaService {
       issues.push({
         ...scope, type: 'placeholder_mismatch',
         detail: `${prefix}${target} has reordered unnumbered printf placeholders. Keep their original order: ${srcPh.unnumbered.join(', ')}.`,
-      });
-    }
-    if (key.maxLength != null && value.length > key.maxLength) {
-      issues.push({
-        ...scope, type: 'max_length',
-        detail: `${prefix}${value.length} chars exceeds maxLength ${key.maxLength}`,
       });
     }
     const srcLead = /^\s/.test(source);

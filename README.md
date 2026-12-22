@@ -1464,7 +1464,8 @@ recognizes, QA skips source categories that locale does not use. It does not
 require extra categories absent from the source. When some plural forms have
 been saved, QA checks them even if the `other` form is blank. If only a
 non-`other` source form has text, QA still reports that missing form for
-target locales that use it.
+target locales that use it. A key's length limit also applies to each saved
+target form, even when the source has no matching form.
 [review0456](docs/reviews/0456-qa-search.md).
 
 Reports can separately download loaded whole-project usage/task dashboard figures
