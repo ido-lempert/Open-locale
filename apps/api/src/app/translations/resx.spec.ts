@@ -208,6 +208,22 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx('<r:root xmlns:r="urn:x"><data name="k"><value>v</value></data></r:root>').rows).toEqual([]);
   });
 
+  it('accepts an XML Schema prefix declared on the root without reading schema entries as strings', () => {
+    const uri = 'http://www.w3.org/2001/XMLSchema';
+    const row = '<data name="title"><value>  Account &amp; Billing  </value></data>';
+    for (const prefix of ['xsd', 'xs']) {
+      const schema = `<${prefix}:schema><${prefix}:element name="data"/></${prefix}:schema>`;
+      expect(parseResx(`<root xmlns:${prefix}="${uri}">${schema}${row}</root>`)).toEqual({
+        rows: [['title', '  Account & Billing  ']], rejected: 0,
+      });
+      expect(parseResx(`<root xmlns:${prefix}="${uri}"><${prefix}:schema>${row}</${prefix}:schema></root>`))
+        .toEqual({ rows: [], rejected: 1 });
+    }
+    for (const declaration of [`xmlns="${uri}"`, `xmlns:unrelated="${uri}"`, 'xmlns:xsd="urn:other"']) {
+      expect(parseResx(`<root ${declaration}>${row}</root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+  });
+
   it('preserves value whitespace verbatim without xml:space, and empty values', () => {
     const noSpace = `<root><data name="p"><value>  padded  </value></data><data name="e"><value></value></data></root>`;
     expect(parseResx(noSpace).rows).toEqual([['p', '  padded  '], ['e', '']]);

@@ -53,6 +53,7 @@ const STRING_TYPES = new Set([
 ]);
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
 const COMMENT_ATTRIBUTES: ReadonlySet<string> = new Set();
+const XML_SCHEMA_NAMESPACE = 'http://www.w3.org/2001/XMLSchema';
 
 function isValidResourceComment(body: string): boolean {
   const comment = readXmlTextElement(body, 'comment', COMMENT_ATTRIBUTES, true);
@@ -82,9 +83,14 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     return { rows, rejected: 1 };
   }
   const document = readXmlDocumentEnvelope(text, 'root');
-  if (!document || [...document.attributes.keys()].some(name => name === 'xmlns' || name.startsWith('xmlns:'))) {
-    // Missing or incomplete roots and namespace declarations are outside the subset.
-    return { rows, rejected: 1 };
+  if (!document) return { rows, rejected: 1 };
+  for (const [name, value] of document.attributes) {
+    // Schema-only prefixes may be declared here instead of on the ignored
+    // schema element. Never resolve a namespace URI or accept a default namespace.
+    if (name === 'xmlns' || (name.startsWith('xmlns:') &&
+        ((name !== 'xmlns:xsd' && name !== 'xmlns:xs') || xmlUnescape(value) !== XML_SCHEMA_NAMESPACE))) {
+      return { rows, rejected: 1 };
+    }
   }
   text = document.body;
   if (!hasDirectXmlRecords(text, 'data')) return { rows, rejected: 1 };

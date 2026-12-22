@@ -4855,6 +4855,9 @@ kept on export. Other types, MIME declarations, and duplicate or unsupported
 attributes on `<data>` reject. `<metadata>` and `<assembly>` sections are
 unsupported, including self-closing forms. Value whitespace is preserved. Each resource must have exactly one plain-text
 `<value>` element; a self-closing `<value/>` is an explicit empty string.
+A `<root>` may declare `xmlns:xsd` or `xmlns:xs` for `http://www.w3.org/2001/XMLSchema`.
+The schema is not loaded or imported as translations. Default namespaces on the
+root remain unsupported. [Review1334](docs/reviews/1334-resx-root-schema-prefix.md).
 This is still a plain-text XML subset.
 
 RESX, XLIFF and TMX exports encode carriage returns in text and tabs and line

@@ -713,6 +713,22 @@ try {
   }
   check('corrected RESX previews at the same scope without reloading',resxCanRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeRejectedResx);
+  const beforeResxSchema=await yamlState();
+  const resxSchemaResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/en` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickResx('previewFile','<root xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:schema><xs:element name="data"/></xs:schema>' +
+    '<data name="alpha"><value>New heading</value></data><data name="schema.button"><value>Open</value></data></root>');
+  const resxSchemaReceipt=await resxSchemaResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 1 key, update 2 translations'));
+  const resxSchemaNotice=resxSchemaReceipt.status()===201 && await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 1 key, update 2 translations')&&e.textContent.includes('(RESX (.NET), en, branch main)')).catch(()=>false);
+  check('RESX editor preview accepts an XML Schema prefix on the root without any changes',resxSchemaNotice && await yamlState()===beforeResxSchema);
+  if(resxSchemaNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-resx-schema-prefix-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
+
   await page.select('[name=ioFormat]','xliff');
   const beforeMismatch=await yamlState();
   const xliffText=(fileLocale,targetLocale)=>`<xliff version="1.2"><file target-language="${fileLocale}"><body>`+

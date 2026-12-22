@@ -2021,6 +2021,23 @@ msgstr "Do not replace"` };
   check('RESX duplicate value elements reject preview and import without changing saved text', duplicateValuePreview.status === 400 &&
     duplicateValueImport.status === 400 && afterTwoValues['quoted.key'] === quotedValues['quoted.key']);
 
+  const schemaResx = { resx: '<root xmlns:xsd="http://www.w3.org/2001/XMLSchema">' +
+    '<xsd:schema><xsd:element name="data"/></xsd:schema>' +
+    '<data name="schema.title"><value>  Account &amp; Billing  </value></data></root>' };
+  const schemaPreview = await call(`${resxCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: schemaResx });
+  const schemaBeforeWrite = await call(`${resxCommentBase}/export/en?flat=true`, { token: at });
+  const schemaWrite = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: schemaResx });
+  const schemaAfterWrite = await call(`${resxCommentBase}/export/en?flat=true`, { token: at });
+  check('RESX root schema prefix works for preview and import without storing schema declarations',
+    [schemaPreview,schemaWrite].every(r=>r.status===201&&r.json?.translationsUpserted===1) &&
+    schemaPreview.json?.dryRun===true && schemaBeforeWrite.json?.['schema.title']===undefined &&
+    schemaAfterWrite.json?.['schema.title']==='  Account & Billing  ' && !Object.hasOwn(schemaAfterWrite.json,'data'));
+  const resxUnsupportedNamespace = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST',
+    body: { resx: '<root xmlns:xsd="urn:other"><data name="schema.title"><value>Do not save</value></data></root>' } });
+  check('RESX still rejects a different namespace URI on the schema prefix', resxUnsupportedNamespace.status===400 &&
+    resxUnsupportedNamespace.json?.code==='RESX_CATALOG_REJECTED' &&
+    (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json?.['schema.title']==='  Account & Billing  ');
+
   const xliffCommentProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'XLIFF comments', slug: 'xliff-comments', locales: ['en'] } })).json;
   const xliffCommentBase = `/projects/${xliffCommentProject.id}`;
   const xliffComment = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: { xliff: '<xliff><!-- <trans-unit id="disabled"><source>phantom</source><target>phantom</target></trans-unit> --><trans-unit id="real"><source>ok</source><target>ok</target></trans-unit></xliff>' } });
