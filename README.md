@@ -1456,7 +1456,8 @@ to the exact translation cell without putting it in edit mode. It does not
 select another row or locale if the linked one is absent. Category-specific
 findings can jump directly to that plural form. For a target locale the server
 recognizes, QA skips source categories that locale does not use. It does not
-require extra categories absent from the source.
+require extra categories absent from the source. When some plural forms have
+been saved, QA checks them even if the `other` form is blank.
 [review0456](docs/reviews/0456-qa-search.md).
 
 Reports can separately download loaded whole-project usage/task dashboard figures

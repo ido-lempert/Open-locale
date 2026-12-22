@@ -168,11 +168,6 @@ export class QaService {
       for (const { code: target, categories } of targets) {
         const tRow = byLocale.get(target);
         const value = tRow?.value ?? '';
-        if (source && !value) {
-          issues.push({ keyId: key.id, key: key.name, locale: target, type: 'untranslated', detail: `no ${target} translation for non-empty ${base} source` });
-          continue;
-        }
-        if (!value) continue;
         // Plural keys with source forms are checked per category, anchored
         // on source forms applicable to the target locale. A missing or
         // empty applicable form is untranslated; placeholder sets and
@@ -181,8 +176,12 @@ export class QaService {
         // Categories the target locale needs beyond the source set (e.g.
         // Arabic zero/two on an English source) are NOT derived here -
         // documented limitation.
-        if (key.isPlural && srcForms) {
-          const tgtForms = (tRow?.pluralForms ?? null) as Record<string, string> | null;
+        // A blank flat value can represent only an empty "other" form.
+        // If other categories were saved, still check them independently.
+        const savedForms = tRow?.pluralForms;
+        const tgtForms = savedForms && typeof savedForms === 'object' && !Array.isArray(savedForms)
+          ? savedForms as Record<string, string> : null;
+        if (key.isPlural && srcForms && (value || tgtForms)) {
           for (const [cat, sv] of Object.entries(srcForms)) {
             if (!sv || (categories && !categories.has(cat))) continue;
             const tv = tgtForms?.[cat] ?? '';
@@ -194,6 +193,11 @@ export class QaService {
           }
           continue;
         }
+        if (source && !value) {
+          issues.push({ keyId: key.id, key: key.name, locale: target, type: 'untranslated', detail: `no ${target} translation for non-empty ${base} source` });
+          continue;
+        }
+        if (!value) continue;
         this.checkPair(issues, key, base, target, source, value);
       }
     }

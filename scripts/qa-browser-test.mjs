@@ -300,6 +300,18 @@ try {
     rows[0].textContent.includes('category "other"')&&rows[0].textContent.includes('Placeholder mismatch'));
   check('Japanese QA reports its real other issue without an impossible one form',japaneseCategoryFinding);
   if(japaneseCategoryFinding) await page.screenshot({path:'/downloads/qa-japanese-plural-category.png'});
+  const sparseProject=await call('/projects',{name:'QA partial plural translation',slug:'qa-partial-plural',locales:['en','he']},token);
+  const sparsePath=`/projects/${sparseProject.id}`;
+  const sparsePlural=await call(`${sparsePath}/keys`,{name:'plural.partial',isPlural:true},token);
+  await call(`${sparsePath}/keys/${sparsePlural.id}/translations`,{locale:'en',value:'{count} items',pluralForms:{one:'{count} item',other:'{count} items'}},token,'PUT');
+  await call(`${sparsePath}/keys/${sparsePlural.id}/translations`,{locale:'he',value:'',pluralForms:{one:'item',other:''}},token,'PUT');
+  await route(sparseProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]')&&document.querySelector('.qa-table')?.textContent.includes('plural.partial'));
+  const sparseFindings=await page.$$eval('.qa-table tbody tr',rows=>rows.length===2&&rows.every(row=>row.textContent.includes('plural.partial'))&&
+    rows.some(row=>row.textContent.includes('Placeholder mismatch')&&row.textContent.includes('category "one"'))&&
+    rows.some(row=>row.textContent.includes('Untranslated')&&row.textContent.includes('category "other"')));
+  check('QA reports both the missing other form and the mismatch in a saved one form',sparseFindings);
+  if(sparseFindings)await page.screenshot({path:'/downloads/qa-partial-plural-findings.png'});
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

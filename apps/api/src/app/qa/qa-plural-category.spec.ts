@@ -33,3 +33,17 @@ it('does not report source-only plural categories a known target locale cannot u
     ['ja','other','placeholder_mismatch'],['he','one','untranslated'],['zz','one','untranslated'],
   ]);
 });
+
+it('checks saved plural forms independently when other is empty, but keeps a single finding for no translation', async () => {
+  const key={id:'plural',name:'items',isPlural:true,maxLength:null,translations:[
+    {localeCode:'en',value:'{count} items',pluralForms:{one:'{count} item',other:'{count} items'}},
+    {localeCode:'he',value:'',pluralForms:{one:'item',other:''}},
+  ]};
+  const qa=new QaService({key:{findMany:async()=>[key]}} as any,
+    {getFor:async()=>({baseLocale:'en',locales:[{code:'en'},{code:'he'},{code:'fr'}]})} as any,
+    {branchFor:async()=>({id:'branch'})} as any);
+  const {issues}=await qa.run('user','project');
+  expect(issues.map(({locale,pluralCategory,type})=>[locale,pluralCategory,type])).toEqual([
+    ['he','one','placeholder_mismatch'],['he','other','untranslated'],['fr',undefined,'untranslated'],
+  ]);
+});
