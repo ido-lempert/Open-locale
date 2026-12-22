@@ -78,10 +78,19 @@ function decimalValueForComparison(digit: string): string {
   return value;
 }
 
+// A minus attached to a preceding word or number is punctuation, not a sign.
+const LEADING_MINUS = String.raw`(?:(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212])?`;
+// A percent sign allows horizontal spacing, not a line or markup boundary.
+const PERCENT_SPACE = String.raw`[ \t\u00a0\u202f]*`;
+const SUFFIX_NUMBER = String.raw`${LEADING_MINUS}\d+(?:\.\d+)?(?:${PERCENT_SPACE}%)?`;
+const STANDARD_NUMBER = new RegExp(SUFFIX_NUMBER, 'gu');
+// Only a Turkish prefix percentage interprets a comma as a decimal mark.
+const TURKISH_NUMBER = new RegExp(String.raw`${LEADING_MINUS}%${PERCENT_SPACE}\d+(?:[.,]\d+)?|${SUFFIX_NUMBER}`, 'gu');
+
 // Compare literal number tokens, not digits used by tags and placeholders.
 // Inline formatting can split the same visible number across text fragments;
 // other element boundaries separate numbers rather than joining them.
-export function numberTokens(text: string): string[] {
+export function numberTokens(text: string, locale = ''): string[] {
   const literal = text.replace(HTML_TOKEN, (_token, _close, name?: string) =>
     !name || isPairedInlineTag(name.toLowerCase()) ? '' : '\n')
     .replace(SIMPLE_BRACE_TOKEN, '\n')
@@ -105,12 +114,13 @@ export function numberTokens(text: string): string[] {
     .replace(/[0-9\u066c]+(?:\.[0-9\u066c]+)*/g, candidate =>
       /^[0-9]{1,3}(?:\u066c[0-9]{3})+(?:\.[0-9]+)?$/.test(candidate)
         ? candidate.replace(/\u066c/g, '') : candidate);
-  // A leading minus belongs to its number. A hyphen or minus attached to
-  // a preceding word or number is treated as punctuation (e.g. a date).
-  // Keep an optional trailing percent, allowing horizontal spacing but not
-  // a line, block element or placeholder boundary between number and sign.
-  const tokens = literal.match(/(?:(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212])?\d+(?:\.\d+)?(?:[ \t\u00a0\u202f]*%)?/gu) ?? [];
-  return tokens.map(token => token.replace(/^\u2212/, '-').replace(/[ \t\u00a0\u202f]+%$/, '%')).sort();
+  const tokens = literal.match(/^tr(?:-|$)/i.test(locale) ? TURKISH_NUMBER : STANDARD_NUMBER) ?? [];
+  return tokens.map(token => {
+    const normalized = token.replace(/^\u2212/, '-');
+    return /^-?%/.test(normalized)
+      ? normalized.replace(/^(-?)%[ \t\u00a0\u202f]*/, '$1').replace(',', '.') + '%'
+      : normalized.replace(/[ \t\u00a0\u202f]+%$/, '%');
+  }).sort();
 }
 
 @Injectable()
@@ -216,8 +226,8 @@ export class QaService {
       if (srcTrail !== tgtTrail) parts.push(`trailing whitespace: ${base} ${srcTrail ? 'yes' : 'no'}, ${target} ${tgtTrail ? 'yes' : 'no'}`);
       issues.push({ keyId: key.id, key: key.name, locale: target, type: 'whitespace', detail: prefix + parts.join('; ') });
     }
-    const srcNums = numberTokens(source);
-    const tgtNums = numberTokens(value);
+    const srcNums = numberTokens(source, base);
+    const tgtNums = numberTokens(value, target);
     if (srcNums.join('|') !== tgtNums.join('|')) {
       issues.push({
         keyId: key.id, key: key.name, locale: target, type: 'number_mismatch',

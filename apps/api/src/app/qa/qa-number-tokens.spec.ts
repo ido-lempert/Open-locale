@@ -40,6 +40,12 @@ describe('QA number tokens', () => {
     expect(numberTokens('−١٢٫٥٪ / ２４\u00a0％ / 25&#x202f;&percnt; / 26%% / 27%')).toEqual(['-12.5%','24%','25%','26%','27%']);
     expect(numberTokens('10%02d / 11<br>% / 12\n% / %13 / 14 <b>%</b>')).toEqual(['10','11','12','13','14%']);
   });
+  it('recognizes the Turkish prefix percent and its decimal comma only for Turkish locales', () => {
+    const value = '−%24 / %12,5 / %8 / %3d / %\n4';
+    expect(numberTokens(value,'tr-TR')).toEqual(['-24%','12.5%','4','8%']);
+    expect(numberTokens(value,'en')).toEqual(['12','24','4','5','8']);
+    expect(numberTokens('10,25 / 5% / %\u00a06,25','tr')).toEqual(['10','25','5%','6.25%']);
+  });
   it('does not count attached hyphens as a sign in compact dates, ranges or identifiers', () => {
     expect(numberTokens('2026-04-01 10−12 SKU-18 Á-20')).toEqual(['01','04','10','12','18','20','2026']);
   });

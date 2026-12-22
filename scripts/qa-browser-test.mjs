@@ -254,6 +254,19 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-percent-sign-finding.png'});
   }
+  const turkishProject=await call('/projects',{name:'QA Turkish percentages',slug:'qa-turkish-percentages',locales:['en','tr']},token);
+  const turkishPath=`/projects/${turkishProject.id}`;
+  await call(`${turkishPath}/import/en`,{entries:{'tr.percent.changed':'Discount: 24%','tr.percent.same':'Adjustment: -12.5%'}},token);
+  await call(`${turkishPath}/import/tr`,{entries:{'tr.percent.changed':'İndirim: %25','tr.percent.same':'Düzeltme: -%12,5'}},token);
+  await route(turkishProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]') && document.querySelector('.qa-table')?.textContent.includes('tr.percent.changed'));
+  const turkishFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 && rows[0].textContent.includes('tr.percent.changed') &&
+    rows[0].textContent.includes('Number mismatch') && rows[0].textContent.includes('en has [24%], tr has [25%]'));
+  check('QA compares Turkish prefix percentages and flags only the changed value',turkishFinding);
+  if(turkishFinding){
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-turkish-percent-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

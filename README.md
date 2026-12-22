@@ -1306,6 +1306,8 @@ separators. The dedicated Arabic thousands mark is ignored in well-formed
 three-digit groups. Commas, spaces and other grouping formats are not interpreted.
 QA checks a percent sign after a number, including Arabic and fullwidth forms,
 without treating a sign across a line or placeholder boundary as a suffix.
+In Turkish locales, it also recognizes a leading `%` and a decimal comma inside
+that percentage, for example `-%12,5`.
 
 QA flags crossed closing tags in common inline HTML formatting when the source
 is balanced. Attributes and comments do not determine nesting, and valid
