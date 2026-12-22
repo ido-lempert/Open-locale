@@ -70,7 +70,7 @@ import { canonicalSearchText } from '../canonical-search-text';
             <tr>
               <td>
                 @if (editorBranch(); as selected) {
-                  @if (i.keyId) { <a class="qa-key" [routerLink]="['/projects',projectId]" [queryParams]="{branchId:selected.id,qaKeyId:i.keyId}" [attr.aria-label]="'Open ' + i.key + ' in Editor on ' + selected.name">{{ i.key }}</a> }
+                  @if (i.keyId) { <a class="qa-key" [routerLink]="['/projects',projectId]" [queryParams]="{branchId:selected.id,qaKeyId:i.keyId,qaLocale:i.locale}" [attr.aria-label]="'Open ' + i.key + ' for ' + i.locale + ' in Editor on ' + selected.name">{{ i.key }}</a> }
                   @else { <code>{{ i.key }}</code> }
                 } @else { <code class="qa-key">{{ i.key }}</code> }
               </td>

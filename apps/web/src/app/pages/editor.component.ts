@@ -25,7 +25,7 @@ interface CellState {
 @Component({
   selector: 'ol-editor',
   styles: [`.notice.import-warning { color: #854d0e; }
-    .grid tr[data-linked-qa-key]:focus { outline:2px solid #2563eb; outline-offset:-2px; }
+    .grid tr[data-linked-qa-key]:focus, .grid td[data-linked-qa-locale]:focus { outline:2px solid #2563eb; outline-offset:-2px; }
     .plural-field:has([name=pluralLengthGuidance]) { flex-wrap:wrap; }
   .plural-field [name=pluralLengthGuidance] { flex-basis:100%; }
   .length-guidance { white-space:normal; overflow-wrap:anywhere; margin:.3rem 0; }
@@ -82,8 +82,15 @@ interface CellState {
         @if (linkedQaScopeReady()) {
           @if (linkedQaKey(); as key) {
             <p class="muted">QA finding for <code>{{key.name}}</code> on branch {{branch()}}.
-              <button type="button" name="jumpToQaLinkedKey" (mousedown)="$event.preventDefault()" (click)="jumpToQaKey(keyGrid)">Go to key</button>
+              @if (linkedQaLocale(); as locale) {
+                <button type="button" name="jumpToQaLinkedKey" (mousedown)="$event.preventDefault()" (click)="jumpToQaKey(keyGrid)">Go to {{locale}} translation</button>
+              } @else if (!hasLinkedQaLocale()) {
+                <button type="button" name="jumpToQaLinkedKey" (mousedown)="$event.preventDefault()" (click)="jumpToQaKey(keyGrid)">Go to key</button>
+              }
             </p>
+            @if (hasLinkedQaLocale() && !linkedQaLocale()) {
+              <p class="muted" role="status" name="linkedQaLocaleUnavailable">The linked QA locale is not in the current grid. No other translation was selected.</p>
+            }
           } @else {
             <p class="muted" role="status" name="linkedQaKeyUnavailable">The linked QA key is not in the current grid. No other key was selected.</p>
           }
@@ -241,7 +248,7 @@ interface CellState {
             @for (k of keys(); track k.id) {
               <tr [attr.inert]="keyDeleting().includes(k.id) ? '' : null"
                 [attr.data-linked-qa-key]="linkedQaKey()?.id === k.id ? k.id : null"
-                [attr.tabindex]="linkedQaKey()?.id === k.id ? -1 : null">
+                [attr.tabindex]="linkedQaKey()?.id === k.id && !hasLinkedQaLocale() ? -1 : null">
                 <td class="key"><code>{{ k.name }}</code>
                   @if(k.description){<details name="keyDescription"><summary name="keyDescriptionToggle" (mousedown)="$event.preventDefault()">Key description</summary><p class="key-description" name="keyDescriptionText">{{k.description}}</p><p class="muted" name="keyDescriptionScope">Context from the loaded key read, not a fresh read or translation save confirmation. Reloading keys replaces the grid and can discard local work.</p></details>}
                   <span class="tags">
@@ -266,7 +273,9 @@ interface CellState {
                   <button class="shots-toggle" [attr.aria-expanded]="shotsFor() === k.id" (mousedown)="$event.preventDefault()" [disabled]="!shotsToggleReady(k)"
                     (click)="toggleShots(k)">shots{{ k._count?.screenshots ? ' (' + k._count.screenshots + ')' : '' }}</button>@if (tagsErrorFor().includes(k.id)) { <p class="cell-error-reason" role="alert" name="tagsError" style="white-space:normal;max-width:18rem">Tag result unconfirmed. Editing is paused. Copy retained translation values before reloading current server tags.</p><button type="button" name="reloadAfterTags" [disabled]="tagsSaving().length > 0" (mousedown)="$event.preventDefault()" (click)="prepareTagsReload(k)">Review retained values before reload</button> }</td>
                 @for (l of p.locales; track l.code) {
-                  <td [attr.data-locale]="l.code">
+                  <td [attr.data-locale]="l.code"
+                    [attr.data-linked-qa-locale]="linkedQaKey()?.id === k.id && linkedQaLocale() === l.code ? l.code : null"
+                    [attr.tabindex]="linkedQaKey()?.id === k.id && linkedQaLocale() === l.code ? -1 : null">
                     <textarea rows="1" [attr.dir]="isRtl(l.code) ? 'rtl' : 'ltr'"
                       [ngModel]="cell(k.id, l.code)().value"
                       (ngModelChange)="edit(k, l.code, $event)"
@@ -587,6 +596,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   linkedBranchUnavailable = signal(false);
   private readonly linkedBranchIds: string[];
   private readonly linkedQaKeyId: string | undefined;
+  private readonly linkedQaLocaleCode: string | undefined;
   private linkedBranchResolved = false;
   private projectGeneration = 0;
 
@@ -600,6 +610,8 @@ export class EditorComponent implements OnInit, OnDestroy {
     this.linkedBranchIds = route.snapshot.queryParamMap?.getAll('branchId') ?? [];
     const qaKeyIds = route.snapshot.queryParamMap?.getAll('qaKeyId') ?? [];
     this.linkedQaKeyId = qaKeyIds.length === 1 ? qaKeyIds[0] : undefined;
+    const qaLocales = route.snapshot.queryParamMap?.getAll('qaLocale') ?? [];
+    this.linkedQaLocaleCode = qaLocales.length ? (qaLocales.length === 1 ? qaLocales[0] : '') : undefined;
   }
   async ngOnInit() { await this.loadProject(); }
   async loadProject() {
@@ -638,12 +650,25 @@ export class EditorComponent implements OnInit, OnDestroy {
   linkedQaKey = computed(() => this.linkedQaScopeReady()
     ? this.keys().find(key => key.id === this.linkedQaKeyId && !this.keyDeleting().includes(key.id)) : undefined);
 
+  hasLinkedQaLocale() { return this.linkedQaLocaleCode !== undefined; }
+  linkedQaLocale = computed(() => {
+    const locale = this.linkedQaLocaleCode;
+    const project = this.project();
+    return locale && project && locale !== project.baseLocale && project.locales.some(l => l.code === locale) ? locale : undefined;
+  });
+
   jumpToQaKey(grid: HTMLTableElement) {
     const key = this.linkedQaKey();
     if (this.destroyed || !key) return;
     const row = Array.from(grid.rows).find(item => item.dataset['linkedQaKey'] === key.id);
-    row?.focus({ preventScroll: true });
-    row?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const locale = this.linkedQaLocale();
+    const target = this.hasLinkedQaLocale()
+      ? row && locale ? Array.from(row.cells).find(cell => cell.dataset['linkedQaLocale'] === locale) : undefined
+      : row;
+    // Focus the whole cell, not the input, so simply jumping does not start
+    // translation-memory suggestions or enter edit mode.
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'center', inline: 'nearest' });
   }
 
   qaBranchLink() {

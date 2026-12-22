@@ -72,16 +72,23 @@ try {
     if(correctScope) await page.screenshot({path:'/downloads/editor-qa-branch-return.png'});
     const finding=await page.$('.qa-table .qa-key');
     check('QA finding links to its exact key ID and branch ID',!!finding && await finding.evaluate((a,ids)=>{
-      const params=new URL(a.href).searchParams;return params.get('branchId')===ids.branch&&params.get('qaKeyId')===ids.key;
+      const params=new URL(a.href).searchParams;return params.get('branchId')===ids.branch&&params.get('qaKeyId')===ids.key&&params.get('qaLocale')==='he';
     },{branch:releaseBranch.id,key:releaseKey.id}));
     if(finding){
       const beforeFinding=editorReads.length;
       await finding.click();
       await page.waitForSelector('[name=jumpToQaLinkedKey]');
+      await page.waitForNetworkIdle({idleTime:100});
+      const apis=[];
+      const countJump=req=>{if(new URL(req.url()).pathname.startsWith(`/api${P}/`))apis.push(req.method());};
+      page.on('request',countJump);
+      const buttonLabel=await page.$eval('[name=jumpToQaLinkedKey]',e=>e.textContent);
       await page.click('[name=jumpToQaLinkedKey]');
-      const focused=await page.evaluate(()=>document.activeElement?.getAttribute('data-linked-qa-key'));
-      check('jump focuses the correct saved row without extra grid reads',focused===releaseKey.id && editorReads.length===beforeFinding+1 && editorReads.at(-1)==='release');
-      await page.screenshot({path:'/downloads/qa-exact-key-editor-jump.png'});
+      const focused=await page.evaluate(()=>({locale:document.activeElement?.getAttribute('data-locale'),key:document.activeElement?.closest('tr')?.getAttribute('data-linked-qa-key')}));
+      check('jump focuses the finding locale cell without editing or issuing requests',focused.key===releaseKey.id&&focused.locale==='he'&&
+        buttonLabel.includes('he')&&editorReads.length===beforeFinding+1&&editorReads.at(-1)==='release'&&apis.length===0);
+      page.off('request',countJump);
+      await page.screenshot({path:'/downloads/qa-exact-locale-editor-jump.png'});
     }
   }
   const beforeMissing=editorReads.length;
@@ -91,6 +98,9 @@ try {
   await page.goto(`${WEB}${P}?branchId=${releaseBranch.id}&qaKeyId=11111111-1111-4111-8111-111111111111`,{waitUntil:'networkidle0'});
   check('an unavailable linked key never selects a different row',!!await page.$('[name=linkedQaKeyUnavailable]')&&
     !await page.$('[name=jumpToQaLinkedKey]')&&await page.$eval('[name=branch]',e=>e.value==='release') && !await page.$('[data-linked-qa-key]'));
+  await page.goto(`${WEB}${P}?branchId=${releaseBranch.id}&qaKeyId=${releaseKey.id}&qaLocale=fr`,{waitUntil:'networkidle0'});
+  check('an unavailable linked locale does not select or offer another cell',!!await page.$('[name=linkedQaLocaleUnavailable]')&&
+    !await page.$('[name=jumpToQaLinkedKey]')&&await page.$eval('[name=branch]',e=>e.value==='release'));
   const beforeMissingQa=qaReads;
   await page.goto(`${WEB}${P}/qa?branchId=deleted-branch-fixture`,{waitUntil:'networkidle0'});
   check('missing linked QA branch does not trigger a fallback check',qaReads===beforeMissingQa&&
