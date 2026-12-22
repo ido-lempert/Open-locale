@@ -1,0 +1,7 @@
+# 1326: Confirm the locale and branch on single-file CLI imports
+
+- Developer: Compare the API receipt with the exact locale and branch requested by `push`, including the `main` default. Check this before printing the single-file result. Keep ZIP reports, endpoint paths and file decoding unchanged.
+- Product: A mismatched or missing scope is unconfirmed, not a successful preview or a failed write. The CLI exits nonzero without printing counts. Check saved translations after an unconfirmed preview or use `open-locale imports` to check recent runs before trying a write again. Older APIs without a branch receipt cannot confirm a single-file import.
+- Designer: Keep stdout empty for unconfirmed results and use the existing separate preview and write guidance on stderr. Confirmed partial results still show counts and exit nonzero. This is a CLI-only change with no new visual surface.
+- Security: Use fixed diagnostics for unconfirmed receipts. Do not echo a returned branch, locale, run ID or receipt diagnostics. Do not replay the request. The check adds no network calls.
+- QA/integration: The targeted probe fails on the original CLI and also when either scope check is removed independently. The contract tests cover missing and wrong scope for previews and writes, plus confirmed default and named branches. All 69 CLI tests, 66 real built API/PostgreSQL checks and five docs checks passed. The real named-branch preview left the branch data and import history unchanged; the next explicit write landed on that branch only.

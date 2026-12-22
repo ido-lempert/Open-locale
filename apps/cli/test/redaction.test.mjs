@@ -97,7 +97,7 @@ test('import diagnostics are redacted: dry-run failures and import-run errors', 
   const { run, write } = await fixture(t, (req) => {
     if (req.url.includes('/import/')) {
       return json({
-        status: 'FAILED', translationsUpserted: 0, keysCreated: 0, unchangedSkipped: 0,
+        locale: 'he', branch: 'main', status: 'FAILED', translationsUpserted: 0, keysCreated: 0, unchangedSkipped: 0,
         failed: 2, dryRun: true, failures: ['invalid entry: empty value', `key bad: secret=${envCanary}`],
       });
     }
@@ -133,7 +133,7 @@ test('push warnings and bundle failure lines are redacted', async (t) => {
       });
     }
     return json({
-      status: 'PARTIAL', translationsUpserted: 1, keysCreated: 0, unchangedSkipped: 0,
+      locale: 'he', branch: 'main', status: 'PARTIAL', translationsUpserted: 1, keysCreated: 0, unchangedSkipped: 0,
       failed: 1, importId: 'run-2', error: `upstream echoed api_key=${envCanary}`,
     });
   });

@@ -258,13 +258,15 @@ async function push() {
     body = { [ext]: text };
   }
   const dryRun = pushFlags.includes('--dry-run');
+  const expectedBranch = opt('branch', 'main');
   const result = await api(`/projects/${project}/import/${pathSegment(locale, 'locale')}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body, dryRun });
   // A normal import receipt can look like a preview except for these fields.
   // Never tell the caller nothing was written based solely on the request flag.
-  if (dryRun && (result.dryRun !== true || Object.hasOwn(result, 'importId'))) {
+  const matchingScope = result.locale === locale && result.branch === expectedBranch;
+  if (dryRun && (!matchingScope || result.dryRun !== true || Object.hasOwn(result, 'importId'))) {
     fail('could not confirm an import preview; check current saved translations before retrying');
   }
-  if (!hasCounts(result, ext) || !['COMPLETED', 'PARTIAL', 'FAILED'].includes(result.status) ||
+  if (!matchingScope || !hasCounts(result, ext) || !['COMPLETED', 'PARTIAL', 'FAILED'].includes(result.status) ||
       (!dryRun && (result.dryRun === true || typeof result.importId !== 'string' || !result.importId.trim())) ||
       (dryRun && result.failures !== undefined && !Array.isArray(result.failures))) {
     if (dryRun) fail('API returned an incomplete import preview; check the server URL and connection');

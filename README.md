@@ -435,9 +435,12 @@ and are no deeper than the server limit before writing the original bytes.
 JSON bundles already contain flat JSON, so leave
 `--flat` off when using `--all`. The flag is not available for other formats.
 
-A `push --dry-run` result is reported as a preview only if the server returns
-a matching preview receipt. If it cannot be confirmed, the CLI exits nonzero
-and asks you to check current saved translations before retrying.
+Single-file `push` reports counts only if the API receipt confirms the mode,
+locale and branch (`main` if omitted). Use an API version that includes `branch`
+on single-file receipts. If a preview cannot be confirmed, check current saved
+translations. If a write cannot be confirmed, use `open-locale imports` to check
+recent runs before trying again. The CLI exits nonzero and does not retry in
+either case. ZIP bundle reporting is unchanged.
 For single-locale JSON pulls, the CLI rejects invalid UTF-8, malformed JSON or
 non-object responses before writing a file or stdout. With `--flat`, it also
 requires string values. Valid response bytes are forwarded unchanged.

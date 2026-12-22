@@ -151,7 +151,7 @@ test('pull chooses the format and branch and writes the raw payload with -o', as
 
 test('push --dry-run sends preview and branch flags with JSON; failed preview exits 1', async (t) => {
   const { run, requests, write } = await fixture(t, () => json({
-    status: 'FAILED', translationsUpserted: 0, keysCreated: 0, unchangedSkipped: 0,
+    locale: 'he', branch: 'work/a b', status: 'FAILED', translationsUpserted: 0, keysCreated: 0, unchangedSkipped: 0,
     failed: 1, dryRun: true, failures: ['invalid entry\nadditional detail'],
   }));
   await write('locale.json', '{"greeting":"שלום"}');
@@ -201,7 +201,7 @@ test('routes .stringsdict files and bundle formats without changing payloads', a
     if (method === 'GET') return { status: 200, body: path.includes('/export-bundle/') ? emptyZip : plist };
     return path.includes('/import-bundle/')
       ? json({ imported: [], skipped: [], failedLocales: [] }, 201)
-      : json({ status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : { importId: 'run-fixture' }), translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
+      : json({ locale: 'he', branch: 'release', status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : { importId: 'run-fixture' }), translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
   });
   await write('he.STRINGSdict', plist);
   const preview = await run(['push', 'he.STRINGSdict', '--locale', 'he', '--dry-run', '--branch', 'release']);
@@ -260,7 +260,7 @@ test('XLIFF receipts distinguish source-only and do-not-translate units in a pre
     imported: [{ ...counts, locale: 'en', untranslatedSkipped: 1 }, { ...counts, locale: 'he', untranslatedSkipped: 2, nonTranslatableSkipped: 1 }],
     skipped: [], failedLocales: [],
   } : {
-    ...counts, status: 'COMPLETED', untranslatedSkipped: 1, nonTranslatableSkipped: 2,
+    ...counts, locale: 'en', branch: 'main', status: 'COMPLETED', untranslatedSkipped: 1, nonTranslatableSkipped: 2,
     ...(path.includes('dryRun=true') ? { dryRun: true } : { importId: 'run-xliff' }),
   }, 201));
   await write('locale.xlf', '<xliff/>');
@@ -282,7 +282,7 @@ test('Android receipts report protected resource skips for single and bundle imp
   const counts={translationsUpserted:1,keysCreated:1,unchangedSkipped:0,failed:0};
   const {run,write}=await fixture(t,({path})=>json(path.includes('/import-bundle/') ? {
     imported:[{...counts,locale:'he',nonTranslatableSkipped:protectedCount}],skipped:[],failedLocales:[],
-  } : {...counts,status:'COMPLETED',nonTranslatableSkipped:protectedCount,
+  } : {...counts,locale: 'he', branch: 'main', status:'COMPLETED',nonTranslatableSkipped:protectedCount,
     ...(path.includes('dryRun=true')?{dryRun:true}:{importId:'android-run'})},201));
   await write('strings.xml','<resources/>'); await write('bundled.zip','fixture');
   const preview=await run(['push','strings.xml','--locale','he','--dry-run']);
@@ -303,7 +303,7 @@ test('invalid XLIFF skip counters do not produce a confirmed receipt', async (t)
     return json(path.includes('/import-bundle/') ? {
       imported: [{ ...counts, locale: 'en' }], skipped: [], failedLocales: [],
     } : {
-      ...counts, status: 'COMPLETED',
+      ...counts, locale: 'en', branch: 'main', status: 'COMPLETED',
       ...(path.includes('dryRun=true') ? { dryRun: true } : { importId: 'run-xliff' }),
     }, 201);
   });
@@ -326,7 +326,7 @@ test('invalid XLIFF skip counters do not produce a confirmed receipt', async (t)
 
 test('single-file partial preview and import return exit 1 and still show the receipt and error', async (t) => {
   const { run, write } = await fixture(t, ({ path }) => json({
-    status: 'PARTIAL', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 1,
+    locale: 'en', branch: 'main', status: 'PARTIAL', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 1,
     ...(path.includes('dryRun=true') ? { dryRun: true, failures: ['Non-string values rejected for: invalid'] }
       : { importId: 'run-partial', error: 'Non-string values rejected for: invalid' }),
   }, 201));
@@ -343,7 +343,7 @@ test('single-file partial preview and import return exit 1 and still show the re
 
 test('push accepts one leading UTF-8 BOM without stripping BOMs inside translation text', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    status: 'COMPLETED', dryRun: true, translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+    locale: 'en', branch: 'main', status: 'COMPLETED', dryRun: true, translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
   }, 201));
   await write('locale.json', '\uFEFF{"greeting":"first\uFEFFsecond"}');
   const result = await run(['push', 'locale.json', '--locale', 'en', '--dry-run']);
@@ -357,7 +357,7 @@ test('push accepts one leading UTF-8 BOM without stripping BOMs inside translati
 
 test('push rejects non-object JSON roots locally but passes nested objects to the API', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+    locale: 'en', branch: 'main', status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
   }, 201));
   for (const source of ['null', '["one"]', '"one"', '12', 'true']) {
     await write('locale.json', source);
@@ -374,7 +374,7 @@ test('push rejects non-object JSON roots locally but passes nested objects to th
 
 test('JSON push rejects duplicate decoded names before preview or import', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 2, keysCreated: 2, unchangedSkipped: 0, failed: 0,
+    locale: 'en', branch: 'main', status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 2, keysCreated: 2, unchangedSkipped: 0, failed: 0,
   }, 201));
   await write('locale.json', '\uFEFF'+String.raw`{"group":{"synthetic-private-key":"synthetic-private-value","synthetic-private-ke\u0079":"different"}}`);
   for (const flags of [[], ['--dry-run']]) {
@@ -392,7 +392,7 @@ test('JSON push rejects duplicate decoded names before preview or import', async
 
 test('push rejects malformed UTF-8 locally without encoding replacement characters', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+    locale: 'en', branch: 'main', status: 'COMPLETED', importId: 'run-fixture', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
   }, 201));
   await write('locale.json', Buffer.concat([Buffer.from('{"greeting":"'), Buffer.from([0xc3, 0x28]), Buffer.from('"}')]));
   await write('locale.po', Buffer.concat([Buffer.from('msgid "greeting"\nmsgstr "'), Buffer.from([0x80]), Buffer.from('"\n')]));
@@ -408,7 +408,7 @@ test('push rejects malformed UTF-8 locally without encoding replacement characte
 
 test('iOS push accepts BOM-marked UTF-16 in both byte orders', async (t) => {
   const { run, write, requests } = await fixture(t, request => json({
-    status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
+    locale: 'he', branch: 'main', status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
     translationsUpserted:1, keysCreated:1, unchangedSkipped:0, failed:0,
   }, 201));
   const text = '"greeting" = "שלום 😀";';
@@ -437,7 +437,7 @@ test('iOS push refuses malformed UTF-16 and the CLI does not enable it for other
 
 test('XLIFF push decodes both BOM-marked UTF-16 byte orders and refuses malformed bytes locally', async (t) => {
   const { run, write, requests } = await fixture(t, request => json({
-    status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
+    locale: 'he', branch: 'main', status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
     translationsUpserted:1, keysCreated:1, unchangedSkipped:0, failed:0,
   }, 201));
   const text = '<?xml version="1.0" encoding="UTF-16"?><xliff><file><body><trans-unit id="greet"><source>Hello</source><target>שלום 😀</target></trans-unit></body></file></xliff>';
@@ -456,7 +456,7 @@ test('XLIFF push decodes both BOM-marked UTF-16 byte orders and refuses malforme
 
 test('RESX push decodes UTF-16 with a BOM in both byte orders and rejects malformed bytes',async t=>{
   const {run,write,requests}=await fixture(t, request=>json({
-    status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
+    locale: 'en', branch: 'main', status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
     translationsUpserted:1, keysCreated:1, unchangedSkipped:0, failed:0,
   },201));
   const text='<?xml version="1.0" encoding="utf-16"?><root><data name="title"><value>שלום 😀</value></data></root>';
@@ -475,7 +475,7 @@ test('RESX push decodes UTF-16 with a BOM in both byte orders and rejects malfor
 
 test('Android XML push decodes BOM-marked UTF-16 and refuses invalid encoding',async t=>{
   const {run,write,requests}=await fixture(t, request=>json({
-    status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
+    locale: 'he', branch: 'main', status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
     translationsUpserted:1, keysCreated:1, unchangedSkipped:0, failed:0,
   },201));
   const text='<?xml version="1.0" encoding="utf-16"?><resources><string name="title">שלום 😀</string></resources>';
@@ -494,7 +494,7 @@ test('Android XML push decodes BOM-marked UTF-16 and refuses invalid encoding',a
 
 test('iOS stringsdict push decodes BOM-marked UTF-16 in both orders and rejects malformed bytes',async t=>{
   const {run,write,requests}=await fixture(t, request=>json({
-    status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
+    locale: 'he', branch: 'main', status:'COMPLETED', ...(request.path.includes('dryRun=true') ? {dryRun:true} : {importId:'run-fixture'}),
     translationsUpserted:1, keysCreated:1, unchangedSkipped:0, failed:0,
   },201));
   const text='<?xml version="1.0" encoding="UTF-16"?><plist version="1.0"><dict><key>count</key><dict>' +
@@ -857,7 +857,7 @@ test('unreadable JSON receipts do not imply imports failed or get replayed', asy
 
 test('incomplete import receipts cannot report success', async (t) => {
   const { run, write, requests } = await fixture(t, ({ path }) =>
-    json(path.includes('/import-bundle/') ? { imported: [] } : { status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : {}) }, 201));
+    json(path.includes('/import-bundle/') ? { imported: [] } : { locale: 'en', branch: 'main', status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : {}) }, 201));
   await write('en.json', '{}');
   await write('bundle.zip', 'zip fixture');
   for (const args of [['en.json', '--locale', 'en'], ['bundle.zip']]) {
@@ -1093,7 +1093,7 @@ test('properties bundle ASCII opt-in checks each entry before replacing a local 
 
 test('preview does not claim nothing was written without a confirmed preview receipt', async (t) => {
   let extra;
-  const { run, requests, write } = await fixture(t, () => json({ status: 'COMPLETED', translationsUpserted: 1,
+  const { run, requests, write } = await fixture(t, () => json({ locale: 'en', branch: 'main', status: 'COMPLETED', translationsUpserted: 1,
     keysCreated: 1, unchangedSkipped: 0, failed: 0, ...extra }, 201));
   await write('en.json', '{"title":"Fixture"}');
   for (const marker of [{ importId: 'run-value' }, { dryRun: false }, { dryRun: 'true' }, { dryRun: true, importId: 'run-value' }]) {
@@ -1107,4 +1107,36 @@ test('preview does not claim nothing was written without a confirmed preview rec
   extra = { dryRun: true, importId: 'contradictory-write' };
   assertFailure(await run(['push', 'en.json', '--locale', 'en']), /incomplete import receipt/);
   assert.equal(requests.length, 6);
+});
+
+test('single-file push confirms the exact locale and branch without replaying previews or writes', async t => {
+  let receipt;
+  const { run, requests, write } = await fixture(t, () => json(receipt, 201));
+  await write('en.json', '{"title":"Fixture"}');
+  await write('he.csv', 'key,he\ntitle,Fixture\n');
+  for (const [file, locale, branch] of [['en.json','en',undefined], ['he.csv','he','release']]) {
+    for (const preview of [true, false]) {
+      const args = ['push', file, '--locale', locale, ...(branch ? ['--branch', branch] : []), ...(preview ? ['--dry-run'] : [])];
+      const confirmed = { status: 'COMPLETED', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0,
+        locale, branch: branch ?? 'main', ...(preview ? { dryRun: true, failures: ['diagnostic-canary'] }
+          : { importId: 'private-run-canary', error: 'diagnostic-canary' }) };
+      for (const token of [{ locale: undefined }, { locale: 'private-locale-canary' }, { branch: undefined }, { branch: 'private-branch-canary' }]) {
+        receipt = { ...confirmed, ...token };
+        const before = requests.length;
+        const result = await run(args);
+        assertFailure(result, preview ? /could not confirm an import preview.*before retrying/ : /check whether the import applied before retrying/);
+        assert.doesNotMatch(result.stderr, /canary/);
+        assert.equal(requests.length, before + 1);
+        assert.equal(requests.at(-1).method, 'POST');
+        const url = new URL(requests.at(-1).path, 'http://fixture.invalid');
+        assert.equal(url.pathname, `/api/projects/env-project/import/${locale}`);
+        assert.equal(url.searchParams.get('branch'), branch ?? null);
+        assert.equal(url.searchParams.get('dryRun'), preview ? 'true' : null);
+      }
+      receipt = { ...confirmed, failures: undefined, error: undefined };
+      const result = await run(args);
+      assert.equal(result.code, 0);
+      assert.match(result.stdout, preview ? /preview only - nothing written/ : /run private-run-canary/);
+    }
+  }
 });

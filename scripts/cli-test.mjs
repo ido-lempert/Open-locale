@@ -252,6 +252,18 @@ try {
   await call(`/projects/${proj.json.id}/import/he`, { jwt, method: 'POST', body: { entries: { 'app.title': 'ראשי' } } });
   writeFileSync(join(workDir, 'open-locale.json'), JSON.stringify({ url: `http://127.0.0.1:${API_PORT}`, token: tok.json.token, project: proj.json.id }));
   writeFileSync(join(workDir, 'br.json'), JSON.stringify({ 'app.title': 'ענף' }));
+  const readBranch = `/projects/${proj.json.id}/export/he?flat=true&branch=cli-br`;
+  const auditPath = `/projects/${proj.json.id}/imports`;
+  const branchBeforePreview = await call(readBranch, { jwt });
+  const runsBeforePreview = await call(auditPath, { jwt });
+  const branchPreview = cli(['push', 'br.json', '--locale', 'he', '--branch', 'cli-br', '--dry-run'], workDir);
+  const branchAfterPreview = await call(readBranch, { jwt });
+  const runsAfterPreview = await call(auditPath, { jwt });
+  check('CLI confirms a named-branch preview without changing branch data or import history', branchPreview.status === 0 &&
+    branchPreview.out.includes('preview only - nothing written') && branchBeforePreview.status === 200 && branchAfterPreview.status === 200 &&
+    runsBeforePreview.status === 200 && runsAfterPreview.status === 200 &&
+    JSON.stringify(branchBeforePreview.json) === JSON.stringify(branchAfterPreview.json) &&
+    JSON.stringify(runsBeforePreview.json) === JSON.stringify(runsAfterPreview.json));
   const pushBr = cli(['push', 'br.json', '--locale', 'he', '--branch', 'cli-br'], workDir);
   const pullBr = cli(['pull', '--locale', 'he', '--branch', 'cli-br'], workDir);
   const pullMain = cli(['pull', '--locale', 'he'], workDir);
