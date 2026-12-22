@@ -47,3 +47,18 @@ it('checks saved plural forms independently when other is empty, but keeps a sin
     ['he','one','placeholder_mismatch'],['he','other','untranslated'],['fr',undefined,'untranslated'],
   ]);
 });
+
+it('reports an unsaved applicable target form when the source has content only outside other', async () => {
+  const key={id:'plural',name:'source.partial',isPlural:true,maxLength:null,translations:[
+    {localeCode:'en',value:'',pluralForms:{one:'One item',other:''}},
+    {localeCode:'fr',value:'',pluralForms:null},
+  ]};
+  const qa=new QaService({key:{findMany:async()=>[key]}} as any,
+    {getFor:async()=>({baseLocale:'en',locales:['en','he','ja','fr'].map(code=>({code}))})} as any,
+    {branchFor:async()=>({id:'branch'})} as any);
+  expect((await qa.run('user','project')).issues.map(({locale,pluralCategory,type})=>[locale,pluralCategory,type])).toEqual([
+    ['he','one','untranslated'],['fr','one','untranslated'],
+  ]);
+  key.translations[0].pluralForms!.one='';
+  expect((await qa.run('user','project')).issues).toEqual([]);
+});

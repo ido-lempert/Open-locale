@@ -177,11 +177,14 @@ export class QaService {
         // Arabic zero/two on an English source) are NOT derived here -
         // documented limitation.
         // A blank flat value can represent only an empty "other" form.
-        // If other categories were saved, still check them independently.
+        // If target categories were saved, check them independently. With
+        // a blank flat source, inspect its categories even if the target has
+        // no translation yet. Keep the aggregate finding for a nonempty
+        // flat source against an empty target with no saved forms.
         const savedForms = tRow?.pluralForms;
         const tgtForms = savedForms && typeof savedForms === 'object' && !Array.isArray(savedForms)
           ? savedForms as Record<string, string> : null;
-        if (key.isPlural && srcForms && (value || tgtForms)) {
+        if (key.isPlural && srcForms && (value || tgtForms || !source)) {
           for (const [cat, sv] of Object.entries(srcForms)) {
             if (!sv || (categories && !categories.has(cat))) continue;
             const tv = tgtForms?.[cat] ?? '';

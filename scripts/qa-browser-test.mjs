@@ -329,6 +329,23 @@ try {
       await page.$eval('[name=qaPluralFilter]',e=>e.value==='')&&await page.$eval('[name=qaType]',e=>e.value===''));
     page.off('request',countFilter);
   }
+  const sourceProject=await call('/projects',{name:'QA partial plural source',slug:'qa-partial-source',locales:['en','he','ja']},token);
+  const sourcePath=`/projects/${sourceProject.id}`;
+  const sourceKey=await call(`${sourcePath}/keys`,{name:'plural.source_only',isPlural:true},token);
+  await call(`${sourcePath}/keys/${sourceKey.id}/translations`,{locale:'en',value:'',pluralForms:{one:'One item',other:''}},token,'PUT');
+  await route(sourceProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]')&&document.querySelector('.qa-table tbody'));
+  const sourceFinding=await page.$$eval('.qa-table tbody tr',(rows,id)=>{
+    if(rows.length!==1)return false;
+    const [key,locale,issue,detail]=rows[0].cells;
+    const href=key?.querySelector('a')?.href;
+    const params=href?new URL(href).searchParams:null;
+    return key?.textContent.trim()==='plural.source_only'&&locale?.textContent.trim()==='he'&&
+      issue?.textContent.trim()==='Untranslated'&&detail?.textContent.includes('category "one"')&&
+      params?.get('qaKeyId')===id&&params.get('qaCategory')==='one';
+  },sourceKey.id);
+  check('QA finds the missing applicable form when only the source one form is saved',sourceFinding);
+  if(sourceFinding)await page.screenshot({path:'/downloads/qa-partial-plural-source.png'});
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {
