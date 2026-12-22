@@ -718,6 +718,38 @@ try {
   }
   check('corrected XLIFF catalog can be previewed without a reload',xliffCatalogRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeXliffCatalog);
+  await page.select('[name=ioFormat]','stringsdict');
+  const beforeSdCatalog=await yamlState();
+  const sdEntry=name=>`<key>${name}</key><dict><key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>`+
+    '<key>other</key><string>Private plural fixture</string></dict>';
+  const sdWrap=entries=>`<plist version="1.0"><dict>${entries}</dict></plist>`;
+  for(const [picker,text,width,size] of [
+    ['previewFile',sdWrap(sdEntry('new_plural')).replace('</plist>',''),1280,'desktop'],
+    ['importFile',sdWrap(sdEntry('new_plural')+sdEntry('new&#95;plural')),390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickEncodedXml(picker,true,'Localizable.stringsdict',text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('XML plist')&&
+        e.textContent.includes('unique keys')&&e.textContent.includes('one plural rule')&&
+        !e.textContent.includes('Private plural fixture')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`stringsdict ${picker} explains a confirmed catalog rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='IOS_STRINGSDICT_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeSdCatalog);
+    if(fixed)await page.screenshot({path:`/downloads/editor-stringsdict-catalog-rejection-${size}.png`});
+  }
+  const sdCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(sdCatalogRetry){
+    await pickEncodedXml('previewFile',true,'Localizable.stringsdict',sdWrap(sdEntry('new_plural')));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected stringsdict catalog can be previewed without a reload',sdCatalogRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('create 1 key')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeSdCatalog);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

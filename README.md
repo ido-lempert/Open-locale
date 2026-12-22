@@ -4929,7 +4929,10 @@ unsupported. The importer ignores the standard Apple plist declaration
 without fetching its DTD, and still rejects other declarations. It also
 accepts the existing flat plural representation. New `.stringsdict` exports use the Apple wrapper
 with the integer variable named `count`. XML whitespace before a dictionary,
-key or string tag closes is accepted; it does not change the text inside.
+key or string tag closes is accepted; it does not change the text inside. When
+the server confirms it rejected a malformed `.stringsdict` before writing,
+the editor explains the supported structure and lets you preview a corrected
+file without reloading.
 
 A self-closing `<string/>` in a supported `.stringsdict` plural rule is an
 explicit empty value, not a missing form. Use preview if you are unsure which

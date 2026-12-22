@@ -1453,7 +1453,7 @@ msgstr "Do not replace"` };
   const sdTruncated = sdDoc.replace('<key>sd.cats</key>', '<key>sd.truncated</key>').replace('</plist>', '');
   const sdTruncatedImport = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: sdTruncated } });
   const sdAfterTruncated = await call(`${P}/keys`, { token: at });
-  check('stringsdict truncated plist rejects without writing keys', sdTruncatedImport.status === 400 &&
+  check('stringsdict truncated plist rejects without writing keys', sdTruncatedImport.status === 400 && sdTruncatedImport.json?.code === 'IOS_STRINGSDICT_CATALOG_REJECTED' &&
     JSON.stringify(sdTruncatedImport.json).includes('malformed <plist> dictionary') && sdAfterTruncated.status === 200 &&
     !sdAfterTruncated.json.some(k => k.name === 'sd.truncated'));
   const sdDoctype = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: '<!DOCTYPE plist [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>\n<plist version="1.0"><dict></dict></plist>' } });

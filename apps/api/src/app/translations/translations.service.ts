@@ -867,11 +867,13 @@ export class TranslationsService {
       this.assertXmlImportCharacters(dto.stringsdict);
       const { plurals, rejected } = parseStringsdict(dto.stringsdict);
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} .stringsdict ${rejected === 1 ? 'entry' : 'entries'} rejected: a missing or malformed <plist> dictionary, non-plural or unknown dict keys, duplicate dict keys, non-string values, inner markup, unsupported plural wrappers, unresolved character references, and declarations other than the standard Apple plist header are not supported`);
+        throw new BadRequestException({ statusCode: 400, code: 'IOS_STRINGSDICT_CATALOG_REJECTED',
+          message: `${rejected} .stringsdict ${rejected === 1 ? 'entry' : 'entries'} rejected: a missing or malformed <plist> dictionary, non-plural or unknown dict keys, duplicate dict keys, non-string values, inner markup, unsupported plural wrappers, unresolved character references, and declarations other than the standard Apple plist header are not supported` });
       }
       const names = new Set<string>();
       for (const [name] of plurals) {
-        if (names.has(name)) throw new BadRequestException('Duplicate iOS .stringsdict key');
+        if (names.has(name)) throw new BadRequestException({ statusCode: 400, code: 'IOS_STRINGSDICT_CATALOG_REJECTED',
+          message: 'Duplicate iOS .stringsdict key' });
         names.add(name);
       }
       const pluralRows = plurals.map(([n, f]) => [n, f.other ?? ''] as [string, string]);

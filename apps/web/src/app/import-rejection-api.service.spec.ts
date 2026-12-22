@@ -1,4 +1,4 @@
-import { ApiService, IosStringsCatalogRejection, PotTemplateRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
+import { ApiService, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -110,5 +110,23 @@ describe('XLIFF catalog rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(XliffCatalogRejection);
     else await expect(result).rejects.not.toBeInstanceOf(XliffCatalogRejection);
+  });
+});
+
+describe('iOS .stringsdict rejection identity', () => {
+  const code = 'IOS_STRINGSDICT_CATALOG_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {stringsdict:'fixture'}, {code}, true],
+    [400, {stringsdict:'fixture'}, {message:code}, false],
+    [400, {strings:'fixture'}, {code}, false],
+    [400, {stringsdict:'fixture'}, {code:'IOS_STRINGS_CATALOG_REJECTED'}, false],
+    [500, {stringsdict:'fixture'}, {code}, false],
+  ])('requires matching status, format and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(IosStringsdictCatalogRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(IosStringsdictCatalogRejection);
   });
 });
