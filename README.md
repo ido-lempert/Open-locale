@@ -4866,7 +4866,9 @@ separately. The flag is not saved or re-exported, and unsupported markup or
 references, `@null`, and `@empty` in translatable entries are not imported as
 plain text. Replace a reference with its text first. A confirmed reference
 rejection leaves the editor open and explains the difference between an
-Android reference and an escaped literal marker. Quoted or backslash-escaped
+Android reference and an escaped literal marker. For a confirmed catalog
+rejection, the editor instead points to the supported resource structure and
+unique names. Neither case requires a reload to preview the corrected file. Quoted or backslash-escaped
 literal markers still import as text. Standard `tools:ignore` lint annotations
 on the resource document, strings, plurals, and plural items are accepted when
 the root binds their prefix to the Android tools namespace. A single

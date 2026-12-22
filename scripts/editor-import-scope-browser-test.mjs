@@ -780,6 +780,34 @@ try {
   }
   check('corrected Android literal reference can be previewed without reloading',androidRefRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeReference);
+  const beforeAndroidCatalog=await yamlState();
+  for(const [picker,text,width,size] of [
+    ['previewFile','<resources><string name="alpha">Private XML fixture</string>',1280,'desktop'],
+    ['importFile','<resources><string name="alpha">Private XML fixture</string><string name="alpha">Duplicate</string></resources>',390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickEncodedXml(picker,true,'strings.xml',text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('unique resource names')&&
+        e.textContent.includes('directly inside <resources>')&&!e.textContent.includes('Private XML fixture')&&
+        box.left>=0&&box.right<=innerWidth;
+    });
+    check(`Android ${picker} explains a confirmed XML catalog rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='ANDROID_XML_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeAndroidCatalog);
+    if(fixed)await page.screenshot({path:`/downloads/editor-android-catalog-rejection-${size}.png`});
+  }
+  const androidCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(androidCatalogRetry){
+    await pickEncodedXml('previewFile',true,'strings.xml',plainAndroid('Corrected translation'));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected Android XML catalog can be previewed without a reload',androidCatalogRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeAndroidCatalog);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

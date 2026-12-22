@@ -293,7 +293,7 @@ try {
   const duplicateProtectedAndroid = {xml:protectedAndroid.xml.replace('android_active_sibling','android_explicit_defaul&#116;s')};
   const duplicateProtectedResult = await call(`${P}/import/he`,{token:at,method:'POST',body:duplicateProtectedAndroid});
   const afterDuplicateProtected = (await call(`${P}/export/he?flat=true`,{token:at})).json;
-  check('Android decoded resource names must be unique even when one is protected',duplicateProtectedResult.status===400 &&
+  check('Android decoded resource names must be unique even when one is protected',duplicateProtectedResult.status===400 && duplicateProtectedResult.json?.code==='ANDROID_XML_CATALOG_REJECTED' &&
     String(duplicateProtectedResult.json?.message).includes('Duplicate Android resource key') &&
     JSON.stringify(afterDuplicateProtected)===JSON.stringify(afterProtectedAndroid));
   const androidWithTools = {xml:'<resources xmlns:lint="http://schemas.android.com/tools">' +
@@ -396,7 +396,7 @@ try {
   check('Android invalid Unicode escape rejects preview and leaves previous text intact', malformedUnicodePreview.status === 400 &&
     malformedUnicodeWrite.status === 400 && (await call(`${P}/export/he?flat=true`, { token: at })).json['android.unicode'] === String.raw`é \u263A`);
   const noRootXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<xliff version="1.2"><file><body><trans-unit id="android.noroot"><source>s</source><target>t</target></trans-unit></body></file></xliff>' } });
-  check('Android import without a <resources> root rejected (400)', noRootXml.status === 400, String(noRootXml.status));
+  check('Android import without a <resources> root rejected (400)', noRootXml.status === 400 && noRootXml.json?.code === 'ANDROID_XML_CATALOG_REJECTED', String(noRootXml.status));
   const truncatedAndroid = { xml: '<resources><string name="android.incomplete">Do not save</string>' };
   const beforeTruncatedAndroid = await call(`${P}/export/he?flat=true`, { token: at });
   const beforeTruncatedAndroidRuns = await call(`${P}/imports`, { token: at });
