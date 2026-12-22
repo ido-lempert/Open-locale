@@ -2251,6 +2251,20 @@ msgstr "Do not replace"` };
   const yamlEmptyAfter = (await call(`${yamlEmptyBase}/export/en?flat=true`, { token: at })).json;
   check('YAML empty dotted segments reimport exact names unchanged', yamlEmptyRound.status === 201 && yamlEmptyRound.json?.translationsUpserted === 0 && yamlEmptyRound.json?.unchangedSkipped === 4 && Object.keys(yamlEmptyAfter).length === 4 && Object.entries(yamlEmptyEntries).every(([name,value]) => yamlEmptyAfter[name] === value));
 
+  const yamlPrefixProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML prefix keys', slug: 'yaml-prefix-keys', locales: ['en'] } })).json;
+  const yamlPrefixBase = `/projects/${yamlPrefixProject.id}`;
+  const yamlPrefixEntries = { 'menu.title': 'Title', 'menu-other': 'Other', menu: 'Menu', 'menu-title': 'Label' };
+  const yamlPrefixSave = await call(`${yamlPrefixBase}/import/en`, { token: at, method: 'POST', body: { entries: yamlPrefixEntries } });
+  const yamlPrefixExport = await fetch(`${API}${yamlPrefixBase}/export/en/yaml`, { headers: { Authorization: `Bearer ${at}` } });
+  const yamlPrefixBody = await yamlPrefixExport.text();
+  const yamlPrefixRound = await call(`${yamlPrefixBase}/import/en`, { token: at, method: 'POST', body: { yaml: yamlPrefixBody } });
+  const yamlPrefixAfter = await call(`${yamlPrefixBase}/export/en?flat=true`, { token: at });
+  check('YAML prefix-collision fallback keeps punctuation neighbors and reimports all translations unchanged',
+    yamlPrefixSave.status === 201 && yamlPrefixExport.status === 200 && yamlPrefixBody.includes('(flat: a key is a dot-prefix of another)') &&
+    yamlPrefixRound.status === 201 && yamlPrefixRound.json?.translationsUpserted === 0 && yamlPrefixRound.json?.unchangedSkipped === 4 &&
+    yamlPrefixAfter.status === 200 && Object.keys(yamlPrefixAfter.json).length === 4 &&
+    Object.entries(yamlPrefixEntries).every(([name, value]) => yamlPrefixAfter.json[name] === value));
+
   // Import bundle: export a zip from FMT and import it into a fresh project.
   const proj2 = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT2', slug: 'fmt2', locales: ['en', 'he'] } })).json;
   const P2 = `/projects/${proj2.id}`;

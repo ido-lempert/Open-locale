@@ -51,6 +51,37 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(out).not.toContain('"a":\n');
   });
 
+  it('checks at most one dotted-prefix candidate per key in a large ordinary catalog', () => {
+    const rows: [string, string][] = Array.from({ length: 1200 }, (_, i) => [`screen_${i}.title`, `Title ${i}`]);
+    const original = String.prototype.startsWith;
+    let prefixChecks = 0;
+    // Measure comparisons rather than elapsed time so the assertion does not
+    // depend on how fast the test runner is.
+    const probe = jest.spyOn(String.prototype, 'startsWith').mockImplementation(function(this: string, prefix, position) {
+      if (/^screen_\d+\.title\.$/.test(prefix)) prefixChecks++;
+      return original.call(this, prefix, position);
+    });
+    let document: string;
+    try { document = toYaml(rows, 'en'); } finally { probe.mockRestore(); }
+    expect(prefixChecks).toBeLessThanOrEqual(rows.length);
+    expect(document).not.toContain('(flat:');
+    const parsed = parseYaml(document, 'en');
+    expect(parsed.rejected).toBe(0);
+    expect(parsed.rows).toHaveLength(rows.length);
+    expect(Object.fromEntries(parsed.rows)).toEqual(Object.fromEntries(rows));
+  });
+
+  it('keeps all rows when punctuation sorts between a parent and its dotted child', () => {
+    const rows: [string, string][] = [['menu.title', 'Title'], ['menu-other', 'Other'], ['menu', 'Menu'], ['menu-title', 'Label']];
+    for (const order of [rows, [...rows].reverse()]) {
+      const doc = toYaml(order, 'en');
+      expect(doc.startsWith('# open-locale export (flat: a key is a dot-prefix of another)')).toBe(true);
+      expect(parseYaml(doc, 'en')).toEqual({ rows: order, rejected: 0 });
+    }
+    const withoutParent = rows.filter(([key]) => key !== 'menu');
+    expect(toYaml(withoutParent, 'en')).not.toContain('(flat:');
+  });
+
   it('exports nonempty names with empty dotted segments as a complete flat map', () => {
     const rows: [string, string][] = [['.a', 'lead'], ['b.', 'trail'], ['c..d', 'middle'], ['normal.child', 'normal']];
     const out = toYaml(rows, 'en');

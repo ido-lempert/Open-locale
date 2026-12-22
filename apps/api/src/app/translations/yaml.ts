@@ -39,7 +39,14 @@ export function toYaml(rows: [string, string][], localeRoot?: string): string {
   const base = localeRoot ? 1 : 0;
   const pad1 = localeRoot ? '  ' : '';
   const keys = rows.map(([k]) => k);
-  const collides = keys.some((k) => keys.some((o) => o !== k && o.startsWith(k + '.')));
+  // Adding the separator before sorting makes a parent and its children
+  // contiguous, even when a key such as menu-other sorts between menu and
+  // menu.title. Compare neighboring candidates instead of every pair of keys.
+  const dotted = keys.map(key => key + '.').sort();
+  const collides = dotted.some((parent, i) => {
+    const next = dotted[i + 1];
+    return next !== undefined && next !== parent && next.startsWith(parent);
+  });
   const emptySegment = keys.some(key => key.length > 0 && key.split('.').some(part => part === ''));
   const tooDeep = keys.some(key => key.split('.').length - 1 > 100);
   if (collides || emptySegment || tooDeep) {

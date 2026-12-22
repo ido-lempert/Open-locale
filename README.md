@@ -318,6 +318,9 @@ and `\U` Unicode escapes. YAML exports escape controls and line separators
 that other YAML readers might reject or normalize.
 Empty YAML catalogs export with an explicit empty map (for example, `en: {}`).
 Importing an empty catalog adds no translations and does not remove saved values.
+When one YAML key is a dotted prefix of another, the export keeps the full
+catalog as a flat map. The exporter checks sorted neighbors instead of
+comparing every pair of keys. [Review1329](docs/reviews/1329-yaml-export-prefix-scan.md).
 PO and POT entries do not need blank lines between them. Quoted fragments can
 span several lines or share one line. Each fragment needs a closing quote. PO
 imports and exports preserve the named gettext escapes `\a`, `\b`, `\f`,
