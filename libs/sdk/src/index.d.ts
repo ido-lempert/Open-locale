@@ -142,6 +142,10 @@ export interface ImportSummary {
   /** Persisted run ID; absent from a preview. */
   importId?: string;
 }
+export interface SingleFileImportSummary extends ImportSummary {
+  /** The branch matched and confirmed by the API, including main by default. */
+  branch: string;
+}
 export interface ImportRun {
   id: string; projectId: string; localeCode: string; actorId: string | null;
   status: ImportRunStatus; keysCreated: number; translationsUpserted: number;
@@ -231,9 +235,9 @@ export interface OpenLocaleClient {
   io: {
     /** Up to 50 recent project-wide import runs, newest first. Previews do not create runs. */
     listImportRuns: (projectId: string) => Promise<ImportRun[]>;
-    importEntries: (projectId: string, locale: string, entries: Record<string, unknown>, opts?: ImportOptions) => Promise<ImportSummary>;
+    importEntries: (projectId: string, locale: string, entries: Record<string, unknown>, opts?: ImportOptions) => Promise<SingleFileImportSummary>;
     /** Import already-decoded file text. Use importEntries for JSON. */
-    importText: (projectId: string, locale: string, format: TextImportFormat, text: string, opts?: ImportOptions) => Promise<ImportSummary>;
+    importText: (projectId: string, locale: string, format: TextImportFormat, text: string, opts?: ImportOptions) => Promise<SingleFileImportSummary>;
     /** Import a ZIP by locale filename. Reports outcomes per locale; does not offer a preview. */
     importBundle: (projectId: string, format: BundleExportFormat, archive: Uint8Array, opts?: BundleImportOptions) => Promise<BundleImportSummary>;
     /** Download all locales in a store-only ZIP. Checks the archive envelope, not entry CRCs. */

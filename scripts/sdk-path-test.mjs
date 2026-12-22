@@ -7,6 +7,7 @@ const client = createClient({ url: 'https://example.invalid', token: 'test-only'
   const importLocale = /\/import\/([^/]+)$/.exec(request.url.pathname)?.[1];
   const payload = importLocale ? {locale:decodeURIComponent(importLocale), status:'COMPLETED',
     keysCreated:0, translationsUpserted:0, unchangedSkipped:0, failed:0,
+    branch:request.url.searchParams.get('branch')??'main',
     ...(request.url.searchParams.has('dryRun') ? {dryRun:true} : {importId:'saved-run'})} : {};
   return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } });
 } });

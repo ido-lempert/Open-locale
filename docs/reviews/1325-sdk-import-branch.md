@@ -1,0 +1,7 @@
+# 1325: Confirm the branch on SDK single-file imports
+
+- Developer: Compare the returned branch with the exact requested name, or `main` if omitted, in the helper both single-file import methods share. Preserve the base summary type for ZIP entries and expose `branch` on the two single-file result types.
+- Product: Confirm the branch for previews and saves. With a server that omits the field, a write may have completed; check import history before trying again. ZIP imports, CLI receipts and the web editor are unchanged.
+- Designer: The SDK has no visual surface. Reuse its existing distinction between unavailable preview counts and a write that should be checked in history. Do not present unverified counts or a new screenshot.
+- Security: A missing or mismatched branch returns an unconfirmed error without echoing the received branch. The request is neither retried nor redirected; the existing mode, locale and counter checks remain in place.
+- QA/integration: The negative probe failed on the original SDK and passed after adding the scope check. Fixtures cover missing and mismatched branches for JSON and text in both modes, with one POST per request. Verified default JSON and named-branch text preview and write receipts against the built API and PostgreSQL, including persisted branch isolation and read-only previews. The direct and packed-package type checks passed. The separate SDK path script stops at an unchanged OTA version expectation, reproduced against the previous commit.

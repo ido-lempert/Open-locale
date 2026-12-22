@@ -869,6 +869,7 @@ try {
   const imp = await ol.io.importEntries(proj.id, 'he', { 'sdk.second': 'שני' });
   check('io.importEntries imports', imp.status === 'COMPLETED' && imp.translationsUpserted === 1, JSON.stringify(imp));
   const dry = await ol.io.importEntries(proj.id, 'he', { 'sdk.third': 'שלישי' }, { dryRun: true });
+  check('SDK single-file JSON receipts confirm the default branch',imp.branch==='main'&&dry.branch==='main');
   const heAfterDry = await ol.translations.get(proj.id, 'he');
   check('io.importEntries dryRun previews without writing', dry.dryRun === true && heAfterDry['sdk.third'] === undefined, JSON.stringify(dry));
   let jsonReceiptPosts = 0;
@@ -968,6 +969,7 @@ try {
   check('SDK import history with a read-scoped token confirms a preview creates no run', textPreview.importId === undefined &&
     JSON.stringify(await observer.io.listImportRuns(proj.id)) === JSON.stringify(beforeTextRuns));
   const textWrite = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch'});
+  check('SDK text preview and write receipts confirm the named branch',textPreview.branch==='sdk-branch'&&textWrite.branch==='sdk-branch');
   check('SDK importText saves decoded text only on the target branch and locale', textWrite.status === 'COMPLETED' &&
     (await ol.translations.get(proj.id, 'he', {branch:'sdk-branch'}))[textKey] === 'שלום & ברוכים הבאים' &&
     !(textKey in await ol.translations.get(proj.id, 'he')) && !(textKey in await ol.translations.get(proj.id, 'en', {branch:'sdk-branch'})));

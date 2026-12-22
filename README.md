@@ -4748,9 +4748,11 @@ API. Formats: CSV, Android XML (`android`), iOS `.strings` (`ios`),
 `client.io.importEntries` for JSON objects. Use `client.io.listImportRuns(projectId)`
 to read up to 50 recent project-wide runs, newest first. Match the `importId`
 returned by a write with the `id` in the list. Previews do not create runs,
-and the history is not filtered by branch. If a JSON or text import receipt
-is unreadable, the SDK reports an unknown outcome rather than retrying the
-write. Check import history before trying again.
+and the history is not filtered by branch. The SDK requires the API response
+to match the requested locale and branch (`main` by default). An incomplete or
+mismatched response reports an unknown outcome rather than retrying a write.
+Check import history before trying again. Use an API version that includes
+`branch` on single-file receipts. [Review1325](docs/reviews/1325-sdk-import-branch.md).
 
 `client.keys.list(projectId, { branch, search, tag, locale, status, valueSearch, valueMatch })`
 can combine key-name, key-tag, and saved-translation filters. Provide `locale`

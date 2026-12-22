@@ -306,7 +306,8 @@ export function createClient({ url, token, fetchImpl } = {}) {
     const receipt = await readJsonResponse(res, scopedPath);
     const validMode = preview ? receipt?.dryRun === true && receipt.importId === undefined
       : (receipt?.dryRun === undefined || receipt.dryRun === false) && nonemptyString(receipt?.importId);
-    if (!isImportSummary(receipt) || receipt.locale !== locale || !validMode) {
+    const expectedBranch = branch ?? 'main';
+    if (!isImportSummary(receipt) || receipt.locale !== locale || receipt.branch !== expectedBranch || !validMode) {
       throw new OpenLocaleError(res.status, unconfirmed, scopedPath);
     }
     return receipt;

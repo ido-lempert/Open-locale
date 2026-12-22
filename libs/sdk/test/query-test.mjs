@@ -25,7 +25,7 @@ const client = createClient({
     const response = seen.url.pathname.includes('/import-bundle/') ? {
       format: 'json', branch: seen.url.searchParams.get('branch') ?? 'main', imported: [], skipped: [], failedLocales: [],
     } : importLocale ? {
-      locale: decodeURIComponent(importLocale), status: 'COMPLETED', keysCreated: 0, translationsUpserted: 0, unchangedSkipped: 0, failed: 0,
+      locale: decodeURIComponent(importLocale), branch: seen.url.searchParams.get('branch') ?? 'main', status: 'COMPLETED', keysCreated: 0, translationsUpserted: 0, unchangedSkipped: 0, failed: 0,
       ...(seen.url.searchParams.has('dryRun') ? { dryRun: true } : { importId: 'saved-run' }),
     } : seen.url.pathname.endsWith('/tm/suggest') ? {suggestions:[]} : {};
     return new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -449,7 +449,7 @@ await assert.rejects(() => textReceiptClient.io.importText('p', 'he', 'csv', 'ke
   {name:'OpenLocaleError',status:201,message:/outcome could not be confirmed/i});
 assert.equal(textReceiptPosts, 1);
 pass('incomplete text import receipt is unconfirmed and does not trigger a retry');
-const confirmedTextWrite = {locale:'he', status:'PARTIAL', keysCreated:1, translationsUpserted:1, unchangedSkipped:0, failed:1, importId:'saved-run', error:'one item failed'};
+const confirmedTextWrite = {locale:'he', branch:'main', status:'PARTIAL', keysCreated:1, translationsUpserted:1, unchangedSkipped:0, failed:1, importId:'saved-run', error:'one item failed'};
 const {importId: ignoredRunId, ...textPreviewFields} = confirmedTextWrite;
 const confirmedTextPreview = {...textPreviewFields,dryRun:true};
 for (const receipt of [{...confirmedTextPreview, locale:'en'}, {...confirmedTextPreview, importId:'unexpected-write'}, confirmedTextWrite]) {
@@ -468,6 +468,36 @@ textImportReceipt = JSON.stringify(confirmedTextWrite);
 assert.deepEqual(await textReceiptClient.io.importText('p', 'he', 'csv', 'key,value'), confirmedTextWrite);
 assert.equal(textReceiptPosts, 8);
 pass('text receipts distinguish previews from writes and preserve partial outcomes');
+
+let scopeReceipt;
+const scopePosts=[];
+const scopeClient=createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async (url, options)=>{
+  assert.equal(options.method,'POST');
+  scopePosts.push(new URL(url));
+  return new Response(JSON.stringify(scopeReceipt),{status:201});
+}});
+const sendScopedJson=options=>scopeClient.io.importEntries('p','he',{key:'Fixture'},options);
+const sendScopedText=options=>scopeClient.io.importText('p','he','csv','key,value',options);
+for(const [sendScoped,branch] of [[sendScopedJson,undefined],[sendScopedText,'review-branch']]){
+  for(const dryRun of [true,false]){
+    const expected=branch??'main';
+    const mode=dryRun?{dryRun:true}:{importId:'fixture-run'};
+    for(const returnedBranch of [undefined,branch?'main':'Private response branch']){
+      const before=scopePosts.length;
+      scopeReceipt={locale:'he',branch:returnedBranch,status:'COMPLETED',keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0,...mode};
+      const error=await sendScoped({branch,dryRun}).catch(e=>e);
+      assert.equal(error.name,'OpenLocaleError');
+      assert.equal(error.status,201);
+      assert.match(error.message,dryRun?/No preview counts are available/i:/check import history before retrying/i);
+      assert.doesNotMatch(error.message,/Private response branch/);
+      assert.equal(scopePosts.length,before+1);
+      assert.equal(scopePosts.at(-1).searchParams.get('branch'),branch??null);
+    }
+    scopeReceipt={...scopeReceipt,branch:expected};
+    assert.equal((await sendScoped({branch,dryRun})).branch,expected);
+  }
+}
+pass('JSON and text imports require the resolved branch for previews and writes, without retries');
 
 let jsonReceiptPosts = 0;
 const jsonReceiptClient = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async (_url, options) => {

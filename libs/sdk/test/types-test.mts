@@ -155,6 +155,13 @@ function requestSurface(): void {
   client.keys.list('project', { valueMatch: 'fuzzy' });
   const preview: Promise<ImportSummary> = client.io.importText('project', 'en', 'xliff', '<xliff></xliff>', { branch: 'preview', dryRun: true });
   void preview;
+  void client.io.importEntries('project', 'en', {}).then(row => row.branch.toUpperCase());
+  void client.io.importText('project', 'en', 'csv', 'key,value', {dryRun:true}).then(row => row.branch.toUpperCase());
+  void client.io.importBundle('project', 'json', new Uint8Array()).then(row => {
+    void row.branch;
+    // @ts-expect-error ZIP receipts name the branch once, not per locale.
+    void row.imported[0].branch;
+  });
   // @ts-expect-error JSON imports go through importEntries
   client.io.importText('project', 'en', 'json', '{}');
   // @ts-expect-error use a boolean for preview
