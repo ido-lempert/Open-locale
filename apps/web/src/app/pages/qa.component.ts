@@ -5,6 +5,9 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, BranchInfo, Project, QaIssue } from '../api.service';
 import { canonicalSearchText } from '../canonical-search-text';
 
+const pluralForms = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
+type PluralForm = typeof pluralForms[number];
+
 @Component({
   selector: 'ol-qa',
   imports: [FormsModule, RouterLink],
@@ -50,15 +53,19 @@ import { canonicalSearchText } from '../canonical-search-text';
       <div class="toolbar">
         <label>Issue type <select name="qaType" [ngModel]="issueType()" (ngModelChange)="setIssueType($event)"><option value="">all issue types</option><option value="unknown">Unknown issue</option>@for(type of issueTypes;track type){<option [value]="type">{{ label(type) }}</option>}</select></label>
         <button type="button" name="clearQaType" [disabled]="!issueType()" (click)="setIssueType('')">Clear type filter</button>
-        @if (!loading() && !error() && branch()) { <span class="muted" role="status" name="qaTypeCount">{{ visibleIssues().length }} of {{ issues().length }} loaded findings shown. Local search and type filtering do not run checks again.</span> }
+        <label>Plural form <select name="qaPluralFilter" [ngModel]="pluralFilter()" (ngModelChange)="setPluralFilter($event)">
+          <option value="">all findings</option><option value="any">any plural form</option>
+          @for (form of pluralForms; track form) { <option [value]="form">{{ form }}</option> }
+        </select></label>
+        @if (!loading() && !error() && branch()) { <span class="muted" role="status" name="qaTypeCount">{{ visibleIssues().length }} of {{ issues().length }} loaded findings shown. Local filters do not run checks again.</span> }
       </div>
       <label>Find in loaded keys, locales or details <input type="search" name="qaSearch" maxlength="200" [ngModel]="query()" (ngModelChange)="setQuery($event)" /></label>
       <button type="button" name="clearQaSearch" [disabled]="!query()" (click)="setQuery('')">Clear search</button>
-      <p class="muted" name="qaSearchScope">Search matches equivalent Unicode spellings and ignores case, but keeps accent differences. It searches loaded findings, combines with the issue-type filter, and does not run checks again.</p>
+      <p class="muted" name="qaSearchScope">Search matches equivalent Unicode spellings and ignores case, but keeps accent differences. It searches loaded findings, combines with the issue-type and plural-form filters, and does not run checks again.</p>
       <button type="button" name="clearAllQaFilters" [disabled]="!hasFilters()" aria-describedby="clearAllQaFiltersScope" (click)="clearFilters()">Clear all local filters</button>
-      <p class="muted" id="clearAllQaFiltersScope" name="clearAllQaFiltersScope">Clears loaded-finding search and issue type only. Branch, locale and loaded findings stay. This does not run checks again, refresh options or download findings.</p>
+      <p class="muted" id="clearAllQaFiltersScope" name="clearAllQaFiltersScope">Clears loaded-finding search, issue type and plural form only. Branch, locale and loaded findings stay. This does not run checks again, refresh options or download findings.</p>
       <button type="button" name="downloadQa" [disabled]="loading() || !!error() || !branch()" (click)="download()">Download findings (.json)</button>
-      <p class="muted" name="qaDownloadScope">Downloads all current loaded findings, regardless of local search or the type filter, and project, branch and locale scope, not newer server changes or live editor drafts. The file can contain private project text. Downloading does not share it.</p>
+      <p class="muted" name="qaDownloadScope">Downloads all loaded findings for the current project, branch and locale, regardless of local search, issue type or plural form. It does not include newer server changes or live editor drafts. The file can contain private project text. Downloading does not share it.</p>
       @if (downloadNotice()) { <p role="status" name="qaDownloadNotice">{{ downloadNotice() }}</p> }
       @if (loading()) { <p role="status" name="qaLoading">Loading QA checks...</p> }
       @if (!loading() && !error() && branch()) {
@@ -91,19 +98,28 @@ export class QaComponent implements OnInit, OnDestroy {
   issues = signal<QaIssue[]>([]);
   readonly issueTypes:QaIssue['type'][]=['untranslated','placeholder_mismatch','max_length','whitespace','number_mismatch','html_mismatch'];
   issueType=signal<QaIssue['type']|'unknown'|''>('');
+  readonly pluralForms = pluralForms;
+  pluralFilter = signal<PluralForm | 'any' | ''>('');
+  setPluralFilter(value: unknown) {
+    if (!this.destroyed && (value === '' || value === 'any' || this.isPluralForm(value))) this.pluralFilter.set(value);
+  }
+  private isPluralForm(value: unknown): value is PluralForm {
+    return typeof value === 'string' && pluralForms.some(form => form === value);
+  }
   query=signal('');
   setQuery(value:string){if(!this.destroyed)this.query.set(value.slice(0,200));}
   visibleIssues = computed(() => {
-    const type = this.issueType(), query = canonicalSearchText(this.query().trim());
-    if (!type && !query) return this.issues();
+    const type = this.issueType(), form = this.pluralFilter(), query = canonicalSearchText(this.query().trim());
+    if (!type && !form && !query) return this.issues();
     return this.issues().filter(issue =>
       (!type || (type === 'unknown' ? !this.knownIssueType(issue.type) : issue.type === type)) &&
+      (!form || (form === 'any' ? this.isPluralForm(issue.pluralCategory) : issue.pluralCategory === form)) &&
       (!query || [issue.key, issue.locale, issue.detail].some(value =>
         typeof value === 'string' && canonicalSearchText(value).includes(query))));
   });
   setIssueType(type:string) {if(!this.destroyed&&(type===''||type==='unknown'||this.knownIssueType(type)))this.issueType.set(type as QaIssue['type']|'unknown'|'');}
-  hasFilters(){return !!this.query()||!!this.issueType();}
-  clearFilters(){if(this.destroyed)return;this.query.set('');this.issueType.set('');}
+  hasFilters(){return !!this.query()||!!this.issueType()||!!this.pluralFilter();}
+  clearFilters(){if(this.destroyed)return;this.query.set('');this.issueType.set('');this.pluralFilter.set('');}
   targetLocales = signal<string[]>([]);
   locale = signal('');
   branch=signal('main');branches=signal<BranchInfo[]>([]);branchesLoading=signal(false);branchesError=signal(false);
@@ -145,7 +161,7 @@ export class QaComponent implements OnInit, OnDestroy {
     this.linkedBranchIds = linkedBranchIds;
     this.linkedBranchUnavailable.set(false);
     this.locale.set(''); this.targetLocales.set([]); this.branch.set(linkedBranchIds.length ? '' : 'main');
-    this.branches.set([]); this.issueType.set(''); this.query.set('');
+    this.branches.set([]); this.clearFilters();
     this.loading.set(true); this.error.set(''); this.issues.set([]); this.downloadNotice.set('');
     const branchRead = this.loadBranches(), localeRead = this.loadLocales();
     if (!linkedBranchIds.length) {
@@ -215,7 +231,7 @@ export class QaComponent implements OnInit, OnDestroy {
     finally {if(url)URL.revokeObjectURL(url);}
   }
 
-  emptyLabel() { if(this.query().trim())return 'No loaded findings match this search and current issue-type filter. Clear search or type filter to show other loaded findings.';if(this.issueType())return 'No loaded findings of type '+this.label(this.issueType() as QaIssue['type'])+' in the current branch and locale scope. Clear type filter to show all loaded findings.';return (this.locale() ? 'No QA issues found for ' + this.locale() : 'No QA issues found') + ' on branch ' + this.branch(); }
+  emptyLabel() { if(this.pluralFilter())return 'No loaded findings match the current filters. Choose all findings in the plural form filter or clear all local filters.';if(this.query().trim())return 'No loaded findings match this search and current issue-type filter. Clear search or type filter to show other loaded findings.';if(this.issueType())return 'No loaded findings of type '+this.label(this.issueType() as QaIssue['type'])+' in the current branch and locale scope. Clear type filter to show all loaded findings.';return (this.locale() ? 'No QA issues found for ' + this.locale() : 'No QA issues found') + ' on branch ' + this.branch(); }
 
   knownIssueType(type:unknown):type is QaIssue['type'] { return typeof type==='string'&&this.issueTypes.includes(type as QaIssue['type']); }
 

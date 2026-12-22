@@ -312,6 +312,23 @@ try {
     rows.some(row=>row.textContent.includes('Untranslated')&&row.textContent.includes('category "other"')));
   check('QA reports both the missing other form and the mismatch in a saved one form',sparseFindings);
   if(sparseFindings)await page.screenshot({path:'/downloads/qa-partial-plural-findings.png'});
+  const categoryFilter=await page.$('[name=qaPluralFilter]');
+  check('QA offers a plural form filter for loaded category findings',!!categoryFilter);
+  if(categoryFilter){
+    let requests=0;const countFilter=req=>{if(new URL(req.url()).pathname.startsWith(`/api${sparsePath}/`))requests++;};
+    await page.waitForNetworkIdle({idleTime:100});page.on('request',countFilter);
+    await page.select('[name=qaPluralFilter]','other');
+    await page.waitForFunction(()=>document.querySelector('[name=qaTypeCount]')?.textContent.startsWith('1 of 2'));
+    check('category filter isolates the real other finding without a server read',requests===0&&await page.$eval('.qa-table tbody',e=>e.textContent.includes('category "other"')&&!e.textContent.includes('category "one"')));
+    await page.screenshot({path:'/downloads/qa-filter-plural-other.png'});
+    await page.select('[name=qaType]','placeholder_mismatch');
+    await page.waitForFunction(()=>document.querySelector('[name=qaEmpty]')?.textContent.includes('plural form'));
+    await page.click('[name=clearAllQaFilters]');
+    await page.waitForFunction(()=>document.querySelector('[name=qaTypeCount]')?.textContent.startsWith('2 of 2'));
+    check('plural form and issue type intersect, and clearing them keeps the loaded report',requests===0&&
+      await page.$eval('[name=qaPluralFilter]',e=>e.value==='')&&await page.$eval('[name=qaType]',e=>e.value===''));
+    page.off('request',countFilter);
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {
