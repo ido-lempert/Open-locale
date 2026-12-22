@@ -36,6 +36,10 @@ describe('QA number tokens', () => {
     expect(numberTokens('−\u200f۱۲٫۵ / \u061c-\u200e٤ / &minus;&rlm;&#x0665; / -&#x061c;６')).toEqual(['-12.5','-4','-5','-6']);
     expect(numberTokens('SKU\u200e-\u200f18 20&lrm;−21 - \u200f22 1\u200f2')).toEqual(['1','18','2','20','21','22']);
   });
+  it('keeps trailing percent signs without changing printf arguments or crossing line boundaries', () => {
+    expect(numberTokens('−١٢٫٥٪ / ２４\u00a0％ / 25&#x202f;&percnt; / 26%% / 27%')).toEqual(['-12.5%','24%','25%','26%','27%']);
+    expect(numberTokens('10%02d / 11<br>% / 12\n% / %13 / 14 <b>%</b>')).toEqual(['10','11','12','13','14%']);
+  });
   it('does not count attached hyphens as a sign in compact dates, ranges or identifiers', () => {
     expect(numberTokens('2026-04-01 10−12 SKU-18 Á-20')).toEqual(['01','04','10','12','18','20','2026']);
   });

@@ -240,6 +240,20 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-arabic-direction-mark-finding.png'});
   }
+  await call(`${digitPath}/import/en`,{entries:{'percent.dropped':'Discount: 24%','percent.same':'Discount: 12.5%'}},token);
+  await call(`${digitPath}/import/ar`,{entries:{'bidi.changed':'الحرارة: −\u200f٣',
+    'percent.dropped':'الخصم: ٢٤','percent.same':'الخصم: ١٢٫٥\u00a0٪'}},token);
+  const percentResponse=page.waitForResponse(r=>new URL(r.url()).pathname===`/api${digitPath}/qa` && r.ok());
+  await page.click('[name=refreshQa]');
+  await percentResponse;
+  await page.waitForFunction(()=>!document.querySelector('[name=qaLoading]')&&!!document.querySelector('[name=qaCount]'));
+  const percentFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 && rows[0].textContent.includes('percent.dropped') &&
+    rows[0].textContent.includes('Number mismatch') && rows[0].textContent.includes('en has [24%], ar has [24]'));
+  check('QA reports a missing percent but accepts the spaced Arabic percent sign',percentFinding);
+  if(percentFinding){
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-percent-sign-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

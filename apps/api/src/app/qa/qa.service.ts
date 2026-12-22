@@ -51,14 +51,14 @@ export function htmlTags(text: string): string[] {
 
 const HTML_CHARACTER_REFERENCE = new RegExp(HTML_CHARACTER_REFERENCE_SOURCE, 'g');
 const NAMED_NUMBER_MARKS = new Map([['&minus;', '\u2212'], ['&plus;', '+'], ['&period;', '.'],
-  ['&lrm;', '\u200e'], ['&rlm;', '\u200f']]);
+  ['&lrm;', '\u200e'], ['&rlm;', '\u200f'], ['&percnt;', '%'], ['&nbsp;', '\u00a0']]);
 
 function referenceForNumberComparison(reference: string): string {
-  if (reference[1] !== '#') return NAMED_NUMBER_MARKS.get(reference) ?? ' ';
+  if (reference[1] !== '#') return NAMED_NUMBER_MARKS.get(reference) ?? '\n';
   const hex = reference[2]?.toLowerCase() === 'x';
   const value = parseInt(reference.slice(hex ? 3 : 2, -1), hex ? 16 : 10);
   return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff)
-    ? String.fromCodePoint(value) : ' ';
+    ? String.fromCodePoint(value) : '\n';
 }
 
 const DECIMAL_DIGIT = /^\p{Nd}$/u;
@@ -83,9 +83,9 @@ function decimalValueForComparison(digit: string): string {
 // other element boundaries separate numbers rather than joining them.
 export function numberTokens(text: string): string[] {
   const literal = text.replace(HTML_TOKEN, (_token, _close, name?: string) =>
-    !name || isPairedInlineTag(name.toLowerCase()) ? '' : ' ')
-    .replace(SIMPLE_BRACE_TOKEN, ' ')
-    .replace(PRINTF_TOKEN, ' ')
+    !name || isPairedInlineTag(name.toLowerCase()) ? '' : '\n')
+    .replace(SIMPLE_BRACE_TOKEN, '\n')
+    .replace(PRINTF_TOKEN, token => token === '%%' ? '%' : '\n')
     // Decode once, after recognizing markup and placeholders. Decoded text
     // is scanned for numbers only, never treated as markup or formatting.
     .replace(HTML_CHARACTER_REFERENCE, referenceForNumberComparison)
@@ -94,6 +94,7 @@ export function numberTokens(text: string): string[] {
     .replace(NON_ASCII_DECIMAL, decimalValueForComparison)
     // Retain the supported Arabic decimal mark and fullwidth punctuation.
     .replace(/\u066b/g, '.')
+    .replace(/[\u066a\uff05]/g, '%')
     .replace(/[\uff0b\uff0d\uff0e]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
     // Direction marks next to a sign are presentation only. Preserve them
     // elsewhere so they cannot silently concatenate unrelated digit strings.
@@ -106,8 +107,10 @@ export function numberTokens(text: string): string[] {
         ? candidate.replace(/\u066c/g, '') : candidate);
   // A leading minus belongs to its number. A hyphen or minus attached to
   // a preceding word or number is treated as punctuation (e.g. a date).
-  const tokens = literal.match(/(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212]\d+(?:\.\d+)?|\d+(?:\.\d+)?/gu) ?? [];
-  return tokens.map(token => token.replace(/^\u2212/, '-')).sort();
+  // Keep an optional trailing percent, allowing horizontal spacing but not
+  // a line, block element or placeholder boundary between number and sign.
+  const tokens = literal.match(/(?:(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212])?\d+(?:\.\d+)?(?:[ \t\u00a0\u202f]*%)?/gu) ?? [];
+  return tokens.map(token => token.replace(/^\u2212/, '-').replace(/[ \t\u00a0\u202f]+%$/, '%')).sort();
 }
 
 @Injectable()

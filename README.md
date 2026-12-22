@@ -1304,6 +1304,8 @@ A leading minus is checked even with adjacent left-to-right, right-to-left
 or Arabic letter marks. Hyphens attached to other digits or letters remain
 separators. The dedicated Arabic thousands mark is ignored in well-formed
 three-digit groups. Commas, spaces and other grouping formats are not interpreted.
+QA checks a percent sign after a number, including Arabic and fullwidth forms,
+without treating a sign across a line or placeholder boundary as a suffix.
 
 QA flags crossed closing tags in common inline HTML formatting when the source
 is balanced. Attributes and comments do not determine nesting, and valid
