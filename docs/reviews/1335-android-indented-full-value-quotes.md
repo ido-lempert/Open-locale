@@ -1,0 +1,7 @@
+# 1335: Match Android full-value quoting in indented XML
+
+- Developer: Recognize one complete quote pair surrounded only by XML whitespace, after normal XML decoding. Keep the exact text inside the quotes and apply the existing escape rules. Leave unquoted and mixed quoted values unchanged.
+- Product: Pretty-printing a quoted Android string or plural item no longer stores the indentation or quote markers as part of the translation. A fully quoted, reference-shaped literal remains text.
+- Designer: Inspected desktop and mobile on the real editor browser flow. Both show one proposed new key and two proposed updates, explicitly state that nothing was imported, and keep the saved text visible.
+- Security: Active reference detection remains before Android unquoting. No reference or entity resolution was added. The matcher consumes only ASCII XML whitespace outside the quotes and does not strip backslash-escaped literal quotes.
+- QA/integration: The targeted unit test failed before the fix. The uncached API build, 679 API tests with no skips, 764 format checks, and 127 Chrome/API/PostgreSQL checks passed. The API import verifies exact stored string and plural values, and the browser preview leaves keys, import runs, and snapshots unchanged. AAPT2 2.20-16666295 compiled the indented fixtures and dumped the same strings and plural values. This checks compiler compatibility, not APK linking or Docker Compose.

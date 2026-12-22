@@ -348,6 +348,27 @@ try {
   page.off('request',androidObserver);
   await page.$eval('[aria-label="android_utf16 in he"]',e=>e.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-android-utf16-import-desktop.png'});
+  const indentedAndroidBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const indentedAndroidResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await page.evaluate(()=>{
+    const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+    data.items.add(new File(['<resources><string name="android_utf16">\n  "  שלום 😀  "\n</string>' +
+      '<string name="android_indented">  "  Account settings  "  </string></resources>'],'strings.xml',{type:'application/xml'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  const indentedAndroidReceipt=await indentedAndroidResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 1 key, update 2 translations'));
+  const indentedAndroidNotice=indentedAndroidReceipt.status()===201 && await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 1 key, update 2 translations')&&e.textContent.includes('(Android XML, he, branch main)')).catch(()=>false);
+  check('Android indented quoted values preview without changing stored data',indentedAndroidNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===indentedAndroidBefore);
+  if(indentedAndroidNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-indented-quotes-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
+
   const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
     '<string name="android_new_sibling">Applied</string></resources>';

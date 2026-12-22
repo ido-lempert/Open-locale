@@ -96,9 +96,10 @@ function hasActiveReference(decoded: string): boolean {
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
 const unescapeValue = (decoded: string): string | null => {
-  // A single full-value quote pair is Android syntax, not literal text.
+  // A single full-value quote pair is Android syntax, even when it is
+  // surrounded by XML formatting whitespace. Keep the inside exactly as-is.
   // Do not peel escaped quotes or try to parse mixed quoted segments.
-  const s = /^"((?:\\[\s\S]|[^"\\])*)"$/.exec(decoded)?.[1] ?? decoded;
+  const s = /^[ \t\r\n]*"((?:\\[\s\S]|[^"\\])*)"[ \t\r\n]*$/.exec(decoded)?.[1] ?? decoded;
   let out = '';
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '\\' && i + 1 < s.length) {

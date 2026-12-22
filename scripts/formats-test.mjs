@@ -356,6 +356,21 @@ try {
     paddedAndroidXml.includes(String.raw`<string name="android.padding">"  spaced  \"value\"  "</string>`) &&
     paddedAndroidRoundtrip.status === 201 && paddedAndroidRoundtrip.json?.translationsUpserted === 0 &&
     paddedAndroidValues['android.padding'] === paddedAndroid);
+  const indentedAndroid = { xml: '<resources><string name="android.indented">\n   "  Account settings  "\n</string>' +
+    '<plurals name="android.indented_plural"><item quantity="one">  "  One result  "  </item>' +
+    '<item quantity="other">\n "  More results  "\n</item></plurals></resources>' };
+  const androidIndentedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: indentedAndroid });
+  const androidIndentedBefore = await call(`${P}/export/he?flat=true`, { token: at });
+  const androidIndentedWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: indentedAndroid });
+  const androidIndentedKeys = await call(`${P}/keys`, { token: at });
+  const androidIndentedValue = name=>androidIndentedKeys.json?.find(k=>k.name===name)?.translations?.find(t=>t.localeCode==='he');
+  check('Android preview and import ignore XML formatting around full-value quotes but preserve inner spaces',
+    [androidIndentedPreview,androidIndentedWrite].every(r=>r.status===201 && r.json?.translationsUpserted===2) &&
+    androidIndentedPreview.json?.dryRun===true && !Object.hasOwn(androidIndentedBefore.json,'android.indented') &&
+    androidIndentedValue('android.indented')?.value==='  Account settings  ' &&
+    androidIndentedValue('android.indented_plural')?.pluralForms?.one==='  One result  ' &&
+    androidIndentedValue('android.indented_plural')?.pluralForms?.other==='  More results  ');
+
   const androidCdata = '<resources><string name="android.cdata"><![CDATA[<&amp;\r\n</string>\\n]]>&#13;</string>' +
     '<plurals name="android.cdata_count"><item quantity="other"><![CDATA[&other; <item>]]></item></plurals></resources>';
   const androidCdataPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{xml:androidCdata}});

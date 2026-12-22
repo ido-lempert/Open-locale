@@ -71,9 +71,13 @@ compilerSuite('Android export compiled with AAPT2', () => {
         '<string name="implicit_defaults">Hi %1$s</string>' +
         '<plurals name="explicit_count" translatable="true"><item quantity="other">Many explicit</item></plurals>' +
         '<plurals name="implicit_count"><item quantity="other">Many implicit</item></plurals>';
-      const input = exported.replace('</resources>', `${escaped}${defaults}</resources>`);
+      const indented = '<string name="indented_quote">\n   "  Account settings  "\n</string>' +
+        '<plurals name="indented_count"><item quantity="other">  "  More results  "  </item></plurals>';
+      const input = exported.replace('</resources>', `${escaped}${defaults}${indented}</resources>`);
       writeFileSync(file, input);
       expect(parseAndroidXml(input).rows).toContainEqual(['unicode_escape', String.raw`é ☺ AB \u263A`]);
+      expect(parseAndroidXml(input).rows).toContainEqual(['indented_quote', '  Account settings  ']);
+      expect(parseAndroidXml(input).plurals).toContainEqual(['indented_count', {other: '  More results  '}]);
       execFileSync(compiler!, ['compile', file, '-o', output], {timeout:10_000});
       const table = execFileSync(compiler!, ['dump', 'apc', join(output, 'values_strings.arsc.flat')], {encoding:'utf8', timeout:10_000});
       expect(table).toMatch(/string\/saved_literal\s+\(\) "@string\/label" src=/);
@@ -85,6 +89,8 @@ compilerSuite('Android export compiled with AAPT2', () => {
       expect(table).toMatch(/string\/implicit_defaults\s+\(\) "Hi %1\$s" src=/);
       expect(table).toContain('other="Many explicit"');
       expect(table).toContain('other="Many implicit"');
+      expect(table).toMatch(/string\/indented_quote\s+\(\) "  Account settings  " src=/);
+      expect(table).toContain('other="  More results  "');
       expect(table).toMatch(/string\/unicode_escape\s+\(\) "é ☺ AB \\u263A" src=/);
       expect(table).toMatch(/string\/mixed_breaks\s+\(\) "first\r\n +second\rthird" src=/);
     } finally {

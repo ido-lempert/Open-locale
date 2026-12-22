@@ -117,6 +117,19 @@ describe('Android plain string syntax', () => {
     expect(parseAndroidXml(xml).rows).toEqual(rows);
     expect(parseAndroidXml('<resources><string name="k">&quot;  exact  &quot;</string></resources>').rows).toEqual([['k', '  exact  ']]);
   });
+  it('recognizes full-value Android quotes inside XML formatting whitespace', () => {
+    const xml = '<resources><string name="padded">\n   "  Account settings  " \n</string>' +
+      '<string name="reference">\t &quot;@string/padded&quot; \n</string>' +
+      '<plurals name="results"><item quantity="one">\n  "  One result  "\t</item>' +
+      '<item quantity="other">  "  More results  "  </item></plurals></resources>';
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({ rows: [['padded', '  Account settings  '], ['reference', '@string/padded']],
+      plurals: [['results', { one:'  One result  ', other:'  More results  ' }]], rejected: 0 });
+    expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
+    expect(parseAndroidXml(String.raw`<resources><string name="quote"> \"literal\" </string></resources>`).rows)
+      .toEqual([['quote', ' "literal" ']]);
+  });
+
   it('normalizes literal XML line endings before interpreting Android escapes', () => {
     const raw = '<resources><string name="k">"  a\r\nb\rc&#13;d\\nlast  "</string>' +
       '<plurals name="count"><item quantity="other">"a\rb&#xD;c"</item></plurals></resources>';
