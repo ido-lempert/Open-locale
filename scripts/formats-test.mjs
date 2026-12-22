@@ -683,7 +683,7 @@ msgstr "Do not replace"` };
   const poRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: poOut } });
   check('PO export-import roundtrip stable', poRound.status === 201 && poRound.json.unchangedSkipped >= 2, JSON.stringify(poRound.json));
   const poPlural = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: 'msgid "apple"\nmsgid_plural "apples"\nmsgstr[0] "%d"\nmsgstr[1] "%d"\n' } });
-  check('PO plural entry without a Plural-Forms header rejected (400)', poPlural.status === 400, String(poPlural.status));
+  check('PO plural entry without a Plural-Forms header rejected (400)', poPlural.status === 400 && poPlural.json?.code === 'PO_PLURAL_REJECTED', String(poPlural.status));
   // PO msgid_plural subset (slices 7-8): slots map to CLDR categories
   // through the reviewed Plural-Forms header allowlist; the file's
   // expression is never evaluated.
@@ -709,11 +709,11 @@ msgstr "Do not replace"` };
   // standard Russian rule (slots one/few/many, no 'other') and an
   // unparseable expression both 400.
   const poRuHeader = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: 'msgid ""\nmsgstr ""\n"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11) ? 0 : (n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20)) ? 1 : 2;\\n"\n\nmsgid "po.ru"\nmsgid_plural "po.rus"\nmsgstr[0] "a"\nmsgstr[1] "b"\nmsgstr[2] "c"\n' } });
-  check('PO no-other header (Russian rule) rejected (400)', poRuHeader.status === 400 && String(poRuHeader.json?.message ?? '').includes('unsupported Plural-Forms'), `${poRuHeader.status} ${JSON.stringify(poRuHeader.json)}`);
+  check('PO no-other header (Russian rule) rejected (400)', poRuHeader.status === 400 && poRuHeader.json?.code === 'PO_PLURAL_REJECTED' && String(poRuHeader.json?.message ?? '').includes('unsupported Plural-Forms'), `${poRuHeader.status} ${JSON.stringify(poRuHeader.json)}`);
   const poBadExpr = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: 'msgid ""\nmsgstr ""\n"Plural-Forms: nplurals=2; plural=nonsense();\\n"\n\nmsgid "po.bad"\nmsgid_plural "po.bads"\nmsgstr[0] "a"\nmsgstr[1] "b"\n' } });
-  check('PO header expression outside the allowlist rejected (400)', poBadExpr.status === 400, String(poBadExpr.status));
+  check('PO header expression outside the allowlist rejected (400)', poBadExpr.status === 400 && poBadExpr.json?.code === 'PO_PLURAL_REJECTED', String(poBadExpr.status));
   const poSlotMismatch = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: heHeader + 'msgid "po.slots"\nmsgid_plural "po.slots"\nmsgstr[0] "a"\nmsgstr[1] "b"\n' } });
-  check('PO slot count below declared nplurals rejected (400)', poSlotMismatch.status === 400, String(poSlotMismatch.status));
+  check('PO slot count below declared nplurals rejected (400)', poSlotMismatch.status === 400 && poSlotMismatch.json?.code === 'PO_PLURAL_REJECTED', String(poSlotMismatch.status));
   const poBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const poMixed = await call(`${P}/import/he`, { token: at, method: 'POST', body: { po: 'msgid "po.mixed"\nmsgstr "should not land"\n\nmsgctxt "button"\nmsgid "po.ctx"\nmsgstr "Save"\n' } });
   const poAfter = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();

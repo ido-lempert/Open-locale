@@ -952,23 +952,27 @@ export class TranslationsService {
     const entries: Record<string, unknown> = Object.assign(Object.create(null), Object.fromEntries(rows));
     if (pluralEntries.length === 0) return { entries, untranslatedSkipped: 0 };
     if (!headerPluralForms) {
-      throw new BadRequestException('PO plural entries require a Plural-Forms metadata header to map msgstr[n] slots to plural categories');
+      throw new BadRequestException({ statusCode: 400, code: 'PO_PLURAL_REJECTED',
+        message: 'PO plural entries require a Plural-Forms metadata header to map msgstr[n] slots to plural categories' });
     }
     const hf = parsePluralFormsHeader(headerPluralForms);
     const mapped = hf
       ? importSlotCategories(hf.nplurals, hf.expr, locale)
       : { error: 'the Plural-Forms header is malformed (expected "nplurals=<n>; plural=<expression>;")' };
     if ('error' in mapped) {
-      throw new BadRequestException(`PO plural import rejected: ${mapped.error}`);
+      throw new BadRequestException({ statusCode: 400, code: 'PO_PLURAL_REJECTED',
+        message: `PO plural import rejected: ${mapped.error}` });
     }
     const cats = mapped.categories;
     if (!cats.includes('other')) {
-      throw new BadRequestException(`PO plural slots for locale ${locale} have no 'other' category (used for fractional quantities); such files are not supported`);
+      throw new BadRequestException({ statusCode: 400, code: 'PO_PLURAL_REJECTED',
+        message: `PO plural slots for locale ${locale} have no 'other' category (used for fractional quantities); such files are not supported` });
     }
     const plurals: Record<string, Record<string, string>> = Object.create(null);
     for (const [msgid, slots] of pluralEntries) {
       if (Object.keys(slots).length !== cats.length) {
-        throw new BadRequestException(`PO plural entry "${msgid}" has ${Object.keys(slots).length} msgstr slots but the header declares nplurals=${cats.length}`);
+        throw new BadRequestException({ statusCode: 400, code: 'PO_PLURAL_REJECTED',
+          message: `PO plural entry "${msgid}" has ${Object.keys(slots).length} msgstr slots but the header declares nplurals=${cats.length}` });
       }
       const forms: Record<string, string> = {};
       for (const [i, v] of Object.entries(slots)) forms[cats[Number(i)]] = v;

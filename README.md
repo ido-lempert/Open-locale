@@ -333,6 +333,9 @@ lets you preview a corrected file without reloading.
 [Review1315](docs/reviews/1315-gettext-charset-guidance.md).
 For confirmed catalog structure rejections, the editor gives separate PO and
 POT guidance. [Review1316](docs/reviews/1316-gettext-catalog-guidance.md).
+For confirmed PO plural mapping rejections, check the `Plural-Forms` header and
+match each entry's `msgstr` slot count to `nplurals`.
+[Review1317](docs/reviews/1317-po-plural-guidance.md).
 ASCII declarations are accepted for ASCII-only files, and the standard
 `CHARSET` placeholder is treated as unspecified. Each format
 is a subset: constructs outside the subset are rejected with an error rather

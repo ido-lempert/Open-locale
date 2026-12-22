@@ -1010,6 +1010,42 @@ msgstr "${value}"
   }
   check('corrected POT catalog can be previewed without a reload',gettextCatalogRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('nothing imported'))&&await yamlState()===beforeGettextCatalog);
+  await page.select('[name=ioFormat]','po');
+  const beforePoPlural=await yamlState();
+  const poPluralHeader=String.raw`msgid ""
+msgstr ""
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+`;
+  const poPluralStem='msgid "private.po.counters"\nmsgid_plural "Private plural label"\nmsgstr[0] "One item"\n';
+  const poPluralOther='msgstr[1] "Many items"\n';
+  for(const [picker,text,width,size] of [
+    ['previewFile',poPluralStem+poPluralOther,1280,'desktop'],
+    ['importFile',poPluralHeader+poPluralStem,390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickGettext('po',picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      const copy=e.textContent;
+      return copy.includes('No changes were made')&&copy.includes('Plural-Forms')&&copy.includes('nplurals')&&
+        !copy.includes('private.po.counters')&&!copy.includes('Private plural label')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`PO ${picker} explains a confirmed plural rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='PO_PLURAL_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforePoPlural);
+    if(fixed)await page.screenshot({path:`/downloads/editor-po-plural-rejection-${size}.png`});
+  }
+  const poPluralRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(poPluralRetry){
+    await pickGettext('po','previewFile',poPluralHeader+poPluralStem+poPluralOther);
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected PO plurals can be previewed without a reload',poPluralRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforePoPlural);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {
