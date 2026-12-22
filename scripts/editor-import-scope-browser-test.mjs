@@ -618,6 +618,40 @@ try {
   await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   check('corrected iOS .strings previews at the same scope without reload',!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===iosBeforeRejected);
+  await page.select('[name=ioFormat]','resx');
+  const beforeRejectedResx=await yamlState();
+  const pickResx=(picker,text)=>page.evaluate(({picker,text})=>{
+    const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
+    data.items.add(new File([text],'Resources.resx',{type:'application/xml'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,text});
+  for(const [picker,text,width,size] of [
+    ['previewFile','<root><data name="alpha"><value>private fixture</value></data>',1280,'desktop'],
+    ['importFile','<root><data name="alpha"><value>private fixture</value></data><data name="alpha"><value>duplicate</value></data></root>',390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickResx(picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('unique name')&&e.textContent.includes('text resources')&&
+        !e.textContent.includes('private fixture')&&box.left>=0&&box.right<=innerWidth;
+    });
+    const loadedKey=await page.$('[aria-label="alpha in en"]');
+    check(`RESX ${picker} explains confirmed rejection and preserves editor state (${size})`,response.status()===400&&
+      (await response.json()).code==='RESX_CATALOG_REJECTED'&&fixed&&!!loadedKey&&
+      await loadedKey.evaluate(e=>!e.disabled&&e.value==='Original')&&!await page.$('[name=retryKeys]')&&await yamlState()===beforeRejectedResx);
+    if(fixed)await page.screenshot({path:`/downloads/editor-resx-rejection-${size}.png`});
+  }
+  const resxCanRetry=await page.$eval('[name=previewFile]',e=>!e.disabled) && !await page.$('[name=retryKeys]');
+  if(resxCanRetry){
+    await pickResx('previewFile','<root><data name="alpha"><value>Corrected resource</value></data></root>');
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected RESX previews at the same scope without reloading',resxCanRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeRejectedResx);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

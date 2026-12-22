@@ -781,7 +781,8 @@ export class TranslationsService {
       this.assertXmlImportCharacters(dto.resx);
       const { rows, rejected } = parseResx(dto.resx);
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} RESX data row(s) rejected: a missing <root>, metadata/assembly sections (even when empty), non-string types or MIME declarations, inline markup and duplicate or missing names are not supported`);
+        throw new BadRequestException({ statusCode: 400, code: 'RESX_CATALOG_REJECTED',
+          message: `${rejected} RESX data row(s) rejected: a missing <root>, metadata/assembly sections (even when empty), non-string types or MIME declarations, inline markup and duplicate or missing names are not supported` });
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }

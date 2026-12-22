@@ -1877,6 +1877,7 @@ msgstr "Do not replace"` };
   const afterTruncatedRuns = await call(`${resxCommentBase}/imports`, { token: at });
   check('truncated RESX returns 400 in preview and import without saving keys or recording an import run',
     previewTruncatedResx.status === 400 && importTruncatedResx.status === 400 &&
+    previewTruncatedResx.json?.code === 'RESX_CATALOG_REJECTED' && importTruncatedResx.json?.code === 'RESX_CATALOG_REJECTED' &&
     JSON.stringify(afterTruncatedResx.json) === JSON.stringify(resxCommentAfter) &&
     beforeTruncatedResx.status === 200 && afterTruncatedRuns.status === 200 &&
     JSON.stringify(afterTruncatedRuns.json) === JSON.stringify(beforeTruncatedResx.json));

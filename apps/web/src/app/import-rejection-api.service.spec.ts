@@ -1,4 +1,4 @@
-import { ApiService, IosStringsCatalogRejection, PotTemplateRejection, YamlCatalogRejection } from './api.service';
+import { ApiService, IosStringsCatalogRejection, PotTemplateRejection, ResxCatalogRejection, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -56,5 +56,23 @@ describe('iOS .strings rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(IosStringsCatalogRejection);
     else await expect(result).rejects.not.toBeInstanceOf(IosStringsCatalogRejection);
+  });
+});
+
+describe('RESX catalog rejection identity', () => {
+  const code = 'RESX_CATALOG_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {resx:'fixture'}, {code}, true],
+    [400, {resx:'fixture'}, {message:code}, false],
+    [400, {strings:'fixture'}, {code}, false],
+    [400, {resx:'fixture'}, {code:'YAML_CATALOG_REJECTED'}, false],
+    [500, {resx:'fixture'}, {code}, false],
+  ])('requires matching status, format and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(ResxCatalogRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(ResxCatalogRejection);
   });
 });

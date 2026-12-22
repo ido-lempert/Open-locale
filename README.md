@@ -4824,7 +4824,9 @@ RESX imports accept flat string resources directly under `<root>`. A
 it or partially saving other rows. XLIFF likewise rejects file, body or
 translation-unit elements nested behind unsupported extra wrappers. The
 text fields must also be direct children of their records: `<value>` in a
-RESX resource and `<source>` and `<target>` in an XLIFF unit.
+RESX resource and `<source>` and `<target>` in an XLIFF unit. When the server
+confirms it rejected the RESX file before writing, the editor shows these
+requirements and lets you preview a corrected file without reloading.
 
 Android XML, XML `.stringsdict`, XLIFF, RESX and TMX exports fail with a 422
 if saved text in the requested output contains characters forbidden by XML
