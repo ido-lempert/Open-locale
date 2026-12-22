@@ -1,3 +1,4 @@
+import { convertToParamMap } from '@angular/router';
 import { EditorComponent } from './editor.component';
 const wait=()=>{let resolve!:(v:any)=>void,reject!:(e:Error)=>void;const promise=new Promise<any>((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 const make=(api:any)=>new EditorComponent(api,{snapshot:{paramMap:{get:()=> 'p'}}} as any);
@@ -10,4 +11,19 @@ describe('editor project bootstrap',()=>{
  it('older failure cannot clear newer ready metadata',async()=>{const old=wait(),a=api();a.getProject.mockReturnValueOnce(old.promise);const c=make(a),p=c.loadProject();await c.loadProject();old.reject(new Error('private'));await p;expect(c.project()).toBe(project);expect(c.projectError()).toBe(false);expect(c.projectLoading()).toBe(false);});
  it('destroy suppresses pending metadata and future retry',async()=>{const old=wait(),a=api();a.getProject.mockReturnValue(old.promise);const c=make(a),p=c.loadProject();c.ngOnDestroy();old.reject(new Error('private'));await p;await c.loadProject();expect(c.projectError()).toBe(false);expect(c.project()).toBeNull();expect(a.getProject).toHaveBeenCalledTimes(1);});
  it('optional glossary failure does not block editor, late results do not cross retry or destroy',async()=>{const old=wait(),fresh=wait(),a=api();a.listGlossary.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise);const c=make(a);await c.loadProject();await c.loadProject();old.resolve([{term:'stale'}]);await Promise.resolve();expect(c.glossary()).toEqual([]);c.ngOnDestroy();fresh.reject(new Error('private'));await Promise.resolve();await Promise.resolve();expect(c.projectError()).toBe(false);expect(c.glossary()).toEqual([]);});
+});
+
+
+describe('editor linked branch bootstrap',()=>{
+ const makeLink=(a:any,branchId:string|string[])=>new EditorComponent(a,{snapshot:{paramMap:convertToParamMap({id:'p'}),queryParamMap:convertToParamMap({branchId})}} as any);
+ const branches=[{id:'head',name:'main'},{id:'release-id',name:'release'}];
+ it('loads the linked branch directly, never main first',async()=>{
+   const a=api();a.listBranches.mockResolvedValue(branches);const c=makeLink(a,'release-id');await c.ngOnInit();
+   expect(a.listKeys).toHaveBeenCalledTimes(1);expect(a.listKeys).toHaveBeenCalledWith('p',expect.objectContaining({branch:'release'}));
+   expect(c.branch()).toBe('release');expect(c.project()).toBe(project);
+ });
+ it.each([['deleted'],[''],[['release-id','head']]])('does not load another branch for invalid identity %j',async(id)=>{
+   const a=api();a.listBranches.mockResolvedValue(branches);const c=makeLink(a,id);await c.ngOnInit();
+   expect(a.listKeys).not.toHaveBeenCalled();expect(c.project()).toBeNull();expect(c.projectLoading()).toBe(false);
+ });
 });

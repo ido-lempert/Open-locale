@@ -72,6 +72,11 @@ interface CellState {
     <main>
       @if (projectLoading()) { <p class="muted" role="status" name="projectLoading">Loading project and branches.</p> }
       @else if (projectError()) { <p class="error" role="alert" name="projectError">Project unavailable. Check your access or connection, then retry.</p><button type="button" name="retryProject" (click)="loadProject()">Retry project</button> }
+      @else if (linkedBranchUnavailable()) {
+        <p class="error" role="alert" name="editorLinkedBranchUnavailable">The linked branch is unavailable. No other branch was opened.</p>
+        <a [routerLink]="['/projects',projectId,'qa']">Choose a branch in QA</a>
+        <button type="button" (click)="loadProject()">Retry linked branch</button>
+      }
       @if (project(); as p) {
         <button type="button" name="toggleEditorTools" (mousedown)="$event.preventDefault()" [attr.aria-expanded]="editorToolsExpanded()" aria-controls="editorTools" (click)="toggleEditorTools()">{{editorToolsExpanded()?'Hide editor tools':'Show editor tools'}}</button>
         @if(!editorToolsExpanded()){<p class="muted" name="editorToolsCollapsed">Editor tools and their action feedback are hidden. Pending work can still finish. Show editor tools to check creation, import, export and branch feedback. Hiding tools does not save, cancel or discard work.</p>}
@@ -567,6 +572,9 @@ export class EditorComponent implements OnInit, OnDestroy {
   projectId = '';
   projectLoading = signal(true);
   projectError = signal(false);
+  linkedBranchUnavailable = signal(false);
+  private readonly linkedBranchIds: string[];
+  private linkedBranchResolved = false;
   private projectGeneration = 0;
 
   validEditorTime(value:unknown):value is string{return typeof value==='string'&&!!value.trim()&&Number.isFinite(Date.parse(value));}
@@ -576,6 +584,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   }
   constructor(private api: ApiService, route: ActivatedRoute, @Optional() private router: Router|null=null, @Inject(LOCALE_ID) private readonly displayLocale='en-US') {
     this.projectId = route.snapshot.paramMap.get('id') ?? '';
+    this.linkedBranchIds = route.snapshot.queryParamMap?.getAll('branchId') ?? [];
   }
   async ngOnInit() { await this.loadProject(); }
   async loadProject() {
@@ -584,7 +593,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     ++this.localeRecoveryGeneration;this.localeRecoveryLoading.set(false);this.localeRecoveryError.set(false);this.localeRecoveryCodes.set(null);
     const generation = ++this.projectGeneration, projectId = this.projectId;
     const current = () => !this.destroyed && generation === this.projectGeneration;
-    this.projectLoading.set(true); this.projectError.set(false);
+    this.projectLoading.set(true); this.projectError.set(false); this.linkedBranchUnavailable.set(false);
     this.project.set(null); this.branches.set([]); this.glossary.set([]);
     try {
       // Publish required metadata together, never a partially usable editor.
@@ -592,6 +601,13 @@ export class EditorComponent implements OnInit, OnDestroy {
         this.api.getProject(projectId), this.api.listBranches(projectId),
       ]);
       if (!current()) return;
+      if (!this.linkedBranchResolved && this.linkedBranchIds.length) {
+        const [id] = this.linkedBranchIds;
+        const selected = id && this.linkedBranchIds.length === 1 ? branches.find(branch => branch.id === id) : undefined;
+        if (!selected) { this.linkedBranchUnavailable.set(true); return; }
+        this.branch.set(selected.name);
+        this.linkedBranchResolved = true;
+      }
       this.project.set(project); this.ioLocale.set(project.baseLocale); this.branches.set(branches);
       this.api.listGlossary(projectId).then(g => { if (current()) this.glossary.set(g); })
         .catch(() => { if (current()) this.glossary.set([]); });

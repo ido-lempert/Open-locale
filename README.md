@@ -1448,7 +1448,9 @@ case and recognizes equivalent Unicode spellings without erasing accents.
 Search combines with the issue-type filter. Shown/loaded counts and no-match guidance
 stay distinct from rerunning checks. Download still includes all loaded findings
 regardless of local filters, not newer server changes or editor drafts. Empty
-feedback wraps on narrow screens.
+feedback wraps on narrow screens. Open the selected QA branch in Editor without
+loading main first. If the linked branch was removed, the editor does not open
+a different branch.
 [review0456](docs/reviews/0456-qa-search.md).
 
 Reports can separately download loaded whole-project usage/task dashboard figures

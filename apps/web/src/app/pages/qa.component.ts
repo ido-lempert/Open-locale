@@ -19,7 +19,12 @@ import { canonicalSearchText } from '../canonical-search-text';
       </select>
     </header>
     <main [attr.aria-busy]="loading()">
-      <p class="muted" name="qaBranchScope">Checks cover saved translations on branch {{ branch() }} only. To fix findings, open Editor and select this branch.</p>
+      <p class="muted" name="qaBranchScope">Checks cover saved translations on branch {{ branch() }} only.</p>
+      @if(editorBranch(); as selected){
+        <p><a name="openQaBranchInEditor" [routerLink]="['/projects',projectId]" [queryParams]="{branchId:selected.id}">Open {{selected.name}} in Editor</a></p>
+      } @else {
+        <p class="muted">To fix findings, open Editor and select this branch.</p>
+      }
       @if(branchMissing() || localeMissing()){<p class="muted" role="status" name="qaRetainedScope" style="overflow-wrap:anywhere">Selected scope outside loaded options: @if(branchMissing()){branch {{branch()}}; } @if(localeMissing()){locale {{locale()}}; } Selections and loaded findings are retained, not verified as currently available. Option refresh does not run checks again. Choose another scope to change it.</p>}
       @if(branchMissing()){<button type="button" name="refreshQaBranches" [disabled]="branchesLoading()" (click)="void loadBranches()">Refresh branch options</button>}
       @if(localeMissing()){<button type="button" name="refreshQaLocales" [disabled]="localesLoading()" (click)="void loadLocales()">Refresh locale options</button>}
@@ -114,6 +119,8 @@ export class QaComponent implements OnInit, OnDestroy {
     ++this.projectGeneration;this.projectId=projectId;this.locale.set('');this.targetLocales.set([]);this.branch.set('main');this.branches.set([]);this.issueType.set('');this.query.set('');
     await Promise.all([this.loadLocales(),this.loadBranches(),this.fetch()]);
   }
+  editorBranch = computed(() => !this.branchesLoading() && !this.branchesError()
+    ? this.branches().find(option => option.name === this.branch() && !!option.id) : undefined);
   branchMissing(){return !!this.branch()&&!this.branches().some(branch=>branch.name===this.branch());}
   localeMissing(){return !!this.locale()&&!this.targetLocales().includes(this.locale());}
 
