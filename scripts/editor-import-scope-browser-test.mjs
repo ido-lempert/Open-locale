@@ -939,6 +939,47 @@ try {
   }
   check('corrected Properties catalog can be previewed without a reload',propertiesCatalogRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforePropertiesCatalog);
+  const beforeGettextCharset=await yamlState();
+  const rawGettext=(charset,value)=>String.raw`msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=${charset}\n"
+
+msgid "alpha"
+msgstr "${value}"
+`;
+  const pickGettext=(format,picker,text)=>page.evaluate(({format,picker,text})=>{
+    const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
+    data.items.add(new File([text],`messages.${format}`,{type:'text/plain'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{format,picker,text});
+  for(const [format,picker,value,width,size] of [
+    ['po','previewFile','Private gettext wording',1280,'desktop'],
+    ['pot','importFile','',390,'mobile'],
+  ]){
+    await page.select('[name=ioFormat]',format);
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickGettext(format,picker,rawGettext('ISO-8859-1',value));
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('UTF-8')&&e.textContent.includes('charset=UTF-8')&&
+        !e.textContent.includes('Private gettext wording')&&!e.textContent.includes('ISO-8859-1')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`Gettext ${format} ${picker} explains a confirmed charset rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='GETTEXT_CHARSET_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeGettextCharset);
+    if(fixed)await page.screenshot({path:`/downloads/editor-gettext-charset-rejection-${size}.png`});
+  }
+  const gettextCharsetRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(gettextCharsetRetry){
+    await page.select('[name=ioFormat]','po');
+    await pickGettext('po','previewFile',rawGettext('UTF-8','Corrected gettext wording'));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected UTF-8 PO catalog can be previewed without a reload',gettextCharsetRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeGettextCharset);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

@@ -1,4 +1,4 @@
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCharsetRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -236,5 +236,24 @@ describe('Properties catalog rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(PropertiesCatalogRejection);
     else await expect(result).rejects.not.toBeInstanceOf(PropertiesCatalogRejection);
+  });
+});
+
+describe('Gettext charset rejection identity', () => {
+  const code = 'GETTEXT_CHARSET_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {po:'fixture'}, {code}, true],
+    [400, {pot:'fixture'}, {code}, true],
+    [400, {po:'fixture'}, {message:code}, false],
+    [400, {yaml:'fixture'}, {code}, false],
+    [400, {pot:'fixture'}, {code:'POT_TRANSLATIONS_NOT_ALLOWED'}, false],
+    [500, {po:'fixture'}, {code}, false],
+  ])('requires matching status, format and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(GettextCharsetRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(GettextCharsetRejection);
   });
 });

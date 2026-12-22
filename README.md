@@ -328,6 +328,9 @@ POT export headers declare UTF-8, even for catalogs with no plural entries.
 POT import and preview reject non-empty translation values outside the metadata
 header. Use PO for a translated catalog; blank POT entries preserve existing translations.
 Save imported catalogs as UTF-8 and update any other charset in the header.
+For a confirmed PO or POT charset rejection, the editor explains the fix and
+lets you preview a corrected file without reloading.
+[Review1315](docs/reviews/1315-gettext-charset-guidance.md).
 ASCII declarations are accepted for ASCII-only files, and the standard
 `CHARSET` placeholder is treated as unspecified. Each format
 is a subset: constructs outside the subset are rejected with an error rather

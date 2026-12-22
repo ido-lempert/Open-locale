@@ -749,7 +749,8 @@ export class TranslationsService {
   private parseImport(dto: ImportJsonDto, locale?: string): { entries: Record<string, unknown>; untranslatedSkipped: number; nonTranslatableSkipped?: number; plurals?: Record<string, Record<string, string>> } {
     if (dto.pot != null) {
       const { rows, pluralEntries, rejected, duplicateIds, invalidCharset } = parsePo(dto.pot);
-      if (invalidCharset) throw new BadRequestException('POT charset does not match a supported import encoding. Save the file as UTF-8 and update the charset in its header.');
+      if (invalidCharset) throw new BadRequestException({ statusCode: 400, code: 'GETTEXT_CHARSET_REJECTED',
+        message: 'POT charset does not match a supported import encoding. Save the file as UTF-8 and update the charset in its header.' });
       if (duplicateIds) throw new BadRequestException('POT contains duplicate message IDs. Keep one live entry per ID.');
       const total = rejected + pluralEntries.length;
       if (total > 0) {
@@ -938,7 +939,8 @@ export class TranslationsService {
   // format).
   private parsePoEntries(po: string, locale: string): { entries: Record<string, unknown>; untranslatedSkipped: number; plurals?: Record<string, Record<string, string>> } {
     const { rows, pluralEntries, headerPluralForms, rejected, duplicateIds, invalidCharset } = parsePo(po);
-    if (invalidCharset) throw new BadRequestException('PO charset does not match a supported import encoding. Save the file as UTF-8 and update the charset in its header.');
+    if (invalidCharset) throw new BadRequestException({ statusCode: 400, code: 'GETTEXT_CHARSET_REJECTED',
+      message: 'PO charset does not match a supported import encoding. Save the file as UTF-8 and update the charset in its header.' });
     if (duplicateIds) throw new BadRequestException('PO contains duplicate message IDs. Keep one live entry per ID.');
     if (rejected > 0) {
       throw new BadRequestException(`${rejected} PO ${rejected === 1 ? 'entry' : 'entries'} rejected: contexts (msgctxt), msgstr[n] without msgid_plural, duplicate or non-consecutive slots, missing msgstr and malformed strings are not supported`);

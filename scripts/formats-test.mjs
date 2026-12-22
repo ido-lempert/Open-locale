@@ -670,7 +670,7 @@ msgstr "Do not replace"` };
     const preview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body});
     const write=await call(`${P}/import/he`,{token:at,method:'POST',body});
     check(`${format.toUpperCase()} unsupported charset asks for UTF-8 without changing translations or history`,
-      [preview,write].every(r=>r.status===400&&String(r.json?.message).includes('UTF-8')) &&
+      [preview,write].every(r=>r.status===400&&r.json?.code==='GETTEXT_CHARSET_REJECTED'&&String(r.json?.message).includes('UTF-8')) &&
       JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(charsetPoBaseline) &&
       JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(charsetPoRuns));
   }
