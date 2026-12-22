@@ -290,6 +290,16 @@ try {
     await page.goto(invalid.href,{waitUntil:'networkidle0'});
     check('unavailable plural category does not offer a different form',!!await page.$('[name=linkedQaCategoryUnavailable]')&&!await page.$('[name=jumpToQaLinkedKey]'));
   }
+  const japanesePlural=await call(`${widePath}/keys`,{name:'plural.japanese',isPlural:true},token);
+  await call(`${widePath}/keys/${japanesePlural.id}/translations`,{locale:'en',value:'{count} items',pluralForms:{one:'{count} item',other:'{count} items'}},token,'PUT');
+  await call(`${widePath}/keys/${japanesePlural.id}/translations`,{locale:'ja',value:'項目',pluralForms:{other:'項目'}},token,'PUT');
+  await call(`${widePath}/import/ja`,{entries:{'width.changed':'値：－１２．５'}},token);
+  await route(wideProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]')&&document.querySelector('.qa-table')?.textContent.includes('plural.japanese'));
+  const japaneseCategoryFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1&&rows[0].textContent.includes('plural.japanese')&&
+    rows[0].textContent.includes('category "other"')&&rows[0].textContent.includes('Placeholder mismatch'));
+  check('Japanese QA reports its real other issue without an impossible one form',japaneseCategoryFinding);
+  if(japaneseCategoryFinding) await page.screenshot({path:'/downloads/qa-japanese-plural-category.png'});
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

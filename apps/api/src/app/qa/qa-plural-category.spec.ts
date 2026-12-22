@@ -17,3 +17,19 @@ it('only adds structured category metadata to findings for a specific plural for
   expect(issues[2]).toMatchObject({keyId:'plain', type:'placeholder_mismatch'});
   expect(issues[2]).not.toHaveProperty('pluralCategory');
 });
+
+it('does not report source-only plural categories a known target locale cannot use', async () => {
+  const key = {id:'plural',name:'items',isPlural:true,maxLength:null,translations:[
+    {localeCode:'en',value:'{count} items',pluralForms:{one:'{count} item',other:'{count} items'}},
+    {localeCode:'ja',value:'items',pluralForms:{other:'items'}},
+    {localeCode:'he',value:'{count} items',pluralForms:{other:'{count} items'}},
+    {localeCode:'zz',value:'{count} items',pluralForms:{other:'{count} items'}},
+  ]};
+  const qa = new QaService({key:{findMany:async()=>[key]}} as any,
+    {getFor:async()=>({baseLocale:'en',locales:[{code:'en'},{code:'ja'},{code:'he'},{code:'zz'}]})} as any,
+    {branchFor:async()=>({id:'branch'})} as any);
+  const {issues}=await qa.run('user','project');
+  expect(issues.map(({locale,pluralCategory,type})=>[locale,pluralCategory,type])).toEqual([
+    ['ja','other','placeholder_mismatch'],['he','one','untranslated'],['zz','one','untranslated'],
+  ]);
+});

@@ -124,6 +124,14 @@ export function numberTokens(text: string, locale = ''): string[] {
   }).sort();
 }
 
+function targetPluralCategories(locale: string): ReadonlySet<string> | null {
+  try {
+    // Do not use Intl's fallback locale to suppress findings for an unknown code.
+    if (!Intl.PluralRules.supportedLocalesOf(locale).length) return null;
+    return new Set(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
+  } catch { return null; }
+}
+
 @Injectable()
 export class QaService {
   constructor(
@@ -144,7 +152,8 @@ export class QaService {
     const base = project.baseLocale;
     const targets = project.locales
       .map((l) => l.code)
-      .filter((c) => c !== base && (!locale || c === locale));
+      .filter((c) => c !== base && (!locale || c === locale))
+      .map(code => ({ code, categories: targetPluralCategories(code) }));
     const keys = await this.prisma.key.findMany({
       where: { projectId, branchId: b.id },
       include: { translations: true },
@@ -156,7 +165,7 @@ export class QaService {
       const srcRow = byLocale.get(base);
       const source = srcRow?.value ?? '';
       const srcForms = (srcRow?.pluralForms ?? null) as Record<string, string> | null;
-      for (const target of targets) {
+      for (const { code: target, categories } of targets) {
         const tRow = byLocale.get(target);
         const value = tRow?.value ?? '';
         if (source && !value) {
@@ -165,8 +174,8 @@ export class QaService {
         }
         if (!value) continue;
         // Plural keys with source forms are checked per category, anchored
-        // on the source form set: a missing or empty target form for a
-        // category the source fills is untranslated; placeholder sets and
+        // on source forms applicable to the target locale. A missing or
+        // empty applicable form is untranslated; placeholder sets and
         // maxLength are compared per category form. The value-level checks
         // below would double-report the 'other' form, so they are skipped.
         // Categories the target locale needs beyond the source set (e.g.
@@ -175,7 +184,7 @@ export class QaService {
         if (key.isPlural && srcForms) {
           const tgtForms = (tRow?.pluralForms ?? null) as Record<string, string> | null;
           for (const [cat, sv] of Object.entries(srcForms)) {
-            if (!sv) continue;
+            if (!sv || (categories && !categories.has(cat))) continue;
             const tv = tgtForms?.[cat] ?? '';
             if (!tv) {
               issues.push({ keyId: key.id, key: key.name, locale: target, type: 'untranslated', pluralCategory: cat, detail: `no ${target} translation for category "${cat}" of non-empty ${base} source` });
