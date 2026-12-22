@@ -258,7 +258,7 @@ try {
     '<?xml version="1.0" encoding="utf-8"?>',
     '<resources>',
     '  <string name="app.title">Rocks &amp; Co</string>',
-    '  <string name="msg.quote">say &quot;hi&quot;\nnext</string>',
+    '  <string name="msg.quote">say &quot;hi&quot;\\nnext</string>',
     '</resources>',
   ].join('\n') + '\n';
   const impXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: xmlIn } });
@@ -382,7 +382,22 @@ try {
   check('Android CDATA preview and import preserve literal string and plural text',androidCdataPreview.status===201 &&
     androidCdataPreview.json?.translationsUpserted===2 && androidCdataBefore.json?.['android.cdata']===undefined &&
     androidCdataImport.status===201 && androidCdataImport.json?.translationsUpserted===2 &&
-    androidCdataAfter.json?.['android.cdata']==='<&amp;\n</string>\n\r' && androidCdataForms?.other==='&other; <item>');
+    androidCdataAfter.json?.['android.cdata']==='<&amp; </string>\n' && androidCdataForms?.other==='&other; <item>');
+  const plainAndroid = { xml: '<resources><string name="android.plain">  Account\n settings &#x20; today  </string>' +
+    '<plurals name="android.plain_count"><item quantity="other">  Many\t results  </item></plurals></resources>' };
+  const androidPlainWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: plainAndroid });
+  const androidPlainKeys = await call(`${P}/keys`, { token: at });
+  const androidPlainValue = name => androidPlainKeys.json?.find(k=>k.name===name)?.translations?.find(t=>t.localeCode==='he');
+  const androidPlainPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body:{
+    xml:'<resources><string name="android.plain">Account settings today</string>' +
+      '<plurals name="android.plain_count"><item quantity="other">Many results</item></plurals></resources>'
+  } });
+  check('Android unquoted line wrapping and spaces match the stored value and make a compact reimport unchanged',
+    androidPlainWrite.status===201 && androidPlainWrite.json?.translationsUpserted===2 &&
+    androidPlainValue('android.plain')?.value==='Account settings today' &&
+    androidPlainValue('android.plain_count')?.pluralForms?.other==='Many results' &&
+    androidPlainPreview.status===201 && androidPlainPreview.json?.unchangedSkipped===2 &&
+    androidPlainPreview.json?.translationsUpserted===0);
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;
@@ -471,7 +486,7 @@ try {
   const plForms = plKey?.translations.find((t) => t.localeCode === 'he')?.pluralForms;
   check('imported plurals set isPlural and forms', plKey?.isPlural === true && plForms?.one === '\u05e4\u05e8\u05d9\u05d8' && plForms?.other === '\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e8\u05d1\u05d9\u05dd', JSON.stringify(plForms));
   check('plural plain value carries the "other" form', plKey?.translations.find((t) => t.localeCode === 'he')?.value === '\u05e4\u05e8\u05d9\u05d8\u05d9\u05dd \u05e8\u05d1\u05d9\u05dd');
-  const sparseAndroidXml = {xml:`<resources><plurals name = 'android.sparse'><item quantity='one'>  one  </item \t><item quantity='other' /></plurals \n></resources>`};
+  const sparseAndroidXml = {xml:`<resources><plurals name = 'android.sparse'><item quantity='one'>"  one  "</item \t><item quantity='other' /></plurals \n></resources>`};
   const sparsePreview = await call(`${P}/import/he?dryRun=true`, { token: at, method:'POST', body:sparseAndroidXml });
   const sparseBefore = (await call(`${P}/keys`, { token: at })).json;
   const sparseSave = await call(`${P}/import/he`, { token: at, method:'POST', body:sparseAndroidXml });

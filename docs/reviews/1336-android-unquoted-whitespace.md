@@ -1,0 +1,7 @@
+# 1336: Match Android whitespace in unquoted XML values
+
+- Developer: Fold XML space, tab and line break runs in the existing left-to-right value reader, dropping only runs at unquoted edges. Do not fold the output of Android escapes or the contents of fully quoted strings. Update fixtures that intend a literal newline or padding to say so in Android syntax.
+- Product: Pretty-printing an unquoted string or plural no longer changes the value compared with the compact Android resource. Previously saved values are not rewritten by this change. Use quotes or Android escapes for intentional whitespace.
+- Designer: Inspected desktop and mobile in Chrome. Both preview receipts show two unchanged values, no new keys or updates, and the existing editor text. No new UI was added.
+- Security: Only ASCII XML whitespace is folded; Unicode spaces and literal escaped content stay distinct. Existing XML structure and active reference checks run before the value reader. No change to entity or resource resolution.
+- QA/integration: The targeted whitespace regression failed before the change. The uncached API build, 681 API tests with no skips, 765 format checks, 128 Chrome/API/PostgreSQL checks and five docs checks passed. AAPT2 2.20-16666295 produced matching resource-table values for strings and plurals. API writes the intended value; reimport preview is unchanged. Browser preview left keys, import runs and snapshots unchanged. This does not verify APK linking or Docker Compose.

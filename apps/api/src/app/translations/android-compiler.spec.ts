@@ -54,6 +54,31 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root,{recursive:true,force:true});
     }
   });
+  it('matches AAPT2 whitespace handling in plain text and plurals', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-whitespace-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled');
+      mkdirSync(values, { recursive: true }); mkdirSync(out);
+      const file = join(values, 'strings.xml');
+      const xml = '<resources><string name="plain">  Account\n settings &#32; today  </string>' +
+        String.raw`<string name="escaped">  \t  a\u0020\u0020b  </string>` +
+        '<string name="unicode"> \u00a0Open\u2003\u2003locale\u00a0 </string>' +
+        '<plurals name="results"><item quantity="other">  Many\t  results  </item></plurals></resources>';
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], { timeout: 10_000 });
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
+        { encoding: 'utf8', timeout: 10_000 });
+      const parsed = parseAndroidXml(xml);
+      expect(parsed).toEqual({ rows: [['plain', 'Account settings today'], ['escaped', '\t a  b'],
+        ['unicode', '\u00a0Open\u2003\u2003locale\u00a0']], plurals: [['results', { other:'Many results' }]], rejected: 0 });
+      for (const [name, value] of parsed.rows) {
+        expect(table.split(`string/${name}\n`)[1]?.trimStart().startsWith(`() "${value}" src=`)).toBe(true);
+      }
+      expect(table).toContain(`other="${parsed.plurals[0][1].other}"`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

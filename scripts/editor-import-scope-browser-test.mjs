@@ -369,6 +369,23 @@ try {
     await page.setViewport({width:1280,height:900});
   }
 
+  const androidWrappedBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const androidWrappedResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickEncodedXml('previewFile',true,'strings.xml','<resources><string name="android_utf16">\n  שלום &#32; 😀  \n</string>' +
+    '<plurals name="android_utf16_count"><item quantity="one">  פריט\t 😀  </item>' +
+    '<item quantity="other">\n  פריטים   😀  \n</item></plurals></resources>');
+  const androidWrappedReceipt=await androidWrappedResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('(Android XML, he, branch main)'));
+  const androidWrappedNotice=androidWrappedReceipt.status()===201 && await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 0 keys, update 0 translations, 2 unchanged')).catch(()=>false);
+  check('Android unquoted line wrapping previews two unchanged values without writes',androidWrappedNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===androidWrappedBefore);
+  if(androidWrappedNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-unquoted-whitespace-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
     '<string name="android_new_sibling">Applied</string></resources>';

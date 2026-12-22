@@ -81,7 +81,7 @@ describe('Android plain string syntax', () => {
       .toEqual({rows:[],plurals:[],rejected:1});
   });
   it('accepts self-closing strings as explicit empty and parses quoted names', () => {
-    const text = `<resources><string name='blank' /><string name = "quoted&#46;name">  exact  </string \t></resources>`;
+    const text = `<resources><string name='blank' /><string name = "quoted&#46;name">"  exact  "</string \t></resources>`;
     expect(parseAndroidXml(text)).toEqual({rows:[['blank', ''], ['quoted.name', '  exact  ']], plurals:[], rejected:0});
   });
   it('escapes Android reference markers in plain and plural values without losing literal backslashes', () => {
@@ -127,7 +127,20 @@ describe('Android plain string syntax', () => {
       plurals: [['results', { one:'  One result  ', other:'  More results  ' }]], rejected: 0 });
     expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
     expect(parseAndroidXml(String.raw`<resources><string name="quote"> \"literal\" </string></resources>`).rows)
-      .toEqual([['quote', ' "literal" ']]);
+      .toEqual([['quote', '"literal"']]);
+  });
+
+  it('collapses unquoted XML whitespace without collapsing Android escapes or Unicode spaces', () => {
+    const xml = '<resources><string name="plain">  Account\n  settings &#32; today  </string>' +
+      '<string name="escaped">  \\t  a\\u0020\\u0020b \\n  </string>' +
+      '<string name="unicode"> \u00a0Open\u2003\u2003locale\u00a0 </string>' +
+      '<string name="blank"> &#x20;\n\t </string>' +
+      '<plurals name="results"><item quantity="other">  Many\t  results  </item></plurals></resources>';
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({ rows: [['plain', 'Account settings today'], ['escaped', '\t a  b \n'],
+      ['unicode', '\u00a0Open\u2003\u2003locale\u00a0'], ['blank', '']],
+      plurals: [['results', { other:'Many results' }]], rejected: 0 });
+    expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
   });
 
   it('normalizes literal XML line endings before interpreting Android escapes', () => {
@@ -141,7 +154,7 @@ describe('Android plain string syntax', () => {
     const xml = '<resources><string name="k"><![CDATA[<&amp;\r\n</string>\\n]]>&#13;</string>' +
       '<plurals name="count"><item quantity="other"><![CDATA[&other; <item>]]></item></plurals></resources>';
     const parsed = parseAndroidXml(xml);
-    expect(parsed).toEqual({rows:[['k','<&amp;\n</string>\n\r']],plurals:[['count',{other:'&other; <item>'}]],rejected:0});
+    expect(parsed).toEqual({rows:[['k','<&amp; </string>\n']],plurals:[['count',{other:'&other; <item>'}]],rejected:0});
     expect(parseAndroidXml(toAndroidXml(parsed.rows,parsed.plurals))).toEqual(parsed);
   });
 
@@ -192,7 +205,7 @@ describe('Android plain string syntax', () => {
 
 describe('Android plural syntax', () => {
   it('accepts a self-closing form and quoted names and quantities without trimming text', () => {
-    const text = `<resources><plurals name = 'mail&#46;count'> <item quantity = 'one'>  one  </item \t><item quantity='other' /></plurals \n></resources>`;
+    const text = `<resources><plurals name = 'mail&#46;count'> <item quantity = 'one'>"  one  "</item \t><item quantity='other' /></plurals \n></resources>`;
     expect(parseAndroidXml(text)).toEqual({rows:[], plurals:[['mail.count', {one:'  one  ', other:''}]], rejected:0});
   });
   it('rejects empty groups, unknown or duplicate quantities and unsupported children', () => {
