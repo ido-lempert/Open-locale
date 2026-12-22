@@ -1,4 +1,4 @@
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbLocaleRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -182,5 +182,23 @@ describe('ARB locale rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(ArbLocaleRejection);
     else await expect(result).rejects.not.toBeInstanceOf(ArbLocaleRejection);
+  });
+});
+
+describe('ARB catalog rejection identity', () => {
+  const code = 'ARB_CATALOG_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {arb:'fixture'}, {code}, true],
+    [400, {arb:'fixture'}, {message:code}, false],
+    [400, {yaml:'fixture'}, {code}, false],
+    [400, {arb:'fixture'}, {code:'ARB_LOCALE_REJECTED'}, false],
+    [500, {arb:'fixture'}, {code}, false],
+  ])('requires matching status, format and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(ArbCatalogRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(ArbCatalogRejection);
   });
 });

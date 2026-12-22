@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1836,6 +1836,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && fmt === 'arb' && error instanceof ArbLocaleRejection) {
           this.notice.set('');
           this.error.set('ARB locale rejected. No changes were made. Check that @@locale is a valid locale code and matches the selected import locale.');
+          return;
+        }
+        if (submitted && fmt === 'arb' && error instanceof ArbCatalogRejection) {
+          this.notice.set('');
+          this.error.set('ARB file rejected. No changes were made. Use a JSON object with unique names and string translations. Use the supported ICU plural format for plurals.');
           return;
         }
         if (!dryRun && submitted) this.prepareSaveReload();

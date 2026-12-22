@@ -840,6 +840,38 @@ try {
   }
   check('corrected ARB locale can be previewed without a reload',arbLocaleRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeArbLocale);
+  const beforeArbCatalog=await yamlState();
+  const pickRawArb=(picker,text)=>page.evaluate(({picker,text})=>{
+    const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
+    data.items.add(new File([text],'messages.arb',{type:'application/json'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,text});
+  for(const [picker,text,width,size] of [
+    ['previewFile','{"alpha":{"nested":"Private ARB text"}}',1280,'desktop'],
+    ['importFile',String.raw`{"alpha":"Private ARB text","\u0061lpha":"Duplicate"}`,390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickRawArb(picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('JSON object')&&e.textContent.includes('unique names')&&
+        !e.textContent.includes('Private ARB text')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`ARB ${picker} explains a confirmed catalog rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='ARB_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeArbCatalog);
+    if(fixed)await page.screenshot({path:`/downloads/editor-arb-catalog-rejection-${size}.png`});
+  }
+  const arbCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(arbCatalogRetry){
+    await pickRawArb('previewFile','{"alpha":"Corrected ARB text","@alpha":{"description":"Nested metadata is supported"}}');
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected ARB catalog can be previewed without a reload',arbCatalogRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeArbCatalog);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

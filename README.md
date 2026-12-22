@@ -305,7 +305,8 @@ that decode to the same text. An optional `@@locale` must match the chosen
 import locale (or the locale selected by a ZIP entry filename). Case and
 underscore versus dash do not affect that comparison. If a single-file ARB
 request is rejected for an invalid or mismatched locale, the editor points to
-`@@locale` and lets you preview a correction without reloading.
+`@@locale` and lets you preview a correction without reloading. A confirmed
+ARB catalog rejection instead points to unique names and string translations.
 ARB file and ZIP exports reject translation names starting with `@` rather
 than exporting them as metadata. Rename those keys or use JSON to keep them as-is.
 Java `.properties`, ARB, and YAML imports accept one leading UTF-8 BOM. A literal U+FEFF in

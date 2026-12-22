@@ -802,9 +802,11 @@ export class TranslationsService {
             ? 'ARB @@locale must be a locale code such as en or pt_BR.'
             : 'ARB @@locale does not match the import locale. Select the matching locale or use the correct file.' });
       }
-      if (duplicateTopLevelNames) throw new BadRequestException('ARB contains duplicate top-level names. Keep one field per name.');
+      if (duplicateTopLevelNames) throw new BadRequestException({ statusCode: 400, code: 'ARB_CATALOG_REJECTED',
+        message: 'ARB contains duplicate top-level names. Keep one field per name.' });
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} ARB ${rejected === 1 ? 'entry' : 'entries'} rejected: non-string or nested values, ICU select/selectordinal, out-of-subset ICU plural messages (mixed text, offset, exact-value selectors, nested braces, unsupported quoting) and malformed JSON are not supported`);
+        throw new BadRequestException({ statusCode: 400, code: 'ARB_CATALOG_REJECTED',
+          message: `${rejected} ARB ${rejected === 1 ? 'entry' : 'entries'} rejected: non-string or nested values, ICU select/selectordinal, out-of-subset ICU plural messages (mixed text, offset, exact-value selectors, nested braces, unsupported quoting) and malformed JSON are not supported` });
       }
       return {
         entries: Object.fromEntries(rows),

@@ -1152,7 +1152,7 @@ msgstr "Do not replace"` };
   const arbDuplicatePreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:arbDuplicateBody});
   const arbDuplicateWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:arbDuplicateBody});
   check('ARB duplicate decoded keys reject the upload and create no history',
-    [arbDuplicatePreview,arbDuplicateWrite].every(r=>r.status===400&&String(r.json?.message).includes('duplicate top-level names')) &&
+    [arbDuplicatePreview,arbDuplicateWrite].every(r=>r.status===400&&r.json?.code==='ARB_CATALOG_REJECTED'&&String(r.json?.message).includes('duplicate top-level names')) &&
     JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(arbDuplicateBefore) &&
     JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(arbDuplicateRuns));
   const arbQuote = await call(`${P}/import/he`, { token: at, method: 'POST', body: { arb: JSON.stringify({ 'arb.brace': "{n, plural, other {literal '{ brace}}" }) } });
