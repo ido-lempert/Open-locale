@@ -1306,6 +1306,9 @@ separators. The dedicated Arabic thousands mark is ignored in well-formed
 three-digit groups. Commas, spaces and other grouping formats are not interpreted.
 QA checks a percent sign after a number, including Arabic and fullwidth forms,
 without treating a sign across a line or placeholder boundary as a suffix.
+QA keeps a standalone scientific exponent attached to its number, so a
+change from `1e-3` to `1e3` is reported without interpreting version labels or
+identifiers as scientific notation.
 In French locales, QA reads decimal commas and nonbreaking-space thousands
 groups, without combining comma-separated lists with spaces.
 In Turkish locales, it also recognizes a leading `%` and a decimal comma inside

@@ -83,7 +83,11 @@ function decimalValueForComparison(digit: string): string {
 const LEADING_MINUS = String.raw`(?:(?<![\p{L}\p{M}\p{N}\u2212+-])[-\u2212])?`;
 // A percent sign allows horizontal spacing, not a line or markup boundary.
 const PERCENT_SPACE = String.raw`[ \t\u00a0\u202f]*`;
-const SUFFIX_NUMBER = String.raw`${LEADING_MINUS}\d+(?:\.\d+)?(?:${PERCENT_SPACE}%)?`;
+const DECIMAL_NUMBER = String.raw`\d+(?:\.\d+)?`;
+// Treat an exponent as part of a standalone number, not part of a word,
+// version component, or identifier such as SKU-1e3.
+const SCIENTIFIC_NUMBER = String.raw`(?<![\p{L}\p{M}\p{N}_+\u2212-])(?<!\d[.,])[-+\u2212]?${DECIMAL_NUMBER}[eE][-+\u2212]?\d+(?![\p{L}\p{M}\p{N}_]|[.,]\d)`;
+const SUFFIX_NUMBER = String.raw`(?:${SCIENTIFIC_NUMBER}|${LEADING_MINUS}${DECIMAL_NUMBER})(?:${PERCENT_SPACE}%)?`;
 const STANDARD_NUMBER = new RegExp(SUFFIX_NUMBER, 'gu');
 // Only a Turkish prefix percentage interprets a comma as a decimal mark.
 const TURKISH_NUMBER = new RegExp(String.raw`${LEADING_MINUS}%${PERCENT_SPACE}\d+(?:[.,]\d+)?|${SUFFIX_NUMBER}`, 'gu');
@@ -125,7 +129,8 @@ export function numberTokens(text: string, locale = ''): string[] {
     : literal;
   const tokens = localized.match(/^tr(?:-|$)/i.test(locale) ? TURKISH_NUMBER : STANDARD_NUMBER) ?? [];
   return tokens.map(token => {
-    const normalized = token.replace(/^\u2212/, '-');
+    const normalized = token.replace(/^[+\u2212]/, sign => sign === '+' ? '' : '-')
+      .replace(/[eE]([+\u2212]?)/, (_exponent, sign) => sign === '\u2212' ? 'e-' : 'e');
     return /^-?%/.test(normalized)
       ? normalized.replace(/^(-?)%[ \t\u00a0\u202f]*/, '$1').replace(',', '.') + '%'
       : normalized.replace(/[ \t\u00a0\u202f]+%$/, '%');

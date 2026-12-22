@@ -279,6 +279,16 @@ try {
     rows[0].textContent.includes('Number mismatch')&&rows[0].textContent.includes('en has [-1234.5%], fr has [-1234.6%]'));
   check('QA accepts localized French grouping and decimal punctuation but flags the changed percent',frenchFinding);
   if(frenchFinding)await page.screenshot({path:'/downloads/qa-french-number-finding.png'});
+  const scientificProject=await call('/projects',{name:'QA scientific numbers',slug:'qa-scientific-numbers',locales:['en','fr']},token);
+  const scientificPath=`/projects/${scientificProject.id}`;
+  await call(`${scientificPath}/import/en`,{entries:{'exponent.changed':'Limit: 1e-3','exponent.same':'Limit: 1.2E+5'}},token);
+  await call(`${scientificPath}/import/fr`,{entries:{'exponent.changed':'Limite : 1e3','exponent.same':'Limite : 1,2e5'}},token);
+  await route(scientificProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]')&&document.querySelector('.qa-table tbody'));
+  const scientificFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1&&rows[0].textContent.includes('exponent.changed')&&
+    rows[0].textContent.includes('Number mismatch')&&rows[0].textContent.includes('en has [1e-3], fr has [1e3]'));
+  check('QA flags the dropped sign in a scientific exponent and accepts equivalent localized notation',scientificFinding);
+  if(scientificFinding)await page.screenshot({path:'/downloads/qa-scientific-exponent-finding.png'});
   const categoryFindings=actualQa.issues.filter(i=>i.keyId===plural.id&&i.type==='placeholder_mismatch');
   check('QA API identifies each plural category as structured data',categoryFindings.map(i=>i.pluralCategory).sort().join(',')==='one,other');
   await call(`${P}/keys/${plural.id}/translations`,{locale:'he',value:'items',pluralForms:{one:'item',other:'items'}},token,'PUT');

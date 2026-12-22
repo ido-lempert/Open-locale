@@ -53,6 +53,14 @@ describe('QA number tokens', () => {
     expect(numberTokens('10, 25 / 1 234 / 12\u202f34\u202f567 / 1,2\u00a0345 / 1,2,3','fr'))
       .toEqual(['1','1','1','10','12','2','2','234','25','3','34','345','567']);
   });
+  it('keeps scientific exponents attached, without folding identifiers into numbers', () => {
+    expect(numberTokens('-1.2E+5 / 4e−6 / ١e-٣ / 5e3%')).toEqual(['-1.2e5','1e-3','4e-6','5e3%']);
+    expect(numberTokens('1e-3')).not.toEqual(numberTokens('1e3'));
+    expect(numberTokens('SKU-1e3 / v1.2e3 / 12e3name / %1$02d / {id1e3}')).toEqual(['1','1.2','12','3','3','3']);
+    expect(numberTokens('1e3.4 / 1e3.')).toEqual(['1','1e3','3.4']);
+    expect(numberTokens('1,2e−3', 'fr')).toEqual(['1.2e-3']);
+    expect(numberTokens('1e<br>-3')).toEqual(['-3','1']);
+  });
   it('does not count attached hyphens as a sign in compact dates, ranges or identifiers', () => {
     expect(numberTokens('2026-04-01 10−12 SKU-18 Á-20')).toEqual(['01','04','10','12','18','20','2026']);
   });
