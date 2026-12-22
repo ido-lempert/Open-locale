@@ -407,7 +407,10 @@ rejected before any write. The CLI rejects files over the API’s 40 MiB request
 limit before upload. The server still validates archive contents and applies
 its separate 32 MiB archive budget. A bundle import runs per locale independently:
 entries with no matching locale are skipped, failed locales are reported, and
-nothing is rolled back across locales. Exit codes: 0 on success (skipped bundle
+nothing is rolled back across locales. The CLI reports per-locale results only
+when the API receipt confirms the requested ZIP format and branch (`main` by
+default). If it cannot confirm the receipt, the CLI exits 1 and does not retry.
+Check recent import history before uploading again. Exit codes: 0 on success (skipped bundle
 entries keep exit 0 and are listed on stderr), 1 on any failed key or locale.
 For CI, add `--fail-on-skipped` to also exit 1 if any bundle entry is skipped,
 for example because the entry uses the wrong extension or its locale is missing
@@ -440,7 +443,7 @@ locale and branch (`main` if omitted). Use an API version that includes `branch`
 on single-file receipts. If a preview cannot be confirmed, check current saved
 translations. If a write cannot be confirmed, use `open-locale imports` to check
 recent runs before trying again. The CLI exits nonzero and does not retry in
-either case. ZIP bundle reporting is unchanged.
+either case.
 For single-locale JSON pulls, the CLI rejects invalid UTF-8, malformed JSON or
 non-object responses before writing a file or stdout. With `--flat`, it also
 requires string values. Valid response bytes are forwarded unchanged.

@@ -200,7 +200,7 @@ test('routes .stringsdict files and bundle formats without changing payloads', a
   const { run, read, write, requests } = await fixture(t, ({ method, path }) => {
     if (method === 'GET') return { status: 200, body: path.includes('/export-bundle/') ? emptyZip : plist };
     return path.includes('/import-bundle/')
-      ? json({ imported: [], skipped: [], failedLocales: [] }, 201)
+      ? json({ format: 'stringsdict', branch: 'main', imported: [], skipped: [], failedLocales: [] }, 201)
       : json({ locale: 'he', branch: 'release', status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : { importId: 'run-fixture' }), translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }, 201);
   });
   await write('he.STRINGSdict', plist);
@@ -223,7 +223,7 @@ test('routes .stringsdict files and bundle formats without changing payloads', a
 
 test('bundle --fail-on-skipped opts into exit 1 without losing the import receipt', async (t) => {
   const { run, write, requests } = await fixture(t, () => json({
-    imported: [{ locale: 'en', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }],
+    format: 'json', branch: 'main', imported: [{ locale: 'en', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }],
     skipped: [{ name: 'fr.json', reason: 'no project locale matches the entry name' }],
     failedLocales: [],
   }, 201));
@@ -245,7 +245,7 @@ test('bundle --fail-on-skipped opts into exit 1 without losing the import receip
 
 test('bundle --fail-on-skipped still exits 0 if nothing was skipped or failed', async (t) => {
   const { run, write } = await fixture(t, () => json({
-    imported: [{ locale: 'en', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }],
+    format: 'json', branch: 'main', imported: [{ locale: 'en', translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 }],
     skipped: [], failedLocales: [],
   }, 201));
   await write('bundle.zip', 'zip fixture');
@@ -257,7 +257,7 @@ test('bundle --fail-on-skipped still exits 0 if nothing was skipped or failed', 
 test('XLIFF receipts distinguish source-only and do-not-translate units in a preview, import and per ZIP locale', async (t) => {
   const counts = { translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0 };
   const { run, write } = await fixture(t, ({ path }) => json(path.includes('/import-bundle/') ? {
-    imported: [{ ...counts, locale: 'en', untranslatedSkipped: 1 }, { ...counts, locale: 'he', untranslatedSkipped: 2, nonTranslatableSkipped: 1 }],
+    format: 'xliff', branch: 'main', imported: [{ ...counts, locale: 'en', untranslatedSkipped: 1 }, { ...counts, locale: 'he', untranslatedSkipped: 2, nonTranslatableSkipped: 1 }],
     skipped: [], failedLocales: [],
   } : {
     ...counts, locale: 'en', branch: 'main', status: 'COMPLETED', untranslatedSkipped: 1, nonTranslatableSkipped: 2,
@@ -281,7 +281,7 @@ test('Android receipts report protected resource skips for single and bundle imp
   let protectedCount=2;
   const counts={translationsUpserted:1,keysCreated:1,unchangedSkipped:0,failed:0};
   const {run,write}=await fixture(t,({path})=>json(path.includes('/import-bundle/') ? {
-    imported:[{...counts,locale:'he',nonTranslatableSkipped:protectedCount}],skipped:[],failedLocales:[],
+    format: 'android', branch: 'main', imported:[{...counts,locale:'he',nonTranslatableSkipped:protectedCount}],skipped:[],failedLocales:[],
   } : {...counts,locale: 'he', branch: 'main', status:'COMPLETED',nonTranslatableSkipped:protectedCount,
     ...(path.includes('dryRun=true')?{dryRun:true}:{importId:'android-run'})},201));
   await write('strings.xml','<resources/>'); await write('bundled.zip','fixture');
@@ -301,7 +301,7 @@ test('invalid XLIFF skip counters do not produce a confirmed receipt', async (t)
   const { run, write } = await fixture(t, ({ path }) => {
     const counts = { translationsUpserted: 1, keysCreated: 1, unchangedSkipped: 0, failed: 0, [invalidField]: invalidValue };
     return json(path.includes('/import-bundle/') ? {
-      imported: [{ ...counts, locale: 'en' }], skipped: [], failedLocales: [],
+      format: 'xliff', branch: 'main', imported: [{ ...counts, locale: 'en' }], skipped: [], failedLocales: [],
     } : {
       ...counts, locale: 'en', branch: 'main', status: 'COMPLETED',
       ...(path.includes('dryRun=true') ? { dryRun: true } : { importId: 'run-xliff' }),
@@ -857,7 +857,7 @@ test('unreadable JSON receipts do not imply imports failed or get replayed', asy
 
 test('incomplete import receipts cannot report success', async (t) => {
   const { run, write, requests } = await fixture(t, ({ path }) =>
-    json(path.includes('/import-bundle/') ? { imported: [] } : { locale: 'en', branch: 'main', status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : {}) }, 201));
+    json(path.includes('/import-bundle/') ? { format: 'json', branch: 'main', imported: [] } : { locale: 'en', branch: 'main', status: 'COMPLETED', ...(path.includes('dryRun=true') ? { dryRun: true } : {}) }, 201));
   await write('en.json', '{}');
   await write('bundle.zip', 'zip fixture');
   for (const args of [['en.json', '--locale', 'en'], ['bundle.zip']]) {
@@ -889,7 +889,7 @@ test('keys and imports reject incomplete lists before printing any rows', async 
 });
 
 test('push rejects a ZIP larger than the API request limit without uploading it', async (t) => {
-  const { run, write, requests } = await fixture(t, () => json({ imported: [], skipped: [], failedLocales: [] }, 201));
+  const { run, write, requests } = await fixture(t, () => json({ format: 'json', branch: 'main', imported: [], skipped: [], failedLocales: [] }, 201));
   await write('large.zip', Buffer.alloc(40 * 1024 * 1024 + 1));
   assertFailure(await run(['push', 'large.zip']), /^error: bundle exceeds the 40 MiB upload limit/);
   assert.deepEqual(requests, []);
@@ -1138,5 +1138,32 @@ test('single-file push confirms the exact locale and branch without replaying pr
       assert.equal(result.code, 0);
       assert.match(result.stdout, preview ? /preview only - nothing written/ : /run private-run-canary/);
     }
+  }
+});
+
+test('bundle push confirms the archive format and branch before reporting any locale results', async t => {
+  let receipt;
+  const { run, requests, write } = await fixture(t, () => json(receipt, 201));
+  await write('bundle.zip', 'archive fixture');
+  for (const [format, branch] of [['json', undefined], ['csv', 'release']]) {
+    const args = ['push', 'bundle.zip', ...(format === 'json' ? [] : ['--format', format]), ...(branch ? ['--branch', branch] : [])];
+    const confirmed = { format, branch: branch ?? 'main', imported: [{ locale: 'he', translationsUpserted: 1,
+      keysCreated: 1, unchangedSkipped: 0, failed: 0 }], skipped: [], failedLocales: [] };
+    for (const change of [{ format: undefined }, { format: 'wrong-format-canary' }, { branch: undefined }, { branch: 'wrong-branch-canary' }]) {
+      receipt = { ...confirmed, ...change, skipped: [{ name: 'skipped-canary.csv', reason: 'reason-canary' }],
+        failedLocales: [{ locale: 'failed-canary', status: 403, error: 'error-canary' }] };
+      const before = requests.length;
+      const result = await run(args);
+      assertFailure(result, /incomplete import receipt; check whether the import applied before retrying/);
+      assert.doesNotMatch(result.stderr, /canary|upserted|successful imports were not rolled back/);
+      assert.deepEqual(requests.slice(before).map(({ method, path, contentType, body }) => ({ method, path, contentType, body })), [{
+        method: 'POST', path: `/api/projects/env-project/import-bundle/${format}${branch ? `?branch=${branch}` : ''}`,
+        contentType: 'application/zip', body: 'archive fixture',
+      }]);
+    }
+    receipt = confirmed;
+    const result = await run(args);
+    assert.equal(result.code, 0);
+    assert.match(result.stdout, /^he: 1 upserted/);
   }
 });

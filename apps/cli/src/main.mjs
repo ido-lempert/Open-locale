@@ -190,6 +190,7 @@ async function push() {
   if (!fileInfo.isFile()) fail('push needs a regular file, not a directory or device');
   const { project } = config();
   const bq = branchQuery();
+  const expectedBranch = opt('branch', 'main');
   const pushFlags = args.slice(2);
   const failOnSkipped = pushFlags.includes('--fail-on-skipped');
   // A .zip file is a bundle import: one entry per locale, no --locale.
@@ -202,7 +203,8 @@ async function push() {
     if (fileInfo.size > 40 * 1024 * 1024) fail('bundle exceeds the 40 MiB upload limit; choose a smaller ZIP');
     console.error('note: bundle import accepts store-only zips from `pull --all` (compressed zips are rejected); each locale imports independently - skipped entries and failed locales are reported, not rolled back.');
     const result = await api(`/projects/${project}/import-bundle/${format}${bq}`, { method: 'POST', body: readTranslationFile(file), zip: true });
-    if (!Array.isArray(result.imported) || !result.imported.every(r => hasCounts(r, format) && typeof r.locale === 'string') ||
+    if (result.format !== format || result.branch !== expectedBranch ||
+        !Array.isArray(result.imported) || !result.imported.every(r => hasCounts(r, format) && typeof r.locale === 'string') ||
         !Array.isArray(result.skipped) || !result.skipped.every(r => typeof r?.name === 'string' && typeof r.reason === 'string') ||
         !Array.isArray(result.failedLocales) || !result.failedLocales.every(r => typeof r?.locale === 'string' && Number.isInteger(r.status))) {
       incompleteReceipt();
@@ -258,7 +260,6 @@ async function push() {
     body = { [ext]: text };
   }
   const dryRun = pushFlags.includes('--dry-run');
-  const expectedBranch = opt('branch', 'main');
   const result = await api(`/projects/${project}/import/${pathSegment(locale, 'locale')}${queryString(dryRun ? { dryRun: 'true' } : {})}`, { method: 'POST', body, dryRun });
   // A normal import receipt can look like a preview except for these fields.
   // Never tell the caller nothing was written based solely on the request flag.

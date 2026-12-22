@@ -293,6 +293,16 @@ try {
   const mainHe = (await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt })).json;
   check('cli bundle push --branch lands on the branch, main untouched', pushZipBr.status === 0 && brHe['app.title'] === 'רסקס' && mainHe['app.title'] === 'ראשי', JSON.stringify({ br: brHe['app.title'], main: mainHe['app.title'] }));
 
+  const csvBranch = 'cli-csv-bundle';
+  const csvBranchReady = await call(`/projects/${proj.json.id}/branches`, { jwt, method: 'POST', body: { name: csvBranch } });
+  const csvBundleWrite = cli(['push', 'raw-csv.zip', '--format', 'csv', '--branch', csvBranch], workDir);
+  const csvOnBranch = await call(`/projects/${proj.json.id}/export/he?flat=true&branch=${csvBranch}`, { jwt });
+  const mainAfterCsv = await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt });
+  check('CLI confirms a CSV ZIP receipt on a named branch and leaves main unchanged',
+    csvBranchReady.status === 201 && csvBundleWrite.status === 0 && /^he: .*upserted/m.test(csvBundleWrite.out) &&
+    csvOnBranch.status === 200 && csvOnBranch.json?.['cli.csv.raw'] === '+Sample label' &&
+    mainAfterCsv.status === 200 && JSON.stringify(mainAfterCsv.json) === JSON.stringify(mainHe));
+
   // Dry-run through the CLI: previews counts, writes nothing, bundle rejected.
   writeFileSync(join(workDir, 'dr.json'), JSON.stringify({ 'app.title': 'טיוטה', 'app.new': 'חדש' }));
   const preDr = (await call(`/projects/${proj.json.id}/export/he?flat=true`, { jwt })).json;

@@ -127,7 +127,7 @@ test('push warnings and bundle failure lines are redacted', async (t) => {
   const { run, write } = await fixture(t, (req) => {
     if (req.url.includes('/import-bundle/')) {
       return json({
-        imported: [],
+        format: 'json', branch: 'main', imported: [],
         skipped: [{ name: `stolen-${envCanary}.json`, reason: 'no matching locale' }],
         failedLocales: [{ locale: 'he', status: 500, error: `token: ${envCanary}` }],
       });
