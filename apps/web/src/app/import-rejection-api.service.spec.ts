@@ -1,4 +1,4 @@
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from './api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -334,5 +334,24 @@ describe('XML import character rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(XmlImportCharacterRejection);
     else await expect(result).rejects.not.toBeInstanceOf(XmlImportCharacterRejection);
+  });
+});
+
+describe('JSON key collision identity', () => {
+  const code = 'JSON_IMPORT_KEY_COLLISION';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {entries:{alpha:'fixture'}}, {code}, true],
+    [400, {yaml:'fixture'}, {code}, false],
+    [400, {entries:null}, {code}, false],
+    [400, {entries:['fixture']}, {code}, false],
+    [400, {entries:{alpha:'fixture'}}, {message:code}, false],
+    [500, {entries:{alpha:'fixture'}}, {code}, false],
+  ])('requires matching status, JSON object payload and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(JsonImportKeyCollision);
+    else await expect(result).rejects.not.toBeInstanceOf(JsonImportKeyCollision);
   });
 });

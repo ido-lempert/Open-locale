@@ -4302,7 +4302,10 @@ SDK598/formats430/permissions50/tokens48/API34/318 pass.
 Dotted/nested leaf names that resolve to the same key reject400 before writes
 in preview and actual imports, regardless of order or equal values. Distinct
 dotted siblings retained. SDK630/formats430/permissions50/tokens48/API34/320 pass.
-[Review0953](docs/reviews/0953-json-flatten-collisions.md). No UI change.
+[Review0953](docs/reviews/0953-json-flatten-collisions.md). For a confirmed
+collision, the editor explains how to keep either the dotted or nested form
+and lets you preview a corrected file without reloading.
+[Review1320](docs/reviews/1320-json-key-collision-guidance.md).
 
 
 ### Lossless JSON prefix-collision exports

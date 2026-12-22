@@ -1104,6 +1104,35 @@ msgstr ""
   }
   check('corrected XML text can be previewed without a reload',xmlCharsRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeXmlChars);
+  await page.select('[name=ioFormat]','json');
+  const beforeJsonCollision=await yamlState();
+  for(const [picker,payload,width,size] of [
+    ['previewFile',{'private.label':'Private fixture',private:{label:'Other'},alpha:'Should not change'},1280,'desktop'],
+    ['importFile',{private:{label:'Private fixture'},'private.label':'Other',alpha:'Should not change'},390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickTextCatalog('json',picker,JSON.stringify(payload));
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      const copy=e.textContent;
+      return copy.includes('No changes were made')&&copy.includes('dotted')&&copy.includes('nested')&&
+        !copy.includes('Private fixture')&&!copy.includes('private.label')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`JSON ${picker} explains a confirmed dotted-key collision (${size})`,response.status()===400&&
+      (await response.json()).code==='JSON_IMPORT_KEY_COLLISION'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeJsonCollision);
+    if(fixed)await page.screenshot({path:`/downloads/editor-json-key-collision-${size}.png`});
+  }
+  const jsonCollisionRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(jsonCollisionRetry){
+    await pickTextCatalog('json','previewFile',JSON.stringify({private:{label:'Corrected JSON'},'private.sibling':'Distinct dotted key'}));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('distinct nested and dotted JSON keys can be previewed without a reload',jsonCollisionRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('would create 2 keys, update 2 translations')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeJsonCollision);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

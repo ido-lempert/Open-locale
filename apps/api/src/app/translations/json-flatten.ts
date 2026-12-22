@@ -46,7 +46,8 @@ export function flattenJson(input: Record<string, unknown>, prefix = '', rejecte
       } else {
         // Dotted and nested spellings may resolve to the same leaf. Never
         // silently choose a winner based on JSON property enumeration order.
-        if (names.has(name)) throw new BadRequestException('Import key collision after flattening');
+        if (names.has(name)) throw new BadRequestException({ statusCode: 400, code: 'JSON_IMPORT_KEY_COLLISION',
+          message: 'Import key collision after flattening' });
         names.add(name);
         if (typeof value === 'string') out[name] = value;
         else rejected.push(name);

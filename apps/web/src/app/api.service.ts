@@ -282,6 +282,14 @@ export class XmlImportCharacterRejection extends Error {
   constructor() { super('The server rejected characters forbidden by XML 1.0 before writing'); }
 }
 
+export class JsonImportKeyCollision extends Error {
+  constructor() { super('The server rejected colliding JSON keys before writing'); }
+}
+
+function isImportEntries(value: unknown): boolean {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 const xmlImportFields = ['xml', 'stringsdict', 'xliff', 'resx'];
 const textImportFields = ['csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'properties', 'arb', 'yaml', 'resx'];
 
@@ -663,11 +671,9 @@ export class ApiService {
         if (body.code === 'GETTEXT_CATALOG_REJECTED' && (typeof payload['po'] === 'string' || typeof payload['pot'] === 'string')) return new GettextCatalogRejection();
         if (body.code === 'PO_PLURAL_REJECTED' && typeof payload['po'] === 'string') return new PoPluralRejection();
         if (body.code === 'XML_IMPORT_CHARACTERS_REJECTED' && xmlImportFields.some(field => typeof payload[field] === 'string')) return new XmlImportCharacterRejection();
-        if (body.code === 'IMPORT_TEXT_REJECTED') {
-          const entries = payload['entries'];
-          if ((typeof entries === 'object' && entries !== null && !Array.isArray(entries)) ||
-            textImportFields.some(field => typeof payload[field] === 'string')) return new ImportTextRejection();
-        }
+        if (body.code === 'JSON_IMPORT_KEY_COLLISION' && isImportEntries(payload['entries'])) return new JsonImportKeyCollision();
+        if (body.code === 'IMPORT_TEXT_REJECTED' && (isImportEntries(payload['entries']) ||
+          textImportFields.some(field => typeof payload[field] === 'string'))) return new ImportTextRejection();
         return undefined;
       });
   }

@@ -510,6 +510,20 @@ try {
   check('iOS Unicode escapes in key and value decode after a read-only preview', iosUnicodePreview.status === 201 &&
     iosUnicodePreview.json?.keysCreated === 1 && iosBeforeUnicode['ios.unicode'] === undefined && iosUnicodeWrite.status === 201 &&
     iosAfterUnicode['ios.unicode'] === 'Español 😀');
+  const jsonCollisionState=async()=>JSON.stringify(await Promise.all([
+    call(`${P}/export/he?flat=true`,{token:at}), call(`${P}/imports`,{token:at}), call(`${P}/snapshots`,{token:at}),
+  ]).then(rows=>rows.map(row=>row.json)));
+  const jsonBeforeCollision=await jsonCollisionState();
+  for(const [order,entries] of [
+    ['dotted first',{'json.same':'one',json:{same:'two'},'json.unwritten':'three'}],
+    ['nested first',{json:{same:'two'},'json.same':'one','json.unwritten':'three'}],
+  ]){
+    const preview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{entries}});
+    const write=await call(`${P}/import/he`,{token:at,method:'POST',body:{entries}});
+    check(`JSON flattened collision (${order}) rejects preview and import without changing state`,
+      [preview,write].every(r=>r.status===400&&r.json?.code==='JSON_IMPORT_KEY_COLLISION')&&await jsonCollisionState()===jsonBeforeCollision);
+  }
+
   const iosUnicodeCollision = await call(`${P}/import/he`, {token:at,method:'POST',body:{strings:String.raw`"ios.unicode" = "one";
 "ios\U002Eunicode" = "two";`}});
   check('iOS literal and escaped duplicate keys reject without writes', iosUnicodeCollision.status === 400 &&
