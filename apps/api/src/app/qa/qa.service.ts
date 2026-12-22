@@ -115,7 +115,15 @@ export function numberTokens(text: string, locale = ''): string[] {
     .replace(/[0-9\u066c]+(?:\.[0-9\u066c]+)*/g, candidate =>
       /^[0-9]{1,3}(?:\u066c[0-9]{3})+(?:\.[0-9]+)?$/.test(candidate)
         ? candidate.replace(/\u066c/g, '') : candidate);
-  const tokens = literal.match(/^tr(?:-|$)/i.test(locale) ? TURKISH_NUMBER : STANDARD_NUMBER) ?? [];
+  // French uses a decimal comma and nonbreaking spaces for grouping.
+  // Normalize only a whole, well-formed candidate; keep spaced lists and
+  // malformed groups as separate numbers for the existing tokenizer.
+  const localized = /^fr(?:-|$)/i.test(locale)
+    ? literal.replace(/\d+(?:[.,\u00a0\u202f]+\d+)*/g, candidate =>
+        /^(?:\d{1,3}(?:[\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?$/.test(candidate)
+          ? candidate.replace(/[\u00a0\u202f]/g, '').replace(',', '.') : candidate)
+    : literal;
+  const tokens = localized.match(/^tr(?:-|$)/i.test(locale) ? TURKISH_NUMBER : STANDARD_NUMBER) ?? [];
   return tokens.map(token => {
     const normalized = token.replace(/^\u2212/, '-');
     return /^-?%/.test(normalized)

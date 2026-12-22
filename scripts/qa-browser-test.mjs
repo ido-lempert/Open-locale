@@ -267,6 +267,18 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-turkish-percent-finding.png'});
   }
+  const frenchProject=await call('/projects',{name:'QA French numbers',slug:'qa-french-numbers',locales:['en','fr']},token);
+  const frenchPath=`/projects/${frenchProject.id}`;
+  await call(`${frenchPath}/import/en`,{entries:{'fr.number.changed':'Adjustment: -1234.5%','fr.number.same':'Adjustment: -1234.5%',
+    'fr.number.list':'Items: 10, 25'}},token);
+  await call(`${frenchPath}/import/fr`,{entries:{'fr.number.changed':'Ajustement : −1\u202f234,6\u00a0%',
+    'fr.number.same':'Ajustement : −1\u202f234,5\u00a0%','fr.number.list':'Articles : 10, 25'}},token);
+  await route(frenchProject.id);
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]')&&document.querySelector('.qa-table tbody'));
+  const frenchFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1&&rows[0].textContent.includes('fr.number.changed')&&
+    rows[0].textContent.includes('Number mismatch')&&rows[0].textContent.includes('en has [-1234.5%], fr has [-1234.6%]'));
+  check('QA accepts localized French grouping and decimal punctuation but flags the changed percent',frenchFinding);
+  if(frenchFinding)await page.screenshot({path:'/downloads/qa-french-number-finding.png'});
   const categoryFindings=actualQa.issues.filter(i=>i.keyId===plural.id&&i.type==='placeholder_mismatch');
   check('QA API identifies each plural category as structured data',categoryFindings.map(i=>i.pluralCategory).sort().join(',')==='one,other');
   await call(`${P}/keys/${plural.id}/translations`,{locale:'he',value:'items',pluralForms:{one:'item',other:'items'}},token,'PUT');

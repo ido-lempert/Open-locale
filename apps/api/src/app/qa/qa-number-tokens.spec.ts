@@ -46,6 +46,13 @@ describe('QA number tokens', () => {
     expect(numberTokens(value,'en')).toEqual(['12','24','4','5','8']);
     expect(numberTokens('10,25 / 5% / %\u00a06,25','tr')).toEqual(['10','25','5%','6.25%']);
   });
+  it('normalizes French comma decimals and nonbreaking thousands groups, including percentages', () => {
+    expect(numberTokens('−1\u202f234,5\u00a0% / 2&nbsp;345,75', 'fr-FR')).toEqual(['-1234.5%','2345.75']);
+    expect(numberTokens('1\u00a0234\u00a0567,8 / 2<strong>,</strong>5', 'fr-CA')).toEqual(['1234567.8','2.5']);
+    expect(numberTokens('1\u202f234,5','en')).toEqual(['1','234','5']);
+    expect(numberTokens('10, 25 / 1 234 / 12\u202f34\u202f567 / 1,2\u00a0345 / 1,2,3','fr'))
+      .toEqual(['1','1','1','10','12','2','2','234','25','3','34','345','567']);
+  });
   it('does not count attached hyphens as a sign in compact dates, ranges or identifiers', () => {
     expect(numberTokens('2026-04-01 10−12 SKU-18 Á-20')).toEqual(['01','04','10','12','18','20','2026']);
   });
