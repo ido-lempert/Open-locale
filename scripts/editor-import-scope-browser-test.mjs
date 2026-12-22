@@ -750,6 +750,36 @@ try {
   }
   check('corrected stringsdict catalog can be previewed without a reload',sdCatalogRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('create 1 key')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeSdCatalog);
+  await page.select('[name=ioFormat]','android');
+  const beforeReference=await yamlState();
+  const plainAndroid=(text)=>`<resources><string name="alpha">${text}</string></resources>`;
+  for(const [picker,text,width,size] of [
+    ['previewFile',plainAndroid('@string/private_reference'),1280,'desktop'],
+    ['importFile','<resources><plurals name="test_reference"><item quantity="other">?attr/private_reference</item></plurals></resources>',390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickEncodedXml(picker,true,'strings.xml',text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('resource and theme references')&&
+        e.textContent.includes('literal @ or ?')&&e.textContent.includes('backslash')&&!e.textContent.includes('private_reference')&&
+        box.left>=0&&box.right<=innerWidth;
+    });
+    check(`Android ${picker} explains a confirmed reference rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='ANDROID_XML_REFERENCE_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeReference);
+    if(fixed)await page.screenshot({path:`/downloads/editor-android-reference-rejection-${size}.png`});
+  }
+  const androidRefRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(androidRefRetry){
+    await pickEncodedXml('previewFile',true,'strings.xml',plainAndroid(String.raw`\@string/literal`));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected Android literal reference can be previewed without reloading',androidRefRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeReference);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

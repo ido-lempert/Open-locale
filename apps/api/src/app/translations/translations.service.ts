@@ -828,7 +828,8 @@ export class TranslationsService {
       this.assertXmlImportCharacters(dto.xml);
       const { rows, plurals, rejected, rejectedReferences, nonTranslatableKeys = [] } = parseAndroidXml(dto.xml);
       if (rejectedReferences) {
-        throw new BadRequestException('Android XML contains a resource or theme reference in translatable text. Replace references with saved text or escape a literal marker.');
+        throw new BadRequestException({ statusCode: 400, code: 'ANDROID_XML_REFERENCE_REJECTED',
+          message: 'Android XML contains a resource or theme reference in translatable text. Replace references with saved text or escape a literal marker.' });
       }
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} unsupported or unparsable element(s) in Android XML: a missing <resources> root, string-array, DOCTYPE/entity declarations, nested markup, and plurals items with a non-CLDR quantity, duplicate quantities or inner markup are not supported`);

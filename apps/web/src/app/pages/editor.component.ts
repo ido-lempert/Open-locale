@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { ApiService, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlReferenceRejection, ApiService, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1821,6 +1821,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && fmt === 'stringsdict' && error instanceof IosStringsdictCatalogRejection) {
           this.notice.set('');
           this.error.set('iOS .stringsdict file rejected. No changes were made. Use an XML plist with unique keys and one plural rule per entry. Wrapped rules must use a single integer variable.');
+          return;
+        }
+        if (submitted && fmt === 'android' && error instanceof AndroidXmlReferenceRejection) {
+          this.notice.set('');
+          this.error.set('Android XML rejected. No changes were made. Replace resource and theme references with their text. For a literal @ or ? at the start, put a backslash before it.');
           return;
         }
         if (!dryRun && submitted) this.prepareSaveReload();

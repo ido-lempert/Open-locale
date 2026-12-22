@@ -334,7 +334,7 @@ try {
   const aliasRefWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:aliasRef});
   const afterAliasRef = (await call(`${P}/export/he?flat=true`,{token:at})).json;
   check('Android active resource references reject the upload instead of changing them to literal text',
-    [aliasRefPreview,aliasRefWrite].every(r=>r.status===400&&String(r.json?.message).includes('reference')) &&
+    [aliasRefPreview,aliasRefWrite].every(r=>r.status===400&&r.json?.code==='ANDROID_XML_REFERENCE_REJECTED'&&String(r.json?.message).includes('reference')) &&
     JSON.stringify(afterAliasRef)===JSON.stringify(beforeAliasRef));
   const referenceStrings = {'android.alias-text':'@string/welcome', 'android.theme-text':'?attr/title', 'android.slash-text':String.raw`\@literal`};
   const referenceSeed = await call(`${P}/import/he`, {token:at, method:'POST', body:{entries:referenceStrings}});

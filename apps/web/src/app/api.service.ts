@@ -238,6 +238,10 @@ export class IosStringsdictCatalogRejection extends Error {
   constructor() { super('The server rejected the iOS .stringsdict catalog before writing'); }
 }
 
+export class AndroidXmlReferenceRejection extends Error {
+  constructor() { super('The server rejected an Android XML reference before writing'); }
+}
+
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
   constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
@@ -606,6 +610,7 @@ export class ApiService {
         if (body.code === 'XLIFF_TARGET_LOCALE_MISMATCH' && typeof payload['xliff'] === 'string') return new XliffTargetLocaleMismatch();
         if (body.code === 'XLIFF_CATALOG_REJECTED' && typeof payload['xliff'] === 'string') return new XliffCatalogRejection();
         if (body.code === 'IOS_STRINGSDICT_CATALOG_REJECTED' && typeof payload['stringsdict'] === 'string') return new IosStringsdictCatalogRejection();
+        if (body.code === 'ANDROID_XML_REFERENCE_REJECTED' && typeof payload['xml'] === 'string') return new AndroidXmlReferenceRejection();
         return undefined;
       });
   }

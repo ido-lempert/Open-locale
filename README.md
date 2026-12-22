@@ -4864,7 +4864,9 @@ or changing a translation. Previews, imports and ZIP receipts count them
 separately. The flag is not saved or re-exported, and unsupported markup or
 `formatted="false"` still rejects the file. Android resource aliases, theme
 references, `@null`, and `@empty` in translatable entries are not imported as
-plain text. Replace a reference with its text first. Quoted or backslash-escaped
+plain text. Replace a reference with its text first. A confirmed reference
+rejection leaves the editor open and explains the difference between an
+Android reference and an escaped literal marker. Quoted or backslash-escaped
 literal markers still import as text. Standard `tools:ignore` lint annotations
 on the resource document, strings, plurals, and plural items are accepted when
 the root binds their prefix to the Android tools namespace. A single
