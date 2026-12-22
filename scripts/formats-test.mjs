@@ -1051,7 +1051,7 @@ msgstr "Do not replace"` };
   const propDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const propDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { properties: 'prop.dup=1\nprop.dup=2\nprop.dupother=also not landing\n' } });
   const propDupAfter = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
-  check('PROPERTIES duplicate key 400s the whole request, all keys byte-identical', propDup.status === 400 && JSON.stringify(propDupBefore) === JSON.stringify(propDupAfter) && propDupAfter['prop.dup'] === undefined && propDupAfter['prop.dupother'] === undefined, String(propDup.status));
+  check('PROPERTIES duplicate key 400s the whole request, all keys byte-identical', propDup.status === 400 && propDup.json?.code === 'PROPERTIES_CATALOG_REJECTED' && JSON.stringify(propDupBefore) === JSON.stringify(propDupAfter) && propDupAfter['prop.dup'] === undefined && propDupAfter['prop.dupother'] === undefined, String(propDup.status));
 
   await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'prop-branch' } });
   const impPropBr = await call(`${P}/import/en?branch=prop-branch`, { token: at, method: 'POST', body: { properties: 'prop.branchonly=branch value\n' } });

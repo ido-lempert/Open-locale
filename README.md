@@ -4657,7 +4657,10 @@ Formats513/SDK885/permissions50/tokens48/API37/363 pass.
 SDK write/preview matrix covers decoded duplicate names across Unicode escapes,
 escaped separators/spaces and CR lines, with authorization/no-write checks.
 SDK910/formats513/permissions50/tokens48 pass.
-[Review1000](docs/reviews/1000-properties-duplicate-checkpoint.md). No UI change.
+[Review1000](docs/reviews/1000-properties-duplicate-checkpoint.md). The editor
+explains confirmed `.properties` rejections for empty or duplicate keys and
+malformed Unicode escapes, and lets you preview a corrected file without reloading.
+[Review1314](docs/reviews/1314-properties-catalog-guidance.md).
 
 
 ### RESX comment isolation

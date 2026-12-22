@@ -258,6 +258,10 @@ export class CsvCatalogRejection extends Error {
   constructor() { super('The server rejected the CSV catalog before writing'); }
 }
 
+export class PropertiesCatalogRejection extends Error {
+  constructor() { super('The server rejected the .properties catalog before writing'); }
+}
+
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
   constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
@@ -631,6 +635,7 @@ export class ApiService {
         if (body.code === 'ARB_LOCALE_REJECTED' && typeof payload['arb'] === 'string') return new ArbLocaleRejection();
         if (body.code === 'ARB_CATALOG_REJECTED' && typeof payload['arb'] === 'string') return new ArbCatalogRejection();
         if (body.code === 'CSV_CATALOG_REJECTED' && typeof payload['csv'] === 'string') return new CsvCatalogRejection();
+        if (body.code === 'PROPERTIES_CATALOG_REJECTED' && typeof payload['properties'] === 'string') return new PropertiesCatalogRejection();
         return undefined;
       });
   }

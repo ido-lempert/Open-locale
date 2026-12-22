@@ -1,4 +1,4 @@
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -218,5 +218,23 @@ describe('CSV catalog rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(CsvCatalogRejection);
     else await expect(result).rejects.not.toBeInstanceOf(CsvCatalogRejection);
+  });
+});
+
+describe('Properties catalog rejection identity', () => {
+  const code = 'PROPERTIES_CATALOG_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {properties:'fixture'}, {code}, true],
+    [400, {properties:'fixture'}, {message:code}, false],
+    [400, {yaml:'fixture'}, {code}, false],
+    [400, {properties:'fixture'}, {code:'ARB_CATALOG_REJECTED'}, false],
+    [500, {properties:'fixture'}, {code}, false],
+  ])('requires matching status, format and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(PropertiesCatalogRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(PropertiesCatalogRejection);
   });
 });

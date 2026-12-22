@@ -905,6 +905,40 @@ try {
   }
   check('corrected CSV catalog can be previewed without a reload',csvCatalogRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeCsvCatalog);
+  await page.select('[name=ioFormat]','properties');
+  const beforePropertiesCatalog=await yamlState();
+  const pickPropertiesCatalog=(picker,text)=>page.evaluate(({picker,text})=>{
+    const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
+    data.items.add(new File([text],'messages.properties',{type:'text/plain'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,text});
+  for(const [picker,text,width,size] of [
+    ['previewFile',String.raw`alpha=Private Properties text \u12Z4`,1280,'desktop'],
+    ['importFile',String.raw`alpha=Private Properties text
+\u0061lpha=Duplicate`,390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickPropertiesCatalog(picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('four hex digits')&&e.textContent.includes('unique keys')&&
+        !e.textContent.includes('Private Properties text')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`Properties ${picker} explains a confirmed catalog rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='PROPERTIES_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforePropertiesCatalog);
+    if(fixed)await page.screenshot({path:`/downloads/editor-properties-catalog-rejection-${size}.png`});
+  }
+  const propertiesCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(propertiesCatalogRetry){
+    await pickPropertiesCatalog('previewFile',String.raw`alpha=Corrected \u0061 value`);
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected Properties catalog can be previewed without a reload',propertiesCatalogRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforePropertiesCatalog);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

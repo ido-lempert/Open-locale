@@ -790,7 +790,8 @@ export class TranslationsService {
     if (dto.properties != null) {
       const { rows, rejected } = parseProperties(dto.properties);
       if (rejected > 0) {
-        throw new BadRequestException(`${rejected} .properties line(s) rejected: empty keys, duplicate keys and malformed escapes are not supported`);
+        throw new BadRequestException({ statusCode: 400, code: 'PROPERTIES_CATALOG_REJECTED',
+          message: `${rejected} .properties line(s) rejected: empty keys, duplicate keys and malformed escapes are not supported` });
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }

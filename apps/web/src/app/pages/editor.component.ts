@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1846,6 +1846,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && fmt === 'csv' && error instanceof CsvCatalogRejection) {
           this.notice.set('');
           this.error.set('CSV file rejected. No changes were made. Use two columns, key and value, with unique keys. Check that quotes are closed and double quotes inside a quoted field.');
+          return;
+        }
+        if (submitted && fmt === 'properties' && error instanceof PropertiesCatalogRejection) {
+          this.notice.set('');
+          this.error.set('.properties file rejected. No changes were made. Use nonempty, unique keys. In Unicode escapes, put exactly four hex digits after \\u.');
           return;
         }
         if (!dryRun && submitted) this.prepareSaveReload();
