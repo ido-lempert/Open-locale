@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { ApiService, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, PotTemplateRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, YamlCatalogRejection } from '../api.service';
+import { ApiService, ArbReservedKeyExportError, BranchInfo, ExportRepresentationError, ExportRequestError, IosStringsCatalogRejection, PotTemplateRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1806,6 +1806,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && fmt === 'resx' && error instanceof ResxCatalogRejection) {
           this.notice.set('');
           this.error.set('RESX file rejected. No changes were made. Use text resources only. Put each <data> with a unique name directly inside <root>, and its <value> directly inside <data>.');
+          return;
+        }
+        if (submitted && fmt === 'xliff' && error instanceof XliffTargetLocaleMismatch) {
+          this.notice.set('');
+          this.error.set('XLIFF target locale does not match. No changes were made. Check that all target-language and target xml:lang attributes match the selected import locale.');
           return;
         }
         if (!dryRun && submitted) this.prepareSaveReload();

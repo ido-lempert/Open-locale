@@ -2085,7 +2085,7 @@ msgstr "Do not replace"` };
   const wrongLangAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const wrongLangRunsAfter = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
   check('XLIFF declared target-language mismatch rejects preview and import without saved changes or history',
-    [wrongLangPreview, wrongLangImport].every(r => r.status === 400 && r.json?.message?.includes('target-language does not match')) &&
+    [wrongLangPreview, wrongLangImport].every(r => r.status === 400 && r.json?.code === 'XLIFF_TARGET_LOCALE_MISMATCH' && r.json?.message?.includes('target-language does not match')) &&
     JSON.stringify(wrongLangBefore) === JSON.stringify(wrongLangAfter) && JSON.stringify(wrongLangRuns) === JSON.stringify(wrongLangRunsAfter));
   const caseLanguage = { xliff: wrongLanguage.xliff.replace('target-language="he"', 'target-language="EN"').replace('Do not overwrite', 'ok') };
   const caseLangPreview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: caseLanguage });
@@ -2101,7 +2101,7 @@ msgstr "Do not replace"` };
   const targetLangAfter = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const targetLangRunsAfter = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
   check('XLIFF conflicting target xml:lang prevents a clear and any neighboring writes despite matching file locale',
-    [targetLangPreview, targetLangImport].every(r => r.status === 400 && r.json?.message?.includes('target xml:lang does not match')) &&
+    [targetLangPreview, targetLangImport].every(r => r.status === 400 && r.json?.code === 'XLIFF_TARGET_LOCALE_MISMATCH' && r.json?.message?.includes('target xml:lang does not match')) &&
     targetLangBefore.real === 'ok' && JSON.stringify(targetLangBefore) === JSON.stringify(targetLangAfter) &&
     JSON.stringify(targetLangRuns) === JSON.stringify(targetLangRunsAfter));
 

@@ -766,11 +766,11 @@ export class TranslationsService {
     if (dto.xliff != null) {
       this.assertXmlImportCharacters(dto.xliff);
       const { rows, rejected, skipped, nonTranslatableSkipped, targetLanguageMismatch } = parseXliff(dto.xliff, locale);
-      if (targetLanguageMismatch === 'file') {
-        throw new BadRequestException('XLIFF file target-language does not match the import locale');
-      }
-      if (targetLanguageMismatch === 'target') {
-        throw new BadRequestException('XLIFF target xml:lang does not match the import locale');
+      if (targetLanguageMismatch) {
+        throw new BadRequestException({ statusCode: 400, code: 'XLIFF_TARGET_LOCALE_MISMATCH',
+          message: targetLanguageMismatch === 'file'
+            ? 'XLIFF file target-language does not match the import locale'
+            : 'XLIFF target xml:lang does not match the import locale' });
       }
       if (rejected > 0) {
         throw new BadRequestException(`${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, all file sections in the same target locale, unique unit ids across the document and yes/no values for translate. Other declared versions or namespaces, unsupported group attributes or wrappers, inline markup and alt-trans/seg-source are not supported`);

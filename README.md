@@ -4818,6 +4818,9 @@ works; a declared 2.x file no longer looks like a successful empty import.
 An XLIFF 1.2 import can read multiple direct `<file>` sections when their
 locale declarations agree with the selected Open-locale locale. Unit IDs
 must be unique across those sections. Split files that target different locales.
+If a file or target declares a different locale from the import selection, the
+editor confirms the rejection and lets you correct the file or locale without
+reloading.
 
 RESX imports accept flat string resources directly under `<root>`. A
 `<data>` element inside another wrapper rejects the file instead of importing

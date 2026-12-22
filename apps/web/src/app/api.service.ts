@@ -226,6 +226,10 @@ export class ResxCatalogRejection extends Error {
   constructor() { super('The server rejected the RESX catalog before writing'); }
 }
 
+export class XliffTargetLocaleMismatch extends Error {
+  constructor() { super('The server rejected the XLIFF target locale before writing'); }
+}
+
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
   constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
@@ -591,6 +595,7 @@ export class ApiService {
         if (body.code === 'YAML_CATALOG_REJECTED' && typeof payload['yaml'] === 'string') return new YamlCatalogRejection();
         if (body.code === 'IOS_STRINGS_CATALOG_REJECTED' && typeof payload['strings'] === 'string') return new IosStringsCatalogRejection();
         if (body.code === 'RESX_CATALOG_REJECTED' && typeof payload['resx'] === 'string') return new ResxCatalogRejection();
+        if (body.code === 'XLIFF_TARGET_LOCALE_MISMATCH' && typeof payload['xliff'] === 'string') return new XliffTargetLocaleMismatch();
         return undefined;
       });
   }

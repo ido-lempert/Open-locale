@@ -652,6 +652,42 @@ try {
   }
   check('corrected RESX previews at the same scope without reloading',resxCanRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeRejectedResx);
+  await page.select('[name=ioFormat]','xliff');
+  const beforeMismatch=await yamlState();
+  const xliffText=(fileLocale,targetLocale)=>`<xliff version="1.2"><file target-language="${fileLocale}"><body>`+
+    `<trans-unit id="alpha"><source>Source</source><target xml:lang="${targetLocale}">Private fixture</target></trans-unit></body></file></xliff>`;
+  const pickLocaleXliff=(picker,text)=>page.evaluate(({picker,text})=>{
+    const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
+    data.items.add(new File([text],'Resources.xlf',{type:'application/xml'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,text});
+  for(const [picker,text,width,size] of [
+    ['previewFile',xliffText('he','he'),1280,'desktop'],
+    ['importFile',xliffText('en','he'),390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickLocaleXliff(picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('selected import locale')&&
+        e.textContent.includes('target-language')&&e.textContent.includes('xml:lang')&&
+        !e.textContent.includes('Private fixture')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`XLIFF ${picker} explains confirmed locale mismatch without reloading (${size})`,response.status()===400&&
+      (await response.json()).code==='XLIFF_TARGET_LOCALE_MISMATCH'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeMismatch);
+    if(fixed)await page.screenshot({path:`/downloads/editor-xliff-locale-mismatch-${size}.png`});
+  }
+  const xliffRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(xliffRetry){
+    await pickLocaleXliff('previewFile',xliffText('en','EN'));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected XLIFF locale can be previewed without a reload',xliffRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeMismatch);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {
