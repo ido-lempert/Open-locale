@@ -1762,6 +1762,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         this.error.set('Import preview did not confirm the selected locale. No preview counts are shown. Check the locale and preview again.');
         return;
       }
+      if (dryRun && res.branch !== scope.branch) {
+        this.notice.set('');
+        this.error.set('Import preview did not confirm the selected branch. No preview counts are shown. Check the branch and preview again.');
+        return;
+      }
       if (!dryRun && (res.dryRun === true || typeof res.importId !== 'string' || !res.importId.trim() || res.locale !== scope.locale)) {
         throw new Error('Unconfirmed write receipt');
       }

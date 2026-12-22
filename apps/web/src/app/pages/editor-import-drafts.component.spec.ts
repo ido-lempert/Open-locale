@@ -4,7 +4,7 @@ import { EditorComponent } from './editor.component';
 const wait=()=>{let resolve!:(v:any)=>void;const promise=new Promise<any>(a=>resolve=a);return{promise,resolve};};
 const make=(api:any)=>new EditorComponent(api,{snapshot:{paramMap:{get:()=> 'p'}}} as any);
 const pick=()=>({target:{value:'file',files:[{name:'a.json',arrayBuffer:()=>Promise.resolve(new TextEncoder().encode('{}').buffer)}]}} as any);
-const result={keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0,locale:'en'};
+const result={keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0,locale:'en',branch:'main'};
 const key={id:'k'} as any;
 describe('single-file import local work boundary',()=>{
  for(const state of ['dirty','plural','saving','reviewing','unknown','loading','error','bulk','deleting'])it(`${state} blocks real import`,async()=>{const api={importPayload:jest.fn()},c=make(api),cell=c.cell('k','en');if(state==='dirty')cell.update(x=>({...x,value:'draft'}));if(state==='plural')cell.update(x=>({...x,forms:{one:'draft'}}));if(state==='saving')cell.update(x=>({...x,status:'saving'}));if(state==='reviewing')cell.update(x=>({...x,reviewing:true}));if(state==='unknown')cell.update(x=>({...x,needsReload:true}));if(state==='loading')c.keysLoading.set(true);if(state==='error')c.keysError.set(true);if(state==='bulk')c.bulkReviewPending.set(true);if(state==='deleting')c.keyDeleting.set(['k']);await c.importFile(pick());expect(api.importPayload).not.toHaveBeenCalled();expect(c.error()).toContain('Import unavailable');});

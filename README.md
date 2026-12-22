@@ -4867,6 +4867,9 @@ those values as stored.
 The editor only shows single-file preview counts when the response confirms
 the selected locale. A missing or different locale leaves the editor open for
 a fresh preview. [Review1322](docs/reviews/1322-import-preview-locale.md).
+Preview responses also name the resolved branch, including `main` by default.
+The editor does not show counts unless that branch matches the current selection.
+[Review1323](docs/reviews/1323-import-preview-branch.md).
 
 Plain-text XLIFF and RESX imports accept ordinary XML spaces, tabs, and line
 breaks before the closing `>` on supported unit and text tags. This does not

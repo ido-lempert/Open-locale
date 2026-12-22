@@ -1107,7 +1107,7 @@ export class TranslationsService {
       ? (translationsUpserted + unchangedSkipped > 0 ? 'PARTIAL' : 'FAILED')
       : 'COMPLETED';
     return {
-      locale, keysCreated, translationsUpserted, unchangedSkipped, failed, status,
+      locale, branch: b.name, keysCreated, translationsUpserted, unchangedSkipped, failed, status,
       ...(failures.length ? { error: truncate(failures[0]), failures: failures.map((f) => truncate(f)) } : {}),
       ...(parsed.untranslatedSkipped ? { untranslatedSkipped: parsed.untranslatedSkipped } : {}),
       ...('nonTranslatableSkipped' in parsed && parsed.nonTranslatableSkipped ? { nonTranslatableSkipped: parsed.nonTranslatableSkipped } : {}),

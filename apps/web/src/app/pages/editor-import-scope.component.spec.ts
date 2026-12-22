@@ -4,7 +4,7 @@ import { EditorComponent } from './editor.component';
 const wait=()=>{let resolve!:(v:any)=>void,reject!:(e:Error)=>void;const promise=new Promise<any>((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 const make=(api:any)=>new EditorComponent(api,{snapshot:{paramMap:{get:()=> 'p'}}} as any);
 const event=(text:any,name='a.json')=>({target:{value:'file',files:[{name,arrayBuffer:()=>Promise.resolve(text).then(value => new TextEncoder().encode(value).buffer)}]}} as any);
-const result={keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0,locale:'en'};
+const result={keysCreated:1,translationsUpserted:1,unchangedSkipped:0,failed:0,locale:'en',branch:'main'};
 describe('single-file import captured scope',()=>{
  for(const change of ['branch','locale','format','reload','destroy'])it(`${change} during file read sends nothing`,async()=>{const held=wait(),api={importPayload:jest.fn(),listKeys:jest.fn().mockResolvedValue([])},c=make(api);const p=c.importFile(event(held.promise));if(change==='branch')await c.switchBranch('other');if(change==='locale')c.onIoLocalePick('he');if(change==='format')c.onFormatPick('csv');if(change==='reload')await c.reload();if(change==='destroy')c.ngOnDestroy();held.resolve('{}');await p;expect(api.importPayload).not.toHaveBeenCalled();expect(c.importConflict()).toBeNull();});
  it('newer file read wins and old read cannot import',async()=>{const held=wait(),api={importPayload:jest.fn().mockResolvedValue({...result,dryRun:true})},c=make(api);const old=c.previewFile(event(held.promise));await c.previewFile(event(Promise.resolve('{"new":"value"}')));held.resolve('{"old":"value"}');await old;expect(api.importPayload).toHaveBeenCalledTimes(1);expect(api.importPayload.mock.calls[0][2]).toEqual({entries:{new:'value'}});});
@@ -151,7 +151,7 @@ describe('single-file import captured scope',()=>{
  });
  it('shows XLIFF units without targets separately from unchanged or failed translations',async()=>{
    const text='<xliff><trans-unit id="source.only"><source>Source</source></trans-unit></xliff>';
-   const receipt={keysCreated:0,translationsUpserted:0,unchangedSkipped:0,failed:0,untranslatedSkipped:1,nonTranslatableSkipped:2,locale:'en'};
+   const receipt={keysCreated:0,translationsUpserted:0,unchangedSkipped:0,failed:0,untranslatedSkipped:1,nonTranslatableSkipped:2,locale:'en',branch:'main'};
    const api={importPayload:jest.fn().mockResolvedValueOnce({...receipt,dryRun:true}).mockResolvedValueOnce({...receipt,importId:'fixture-run'}),listKeys:jest.fn().mockResolvedValue([])},c=make(api);
    c.onFormatPick('xliff');
    await c.previewFile(event(Promise.resolve(text),'fixture.xlf'));
@@ -212,6 +212,24 @@ describe('single-file import captured scope',()=>{
    await c.previewFile(event(Promise.resolve('{"a":"b"}')));
    expect(c.notice()).toBe('');
    expect(c.error()).toContain('selected locale');
+   expect(c.error()).not.toContain('private response text');
+   expect(c.keysError()).toBe(false);
+   expect(cell().value).toBe('retained draft');
+   expect(api.importPayload).toHaveBeenCalledTimes(1);
+   expect(api.listKeys).not.toHaveBeenCalled();
+   await c.previewFile(event(Promise.resolve('{"a":"b"}')));
+   expect(c.notice()).toContain('nothing imported');
+   expect(c.error()).toBe('');
+   expect(api.importPayload).toHaveBeenCalledTimes(2);
+   expect(api.listKeys).not.toHaveBeenCalled();
+ });
+ it.each([undefined,'other','private response text'])('does not confirm a preview with an unmatched branch: %s',async branch=>{
+   const api={importPayload:jest.fn().mockResolvedValueOnce({...result,dryRun:true,branch}).mockResolvedValueOnce({...result,dryRun:true}),listKeys:jest.fn()},c=make(api);
+   const cell=c.cell('k','en');
+   cell.update(x=>({...x,value:'retained draft'}));
+   await c.previewFile(event(Promise.resolve('{"a":"b"}')));
+   expect(c.notice()).toBe('');
+   expect(c.error()).toContain('selected branch');
    expect(c.error()).not.toContain('private response text');
    expect(c.keysError()).toBe(false);
    expect(cell().value).toBe('retained draft');

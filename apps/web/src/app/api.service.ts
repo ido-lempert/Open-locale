@@ -654,7 +654,7 @@ export class ApiService {
 
   importPayload(projectId: string, locale: string, payload: Record<string, unknown>, branch?: string, dryRun = false) {
     const q = [branch ? `branch=${encodeURIComponent(branch)}` : '', dryRun ? 'dryRun=true' : ''].filter(Boolean).join('&');
-    return this.request<{ keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; failures?: string[]; error?: string; dryRun?: boolean; importId?: string; locale?: string; untranslatedSkipped?: number; nonTranslatableSkipped?: number }>(
+    return this.request<{ keysCreated: number; translationsUpserted: number; unchangedSkipped: number; failed: number; failures?: string[]; error?: string; dryRun?: boolean; importId?: string; locale?: string; branch?: string; untranslatedSkipped?: number; nonTranslatableSkipped?: number }>(
       `/projects/${projectId}/import/${locale}${q ? `?${q}` : ''}`, { method: 'POST', body: JSON.stringify(payload) }, undefined,
       (status, body) => {
         if (status !== 400 || typeof body !== 'object' || body === null || !('code' in body)) return undefined;

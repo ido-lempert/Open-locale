@@ -1578,6 +1578,8 @@ msgstr "Do not replace"` };
   await call(`${P}/import/en?branch=preview-branch`, { token: at, method: 'POST', body: { entries: { 'pv.scoped': 'on branch' } } });
   const pvMain = await call(`${P}/import/en?dryRun=true`, { token: at, method: 'POST', body: { entries: { 'pv.scoped': 'on branch' } } });
   const pvBr = await call(`${P}/import/en?dryRun=true&branch=preview-branch`, { token: at, method: 'POST', body: { entries: { 'pv.scoped': 'on branch' } } });
+  check('import previews confirm the resolved default and named branches', pvMain.status===201&&pvBr.status===201&&
+    pvMain.json?.locale==='en'&&pvMain.json?.branch==='main'&&pvBr.json?.locale==='en'&&pvBr.json?.branch==='preview-branch');
   check('dry-run preview scopes counters to the named branch', pvMain.json.keysCreated === 1 && pvBr.json.keysCreated === 0 && pvBr.json.unchangedSkipped === 1, JSON.stringify({ main: pvMain.json.keysCreated, branch: pvBr.json.keysCreated }));
 
   const runs = (await call(`${P}/imports`, { token: at })).json;
