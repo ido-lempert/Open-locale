@@ -315,6 +315,10 @@ YAML accepts spaces or tabs between a key's colon and its value, and before a
 trailing comment. Use spaces for indentation. Comments and trailing padding
 on plain values are not stored. Quoted values preserve interior whitespace and
 literal `#`. [Review1330](docs/reviews/1330-yaml-tab-separators.md).
+A plain YAML key can contain a colon without a following space, for example
+`dialog:open: Open dialog`. The final colon and space separate the value. Quote
+keys that contain `: ` or ` #`. A colon in a trailing comment does not start a
+translation entry. [Review1331](docs/reviews/1331-yaml-plain-key-colons.md).
 Double-quoted YAML also accepts the standard named escapes and `\x`, `\u`,
 and `\U` Unicode escapes. YAML exports escape controls and line separators
 that other YAML readers might reject or normalize.

@@ -1667,6 +1667,24 @@ msgstr "Do not replace"` };
     separatorSaved.status === 200 && Object.keys(separatorSaved.json).length === 4 && separatorSaved.json.title === 'Hello' &&
     separatorSaved.json.padding === '  inside  ' && separatorSaved.json.hash === 'unbroken#hash' && separatorSaved.json.plain === 'trailing');
 
+  const colonKeyFile = { yaml: 'en:\n  dialog:open: Open dialog\n  actions:toolbar:\n    close: Close\n  topic#tag: Literal hash\n' };
+  const colonKeyPreview = await call(`${separatorBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: colonKeyFile });
+  const colonKeyBefore = await call(`${separatorBase}/export/en?flat=true`, { token: at });
+  const colonKeyWrite = await call(`${separatorBase}/import/en`, { token: at, method: 'POST', body: colonKeyFile });
+  const colonKeyAfter = await call(`${separatorBase}/export/en?flat=true`, { token: at });
+  check('YAML plain keys keep literal colons for preview and import', colonKeyPreview.status === 201 &&
+    colonKeyPreview.json?.dryRun === true && colonKeyPreview.json?.keysCreated === 3 && colonKeyBefore.json?.['dialog:open'] === undefined &&
+    colonKeyWrite.status === 201 && colonKeyWrite.json?.keysCreated === 3 && colonKeyAfter.json?.['dialog:open'] === 'Open dialog' &&
+    colonKeyAfter.json?.['actions:toolbar.close'] === 'Close' && colonKeyAfter.json?.['topic#tag'] === 'Literal hash');
+  const colonCatalogState = async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(path=>call(`${separatorBase}/${path}`, { token: at }))));
+  const colonCommentBefore = await colonCatalogState();
+  const commentKeyFile = { yaml: 'legitimate: separate value\nphantom # translator note: not a translation\n' };
+  for (const suffix of ['?dryRun=true','']) {
+    const rejectedKey = await call(`${separatorBase}/import/en${suffix}`, { token: at, method: 'POST', body: commentKeyFile });
+    check(`YAML comment colons reject the catalog before any changes (${suffix ? 'preview' : 'write'})`, rejectedKey.status === 400 &&
+      rejectedKey.json?.code === 'YAML_CATALOG_REJECTED' && await colonCatalogState() === colonCommentBefore);
+  }
+
   const yamlPlainSyntax = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'bad: use &name here\nother: use *name here\nthird: use !name here\n' } });
   const yamlPlainAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML unquoted syntax-like values still rejected without writes', yamlPlainSyntax.status === 400 && JSON.stringify(yamlPlainAfter) === JSON.stringify(afterYamlComments));

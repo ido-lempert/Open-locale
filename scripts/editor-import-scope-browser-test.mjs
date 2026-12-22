@@ -84,6 +84,26 @@ try {
     await page.setViewport({width:1280,height:900});
   }
 
+  const beforeYamlColon = JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const yamlColonResponse = page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');
+  await page.evaluate(()=>{
+    const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+    data.items.add(new File(['en:\n  alpha: Updated title\n  button:save: Save changes\n'],'scoped-keys.yaml',{type:'text/plain'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  const yamlColonReceipt = await yamlColonResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 1 key, update 2 translations'));
+  const yamlColonNotice = yamlColonReceipt.status()===201 && await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 1 key, update 2 translations')&&e.textContent.includes('(YAML, en, branch main)')).catch(()=>false);
+  check('YAML preview accepts a plain key with a literal colon, leaving project data unchanged', yamlColonNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===beforeYamlColon);
+  if(yamlColonNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-yaml-colon-key-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
+
   await page.select('[name=ioFormat]', 'ios');
   const beforeBare=JSON.stringify(await call(`${P}/keys`,null,token)),bareRuns=(await call(`${P}/imports`,null,token)).length;
   const waitBare=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');

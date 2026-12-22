@@ -267,11 +267,13 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       rest = content.slice(end + 2);
       separated = /^[ \t]/.test(rest);
     } else {
-      const m = /^([^:]+):(?:[ \t](.*))?$/.exec(content);
-      if (!m) { rejected++; continue; }
-      keyText = m[1].trim();
-      rest = m[2] ?? '';
-      if (keyText === '' || FORBIDDEN_PLAIN_START.test(keyText) || /^(?:\?|:)($|\s)/.test(keyText)) { rejected++; continue; }
+      const colon = content.search(/:(?=[ \t]|$)/);
+      if (colon < 0) { rejected++; continue; }
+      keyText = content.slice(0, colon).trim();
+      rest = content.slice(colon + 1);
+      // The line would be a bare scalar if a comment starts before its colon.
+      // An unseparated hash, like the earlier unseparated colons, is key text.
+      if (keyText === '' || /[ \t]#/.test(keyText) || FORBIDDEN_PLAIN_START.test(keyText) || /^(?:\?|:)($|\s)/.test(keyText)) { rejected++; continue; }
     }
     // Separator spaces and tabs are syntax, not part of the scalar. Quoted interior
     // spaces remain untouched, and syntax checks see the actual first token.

@@ -219,6 +219,32 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('a: https://example.invalid/path\nb: a:b\nc: "inner: value"\nd: plain # comment: text\n')).toEqual({ rows: [['a', 'https://example.invalid/path'], ['b', 'a:b'], ['c', 'inner: value'], ['d', 'plain']], rejected: 0 });
   });
 
+  it('keeps literal colons in plain keys and requires a real mapping separator', () => {
+    const text = [
+      'en:',
+      '  dialog:open:\tOpen dialog',
+      '  https://example.invalid/help: Help',
+      '  area:menu:',
+      '    detail: Details',
+      '  topic#tag: Literal hash',
+      '  "quoted # tag: hint": Literal punctuation',
+    ].join('\n');
+    expect(parseYaml(text, 'en')).toEqual({ rows: [
+      ['dialog:open', 'Open dialog'], ['https://example.invalid/help', 'Help'], ['area:menu.detail', 'Details'],
+      ['topic#tag', 'Literal hash'], ['quoted # tag: hint', 'Literal punctuation'],
+    ], rejected: 0 });
+    expect(parseYaml('dialog:open').rejected).toBe(1);
+    expect(parseYaml('dialog:open: first\n"dialog:open": duplicate').rejected).toBe(1);
+  });
+
+  it('does not mistake a colon in a YAML comment for a mapping separator', () => {
+    for (const gap of [' ', '  ', '\t']) {
+      expect(parseYaml(`dialog${gap}# translator note: allowed text`)).toEqual({ rows: [], rejected: 1 });
+      expect(parseYaml(`dialog${gap}# translator note:\n  child: value`).rejected).toBeGreaterThan(0);
+    }
+    expect(parseYaml('dialog#label: value')).toEqual({ rows: [['dialog#label', 'value']], rejected: 0 });
+  });
+
   it('treats comment-only values as map openings or rejected null leaves', () => {
     expect(parseYaml('root: # context\n  child: value\n')).toEqual({ rows: [['root.child', 'value']], rejected: 0 });
     expect(parseYaml('a: # no value\n').rejected).toBe(1);
