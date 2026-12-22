@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCharsetRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1791,6 +1791,12 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && (fmt === 'po' || fmt === 'pot') && error instanceof GettextCharsetRejection) {
           this.notice.set('');
           this.error.set('Gettext charset rejected. No changes were made. Save the file as UTF-8 and use charset=UTF-8 once in a single Content-Type header.');
+          return;
+        }
+        if (submitted && (fmt === 'po' || fmt === 'pot') && error instanceof GettextCatalogRejection) {
+          this.notice.set('');
+          const guidance = fmt === 'pot' ? 'For POT, omit plural entries.' : 'For PO plurals, use consecutive msgstr indexes starting at 0.';
+          this.error.set(`${fmt.toUpperCase()} file rejected. No changes were made. Use a unique msgid for each entry, check quoted strings, and remove msgctxt. ${guidance}`);
           return;
         }
         if (submitted && fmt === 'pot' && error instanceof PotTemplateRejection) {

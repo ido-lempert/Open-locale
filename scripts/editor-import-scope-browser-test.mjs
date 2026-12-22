@@ -980,6 +980,36 @@ msgstr "${value}"
   }
   check('corrected UTF-8 PO catalog can be previewed without a reload',gettextCharsetRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeGettextCharset);
+  const beforeGettextCatalog=await yamlState();
+  for(const [format,picker,text,width,size] of [
+    ['po','previewFile','msgctxt "Private context"\nmsgid "alpha"\nmsgstr "Private wording"',1280,'desktop'],
+    ['pot','importFile','msgid "alpha"\nmsgstr ""\n\nmsgid "al"\n"pha"\nmsgstr ""',390,'mobile'],
+  ]){
+    await page.select('[name=ioFormat]',format);
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickGettext(format,picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',(e,format)=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      const copy=e.textContent;
+      return copy.includes('No changes were made')&&copy.includes('unique msgid')&&copy.includes('msgctxt')&&
+        copy.includes(format==='po'?'consecutive':'omit plural entries')&&
+        !copy.includes('Private context')&&!copy.includes('Private wording')&&box.left>=0&&box.right<=innerWidth;
+    },format);
+    check(`Gettext ${format} ${picker} explains a confirmed catalog rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='GETTEXT_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeGettextCatalog);
+    if(fixed)await page.screenshot({path:`/downloads/editor-gettext-catalog-rejection-${size}.png`});
+  }
+  const gettextCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(gettextCatalogRetry){
+    await pickGettext('pot','previewFile','msgid "alpha"\nmsgstr ""');
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected POT catalog can be previewed without a reload',gettextCatalogRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('nothing imported'))&&await yamlState()===beforeGettextCatalog);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

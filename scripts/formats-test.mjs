@@ -629,7 +629,7 @@ try {
     const preview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:duplicateIdFile});
     const write=await call(`${P}/import/he`,{token:at,method:'POST',body:duplicateIdFile});
     check(`${format.toUpperCase()} duplicate message IDs reject preview and import without a winner or import run`,
-      [preview,write].every(r=>r.status===400&&String(r.json?.message).includes('duplicate message IDs')) &&
+      [preview,write].every(r=>r.status===400&&r.json?.code==='GETTEXT_CATALOG_REJECTED'&&String(r.json?.message).includes('duplicate message IDs')) &&
       JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(poDuplicateBefore) &&
       JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(poDuplicateRuns));
   }
@@ -640,7 +640,7 @@ msgstr "Escaped terminator\"`};
   const malformedQuoteWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:malformedPoQuoted});
   const malformedQuoteAfter = (await call(`${P}/export/he?flat=true`,{token:at})).json;
   check('PO rejects an escaped closing quote without overwriting another entry',
-    malformedQuotePreview.status===400 && malformedQuoteWrite.status===400 &&
+    [malformedQuotePreview,malformedQuoteWrite].every(r=>r.status===400&&r.json?.code==='GETTEXT_CATALOG_REJECTED') &&
     JSON.stringify(malformedQuoteAfter)===JSON.stringify(malformedQuoteBaseline));
   const compactQuotePo = {po:String.raw`msgid "po.quote" ".compact"
 msgstr "Part one " "and \"two\""`};

@@ -751,10 +751,12 @@ export class TranslationsService {
       const { rows, pluralEntries, rejected, duplicateIds, invalidCharset } = parsePo(dto.pot);
       if (invalidCharset) throw new BadRequestException({ statusCode: 400, code: 'GETTEXT_CHARSET_REJECTED',
         message: 'POT charset does not match a supported import encoding. Save the file as UTF-8 and update the charset in its header.' });
-      if (duplicateIds) throw new BadRequestException('POT contains duplicate message IDs. Keep one live entry per ID.');
+      if (duplicateIds) throw new BadRequestException({ statusCode: 400, code: 'GETTEXT_CATALOG_REJECTED',
+        message: 'POT contains duplicate message IDs. Keep one live entry per ID.' });
       const total = rejected + pluralEntries.length;
       if (total > 0) {
-        throw new BadRequestException(`${total} POT ${total === 1 ? 'entry' : 'entries'} rejected: plurals (msgid_plural/msgstr[n]), contexts (msgctxt), missing msgstr and malformed strings are not supported`);
+        throw new BadRequestException({ statusCode: 400, code: 'GETTEXT_CATALOG_REJECTED',
+          message: `${total} POT ${total === 1 ? 'entry' : 'entries'} rejected: plurals (msgid_plural/msgstr[n]), contexts (msgctxt), missing msgstr and malformed strings are not supported` });
       }
       // POT is a template, not a translation delivery. The metadata header
       // is already omitted from rows; evaluate the fully decoded msgstr.
@@ -941,9 +943,11 @@ export class TranslationsService {
     const { rows, pluralEntries, headerPluralForms, rejected, duplicateIds, invalidCharset } = parsePo(po);
     if (invalidCharset) throw new BadRequestException({ statusCode: 400, code: 'GETTEXT_CHARSET_REJECTED',
       message: 'PO charset does not match a supported import encoding. Save the file as UTF-8 and update the charset in its header.' });
-    if (duplicateIds) throw new BadRequestException('PO contains duplicate message IDs. Keep one live entry per ID.');
+    if (duplicateIds) throw new BadRequestException({ statusCode: 400, code: 'GETTEXT_CATALOG_REJECTED',
+      message: 'PO contains duplicate message IDs. Keep one live entry per ID.' });
     if (rejected > 0) {
-      throw new BadRequestException(`${rejected} PO ${rejected === 1 ? 'entry' : 'entries'} rejected: contexts (msgctxt), msgstr[n] without msgid_plural, duplicate or non-consecutive slots, missing msgstr and malformed strings are not supported`);
+      throw new BadRequestException({ statusCode: 400, code: 'GETTEXT_CATALOG_REJECTED',
+        message: `${rejected} PO ${rejected === 1 ? 'entry' : 'entries'} rejected: contexts (msgctxt), msgstr[n] without msgid_plural, duplicate or non-consecutive slots, missing msgstr and malformed strings are not supported` });
     }
     const entries: Record<string, unknown> = Object.assign(Object.create(null), Object.fromEntries(rows));
     if (pluralEntries.length === 0) return { entries, untranslatedSkipped: 0 };

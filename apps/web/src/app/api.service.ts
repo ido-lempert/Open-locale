@@ -266,6 +266,10 @@ export class GettextCharsetRejection extends Error {
   constructor() { super('The server rejected the gettext charset before writing'); }
 }
 
+export class GettextCatalogRejection extends Error {
+  constructor() { super('The server rejected the gettext catalog before writing'); }
+}
+
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
   constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
@@ -641,6 +645,7 @@ export class ApiService {
         if (body.code === 'CSV_CATALOG_REJECTED' && typeof payload['csv'] === 'string') return new CsvCatalogRejection();
         if (body.code === 'PROPERTIES_CATALOG_REJECTED' && typeof payload['properties'] === 'string') return new PropertiesCatalogRejection();
         if (body.code === 'GETTEXT_CHARSET_REJECTED' && (typeof payload['po'] === 'string' || typeof payload['pot'] === 'string')) return new GettextCharsetRejection();
+        if (body.code === 'GETTEXT_CATALOG_REJECTED' && (typeof payload['po'] === 'string' || typeof payload['pot'] === 'string')) return new GettextCatalogRejection();
         return undefined;
       });
   }
