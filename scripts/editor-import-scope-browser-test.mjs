@@ -1133,6 +1133,39 @@ msgstr ""
   }
   check('distinct nested and dotted JSON keys can be previewed without a reload',jsonCollisionRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('would create 2 keys, update 2 translations')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeJsonCollision);
+  const beforeJsonDepth=await yamlState();
+  const jsonAtDepth=(depth)=>{
+    let nested={leaf:'Private depth fixture'};
+    for(let i=0;i<depth;i++)nested={segment:nested};
+    return {...nested,alpha:'Should not change'};
+  };
+  for(const [picker,depth,width,size] of [
+    ['previewFile',101,1280,'desktop'],
+    ['importFile',102,390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickTextCatalog('json',picker,JSON.stringify(jsonAtDepth(depth)));
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      const copy=e.textContent;
+      return copy.includes('No changes were made')&&copy.includes('100')&&copy.includes('dotted')&&
+        !copy.includes('Private depth fixture')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`JSON ${picker} explains a confirmed depth rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='JSON_IMPORT_DEPTH_EXCEEDED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeJsonDepth);
+    if(fixed)await page.screenshot({path:`/downloads/editor-json-depth-rejection-${size}.png`});
+  }
+  const jsonDepthRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(jsonDepthRetry){
+    await pickTextCatalog('json','previewFile',JSON.stringify({[`${'segment.'.repeat(102)}leaf`]:'Flattened JSON'}));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('flattened JSON with a long dotted key can be previewed without a reload',jsonDepthRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeJsonDepth);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

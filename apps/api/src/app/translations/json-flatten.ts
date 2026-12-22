@@ -38,7 +38,8 @@ export function flattenJson(input: Record<string, unknown>, prefix = '', rejecte
   const out: Record<string, string> = Object.create(null);
   const names = new Set<string>();
   const visit = (object: Record<string, unknown>, parent: string, depth: number) => {
-    if (depth > MAX_JSON_OBJECT_DEPTH) throw new BadRequestException('Import JSON nesting depth exceeds 100');
+    if (depth > MAX_JSON_OBJECT_DEPTH) throw new BadRequestException({ statusCode: 400, code: 'JSON_IMPORT_DEPTH_EXCEEDED',
+      message: `Import JSON nesting depth exceeds ${MAX_JSON_OBJECT_DEPTH}` });
     for (const [key, value] of Object.entries(object)) {
       const name = depth > 0 || parent ? `${parent}.${key}` : key;
       if (value !== null && typeof value === 'object' && !Array.isArray(value)) {

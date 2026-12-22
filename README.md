@@ -4389,7 +4389,9 @@ Formats460/SDK715/permissions50/tokens48/API34/326 pass.
 Object nesting beyond100 rejects400 before preview/write, preventing unbounded
 flatten recursion. Root depth0; literal dotted names unaffected. SDK722/formats460/
 permissions50/tokens48/API34/327 pass.
-[Review0964](docs/reviews/0964-json-import-depth-bound.md). No UI change.
+[Review0964](docs/reviews/0964-json-import-depth-bound.md). The editor explains
+the confirmed depth rejection and suggests flattening into dotted keys.
+[Review1321](docs/reviews/1321-json-depth-guidance.md).
 
 
 ### Preserve empty nested JSON path segments

@@ -286,6 +286,10 @@ export class JsonImportKeyCollision extends Error {
   constructor() { super('The server rejected colliding JSON keys before writing'); }
 }
 
+export class JsonImportDepthRejection extends Error {
+  constructor() { super('The server rejected excessive JSON nesting before writing'); }
+}
+
 function isImportEntries(value: unknown): boolean {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -671,6 +675,7 @@ export class ApiService {
         if (body.code === 'GETTEXT_CATALOG_REJECTED' && (typeof payload['po'] === 'string' || typeof payload['pot'] === 'string')) return new GettextCatalogRejection();
         if (body.code === 'PO_PLURAL_REJECTED' && typeof payload['po'] === 'string') return new PoPluralRejection();
         if (body.code === 'XML_IMPORT_CHARACTERS_REJECTED' && xmlImportFields.some(field => typeof payload[field] === 'string')) return new XmlImportCharacterRejection();
+        if (body.code === 'JSON_IMPORT_DEPTH_EXCEEDED' && isImportEntries(payload['entries'])) return new JsonImportDepthRejection();
         if (body.code === 'JSON_IMPORT_KEY_COLLISION' && isImportEntries(payload['entries'])) return new JsonImportKeyCollision();
         if (body.code === 'IMPORT_TEXT_REJECTED' && (isImportEntries(payload['entries']) ||
           textImportFields.some(field => typeof payload[field] === 'string'))) return new ImportTextRejection();

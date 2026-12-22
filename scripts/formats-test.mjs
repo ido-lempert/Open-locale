@@ -524,6 +524,18 @@ try {
       [preview,write].every(r=>r.status===400&&r.json?.code==='JSON_IMPORT_KEY_COLLISION')&&await jsonCollisionState()===jsonBeforeCollision);
   }
 
+  const makeDepthEntries=(depth)=>{
+    let entries={leaf:'value'};
+    for(let i=0;i<depth;i++)entries={layer:entries};
+    return entries;
+  };
+  const depthPreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{entries:makeDepthEntries(101)}});
+  const depthWrite=await call(`${P}/import/he`,{token:at,method:'POST',body:{entries:makeDepthEntries(101)}});
+  const depthBoundary=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{entries:makeDepthEntries(100)}});
+  check('JSON nesting rejects depth 101 before writes while accepting depth 100',
+    [depthPreview,depthWrite].every(r=>r.status===400&&r.json?.code==='JSON_IMPORT_DEPTH_EXCEEDED')&&
+    depthBoundary.status===201&&depthBoundary.json?.keysCreated===1&&await jsonCollisionState()===jsonBeforeCollision);
+
   const iosUnicodeCollision = await call(`${P}/import/he`, {token:at,method:'POST',body:{strings:String.raw`"ios.unicode" = "one";
 "ios\U002Eunicode" = "two";`}});
   check('iOS literal and escaped duplicate keys reject without writes', iosUnicodeCollision.status === 400 &&
