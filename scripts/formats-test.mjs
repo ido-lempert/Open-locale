@@ -2012,7 +2012,7 @@ msgstr "Do not replace"` };
     const preview = await call(`${xmlLiteralBase}/import/en?dryRun=true`,{token:at,method:'POST',body});
     const write = await call(`${xmlLiteralBase}/import/en`,{token:at,method:'POST',body});
     check(`${field} forbidden literal XML text rejects preview and import without changing state`,
-      [preview,write].every(r=>r.status===400&&String(r.json?.message).includes('XML 1.0')) && (await xmlLiteralState())===before);
+      [preview,write].every(r=>r.status===400&&r.json?.code==='XML_IMPORT_CHARACTERS_REJECTED'&&String(r.json?.message).includes('XML 1.0')) && (await xmlLiteralState())===before);
   }
 
   const validXmlChars = '<xliff><trans-unit id="literal.ok"><source>Safe</source><target>\tFirst\r\nSecond 😀</target></trans-unit></xliff>';
@@ -2504,7 +2504,7 @@ msgstr "Do not replace"` };
     ['key', {entries:{['unicode.invalid.\uD800']:'value','unicode.sibling':'not written'}}, 'IMPORT_TEXT_REJECTED'],
     ['value', {properties:'unicode.invalid=\\uDE00\nunicode.sibling=not written'}, 'IMPORT_TEXT_REJECTED'],
     ['parsed ARB plural form', {arb:JSON.stringify({'unicode.invalid':'{count, plural, one {\uD800} other {valid}}'})}, 'IMPORT_TEXT_REJECTED'],
-    ['XML preflight', {xml:'<resources><plurals name="unicode.invalid"><item quantity="one">\uD800</item><item quantity="other">valid</item></plurals></resources>'}],
+    ['XML preflight', {xml:'<resources><plurals name="unicode.invalid"><item quantity="one">\uD800</item><item quantity="other">valid</item></plurals></resources>'}, 'XML_IMPORT_CHARACTERS_REJECTED'],
   ]) {
     const before = await unicodeImportState();
     const preview = await call(`${encodingBase}/import/en?dryRun=true`,{token:at, method:'POST', body});

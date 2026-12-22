@@ -4849,6 +4849,10 @@ RESX resource and `<source>` and `<target>` in an XLIFF unit. When the server
 confirms it rejected the RESX file before writing, the editor shows these
 requirements and lets you preview a corrected file without reloading.
 
+Android XML, XML `.stringsdict`, XLIFF and RESX imports reject literal characters
+that XML 1.0 forbids. A confirmed rejection names this rule and leaves the editor
+open for a corrected preview. [Review1319](docs/reviews/1319-xml-character-guidance.md).
+
 Android XML, XML `.stringsdict`, XLIFF, RESX and TMX exports fail with a 422
 if saved text in the requested output contains characters forbidden by XML
 1.0. A ZIP export in one of these formats also fails rather than returning a

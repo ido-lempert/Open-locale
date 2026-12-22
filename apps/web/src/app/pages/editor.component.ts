@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1788,6 +1788,11 @@ export class EditorComponent implements OnInit, OnDestroy {
       }
     } catch (error) {
       if (this.importScopeCurrent(scope)) {
+        if (submitted && error instanceof XmlImportCharacterRejection) {
+          this.notice.set('');
+          this.error.set('XML text rejected. No changes were made. Remove characters XML 1.0 forbids, such as control characters other than tabs and line breaks.');
+          return;
+        }
         if (submitted && error instanceof ImportTextRejection) {
           this.notice.set('');
           this.error.set('Translation text rejected. No changes were made. Remove NUL characters and fix unpaired UTF-16 surrogate codes in keys or translations.');

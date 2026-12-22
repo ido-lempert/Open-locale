@@ -739,7 +739,8 @@ export class TranslationsService {
     // Validate literal XML 1.0 scalars even in discarded fields. Unicode
     // regex mode sees a valid surrogate pair as one supplementary scalar.
     if (hasForbiddenXmlChars(text)) {
-      throw new BadRequestException('Invalid XML 1.0 text. Remove forbidden characters, such as control characters other than tabs or line breaks, or unpaired UTF-16 surrogate code units.');
+      throw new BadRequestException({ statusCode: 400, code: 'XML_IMPORT_CHARACTERS_REJECTED',
+        message: 'Invalid XML 1.0 text. Remove forbidden characters, such as control characters other than tabs or line breaks, or unpaired UTF-16 surrogate code units.' });
     }
   }
 

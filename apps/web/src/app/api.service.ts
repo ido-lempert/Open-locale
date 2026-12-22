@@ -278,6 +278,11 @@ export class ImportTextRejection extends Error {
   constructor() { super('The server rejected unsupported characters before writing'); }
 }
 
+export class XmlImportCharacterRejection extends Error {
+  constructor() { super('The server rejected characters forbidden by XML 1.0 before writing'); }
+}
+
+const xmlImportFields = ['xml', 'stringsdict', 'xliff', 'resx'];
 const textImportFields = ['csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'properties', 'arb', 'yaml', 'resx'];
 
 type ExportRepresentation = 'ascii' | 'raw';
@@ -657,6 +662,7 @@ export class ApiService {
         if (body.code === 'GETTEXT_CHARSET_REJECTED' && (typeof payload['po'] === 'string' || typeof payload['pot'] === 'string')) return new GettextCharsetRejection();
         if (body.code === 'GETTEXT_CATALOG_REJECTED' && (typeof payload['po'] === 'string' || typeof payload['pot'] === 'string')) return new GettextCatalogRejection();
         if (body.code === 'PO_PLURAL_REJECTED' && typeof payload['po'] === 'string') return new PoPluralRejection();
+        if (body.code === 'XML_IMPORT_CHARACTERS_REJECTED' && xmlImportFields.some(field => typeof payload[field] === 'string')) return new XmlImportCharacterRejection();
         if (body.code === 'IMPORT_TEXT_REJECTED') {
           const entries = payload['entries'];
           if ((typeof entries === 'object' && entries !== null && !Array.isArray(entries)) ||

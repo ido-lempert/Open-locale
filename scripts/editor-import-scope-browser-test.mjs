@@ -1075,6 +1075,35 @@ msgstr ""
   }
   check('corrected paired Unicode can be previewed without a reload',importTextRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeImportText);
+  const beforeXmlChars=await yamlState();
+  for(const [format,fileExt,picker,text,width,size] of [
+    ['android','xml','previewFile','<resources><string name="alpha">Private XML text \u0001</string></resources>',1280,'desktop'],
+    ['resx','resx','importFile','<root><data name="alpha"><value>Private XML text \ufffe</value></data></root>',390,'mobile'],
+  ]){
+    await page.select('[name=ioFormat]',format);
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickTextCatalog(fileExt,picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      const copy=e.textContent;
+      return copy.includes('No changes were made')&&copy.includes('XML 1.0')&&copy.includes('control characters')&&
+        !copy.includes('Private XML text')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`${format} ${picker} explains a confirmed XML text rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='XML_IMPORT_CHARACTERS_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeXmlChars);
+    if(fixed)await page.screenshot({path:`/downloads/editor-xml-character-rejection-${size}.png`});
+  }
+  const xmlCharsRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(xmlCharsRetry){
+    await pickTextCatalog('resx','previewFile','<root><data name="alpha"><value>Corrected XML 😀</value></data></root>');
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected XML text can be previewed without a reload',xmlCharsRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeXmlChars);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {
