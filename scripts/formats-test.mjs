@@ -950,7 +950,7 @@ msgstr "Do not replace"` };
   const xlDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.dup"><source>s</source><target>1</target></trans-unit><trans-unit id="xliff.dup"><source>s</source><target>2</target></trans-unit><trans-unit id="xliff.dupother"><source>s</source><target>also not landing</target></trans-unit></body></file></xliff>' } });
   const xlDupAfter = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
-  check('XLIFF duplicate id 400s the whole request, all keys byte-identical', xlDup.status === 400 && JSON.stringify(xlDupBefore) === JSON.stringify(xlDupAfter) && xlDupAfter['xliff.dup'] === undefined && xlDupAfter['xliff.dupother'] === undefined, String(xlDup.status));
+  check('XLIFF duplicate id 400s the whole request, all keys byte-identical', xlDup.status === 400 && xlDup.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(xlDupBefore) === JSON.stringify(xlDupAfter) && xlDupAfter['xliff.dup'] === undefined && xlDupAfter['xliff.dupother'] === undefined, String(xlDup.status));
 
   await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'xliff-branch' } });
   const impXlBr = await call(`${P}/import/en?branch=xliff-branch`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.branchonly"><source>s</source><target>branch value</target></trans-unit></body></file></xliff>' } });
@@ -2073,7 +2073,7 @@ msgstr "Do not replace"` };
   const afterWrong = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const runsAfterWrong = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
   check('XLIFF 2.0 rejects preview and import without a successful empty receipt or import run', wrongPreview.status === 400 &&
-    wrongImport.status === 400 && String(wrongImport.json.message).includes('XLIFF 1.2') && JSON.stringify(beforeWrong) === JSON.stringify(afterWrong) &&
+    wrongImport.status === 400 && [wrongPreview,wrongImport].every(r=>r.json?.code==='XLIFF_CATALOG_REJECTED') && String(wrongImport.json.message).includes('XLIFF 1.2') && JSON.stringify(beforeWrong) === JSON.stringify(afterWrong) &&
     Array.isArray(runsBeforeWrong) && runsBeforeWrong.length > 0 && JSON.stringify(runsBeforeWrong) === JSON.stringify(runsAfterWrong));
 
   const wrongLanguage = { xliff: '<xliff version="1.2"><file target-language="he"><body>' +

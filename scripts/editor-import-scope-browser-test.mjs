@@ -123,7 +123,8 @@ try {
   const rejected = await deniedPreview;
   await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.error')?.textContent.includes('plain-text XLIFF 1.2'));
   check('real XLIFF 2.0 preview gets fixed actionable guidance and does not change keys or import runs', rejected.status() === 400 &&
-    await page.$eval('.error', e => e.textContent.includes('one target locale') && !e.textContent.includes('element(s) rejected')) &&
+    (await rejected.json()).code === 'XLIFF_CATALOG_REJECTED' &&
+    await page.$eval('.error', e => e.textContent.includes('No changes were made') && e.textContent.includes('unique unit IDs') && !e.textContent.includes('element(s) rejected')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore && (await call(`${P}/imports`, null, token)).length === xliffRuns);
   await page.$eval('.error', e => e.scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: '/downloads/editor-xliff-preview-error-desktop.png' });
@@ -688,6 +689,35 @@ try {
   }
   check('corrected XLIFF locale can be previewed without a reload',xliffRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeMismatch);
+  const beforeXliffCatalog=await yamlState();
+  const duplicateXlf='<xliff version="1.2"><file target-language="en"><body>'+Array.from({length:2},()=>
+    '<trans-unit id="alpha"><source>Source</source><target>Private catalog value</target></trans-unit>').join('')+'</body></file></xliff>';
+  for(const [picker,text,width,size] of [
+    ['previewFile',xliffText('en','en').replace('version="1.2"','version="2.0"'),1280,'desktop'],
+    ['importFile',duplicateXlf,390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickLocaleXliff(picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('plain-text XLIFF 1.2')&&
+        e.textContent.includes('unique unit IDs')&&!e.textContent.includes('Private catalog value')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`XLIFF ${picker} gives confirmed catalog guidance without reloading (${size})`,response.status()===400&&
+      (await response.json()).code==='XLIFF_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeXliffCatalog);
+    if(fixed)await page.screenshot({path:`/downloads/editor-xliff-catalog-rejection-${size}.png`});
+  }
+  const xliffCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(xliffCatalogRetry){
+    await pickLocaleXliff('previewFile',xliffText('en','en'));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected XLIFF catalog can be previewed without a reload',xliffCatalogRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeXliffCatalog);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

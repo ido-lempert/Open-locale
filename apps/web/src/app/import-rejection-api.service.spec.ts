@@ -1,4 +1,4 @@
-import { ApiService, IosStringsCatalogRejection, PotTemplateRejection, ResxCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
+import { ApiService, IosStringsCatalogRejection, PotTemplateRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -92,5 +92,23 @@ describe('XLIFF locale mismatch identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(XliffTargetLocaleMismatch);
     else await expect(result).rejects.not.toBeInstanceOf(XliffTargetLocaleMismatch);
+  });
+});
+
+describe('XLIFF catalog rejection identity', () => {
+  const code = 'XLIFF_CATALOG_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {xliff:'fixture'}, {code}, true],
+    [400, {xliff:'fixture'}, {message:code}, false],
+    [400, {resx:'fixture'}, {code}, false],
+    [400, {xliff:'fixture'}, {code:'XLIFF_TARGET_LOCALE_MISMATCH'}, false],
+    [500, {xliff:'fixture'}, {code}, false],
+  ])('requires matching status, format and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(XliffCatalogRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(XliffCatalogRejection);
   });
 });

@@ -4820,7 +4820,8 @@ locale declarations agree with the selected Open-locale locale. Unit IDs
 must be unique across those sections. Split files that target different locales.
 If a file or target declares a different locale from the import selection, the
 editor confirms the rejection and lets you correct the file or locale without
-reloading.
+reloading. A confirmed XLIFF format rejection also leaves the editor open
+and points to the plain-text XLIFF 1.2 requirements.
 
 RESX imports accept flat string resources directly under `<root>`. A
 `<data>` element inside another wrapper rejects the file instead of importing
