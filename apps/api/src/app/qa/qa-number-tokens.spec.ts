@@ -32,6 +32,10 @@ describe('QA number tokens', () => {
   it('retains a negative sign and normalizes a typographic minus', () => {
     expect(numberTokens('Delta -12.5 / −١٢٫٥ vs 12.5 plus +2')).toEqual(['-12.5','-12.5','12.5','2']);
   });
+  it('ignores direction marks around signs but not whitespace or unrelated number boundaries', () => {
+    expect(numberTokens('−\u200f۱۲٫۵ / \u061c-\u200e٤ / &minus;&rlm;&#x0665; / -&#x061c;６')).toEqual(['-12.5','-4','-5','-6']);
+    expect(numberTokens('SKU\u200e-\u200f18 20&lrm;−21 - \u200f22 1\u200f2')).toEqual(['1','18','2','20','21','22']);
+  });
   it('does not count attached hyphens as a sign in compact dates, ranges or identifiers', () => {
     expect(numberTokens('2026-04-01 10−12 SKU-18 Á-20')).toEqual(['01','04','10','12','18','20','2026']);
   });

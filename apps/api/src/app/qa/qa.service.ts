@@ -50,7 +50,8 @@ export function htmlTags(text: string): string[] {
 }
 
 const HTML_CHARACTER_REFERENCE = new RegExp(HTML_CHARACTER_REFERENCE_SOURCE, 'g');
-const NAMED_NUMBER_MARKS = new Map([['&minus;', '\u2212'], ['&plus;', '+'], ['&period;', '.']]);
+const NAMED_NUMBER_MARKS = new Map([['&minus;', '\u2212'], ['&plus;', '+'], ['&period;', '.'],
+  ['&lrm;', '\u200e'], ['&rlm;', '\u200f']]);
 
 function referenceForNumberComparison(reference: string): string {
   if (reference[1] !== '#') return NAMED_NUMBER_MARKS.get(reference) ?? ' ';
@@ -94,6 +95,10 @@ export function numberTokens(text: string): string[] {
     // Retain the supported Arabic decimal mark and fullwidth punctuation.
     .replace(/\u066b/g, '.')
     .replace(/[\uff0b\uff0d\uff0e]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0))
+    // Direction marks next to a sign are presentation only. Preserve them
+    // elsewhere so they cannot silently concatenate unrelated digit strings.
+    .replace(/[\u061c\u200e\u200f]*([-+\u2212])[\u061c\u200e\u200f]*(?=[0-9])|[\u061c\u200e\u200f]+/g,
+      (marks, sign?: string) => sign ?? marks)
     // Only the dedicated Arabic grouping mark is unambiguous here. Match the
     // entire candidate so malformed grouping never loses a valid-looking suffix.
     .replace(/[0-9\u066c]+(?:\.[0-9\u066c]+)*/g, candidate =>

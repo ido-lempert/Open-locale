@@ -228,6 +228,18 @@ try {
     await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/qa-arabic-grouped-finding.png'});
   }
+  await call(`${digitPath}/import/en`,{entries:{'bidi.changed':'Temperature: -3','bidi.same':'Temperature: -4'}},token);
+  await call(`${digitPath}/import/ar`,{entries:{'group.changed':'المبلغ: −٢٬٤٥٠٫٧٥',
+    'bidi.changed':'الحرارة: −\u200f٢','bidi.same':'الحرارة: \u061c−\u200e٤'}},token);
+  await page.click('[name=refreshQa]');
+  await page.waitForFunction(()=>document.querySelector('[name=qaCount]') && document.querySelector('.qa-table')?.textContent.includes('bidi.changed'));
+  const bidiFinding=await page.$$eval('.qa-table tbody tr',rows=>rows.length===1 && rows[0].textContent.includes('bidi.changed') &&
+    rows[0].textContent.includes('Number mismatch') && rows[0].textContent.includes('en has [-3], ar has [-2]'));
+  check('QA preserves minus signs around Arabic direction marks and reports only the changed amount',bidiFinding);
+  if(bidiFinding){
+    await page.$eval('.qa-table tbody tr',row=>row.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/qa-arabic-direction-mark-finding.png'});
+  }
   console.log(failures?'QA BROWSER CHECKS FAILED':'ALL QA BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

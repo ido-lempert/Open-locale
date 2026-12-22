@@ -1300,8 +1300,8 @@ attributes, comments, or recognized placeholders. Numeric HTML references and
 common named sign/decimal marks are compared by their decoded value. Unicode
 decimal digits are compared by value across scripts. The Arabic decimal mark
 and fullwidth decimal point and signs are normalized for comparison only.
-A leading minus is checked,
-while hyphens attached to other digits or letters remain
+A leading minus is checked even with adjacent left-to-right, right-to-left
+or Arabic letter marks. Hyphens attached to other digits or letters remain
 separators. The dedicated Arabic thousands mark is ignored in well-formed
 three-digit groups. Commas, spaces and other grouping formats are not interpreted.
 
