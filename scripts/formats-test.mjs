@@ -1093,7 +1093,7 @@ msgstr "Do not replace"` };
   const arbWrongLocalePreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:arbLocaleProbe});
   const arbWrongLocaleWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:arbLocaleProbe});
   check('ARB declared locale mismatch blocks preview and import without writes or history',
-    [arbWrongLocalePreview,arbWrongLocaleWrite].every(r=>r.status===400&&String(r.json?.message).includes('does not match the import locale')) &&
+    [arbWrongLocalePreview,arbWrongLocaleWrite].every(r=>r.status===400&&r.json?.code==='ARB_LOCALE_REJECTED'&&String(r.json?.message).includes('does not match the import locale')) &&
     JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(arbBeforeLocaleProbe) &&
     JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(arbBeforeLocaleRuns));
   const arbRes = await fetch(`${API}${P}/export/he/arb`, { headers: { Authorization: `Bearer ${at}` } });

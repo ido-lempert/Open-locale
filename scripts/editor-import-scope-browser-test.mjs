@@ -808,6 +808,38 @@ try {
   }
   check('corrected Android XML catalog can be previewed without a reload',androidCatalogRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeAndroidCatalog);
+  await page.select('[name=ioFormat]','arb');
+  const beforeArbLocale=await yamlState();
+  const pickLocaleArb=(picker,locale)=>page.evaluate(({picker,locale})=>{
+    const input=document.querySelector(`[name=${picker}]`),data=new DataTransfer();
+    data.items.add(new File([JSON.stringify({'@@locale':locale,alpha:'Private ARB fixture'})],'messages.arb',{type:'application/json'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  },{picker,locale});
+  for(const [picker,locale,width,size] of [
+    ['previewFile','not valid',1280,'desktop'],['importFile','he',390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickLocaleArb(picker,locale);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('@@locale')&&
+        e.textContent.includes('selected import locale')&&!e.textContent.includes('Private ARB fixture')&&box.left>=0&&box.right<=innerWidth;
+    });
+    check(`ARB ${picker} explains a confirmed locale rejection (${size})`,response.status()===400&&
+      (await response.json()).code==='ARB_LOCALE_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeArbLocale);
+    if(fixed)await page.screenshot({path:`/downloads/editor-arb-locale-rejection-${size}.png`});
+  }
+  const arbLocaleRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(arbLocaleRetry){
+    await pickLocaleArb('previewFile','en');
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected ARB locale can be previewed without a reload',arbLocaleRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeArbLocale);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

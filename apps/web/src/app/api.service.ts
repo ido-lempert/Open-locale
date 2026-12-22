@@ -246,6 +246,10 @@ export class AndroidXmlCatalogRejection extends Error {
   constructor() { super('The server rejected the Android XML catalog before writing'); }
 }
 
+export class ArbLocaleRejection extends Error {
+  constructor() { super('The server rejected the ARB locale before writing'); }
+}
+
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
   constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
@@ -616,6 +620,7 @@ export class ApiService {
         if (body.code === 'IOS_STRINGSDICT_CATALOG_REJECTED' && typeof payload['stringsdict'] === 'string') return new IosStringsdictCatalogRejection();
         if (body.code === 'ANDROID_XML_REFERENCE_REJECTED' && typeof payload['xml'] === 'string') return new AndroidXmlReferenceRejection();
         if (body.code === 'ANDROID_XML_CATALOG_REJECTED' && typeof payload['xml'] === 'string') return new AndroidXmlCatalogRejection();
+        if (body.code === 'ARB_LOCALE_REJECTED' && typeof payload['arb'] === 'string') return new ArbLocaleRejection();
         return undefined;
       });
   }
