@@ -725,7 +725,7 @@ export class TranslationsService {
       }
       if (text.length > 2_000_000) { failedLocales.push({ locale, status: 413, error: 'entry exceeds the 2,000,000 character per-file limit' }); continue; }
       try {
-        const res = (await importer.run(locale, text)) as Record<string, unknown>;
+        const { branch: _entryBranch, ...res } = (await importer.run(locale, text)) as Record<string, unknown>;
         imported.push({ locale, ...res });
       } catch (err) {
         if (err instanceof HttpException) failedLocales.push({ locale, status: err.getStatus(), error: err.message });
@@ -1148,8 +1148,9 @@ export class TranslationsService {
     // same lock) so automatic snapshots capture an authoritative pre-mutation
     // state. Single-instance in-process mutex; see LocksService for why not a
     // Postgres advisory lock and what multi-instance needs.
-    return this.locks.withProjectLock(projectId, () =>
+    const result = await this.locks.withProjectLock(projectId, () =>
       this.importJsonLocked(userId, projectId, locale, project.baseLocale, entries, flat, rejected, b.id, opts, plurals));
+    return { ...result, branch: b.name };
   }
 
   private async importJsonLocked(

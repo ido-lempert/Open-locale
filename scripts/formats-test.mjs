@@ -1575,11 +1575,14 @@ msgstr "Do not replace"` };
   const pvDenied = await call(`${P}/import/en?dryRun=true`, { token: ct, method: 'POST', body: pvPayload });
   check('dry-run preview enforces the same locale write grant (403)', pvDenied.status === 403, String(pvDenied.status));
   await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'preview-branch' } });
-  await call(`${P}/import/en?branch=preview-branch`, { token: at, method: 'POST', body: { entries: { 'pv.scoped': 'on branch' } } });
+  const pvBrWrite = await call(`${P}/import/en?branch=preview-branch`, { token: at, method: 'POST', body: { entries: { 'pv.scoped': 'on branch' } } });
   const pvMain = await call(`${P}/import/en?dryRun=true`, { token: at, method: 'POST', body: { entries: { 'pv.scoped': 'on branch' } } });
   const pvBr = await call(`${P}/import/en?dryRun=true&branch=preview-branch`, { token: at, method: 'POST', body: { entries: { 'pv.scoped': 'on branch' } } });
   check('import previews confirm the resolved default and named branches', pvMain.status===201&&pvBr.status===201&&
     pvMain.json?.locale==='en'&&pvMain.json?.branch==='main'&&pvBr.json?.locale==='en'&&pvBr.json?.branch==='preview-branch');
+  check('single-file write receipts name the branch resolved by the API',
+    pvReal.status===201&&pvReal.json?.branch==='main'&&!!pvReal.json?.importId&&
+    pvBrWrite.status===201&&pvBrWrite.json?.branch==='preview-branch'&&!!pvBrWrite.json?.importId);
   check('dry-run preview scopes counters to the named branch', pvMain.json.keysCreated === 1 && pvBr.json.keysCreated === 0 && pvBr.json.unchangedSkipped === 1, JSON.stringify({ main: pvMain.json.keysCreated, branch: pvBr.json.keysCreated }));
 
   const runs = (await call(`${P}/imports`, { token: at })).json;
@@ -2554,6 +2557,8 @@ msgstr "Do not replace"` };
 
   const impBundle = await fetch(`${API}${P2}/import-bundle/json`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip });
   const impBundleJson = await impBundle.json();
+  check('bundle keeps a single branch in its top-level receipt',impBundle.status===201&&impBundleJson.branch==='main'&&
+    impBundleJson.imported?.length>0&&impBundleJson.imported.every(entry=>!Object.hasOwn(entry,'branch')));
   const heIn2 = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
   check('export->import bundle round-trip lands both locales', impBundle.status === 201 && impBundleJson.imported.length === 2 && impBundleJson.skipped.length === 0 && impBundleJson.failedLocales.length === 0 && heIn2['yaml.title'] === 'My App ✓', JSON.stringify({ status: impBundle.status, imported: impBundleJson.imported?.length, failed: impBundleJson.failedLocales }));
   const badFmt = await fetch(`${API}${P2}/import-bundle/nope`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: expZip });

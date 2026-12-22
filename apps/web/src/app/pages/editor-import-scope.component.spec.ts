@@ -273,5 +273,16 @@ describe('single-file import captured scope',()=>{
    await c.importFile(event(Promise.resolve('{"a":"b"}')));
    expect(api.importPayload).toHaveBeenCalledTimes(1);
  });
+ it.each([undefined,'other','private response branch'])('does not confirm a write with an unmatched branch: %s',async branch=>{
+   const api={importPayload:jest.fn().mockResolvedValue({...result,branch,importId:'fixture-run'}),listKeys:jest.fn().mockResolvedValue([])},c=make(api);
+   await c.importFile(event(Promise.resolve('{"a":"b"}')));
+   expect(c.error()).toContain('Import result could not be confirmed');
+   expect(c.error()).not.toContain('private response branch');
+   expect(c.notice()).toBe('');
+   expect(c.keysError()).toBe(true);
+   expect(api.listKeys).not.toHaveBeenCalled();
+   await c.importFile(event(Promise.resolve('{"a":"b"}')));
+   expect(api.importPayload).toHaveBeenCalledTimes(1);
+ });
  it('unknown write fixed/no automatic replay',async()=>{const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE'))},c=make(api);await c.importFile(event(Promise.resolve('{}')));expect(api.importPayload).toHaveBeenCalledTimes(1);expect(c.error()).toContain('could not be confirmed');expect(c.error()).not.toContain('PRIVATE');});
 });

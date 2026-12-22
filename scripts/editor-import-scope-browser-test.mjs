@@ -1206,6 +1206,54 @@ msgstr ""
   await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   check('genuine matching preview reports actual counts after a scope response mismatch',matchingScopeBody.locale==='en'&&matchingScopeBody.branch==='main'&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforePreviewScope);
+  const beforeWriteScope=await yamlState();
+  const writeScopeUpload=JSON.stringify({'scoped.write.branch':'Write fixture'});
+  for(const [branch,width,size] of [['Private response branch',1280,'desktop'],[undefined,390,'mobile']]){
+    await page.setViewport({width,height:900});
+    let posts=0,reads=0;
+    const wrongWriteScope=req=>{
+      const url=new URL(req.url());
+      if(req.method()==='POST'&&url.pathname===`/api${P}/import/en`&&!url.searchParams.has('dryRun')){
+        posts++;return req.respond({status:200,contentType:'application/json',body:JSON.stringify({locale:'en',branch,importId:'synthetic-run',keysCreated:17,translationsUpserted:17,unchangedSkipped:0,failed:0})});
+      }
+      if(req.method()==='GET'&&url.pathname===`/api${P}/keys`)reads++;
+      return req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request',wrongWriteScope);
+    try{
+      await pickTextCatalog('json','importFile',writeScopeUpload);
+      await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.error')||document.querySelector('.notice')));
+      const fixed=await page.$$eval('.error',nodes=>{
+        const e=nodes.find(node=>node.textContent.includes('Import result could not be confirmed'));
+        if(!e)return false;
+        e.scrollIntoView({block:'center'});const box=e.getBoundingClientRect();
+        return !e.textContent.includes('Private response branch')&&box.left>=0&&box.right<=innerWidth;
+      });
+      const recoveryKept=fixed&&!(await page.$('.notice'))&&posts===1&&reads===0&&!!await page.$('[name=retryKeys]')&&
+        await page.$eval('[aria-label="alpha in en"]',e=>e.value==='Original')&&await yamlState()===beforeWriteScope;
+      if(fixed){
+        await page.screenshot({path:`/downloads/editor-write-branch-guard-${size}.png`});
+        await pickTextCatalog('json','importFile',writeScopeUpload);
+        await page.waitForFunction(()=>[...document.querySelectorAll('.error')].some(e=>e.textContent.includes('Import unavailable')));
+      }
+      check(`write response with ${branch?'wrong':'missing'} branch requires an explicit key refresh (${size})`,recoveryKept&&posts===1&&reads===0);
+    }finally{
+      page.off('request',wrongWriteScope);
+      await page.setRequestInterception(false);
+    }
+    if(await page.$('[name=retryKeys]')){
+      await page.click('[name=retryKeys]');
+      await page.waitForFunction(()=>!document.querySelector('[name=retryKeys]')&&!document.querySelector('[name=importFile]').disabled);
+    }
+  }
+  const matchingWrite=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+  await pickTextCatalog('json','importFile',writeScopeUpload);
+  const matchingWriteBody=await (await matchingWrite).json();
+  await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  check('new explicit import reports the matching real branch after recovery',matchingWriteBody.locale==='en'&&matchingWriteBody.branch==='main'&&
+    !!matchingWriteBody.importId&&!await page.$('.error')&&await page.$eval('.notice',e=>e.textContent.includes('Imported 1 key, 1 translation'))&&
+    (await call(`${P}/export/en?flat=true`,null,token))['scoped.write.branch']==='Write fixture');
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

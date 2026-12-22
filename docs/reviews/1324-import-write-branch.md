@@ -1,0 +1,7 @@
+# 1324: Confirm the branch on single-file import writes
+
+- Developer: Return the branch from the same lookup that supplied the write's branch ID. Require that branch to match the captured editor scope before confirming a write. Keep bundle results on their existing top-level branch field.
+- Product: Treat a missing or mismatched branch as unconfirmed, not as a failed or successful write. Retain the old grid and require a fresh key read before any new import.
+- Designer: Inspected desktop and narrow mobile recovery. The result warning, Retry keys, copy controls and original value remain visible.
+- Security: Do not echo the untrusted branch, report synthetic counts, auto-refresh or replay a write. A new upload is possible after the user explicitly refreshes the read-only grid.
+- QA/integration: Three unit cases, two browser fault assertions and genuine write-branch verification failed before the fix. The first green browser probe assumed a physically disabled file input; the existing recovery actually rejects attempted uploads, which the final probe verifies directly. A formats fixture also had an out-of-order reference, fixed before rerunning. Uncached Angular/API build, all 4,091 web tests in 320 suites, 122 Chrome/API/PostgreSQL checks, 752 format checks and five docs checks passed. Fault probes made no writes or follow-up reads; the next explicit upload was confirmed against the real receipt and saved value.
