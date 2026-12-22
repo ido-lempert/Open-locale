@@ -25,6 +25,7 @@ interface CellState {
 @Component({
   selector: 'ol-editor',
   styles: [`.notice.import-warning { color: #854d0e; }
+    .grid tr[data-linked-qa-key]:focus { outline:2px solid #2563eb; outline-offset:-2px; }
     .plural-field:has([name=pluralLengthGuidance]) { flex-wrap:wrap; }
   .plural-field [name=pluralLengthGuidance] { flex-basis:100%; }
   .length-guidance { white-space:normal; overflow-wrap:anywhere; margin:.3rem 0; }
@@ -78,6 +79,15 @@ interface CellState {
         <button type="button" (click)="loadProject()">Retry linked branch</button>
       }
       @if (project(); as p) {
+        @if (linkedQaScopeReady()) {
+          @if (linkedQaKey(); as key) {
+            <p class="muted">QA finding for <code>{{key.name}}</code> on branch {{branch()}}.
+              <button type="button" name="jumpToQaLinkedKey" (mousedown)="$event.preventDefault()" (click)="jumpToQaKey(keyGrid)">Go to key</button>
+            </p>
+          } @else {
+            <p class="muted" role="status" name="linkedQaKeyUnavailable">The linked QA key is not in the current grid. No other key was selected.</p>
+          }
+        }
         <button type="button" name="toggleEditorTools" (mousedown)="$event.preventDefault()" [attr.aria-expanded]="editorToolsExpanded()" aria-controls="editorTools" (click)="toggleEditorTools()">{{editorToolsExpanded()?'Hide editor tools':'Show editor tools'}}</button>
         @if(!editorToolsExpanded()){<p class="muted" name="editorToolsCollapsed">Editor tools and their action feedback are hidden. Pending work can still finish. Show editor tools to check creation, import, export and branch feedback. Hiding tools does not save, cancel or discard work.</p>}
         @if(!editorToolsExpanded()){
@@ -225,11 +235,13 @@ interface CellState {
         @for (k of keys(); track k.id) {
           @if (keyDeleteErrorFor().includes(k.id)) { <p class="error" role="alert" name="keyDeleteError">Deletion of key "{{ k.name }}" could not be confirmed. Deletion stays paused. Copy retained translation values before reading current keys; this does not retry deletion.</p><button type="button" name="reloadAfterKeyDelete" (mousedown)="$event.preventDefault()" [disabled]="!keyDeleteRecoveryReady(k)" (click)="prepareKeyDeleteReload(k)">Review retained values before reload</button> }
         }
-        <table class="grid" [attr.inert]="keysLoading() || keysError() ? '' : null" [attr.aria-busy]="keysLoading()">
+        <table #keyGrid class="grid" [attr.inert]="keysLoading() || keysError() ? '' : null" [attr.aria-busy]="keysLoading()">
           <thead><tr><th scope="col">Key</th>@for (l of p.locales; track l.code) { <th scope="col">{{ l.code }}</th> }<th scope="col">Actions</th></tr></thead>
           <tbody>
             @for (k of keys(); track k.id) {
-              <tr [attr.inert]="keyDeleting().includes(k.id) ? '' : null">
+              <tr [attr.inert]="keyDeleting().includes(k.id) ? '' : null"
+                [attr.data-linked-qa-key]="linkedQaKey()?.id === k.id ? k.id : null"
+                [attr.tabindex]="linkedQaKey()?.id === k.id ? -1 : null">
                 <td class="key"><code>{{ k.name }}</code>
                   @if(k.description){<details name="keyDescription"><summary name="keyDescriptionToggle" (mousedown)="$event.preventDefault()">Key description</summary><p class="key-description" name="keyDescriptionText">{{k.description}}</p><p class="muted" name="keyDescriptionScope">Context from the loaded key read, not a fresh read or translation save confirmation. Reloading keys replaces the grid and can discard local work.</p></details>}
                   <span class="tags">
@@ -574,6 +586,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   projectError = signal(false);
   linkedBranchUnavailable = signal(false);
   private readonly linkedBranchIds: string[];
+  private readonly linkedQaKeyId: string | undefined;
   private linkedBranchResolved = false;
   private projectGeneration = 0;
 
@@ -585,6 +598,8 @@ export class EditorComponent implements OnInit, OnDestroy {
   constructor(private api: ApiService, route: ActivatedRoute, @Optional() private router: Router|null=null, @Inject(LOCALE_ID) private readonly displayLocale='en-US') {
     this.projectId = route.snapshot.paramMap.get('id') ?? '';
     this.linkedBranchIds = route.snapshot.queryParamMap?.getAll('branchId') ?? [];
+    const qaKeyIds = route.snapshot.queryParamMap?.getAll('qaKeyId') ?? [];
+    this.linkedQaKeyId = qaKeyIds.length === 1 ? qaKeyIds[0] : undefined;
   }
   async ngOnInit() { await this.loadProject(); }
   async loadProject() {
@@ -615,6 +630,22 @@ export class EditorComponent implements OnInit, OnDestroy {
     } catch { if (current()) this.projectError.set(true); }
     finally { if (current()) this.projectLoading.set(false); }
   }
+  linkedQaScopeReady = computed(() => !!this.linkedQaKeyId && this.linkedBranchIds.length === 1 &&
+    !this.projectLoading() && !this.keysLoading() && !this.keysError() && !!this.project() &&
+    this.loadedGridScope()?.branch === this.branch() &&
+    this.branches().some(option => option.id === this.linkedBranchIds[0] && option.name === this.branch()));
+
+  linkedQaKey = computed(() => this.linkedQaScopeReady()
+    ? this.keys().find(key => key.id === this.linkedQaKeyId && !this.keyDeleting().includes(key.id)) : undefined);
+
+  jumpToQaKey(grid: HTMLTableElement) {
+    const key = this.linkedQaKey();
+    if (this.destroyed || !key) return;
+    const row = Array.from(grid.rows).find(item => item.dataset['linkedQaKey'] === key.id);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+
   qaBranchLink() {
     const branch = this.branch();
     const id = this.branches().find(option => option.name === branch)?.id;

@@ -70,11 +70,27 @@ try {
     const correctScope=await page.$eval('[name=qaBranch]',e=>e.value==='release')&&await page.$eval('.qa-table',e=>e.textContent.includes('release.only'));
     check('returning from Editor to QA checks release only and never falls back to main',correctReturn&&qaReads===beforeReturn+1&&!!heldReturn&&correctScope);
     if(correctScope) await page.screenshot({path:'/downloads/editor-qa-branch-return.png'});
+    const finding=await page.$('.qa-table .qa-key');
+    check('QA finding links to its exact key ID and branch ID',!!finding && await finding.evaluate((a,ids)=>{
+      const params=new URL(a.href).searchParams;return params.get('branchId')===ids.branch&&params.get('qaKeyId')===ids.key;
+    },{branch:releaseBranch.id,key:releaseKey.id}));
+    if(finding){
+      const beforeFinding=editorReads.length;
+      await finding.click();
+      await page.waitForSelector('[name=jumpToQaLinkedKey]');
+      await page.click('[name=jumpToQaLinkedKey]');
+      const focused=await page.evaluate(()=>document.activeElement?.getAttribute('data-linked-qa-key'));
+      check('jump focuses the correct saved row without extra grid reads',focused===releaseKey.id && editorReads.length===beforeFinding+1 && editorReads.at(-1)==='release');
+      await page.screenshot({path:'/downloads/qa-exact-key-editor-jump.png'});
+    }
   }
   const beforeMissing=editorReads.length;
   await page.goto(`${WEB}${P}?branchId=deleted-branch-fixture`,{waitUntil:'networkidle0'});
   check('missing linked branch refuses to open main or show an editable grid',editorReads.length===beforeMissing &&
     !!await page.$('[name=editorLinkedBranchUnavailable]') && !await page.$('[name=branch]'));
+  await page.goto(`${WEB}${P}?branchId=${releaseBranch.id}&qaKeyId=11111111-1111-4111-8111-111111111111`,{waitUntil:'networkidle0'});
+  check('an unavailable linked key never selects a different row',!!await page.$('[name=linkedQaKeyUnavailable]')&&
+    !await page.$('[name=jumpToQaLinkedKey]')&&await page.$eval('[name=branch]',e=>e.value==='release') && !await page.$('[data-linked-qa-key]'));
   const beforeMissingQa=qaReads;
   await page.goto(`${WEB}${P}/qa?branchId=deleted-branch-fixture`,{waitUntil:'networkidle0'});
   check('missing linked QA branch does not trigger a fallback check',qaReads===beforeMissingQa&&

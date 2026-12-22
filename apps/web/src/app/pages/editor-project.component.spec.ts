@@ -27,3 +27,20 @@ describe('editor linked branch bootstrap',()=>{
    expect(a.listKeys).not.toHaveBeenCalled();expect(c.project()).toBeNull();expect(c.projectLoading()).toBe(false);
  });
 });
+
+describe('linked QA key landing',()=>{
+ it('uses only the exact key in the current linked grid and suppresses it during reads',async()=>{
+   const a=api(),original={id:'exact',name:'release.only',translations:[]},neighbor={id:'neighbor',name:'release.only.more',translations:[]};
+   a.listBranches.mockResolvedValue([{id:'branch-id',name:'release'},{id:'main-id',name:'main'}]);
+   a.listKeys.mockResolvedValue([neighbor,original]);
+   const c=new EditorComponent(a as any,{snapshot:{paramMap:convertToParamMap({id:'p'}),queryParamMap:convertToParamMap({branchId:'branch-id',qaKeyId:'exact'})}} as any);
+   const pending=c.ngOnInit();expect(c.linkedQaKey()).toBeUndefined();await pending;
+   expect(c.linkedQaKey()).toBe(original);
+   const focus=jest.fn(),scrollIntoView=jest.fn(),otherFocus=jest.fn();
+   const grid={rows:[{dataset:{linkedQaKey:'neighbor'},focus:otherFocus},{dataset:{linkedQaKey:'exact'},focus,scrollIntoView}]} as any;
+   c.jumpToQaKey(grid);expect(focus).toHaveBeenCalledWith({preventScroll:true});expect(scrollIntoView).toHaveBeenCalledTimes(1);expect(otherFocus).not.toHaveBeenCalled();
+   c.keysLoading.set(true);expect(c.linkedQaKey()).toBeUndefined();c.keysLoading.set(false);
+   c.keys.set([neighbor] as any);expect(c.linkedQaScopeReady()).toBe(true);expect(c.linkedQaKey()).toBeUndefined();
+   c.branch.set('main');expect(c.linkedQaScopeReady()).toBe(false);
+ });
+});

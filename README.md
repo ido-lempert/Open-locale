@@ -1451,6 +1451,8 @@ regardless of local filters, not newer server changes or editor drafts. Empty
 feedback wraps on narrow screens. Open the selected QA branch in Editor without
 loading main first. The Editor QA link runs checks on the selected branch.
 If a linked branch was removed, neither page silently falls back to main.
+A QA finding link also identifies its key, so the editor can jump to that exact
+loaded row. It does not select a different row if the linked key is absent.
 [review0456](docs/reviews/0456-qa-search.md).
 
 Reports can separately download loaded whole-project usage/task dashboard figures
