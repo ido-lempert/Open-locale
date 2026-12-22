@@ -1166,6 +1166,41 @@ msgstr ""
   }
   check('flattened JSON with a long dotted key can be previewed without a reload',jsonDepthRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeJsonDepth);
+  const beforePreviewLocale=await yamlState();
+  const previewLocaleUpload=JSON.stringify({'scoped.preview.locale':'Preview fixture'});
+  for(const [locale,width,size] of [['Private response locale',1280,'desktop'],[undefined,390,'mobile']]){
+    await page.setViewport({width,height:900});
+    let previews=0,followUpReads=0;
+    const mismatchedPreview=req=>{
+      const url=new URL(req.url());
+      if(req.method()==='POST'&&url.pathname===`/api${P}/import/en`&&url.searchParams.get('dryRun')==='true'){
+        previews++;return req.respond({status:200,contentType:'application/json',body:JSON.stringify({dryRun:true,locale,keysCreated:17,translationsUpserted:17,unchangedSkipped:0,failed:0})});
+      }
+      if(req.method()==='GET'&&url.pathname===`/api${P}/keys`)followUpReads++;
+      return req.continue();
+    };
+    await page.setRequestInterception(true);
+    page.on('request',mismatchedPreview);
+    try{
+      await pickTextCatalog('json','previewFile',previewLocaleUpload);
+      await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.error')||document.querySelector('.notice')));
+      const fixed=await page.$eval('.error',e=>{
+        e.scrollIntoView({block:'center'});const box=e.getBoundingClientRect();
+        return e.textContent.includes('selected locale')&&!e.textContent.includes('Private response locale')&&box.left>=0&&box.right<=innerWidth;
+      }).catch(()=>false);
+      check(`preview response with ${locale?'wrong':'missing'} locale hides counts (${size})`,fixed&&!(await page.$('.notice'))&&
+        previews===1&&followUpReads===0&&!await page.$('[name=retryKeys]')&&
+        await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforePreviewLocale);
+      if(fixed)await page.screenshot({path:`/downloads/editor-preview-locale-guard-${size}.png`});
+    }finally{
+      page.off('request',mismatchedPreview);
+      await page.setRequestInterception(false);
+    }
+  }
+  await pickTextCatalog('json','previewFile',previewLocaleUpload);
+  await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  check('genuine matching preview reports actual counts after a locale response mismatch',!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforePreviewLocale);
   check('no import scope runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

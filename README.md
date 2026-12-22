@@ -4864,6 +4864,10 @@ if saved text in the requested output contains characters forbidden by XML
 partial archive. Saved values are unchanged; use a non-XML export to read
 those values as stored.
 
+The editor only shows single-file preview counts when the response confirms
+the selected locale. A missing or different locale leaves the editor open for
+a fresh preview. [Review1322](docs/reviews/1322-import-preview-locale.md).
+
 Plain-text XLIFF and RESX imports accept ordinary XML spaces, tabs, and line
 breaks before the closing `>` on supported unit and text tags. This does not
 trim any spaces inside the translation itself.
