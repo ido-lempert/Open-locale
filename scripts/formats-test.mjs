@@ -1652,6 +1652,21 @@ msgstr "Do not replace"` };
     yamlCommentPreview.status===201 && yamlCommentPreview.json.dryRun===true && yamlCommentPreview.json.keysCreated===3 &&
     beforeYamlComments.annotated===undefined && yamlCommentWrite.status===201 && yamlCommentWrite.json.keysCreated===3 &&
     afterYamlComments.annotated==='say "hi" # literal' && afterYamlComments.alsoAnnotated==="it's # another" && afterYamlComments.emptyAnnotated==='');
+  const separatorProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'YAML separators', slug: 'yaml-separators', locales: ['en'] } })).json;
+  const separatorBase = `/projects/${separatorProject.id}`;
+  const separatorFile = { yaml: 'en:\t# locale\n  title:\tHello\t  # translator\n  padding:\t"  inside  "\t# note\n  hash:\tunbroken#hash\n  plain: trailing\t  \n' };
+  const separatorPreview = await call(`${separatorBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: separatorFile });
+  const separatorPreviewData = await call(`${separatorBase}/export/en?flat=true`, { token: at });
+  const separatorPreviewRuns = await call(`${separatorBase}/imports`, { token: at });
+  check('YAML tab separators preview normally without creating translations or import runs', separatorPreview.status === 201 &&
+    separatorPreview.json?.dryRun === true && separatorPreview.json?.translationsUpserted === 4 && separatorPreviewData.status === 200 &&
+    Object.keys(separatorPreviewData.json).length === 0 && separatorPreviewRuns.status === 200 && separatorPreviewRuns.json.length === 0);
+  const separatorWrite = await call(`${separatorBase}/import/en`, { token: at, method: 'POST', body: separatorFile });
+  const separatorSaved = await call(`${separatorBase}/export/en?flat=true`, { token: at });
+  check('YAML tab separators import without saving translator comments or plain padding', separatorWrite.status === 201 &&
+    separatorSaved.status === 200 && Object.keys(separatorSaved.json).length === 4 && separatorSaved.json.title === 'Hello' &&
+    separatorSaved.json.padding === '  inside  ' && separatorSaved.json.hash === 'unbroken#hash' && separatorSaved.json.plain === 'trailing');
+
   const yamlPlainSyntax = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'bad: use &name here\nother: use *name here\nthird: use !name here\n' } });
   const yamlPlainAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML unquoted syntax-like values still rejected without writes', yamlPlainSyntax.status === 400 && JSON.stringify(yamlPlainAfter) === JSON.stringify(afterYamlComments));

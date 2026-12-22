@@ -64,6 +64,26 @@ try {
     await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/editor-folded-yaml-preview.png'});
   }
+  const beforeYamlSeparators = JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const yamlSeparatorsResponse = page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');
+  await page.evaluate(()=>{
+    const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+    data.items.add(new File(['en:\t# target locale\n  alpha:\tUpdated title\t # translator note\n  home.button:\tStart now\n  home.caption: Ready   \t\n'],'tab-separated.yaml',{type:'text/plain'}));
+    input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  const yamlSeparatorsReceipt = await yamlSeparatorsResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 2 keys, update 3 translations'));
+  const yamlSeparatorsNotice = yamlSeparatorsReceipt.status()===201 && await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 2 keys, update 3 translations')&&e.textContent.includes('(YAML, en, branch main)')).catch(()=>false);
+  check('YAML preview accepts tabs after colons and before comments, leaving project data unchanged', yamlSeparatorsNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===beforeYamlSeparators);
+  if(yamlSeparatorsNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-yaml-tab-separator-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
+
   await page.select('[name=ioFormat]', 'ios');
   const beforeBare=JSON.stringify(await call(`${P}/keys`,null,token)),bareRuns=(await call(`${P}/imports`,null,token)).length;
   const waitBare=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');

@@ -311,8 +311,10 @@ ARB file and ZIP exports reject translation names starting with `@` rather
 than exporting them as metadata. Rename those keys or use JSON to keep them as-is.
 Java `.properties`, ARB, and YAML imports accept one leading UTF-8 BOM. A literal U+FEFF in
 a key or value can be written as `\uFEFF`.
-A YAML quoted value can be followed by a comment separated by a space or tab.
-The comment is not stored, and `#` inside the quotes stays in the translation.
+YAML accepts spaces or tabs between a key's colon and its value, and before a
+trailing comment. Use spaces for indentation. Comments and trailing padding
+on plain values are not stored. Quoted values preserve interior whitespace and
+literal `#`. [Review1330](docs/reviews/1330-yaml-tab-separators.md).
 Double-quoted YAML also accepts the standard named escapes and `\x`, `\u`,
 and `\U` Unicode escapes. YAML exports escape controls and line separators
 that other YAML readers might reject or normalize.

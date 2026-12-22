@@ -256,7 +256,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     const content = line.trimStart();
     if (first && indent === 0 && EMPTY_MAP.test(content)) { emptyCatalog = true; continue; }
     if (content.startsWith('- ') || content === '-') { rejected++; continue; } // list item
-    // Split key from value at the first unquoted ': ' or trailing ':'.
+    // Split key from value at a colon followed by horizontal whitespace or end of line.
     let keyText = '';
     let rest = '';
     let separated = true;
@@ -267,15 +267,15 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       rest = content.slice(end + 2);
       separated = /^[ \t]/.test(rest);
     } else {
-      const m = /^([^:]+):(?: (.*))?$/.exec(content);
+      const m = /^([^:]+):(?:[ \t](.*))?$/.exec(content);
       if (!m) { rejected++; continue; }
       keyText = m[1].trim();
       rest = m[2] ?? '';
       if (keyText === '' || FORBIDDEN_PLAIN_START.test(keyText) || /^(?:\?|:)($|\s)/.test(keyText)) { rejected++; continue; }
     }
-    // Separation spaces are syntax, not part of the scalar. Quoted interior
+    // Separator spaces and tabs are syntax, not part of the scalar. Quoted interior
     // spaces remain untouched, and syntax checks see the actual first token.
-    rest = rest.replace(/^ +/, '');
+    rest = rest.replace(/^[ \t]+/, '');
     if (rest.startsWith('#')) rest = ''; // comment-only value opens a map, never a string
     const key = keyText.startsWith('"') || keyText.startsWith("'") ? unquote(keyText) : keyText;
     if (key === null || key === '') { rejected++; continue; }
@@ -321,7 +321,10 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       if (value === null) { rejected++; continue; }
     } else {
       // Plain scalar comments are not value syntax. No scalar typing.
-      value = rest.replace(/ #.*$/, '');
+      const comment = rest.search(/[ \t]#/);
+      let end = comment < 0 ? rest.length : comment;
+      while (end > 0 && (rest[end - 1] === ' ' || rest[end - 1] === '\t')) end--;
+      value = rest.slice(0, end);
       if (FORBIDDEN_PLAIN_START.test(value) || FORBIDDEN_ANYWHERE_RE.test(value) || /:(?:\s|$)/.test(value)) { rejected++; continue; }
     }
     if (seen.has(flat)) { rejected++; continue; }

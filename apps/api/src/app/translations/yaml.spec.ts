@@ -102,6 +102,26 @@ describe('YAML interchange (Rails-style subset)', () => {
       "b: 'it''s # literal'\t# note ' ignored", 'c: "  padded  "  ', 'd: "" # empty'].join('\n');
     expect(parseYaml(text)).toEqual({rows:[['a','say "hi" # literal'],['b',"it's # literal"],['c','  padded  '],['d','']],rejected:0});
   });
+  it('accepts horizontal separators and never saves plain comments or trailing padding', () => {
+    const input = [
+      'en:\t  # locale wrapper',
+      '  title:\t\tHello\t # translator only',
+      '  spacing: Mixed\twords   \t',
+      '  hash:\tpart#literal',
+      '  padded:\t"  keep these spaces  "\t# comment',
+      '  "quoted":\t\'keep#this\'\t# comment',
+      '  multiline:\t|-\t# block hint',
+      '    # literal block text',
+      '',
+    ].join('\n');
+    expect(parseYaml(input, 'en')).toEqual({ rows: [
+      ['title', 'Hello'], ['spacing', 'Mixed\twords'], ['hash', 'part#literal'],
+      ['padded', '  keep these spaces  '], ['quoted', 'keep#this'], ['multiline', '# literal block text'],
+    ], rejected: 0 });
+    expect(parseYaml('en:\n\tbad:\ttext\n', 'en').rejected).toBeGreaterThan(0);
+    expect(parseYaml('a:\t# no value\n').rejected).toBe(1);
+  });
+
   it('still rejects non-comment suffixes following a quoted value', () => {
     for (const scalar of ['"x"#no separator', "'x' suffix # note", '"x" "second token" # note', '"unfinished # note']) {
       expect(parseYaml(`a: ${scalar}\n`)).toEqual({rows:[],rejected:1});
