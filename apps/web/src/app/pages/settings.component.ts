@@ -771,7 +771,21 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
           </form>
           }
           <p class="muted" id="settingsOtaPublishRules">Publish uses the exact selected branch from the loaded publish choices. Missing choices are kept, never replaced with main. This checks loaded choices only; the server still checks current branch state and permission. Publishing creates a saved bundle snapshot of all translations on that branch, not a CDN or device deployment.</p>
-          @if (otaNotice()) { <p class="notice">{{ otaNotice() }}</p> }
+          @if (otaNotice()) { <p class="notice" role="status">{{ otaNotice() }}</p> }
+          @if (otaPublishReceipt(); as receipt) {
+            @if (receipt.projectId === projectId) {
+              <section class="ota-publish-receipt" name="otaPublishReceipt" aria-label="Saved OTA publish receipt">
+                <p class="muted">Links from this publish receipt use its saved publication ID, even if list filters hide the row. The publication may no longer be retained. This does not verify bundle availability or device delivery.</p>
+                @if (receipt.locales.length) {
+                  <ul class="locale-list" name="otaPublishReceiptLinks">
+                    @for (locale of receipt.locales; track locale) {
+                      <li><a [routerLink]="['/projects',receipt.projectId,'ota',receipt.version,locale]" [queryParams]="{branch:receipt.branch,publicationId:receipt.id}">Inspect published {{locale}}</a></li>
+                    }
+                  </ul>
+                } @else { <p class="muted" name="otaPublishReceiptEmpty">This publication returned no locales with saved values to inspect.</p> }
+              </section>
+            }
+          }
         </section>
         @if (isTeamAdmin()) {
         <section class="panel danger-zone">
@@ -801,7 +815,7 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
       }
     </main>
   `,
-  styles: [`.ota-publication-filter {display:flex;align-items:end;flex-wrap:wrap;gap:.5rem;margin:.5rem 0} .ota-publication-filter label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%;margin-bottom:0} .ota-publication-filter select {min-width:0;max-width:100%} [name=otaPublicationFilterCount],[name=otaPublicationFilterEmpty],[name=otaPublicationLocaleFilterEmpty],[name=otaPublicationCombinedFilterEmpty]{overflow-wrap:anywhere} .ota-publication-pages {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.6rem 0} .ota-publication-pages [role=status] {flex-basis:100%} .loaded-project-locale {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-group-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-member-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-provider-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-token-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-hook-events {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-remove-dependencies {width:100%;box-sizing:border-box;margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .locale-remove-dependencies h3 {margin-top:0} .locale-remove-dependencies li {display:list-item;padding:0;list-style:decimal} .locale-reference-state {display:block;margin-top:.25rem} .loaded-rule-label {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-reference-name {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .origin-choice-list code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-choice-list .badge {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-remove-preview,.origin-remove-preview {width:100%;box-sizing:border-box} .status-remove-preview li,.origin-remove-preview li {display:list-item;padding:0;list-style:decimal} .status-add-preview,.origin-add-preview,.status-remove-preview,.origin-remove-preview {margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .status-add-preview h3,.origin-add-preview h3,.status-remove-preview h3,.origin-remove-preview h3 {margin-top:0} .status-add-preview code,.origin-add-preview code,.status-remove-preview code,.origin-remove-preview code {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .status-add-preview li,.origin-add-preview li,.status-remove-preview li,.origin-remove-preview li {min-width:0} .new-member-form label,.new-group-form label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%} .saml-display code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .loaded-general {margin:1rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .loaded-general h3 {margin-top:0} .loaded-general dt {font-weight:600} .loaded-general dd {margin:.25rem 0 .75rem;min-width:0} .loaded-general-value {white-space:pre-wrap;overflow-wrap:anywhere} .missing-rule-locale {display:inline-flex;align-items:center;gap:.4rem;overflow-wrap:anywhere;max-width:100%} .missing-rule-locale input {width:auto;flex:none}`],
+  styles: [`.ota-publish-receipt {border-left:2px solid #cbd5e1;padding-left:.65rem} .ota-publish-receipt .locale-list {display:flex;flex-wrap:wrap;gap:.75rem} .ota-publish-receipt a {overflow-wrap:anywhere} .ota-publication-filter {display:flex;align-items:end;flex-wrap:wrap;gap:.5rem;margin:.5rem 0} .ota-publication-filter label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%;margin-bottom:0} .ota-publication-filter select {min-width:0;max-width:100%} [name=otaPublicationFilterCount],[name=otaPublicationFilterEmpty],[name=otaPublicationLocaleFilterEmpty],[name=otaPublicationCombinedFilterEmpty]{overflow-wrap:anywhere} .ota-publication-pages {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.6rem 0} .ota-publication-pages [role=status] {flex-basis:100%} .loaded-project-locale {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-group-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-member-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-provider-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-token-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-hook-events {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-remove-dependencies {width:100%;box-sizing:border-box;margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .locale-remove-dependencies h3 {margin-top:0} .locale-remove-dependencies li {display:list-item;padding:0;list-style:decimal} .locale-reference-state {display:block;margin-top:.25rem} .loaded-rule-label {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-reference-name {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .origin-choice-list code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-choice-list .badge {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-remove-preview,.origin-remove-preview {width:100%;box-sizing:border-box} .status-remove-preview li,.origin-remove-preview li {display:list-item;padding:0;list-style:decimal} .status-add-preview,.origin-add-preview,.status-remove-preview,.origin-remove-preview {margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .status-add-preview h3,.origin-add-preview h3,.status-remove-preview h3,.origin-remove-preview h3 {margin-top:0} .status-add-preview code,.origin-add-preview code,.status-remove-preview code,.origin-remove-preview code {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .status-add-preview li,.origin-add-preview li,.status-remove-preview li,.origin-remove-preview li {min-width:0} .new-member-form label,.new-group-form label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%} .saml-display code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .loaded-general {margin:1rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .loaded-general h3 {margin-top:0} .loaded-general dt {font-weight:600} .loaded-general dd {margin:.25rem 0 .75rem;min-width:0} .loaded-general-value {white-space:pre-wrap;overflow-wrap:anywhere} .missing-rule-locale {display:inline-flex;align-items:center;gap:.4rem;overflow-wrap:anywhere;max-width:100%} .missing-rule-locale input {width:auto;flex:none}`],
 })
 export class SettingsComponent implements OnInit, OnDestroy {
   project = signal<Project | null>(null);
@@ -856,6 +870,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.otaPublicationPage.update(page => Math.max(0, Math.min(this.otaPublicationPageCount()-1, page+delta)));
   }
   otaBranch = signal('main'); branches = signal<BranchInfo[]>([]); otaNotice = signal('');
+  readonly otaPublishReceipt = signal<(Pick<OtaPublicationInfo,'id'|'branch'|'version'|'locales'> & {projectId:string}) | null>(null);
   memberEmail = signal(''); memberRole = signal('MEMBER'); memberLocales = signal(''); newStatus = signal('');
   localeTxCount = signal(0);
   samlInfo = signal<{ configured: boolean; entityId?: string; acsUrl?: string; metadataPath?: string; idpEntryPoint?: string; requestSigning?: boolean } | null>(null);
@@ -924,14 +939,31 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
   async publishOta() {
     if(this.busy() || this.tokenCopyDeparted || this.otaBranchMissing())return;
+    const projectId = this.projectId, branch = this.otaBranch();
+    const current = () => !this.tokenCopyDeparted && this.projectId === projectId;
     this.invalidateOtaListRefresh();
-    this.busy.set(true); this.error.set(''); this.otaNotice.set('');
+    this.busy.set(true); this.error.set(''); this.otaNotice.set(''); this.otaPublishReceipt.set(null);
     try {
-      const pub = await this.api.publishOta(this.projectId, this.otaBranch());
+      const pub = await this.api.publishOta(projectId, branch);
+      if (!current()) return;
+      if (!pub || pub.branch !== branch || !Number.isSafeInteger(pub.version) || pub.version < 1 || pub.version > 2147483647 ||
+          typeof pub.id !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(pub.id) ||
+          !Array.isArray(pub.locales) || !pub.locales.every(locale => typeof locale === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(locale)) ||
+          new Set(pub.locales).size !== pub.locales.length || !Number.isSafeInteger(pub.translations) || pub.translations < 0) {
+        this.error.set('Could not confirm the publish receipt. Refresh the publication list before retrying.');
+        return;
+      }
+      this.otaPublishReceipt.set({projectId,id:pub.id,branch:pub.branch,version:pub.version,locales:[...pub.locales]});
       this.otaNotice.set(`Published ${pub.branch} v${pub.version}: ${pub.locales.length} locales, ${pub.translations} translations.`);
-      this.otaPubs.set(await this.api.listOtaPublications(this.projectId));
-      this.otaPublicationPage.set(0);
-    } catch (e) { this.error.set(e instanceof Error ? e.message : 'Publish failed'); }
+      try {
+        const list = await this.api.listOtaPublications(projectId);
+        if (!current()) return;
+        this.otaPubs.set(list);
+        this.otaPublicationPage.set(0);
+      } catch {
+        if (current()) this.error.set('The bundle was published, but the publication list could not be refreshed. Use Refresh publication list.');
+      }
+    } catch (e) { if (current()) this.error.set(e instanceof Error ? e.message : 'Publish failed'); }
     finally { this.busy.set(false); }
   }
   canDiscardTokenNameDraft():boolean {return !this.busy() && this.tokenName()!=='';}

@@ -2454,6 +2454,9 @@ all loaded branches again.
 A separate locale filter matches exact codes present in each publication's
 loaded metadata. When both filters are selected, a row must match both. Matching
 rows keep all their Inspect links, and clearing one filter leaves the other.
+A confirmed Publish receipt has its own pinned Inspect links, even if a list
+filter hides the new row or the metadata read fails. The receipt is evidence of
+that publish, not proof that its bundle is still retained or delivered.
 
 ### Read-only OTA publish branch choices Refresh
 Refresh publish branches reads choices without changing selected branch, earlier
