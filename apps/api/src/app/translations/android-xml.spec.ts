@@ -28,17 +28,28 @@ describe('Android plain string syntax', () => {
     expect(parseAndroidXml(xml)).toEqual({rows:[['active','Saved']], plurals:[], rejected:0,
       nonTranslatableKeys:['saved','blank','protected']});
   });
+  it('accepts exactly the Android boolean spellings and XML edge whitespace', () => {
+    const xml = '<resources><string name="label" translatable=" &#9;TR&#85;E " formatted=" True ">Label</string>' +
+      '<string name="held" translatable=" &#9;Fals&#101;&#13; ">Not imported</string>' +
+      '<item type="string" name="internal" translatable=" FALSE "/>' +
+      '<plurals name="count" translatable=" True "><item quantity="other">Many</item></plurals>' +
+      '<plurals name="fixed" translatable=" false "><item quantity="other">Internal</item></plurals></resources>';
+    expect(parseAndroidXml(xml)).toEqual({rows:[['label','Label']],plurals:[['count',{other:'Many'}]],rejected:0,
+      nonTranslatableKeys:['held','internal','fixed']});
+  });
   it('validates protected content and preserves unsupported formatted mode errors', () => {
     for (const xml of [
       '<string name="k" translatable="false"><b>Unsupported</b></string>',
       '<string name="k" translatable="false" formatted="false">Unsupported</string>',
       '<plurals name="p" translatable="false"><item quantity="other">A</item><item quantity="other">B</item></plurals>',
-      '<string name="k" translatable="False"/>',
+      '<string name="k" translatable="fAlSe"/>',
     ]) expect(parseAndroidXml(`<resources>${xml}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
   });
   it('rejects flags not faithfully expressible in a later export', () => {
     for (const xml of [
-      '<string name="x" formatted="false"/>', '<string name="x" formatted="True"/>',
+      '<string name="x" formatted="false"/>', '<string name="x" formatted=" Fals&#101; "/>',
+      '<string name="x" formatted="tRuE"/>', '<string name="x" translatable="&#xA0;false&#xA0;"/>',
+      '<string name="x" translatable="0"/>', '<string name="x" translatable=""/>',
       '<string name="x" translatable="true" translatable="true"/>',
     ]) expect(parseAndroidXml(`<resources>${xml}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
   });

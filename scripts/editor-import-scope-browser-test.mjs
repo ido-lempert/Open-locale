@@ -500,6 +500,28 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
+  const flagsBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const flagsResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickEncodedXml('previewFile',true,'strings.xml','<resources>' +
+    '<string name="android_utf16" translatable=" &#9;FALSE ">Do not overwrite</string>' +
+    '<item type="string" name="android_flag_private" translatable=" False "/>' +
+    '<plurals name="android_flag_count" translatable=" fals&#101; "><item quantity="other">Internal</item></plurals>' +
+    '<string name="android_flag_protected" translatable=" False ">Hold</string>' +
+    '<string name="android_flag_active" formatted=" &#9;TR&#85;E ">Ready</string></resources>');
+  const flagsReceipt=await flagsResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('4 units marked do not translate would be skipped'));
+  const flagsNotice=flagsReceipt.status()===201 &&
+    await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged')&&
+      e.textContent.includes('4 units marked do not translate would be skipped')).catch(()=>false);
+  check('Android boolean flags preview one new key and four protected skips without writes',flagsNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===flagsBefore);
+  if(flagsNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-boolean-flags-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
     '<string name="android_new_sibling">Applied</string></resources>';

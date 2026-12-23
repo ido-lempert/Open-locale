@@ -276,6 +276,25 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, {recursive:true,force:true});
     }
   });
+  it('accepts AAPT2 boolean flag spellings without importing protected text', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-boolean-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled'), file = join(values, 'strings.xml');
+      mkdirSync(values, {recursive:true}); mkdirSync(out);
+      const xml = '<resources><string name="label" formatted=" &#9;TR&#85;E&#13; " translatable="True">Label %1$s</string>' +
+        '<string name="fixed" translatable=" &#9;Fals&#101; ">%s then %s</string>' +
+        '<item type="string" name="held" translatable=" FALSE ">Internal</item></resources>';
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000});
+      expect(parseAndroidXml(xml)).toEqual({rows:[['label','Label %1$s']],plurals:[],rejected:0,nonTranslatableKeys:['fixed','held']});
+      const bad = '<resources><string name="label" formatted=" tRuE ">Label</string></resources>';
+      writeFileSync(file, bad);
+      expect(() => execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000,stdio:'pipe'})).toThrow();
+      expect(parseAndroidXml(bad)).toEqual({rows:[],plurals:[],rejected:1});
+    } finally {
+      rmSync(root, {recursive:true,force:true});
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

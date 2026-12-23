@@ -296,6 +296,24 @@ try {
   check('Android decoded resource names must be unique even when one is protected',duplicateProtectedResult.status===400 && duplicateProtectedResult.json?.code==='ANDROID_XML_CATALOG_REJECTED' &&
     String(duplicateProtectedResult.json?.message).includes('Duplicate Android resource key') &&
     JSON.stringify(afterDuplicateProtected)===JSON.stringify(afterProtectedAndroid));
+  const paddedFlagsState = async () => JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async path => (await call(`${P}/${path}`,{token:at})).json)));
+  const paddedFlagsBefore = await paddedFlagsState();
+  const paddedFlagsXml = '<resources><string name="android_explicit_defaults" translatable=" &#9;Fals&#101; ">Never overwrite</string>' +
+    '<plurals name="android_flags_held" translatable=" FALSE "><item quantity="other">Not stored</item></plurals>' +
+    '<item type="string" name="android_flags_active" formatted=" &#9;TR&#85;E&#13; ">Okay</item></resources>';
+  const paddedFlagsPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{xml:paddedFlagsXml}});
+  const paddedFlagsPreviewUnchanged = await paddedFlagsState()===paddedFlagsBefore;
+  const paddedFlagsWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:{xml:paddedFlagsXml}});
+  const paddedFlagsAfter = await call(`${P}/export/he?flat=true`,{token:at});
+  check('Android padded boolean flags retain protected skips and writable defaults',paddedFlagsPreviewUnchanged &&
+    [paddedFlagsPreview,paddedFlagsWrite].every(r=>r.status===201&&r.json?.nonTranslatableSkipped===2&&r.json?.translationsUpserted===1) &&
+    paddedFlagsAfter.json?.android_explicit_defaults===afterProtectedAndroid.android_explicit_defaults &&
+    paddedFlagsAfter.json?.android_flags_active==='Okay' && !Object.hasOwn(paddedFlagsAfter.json,'android_flags_held'));
+  const invalidFlagsBefore = await paddedFlagsState();
+  const invalidFlags = await call(`${P}/import/he`,{token:at,method:'POST',body:{xml:paddedFlagsXml.replace('TR&#85;E','Fals&#101;').replace('>Okay<','>Never written<')}});
+  check('Android still rejects a false formatted flag without making any changes',invalidFlags.status===400 &&
+    invalidFlags.json?.code==='ANDROID_XML_CATALOG_REJECTED' && !invalidFlags.json?.message.includes('Never written') &&
+    await paddedFlagsState()===invalidFlagsBefore);
   const androidWithTools = {xml:'<resources xmlns:lint="http://schemas.android.com/tools">' +
     '<string name="android_lint_note" lint:ignore="MissingTranslation">Still translated</string>' +
     '<plurals name="android_lint_count" lint:ignore="MissingTranslation"><item quantity="other" lint:ignore="MissingTranslation">Many</item></plurals></resources>'};

@@ -5077,7 +5077,9 @@ Android XML also requires a complete `<resources>` root and complete, flat
 string and plural resources. Stray end tags or unclosed resources reject
 the whole file. Explicit `translatable="true"` on strings or plurals and
 `formatted="true"` on strings are accepted as defaults. Export omits these
-redundant flags. Import skips `translatable="false"` resources and rejects
+redundant flags. Android boolean flags may use lower case, upper case or an
+initial capital, with optional surrounding XML whitespace. Import skips
+`translatable="false"` resources and rejects
 other unsupported flag values.
 `<resources/>` is accepted as an empty file.
 String and plural text normalize literal CRLF and CR to LF before decoding

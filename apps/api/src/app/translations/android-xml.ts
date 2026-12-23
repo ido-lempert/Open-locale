@@ -42,10 +42,19 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
 }
 
 const xmlUnescape = decodeXmlEntities;
-// AAPT2 reads token-valued type and quantity attributes after XML decoding,
+// AAPT2 reads tokens such as item types and quantities after XML decoding,
 // then strips enclosing XML whitespace. Keep other characters significant.
 const decodeAndroidToken = (value: string | undefined): string =>
   xmlUnescape(value ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+// AAPT2 accepts lower case, upper case and initial capitals, not arbitrary
+// mixed case. A missing attribute defaults to true; a present blank is invalid.
+function readAndroidBoolean(value: string | undefined): boolean | undefined {
+  if (value === undefined) return true;
+  const flag = decodeAndroidToken(value);
+  if (flag === 'true' || flag === 'TRUE' || flag === 'True') return true;
+  if (flag === 'false' || flag === 'FALSE' || flag === 'False') return false;
+  return undefined;
+}
 const TOOLS_NAMESPACE = 'http://schemas.android.com/tools';
 const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted']);
 const TYPED_STRING_ATTRIBUTES = new Set([...STRING_ATTRIBUTES, 'type']);
@@ -73,10 +82,10 @@ function readResource(tail: string, allowed: ReadonlySet<string>, annotations: R
   const attrs = readResourceAttributes(tail, allowed, annotations);
   const name = attrs?.get('name');
   if (!name) return undefined;
-  const translatable = xmlUnescape(attrs?.get('translatable') ?? 'true');
-  const formatted = xmlUnescape(attrs?.get('formatted') ?? 'true');
-  if ((translatable !== 'true' && translatable !== 'false') || formatted !== 'true') return undefined;
-  return { name: xmlUnescape(name), translatable: translatable === 'true' };
+  const translatable = readAndroidBoolean(attrs?.get('translatable'));
+  const formatted = readAndroidBoolean(attrs?.get('formatted'));
+  if (translatable === undefined || formatted !== true) return undefined;
+  return { name: xmlUnescape(name), translatable };
 }
 
 // AAPT2 checks references on XML-decoded, edge-trimmed text before Android
