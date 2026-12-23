@@ -219,7 +219,7 @@ describe('read-only retained publication comparison',()=>{
    expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2));
    c.toggleComparisonDetails();c.setComparisonFilter('plural');expect(c.comparisonFilter()).toBe('all');
    c.setComparePluralForms(true);expect(c.comparison()).toBeNull();api.getOtaBundle.mockResolvedValueOnce(after);
-   await c.compareWith(pin(2));expect(c.comparison()).toMatchObject({status:'ready',includePluralForms:true,counts:{added:1,removed:1,changed:5,unchanged:1}});
+   await c.compareWith(pin(2));expect(c.comparison()).toMatchObject({status:'ready',includePluralForms:true,counts:{added:1,removed:1,changed:5,unchanged:1},changedFieldsCounts:{flat:1,plural:3,both:1}});
    expect(c.filteredComparisonKeys()).toEqual([
      {key:'addedForm',kind:'changed',changedFields:'plural'},{key:'both',kind:'changed',changedFields:'both'},
      {key:'flat',kind:'changed',changedFields:'flat'},{key:'gone',kind:'removed'},{key:'new',kind:'added'},

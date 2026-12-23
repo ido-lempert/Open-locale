@@ -13,8 +13,9 @@ type ChangedFields = 'flat'|'plural'|'both';
 type ComparisonFilter = ChangeKind|'all'|ChangedFields;
 function isFieldsFilter(value:unknown):value is ChangedFields{return value==='flat'||value==='plural'||value==='both';}
 type KeyChange = {key:string;kind:ChangeKind;changedFields?:ChangedFields};
+type ChangedFieldsCounts = Record<ChangedFields,number>;
 type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
-type Comparison = {status:'loading'|'error'|'no-plural';version:number}|{status:'ready';version:number;includePluralForms?:true;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
+type Comparison = {status:'loading'|'error'|'no-plural';version:number}|{status:'ready';version:number;includePluralForms?:true;changedFieldsCounts?:ChangedFieldsCounts;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
 const comparisonPageSize=25;
 
 type PluralMap = NonNullable<OtaBundle['pluralForms']>;
@@ -27,8 +28,10 @@ function equalForms(before:Record<string,string>|undefined,after:Record<string,s
 
 function compareValues(before:Record<string,string>,after:Record<string,string>,beforeForms?:PluralMap,afterForms?:PluralMap){
   const counts:DifferenceCounts={added:0,removed:0,changed:0,unchanged:0},changes:KeyChange[]=[];
+  const changedFieldsCounts=beforeForms&&afterForms?{flat:0,plural:0,both:0}:undefined;
   const record=(key:string,kind:ChangeKind,changedFields?:ChangedFields)=>{
-    counts[kind]++;changes.push({key,kind,...(changedFields?{changedFields}:{})});
+    counts[kind]++;if(changedFields&&changedFieldsCounts)changedFieldsCounts[changedFields]++;
+    changes.push({key,kind,...(changedFields?{changedFields}:{})});
   };
   for(const [key,value] of Object.entries(after)){
     if(typeof value!=='string')throw new Error('Non-text retained value');
@@ -36,7 +39,7 @@ function compareValues(before:Record<string,string>,after:Record<string,string>,
     else{
       const flatChanged=before[key]!==value,pluralChanged=!equalForms(keyForms(beforeForms,key),keyForms(afterForms,key));
       if(!flatChanged&&!pluralChanged)counts.unchanged++;
-      else record(key,'changed',beforeForms&&afterForms?(flatChanged?(pluralChanged?'both':'flat'):'plural'):undefined);
+      else record(key,'changed',changedFieldsCounts?(flatChanged?(pluralChanged?'both':'flat'):'plural'):undefined);
     }
   }
   for(const [key,value] of Object.entries(before)){
@@ -45,14 +48,14 @@ function compareValues(before:Record<string,string>,after:Record<string,string>,
   }
   // Stable, locale-independent ordering; key names retain their original spelling.
   changes.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
-  return {counts,changes};
+  return {counts,changes,...(changedFieldsCounts?{changedFieldsCounts}:{})};
 }
 
 const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -106,6 +109,12 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                      }@else if(comparisonResult.status==='ready'){
                        <p><strong>From v{{b.version}} to v{{comparisonResult.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
                        <ul><li>{{comparisonResult.counts.added}} added</li><li>{{comparisonResult.counts.removed}} removed</li><li>{{comparisonResult.counts.changed}} changed</li><li>{{comparisonResult.counts.unchanged}} unchanged</li></ul>
+                       @if(comparisonResult.changedFieldsCounts;as fields){
+                         <p class="bundle-field-heading"><strong>Breakdown of changed keys</strong></p>
+                         <ul name="bundleComparisonFieldCounts" aria-label="Breakdown of changed keys">
+                           <li>{{fields.flat}} flat text only</li><li>{{fields.plural}} plural forms only</li><li>{{fields.both}} flat text and plural forms</li>
+                         </ul>
+                       }
                        <p class="muted">{{comparisonResult.includePluralForms?'Counts all keys, exact flat text, and stored plural categories and text.':'Counts all keys and exact flat text only. Plural forms are not compared.'}} Search and filters do not change these totals.</p>
                      }
                    </div>
@@ -420,7 +429,8 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
        branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},
        to:{version:result.version,publicationId:result.toPublicationId},...(result.includePluralForms?{comparisonMode:'flat-and-plural'}:{}),changeType:isFieldsFilter(filter)?'changed':filter,
        ...(isFieldsFilter(filter)?{changedFieldsFilter:filter}:{}),
-       ...(this.comparisonQuery()?{keyNameSearch:true}:{}),totalCounts:result.counts,matchCount:changes.length,changes:changes.map(({key,kind,changedFields})=>({key,kind,...(changedFields?{changedFields}:{})}))},'ota-comparison-keys.json');
+       ...(this.comparisonQuery()?{keyNameSearch:true}:{}),totalCounts:result.counts,
+       ...(result.changedFieldsCounts?{totalChangedFields:result.changedFieldsCounts}:{}),matchCount:changes.length,changes:changes.map(({key,kind,changedFields})=>({key,kind,...(changedFields?{changedFields}:{})}))},'ota-comparison-keys.json');
      this.comparisonExportNotice.set(`Download requested for ${changes.length} ${changes.length===1?'key':'keys'} with changes. This does not confirm the file was saved or shared.`);
    }catch{this.comparisonExportNotice.set('Comparison keys could not be downloaded. Try again from this view.');}
  }

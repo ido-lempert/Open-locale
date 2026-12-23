@@ -1236,8 +1236,9 @@ counts as changed if its flat text, stored categories, or category text differs.
 If the target did not capture forms, no plural comparison is shown. Turn the
 option off to compare flat text only. The comparison does not replace the open
 bundle or confirm delivery. **Show changed keys** reveals
-which key names were added, removed, or changed. A plural-aware comparison also
-labels a changed key as flat text only, plural forms only, or both. Pick one of
+which key names were added, removed, or changed. A plural-aware comparison splits
+the changed total into flat text only, plural forms only, and both, and labels
+each changed key the same way. Pick one of
 those labels in the change type filter to see just those keys. Combine any change
 type with a literal, case-insensitive name search, then page through up to 25
 names at a time. Key search is separate from the open bundle's search. The list does not display translation text
@@ -1245,7 +1246,7 @@ from the comparison version or make another request. **Download comparison keys*
 exports the key names and change types matching the current comparison filter
 across all pages, with both pinned publication IDs and counts for the full comparison.
 When plural comparison is on, the file records which fields changed for each
-modified key and the exact changed-fields filter if applied. It does not include
+modified key, the full breakdown, and the exact changed-fields filter if applied. It does not include
 translation values or plural forms, but key names may be private. If a key search is applied, the file records that fact but not what was
 typed. No file is offered for an empty result. If a comparison read fails,
 no counts or key names are shown. Hiding or refreshing the list or changing bundle scope discards

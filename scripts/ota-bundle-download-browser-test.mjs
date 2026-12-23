@@ -189,6 +189,12 @@ try {
     check('enabling plural comparison clears flat counts without a read',targetReads.length===1&&!(await page.$(comparison)));
     await clickDownload(cmp2);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('1 changed'),{},comparison);
     check('plural-only change counts once using the exact scoped opt-in read',targetReads.length===2&&targetReads[1]===compare2Path+'&includePluralForms=true'&&await page.$eval(comparison,e=>e.textContent.includes('0 unchanged'))&&await page.$eval('[name=bundlePluralForms]',(e,v)=>e.textContent.includes(v),publishedPluralText)&&!(await page.content()).includes(newPluralText));
+    const breakdown='[name=bundleComparisonFieldCounts]';
+    await page.setViewport({width:390,height:844});
+    check('mobile breakdown includes zero categories and one plural-only key without a read',
+      isDeepStrictEqual(await page.$$eval(`${breakdown} li`,es=>es.map(e=>e.textContent.trim())),['0 flat text only','1 plural forms only','0 flat text and plural forms'])&&targetReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-breakdown-mobile.png',fullPage:false});
+    await page.setViewport({width:1280,height:900});
     await clickDownload('[name=toggleBundleComparisonKeys]');await page.waitForSelector('.bundle-comparison-key');
     await clickDownload('[name=downloadBundleComparisonKeys]');const compareFile=join(downloadDir,'ota-comparison-keys.json');const report=await readDownload(compareFile);rmSync(compareFile);
     check('actual comparison JSON records plural scope without either translation value',report.comparisonMode==='flat-and-plural'&&isDeepStrictEqual(report.changes,[{key:'cart.items',kind:'changed',changedFields:'plural'}])&&report.from.publicationId===pluralPub.id&&report.to.publicationId===pluralSecond.id&&!JSON.stringify(report).includes(newPluralText)&&!JSON.stringify(report).includes(publishedPluralText)&&targetReads.length===2);
@@ -240,9 +246,13 @@ try {
   await clickDownload('[name=downloadBundleComparisonKeys]');const filteredReasons=await readDownload(reasonFile);rmSync(reasonFile);
   check('filtered download records its exact reason scope and both pins without exact values',
     filteredReasons.changeType==='changed'&&filteredReasons.changedFieldsFilter==='plural'&&filteredReasons.matchCount===1&&filteredReasons.totalCounts.changed===3&&
+    isDeepStrictEqual(filteredReasons.totalChangedFields,{flat:1,plural:1,both:1})&&
     filteredReasons.from.publicationId===beforeReasons.id&&filteredReasons.to.publicationId===afterReasons.id&&
     isDeepStrictEqual(filteredReasons.changes,[{key:'text.plural',kind:'changed',changedFields:'plural'}])&&!JSON.stringify(filteredReasons).includes('New plural'));
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-filter-plural-desktop.png',fullPage:false});
+  check('desktop breakdown stays fixed beside a one-key filter result',
+    isDeepStrictEqual(await page.$$eval('[name=bundleComparisonFieldCounts] li',es=>es.map(e=>e.textContent.trim())),['1 flat text only','1 plural forms only','1 flat text and plural forms'])&&reads===optsBefore+1);
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-65));await page.screenshot({path:'/downloads/ota-comparison-breakdown-desktop.png',fullPage:false});
   await page.setViewport({width:390,height:844});await page.select(reasonSelect,'both');await page.type(reasonQuery,'flat');
   await page.waitForSelector('[name=emptyBundleComparisonFilter]');
   check('mobile reason filter narrows key search and disables empty download without another read',
@@ -255,7 +265,7 @@ try {
   await page.waitForFunction(()=>!document.querySelector('[name=bundleComparisonStatus]'));
   await clickDownload(compareSelector);await page.waitForFunction(()=>document.querySelector('[name=bundleComparisonStatus]')?.textContent.includes('2 changed'));
   await clickDownload('[name=toggleBundleComparisonKeys]');await page.waitForFunction(()=>document.querySelectorAll('.bundle-comparison-key').length===2);
-  check('flat comparison leaves the plural-only change out and keeps legacy labels',reads===optsBefore+2&&await page.$eval(reasonSelect,e=>e.value==='all'&&!e.querySelector('optgroup'))&&await page.$$eval('.bundle-comparison-key',es=>es.every(e=>e.querySelector('span').textContent==='Changed text'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  check('flat comparison leaves the plural-only change out and keeps legacy labels',reads===optsBefore+2&&!(await page.$('[name=bundleComparisonFieldCounts]'))&&await page.$eval(reasonSelect,e=>e.value==='all'&&!e.querySelector('optgroup'))&&await page.$$eval('.bundle-comparison-key',es=>es.every(e=>e.querySelector('span').textContent==='Changed text'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-reasons-flat-mobile.png',fullPage:false});
   check('no OTA download runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
