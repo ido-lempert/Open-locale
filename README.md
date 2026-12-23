@@ -4968,9 +4968,12 @@ escapes and Unicode spaces such as nonbreaking spaces are kept. Escaped quotes
 remain literal. A plain straight apostrophe outside double quotes needs an
 Android backslash escape (`\'`); using `&apos;` alone is not enough. The
 importer rejects the whole file before saving if it finds an unescaped
-apostrophe. To check actual compiler output, run the optional test with an
-installed
-[AAPT2](https://developer.android.com/tools/aapt2):
+apostrophe. After the special newline (`\n`), tab (`\t`) and Unicode (`\uXXXX`)
+escapes, a backslash quotes the next character literally. For example, `\ `
+keeps an intentional space where Android would otherwise fold a space run.
+Use `\\` for a literal backslash, including at the end of a value. AAPT2
+ignores an unpaired final backslash. To check actual compiler output, run the
+optional test with an installed [AAPT2](https://developer.android.com/tools/aapt2):
 
 ```sh
 AAPT2_BIN=/path/to/aapt2 npx nx test api --skipNxCache --runInBand --testPathPatterns=android-compiler.spec

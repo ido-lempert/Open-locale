@@ -406,6 +406,24 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
+  const androidEscapesBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const androidEscapesResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickEncodedXml('previewFile',true,'strings.xml',String.raw`<resources><string name="android_utf16">שלום\ 😀\</string>` +
+    String.raw`<string name="android_escape_one">\ Start</string><string name="android_escape_two">Ready\!</string></resources>`);
+  const androidEscapesReceipt=await androidEscapesResponse;
+  const androidEscapesBody=await androidEscapesReceipt.json();
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 2 keys, update 2 translations'));
+  const androidEscapesNotice=androidEscapesReceipt.status()===201 && androidEscapesBody.unchangedSkipped===1 &&
+    await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 2 keys, update 2 translations, 1 unchanged')).catch(()=>false);
+  check('Android literal escapes preview one unchanged and two new values without writes',androidEscapesNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===androidEscapesBefore);
+  if(androidEscapesNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-literal-escapes-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
     '<string name="android_new_sibling">Applied</string></resources>';

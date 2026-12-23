@@ -109,7 +109,9 @@ const unescapeValue = (decoded: string): string | null | typeof UNESCAPED_APOSTR
   let quoted = false;
   let out = '';
   for (let i = 0; i < s.length; i++) {
-    if (s[i] === '\\' && i + 1 < s.length) {
+    if (s[i] === '\\') {
+      // AAPT2 ignores a final unpaired backslash. Doubling it stores one.
+      if (i + 1 === s.length) break;
       const c = s[++i];
       if (c === 'n') { out += '\n'; continue; }
       if (c === 't') { out += '\t'; continue; }
@@ -122,11 +124,9 @@ const unescapeValue = (decoded: string): string | null | typeof UNESCAPED_APOSTR
         i += 4;
         continue;
       }
-      if (c === "'") { out += "'"; continue; }
-      if (c === '"') { out += '"'; continue; }
-      if (c === '\\') { out += '\\'; continue; }
-      if (c === '@' || c === '?') { out += c; continue; }
-      out += '\\' + c; // unknown escape: keep both characters, never drop data
+      // All other escapes quote the following character literally, including
+      // spaces and punctuation. Do not process that character a second time.
+      out += c;
       continue;
     }
     if (s[i] === '"') {

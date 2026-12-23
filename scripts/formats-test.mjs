@@ -431,6 +431,17 @@ try {
   check('Android saves escaped and quoted apostrophes as literal text after correction',apostropheCorrected.status===201 &&
     apostropheCorrected.json?.translationsUpserted===2 && apostropheValues.json?.['android.corrected_apostrophe']==="it's ready" &&
     apostropheValues.json?.['android.corrected_count']==="items' names");
+  const androidEscapes = {xml:String.raw`<resources><string name="android.literal_escape">\ Ready\  now\!\</string>` +
+    String.raw`<string name="android.saved_backslash">Path\\</string><plurals name="android.escape_count"><item quantity="other">Two\  results</item></plurals></resources>`};
+  const escapeWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:androidEscapes});
+  const escapeValues = await call(`${P}/export/he?flat=true`,{token:at});
+  const escapeXml = await (await fetch(`${API}${P}/export/he/android`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  const escapeRoundtrip = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{xml:escapeXml}});
+  check('Android literal escapes preserve spaces and punctuation, and doubled backslashes roundtrip',
+    escapeWrite.status===201 && escapeWrite.json?.translationsUpserted===3 && escapeValues.json?.['android.literal_escape']===' Ready  now!' &&
+    escapeValues.json?.['android.saved_backslash']==='Path\\' && escapeValues.json?.['android.escape_count']==='Two  results' &&
+    escapeXml.includes(String.raw`<string name="android.saved_backslash">Path\\</string>`) &&
+    escapeRoundtrip.status===201 && escapeRoundtrip.json?.translationsUpserted===0);
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;

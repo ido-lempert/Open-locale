@@ -174,6 +174,16 @@ describe('Android plain string syntax', () => {
     expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
   });
 
+  it('matches Android literal escape fallback and preserves doubled literal backslashes', () => {
+    const xml = String.raw`<resources><string name="spacing">\ edge\  space</string>` +
+      String.raw`<string name="punctuation">go\! \😀</string><string name="tail">literal\</string>` +
+      String.raw`<string name="doubled">literal\\</string><plurals name="count"><item quantity="other">two\  results</item></plurals></resources>`;
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({rows:[['spacing',' edge  space'], ['punctuation','go! 😀'],
+      ['tail','literal'], ['doubled','literal\\']], plurals:[['count',{other:'two  results'}]], rejected:0});
+    expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
+  });
+
   it('normalizes literal XML line endings before interpreting Android escapes', () => {
     const raw = '<resources><string name="k">"  a\r\nb\rc&#13;d\\nlast  "</string>' +
       '<plurals name="count"><item quantity="other">"a\rb&#xD;c"</item></plurals></resources>';
