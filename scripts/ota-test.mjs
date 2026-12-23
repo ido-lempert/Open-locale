@@ -286,6 +286,22 @@ try {
   const list = (await call(`/projects/${pid}/ota`, { jwt })).json;
   check('list shows main v1+v2 and feat v1 with counts', list.length === 3 && list.every((x) => x.translations >= 1 && x.locales.length >= 1), JSON.stringify(list.map((x) => `${x.branch}@${x.version}`)));
 
+  check('metadata lists are exact publish receipts with no payload fields',
+    list.length===3 && [p1,pf].every(receipt=>JSON.stringify(list.find(row=>row.id===receipt.id))===JSON.stringify(receipt)) &&
+    list.every(row=>Object.keys(row).sort().join(',')==='branch,createdAt,id,locales,translations,version') &&
+    list.filter(row=>row.branch==='main').map(row=>row.version).join(',')==='2,1');
+  const memberList = await call(`/projects/${pid}/ota`, {jwt:member.accessToken});
+  check('OTA metadata retains member access and denies outsider and anonymous requests',memberList.status===200 &&
+    JSON.stringify(memberList.json)===JSON.stringify(list) && (await call(`/projects/${pid}/ota`, {jwt:outsider.accessToken})).status===404 &&
+    (await call(`/projects/${pid}/ota`)).status===401);
+  const emptyMetaProject = (await call('/projects',{jwt,method:'POST',body:{name:'Empty metadata',slug:`ota-empty-${Date.now()}`,locales:['en']}})).json;
+  const emptyMetaPublished = await call(`/projects/${emptyMetaProject.id}/ota/publish`,{jwt,method:'POST',body:{}});
+  const emptyMetaList = await call(`/projects/${emptyMetaProject.id}/ota`,{jwt});
+  check('published empty bundle appears in metadata with an empty locale array and zero translations',
+    emptyMetaPublished.status===201 && emptyMetaList.status===200 && emptyMetaList.json?.length===1 &&
+    JSON.stringify(emptyMetaList.json[0])===JSON.stringify(emptyMetaPublished.json) &&
+    emptyMetaList.json[0].locales.length===0 && emptyMetaList.json[0].translations===0);
+
   const sdkPublications = await cachedClient.ota.listPublications(pid);
   const sdkSelected = sdkPublications.find(row => row.branch === 'feat' && row.version === 1);
   check('read-scope SDK lists retained metadata, not translation bodies', JSON.stringify(sdkPublications) === JSON.stringify(list) &&

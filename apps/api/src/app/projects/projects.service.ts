@@ -62,6 +62,14 @@ export class ProjectsService {
     return project;
   }
 
+  async requireReadableProject(userId: string, projectId: string): Promise<void> {
+    const project = await this.prisma.project.findFirst({
+      where: await this.readableProjectWhere(userId, projectId),
+      select: { id: true },
+    });
+    if (!project) throw new NotFoundException('Project not found');
+  }
+
   async getOtaReadContext(userId: string, projectId: string) {
     const project = await this.prisma.project.findFirst({
       where: await this.readableProjectWhere(userId, projectId),

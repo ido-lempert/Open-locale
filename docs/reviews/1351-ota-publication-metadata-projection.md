@@ -1,0 +1,7 @@
+# 1351: Project retained OTA publication metadata in PostgreSQL
+
+- Developer: Compute the locale list and retained translation count in PostgreSQL so the list response can be built without transferring full retained payloads to the API process. Keep publication IDs, version order, timestamp shape, locale sorting and zero counts. No schema change or bundle-read change.
+- Product: Settings, CLI and SDK still get the same publication list and exact Inspect links. This reduces data transferred to the application on list reads; it is not a benchmark or a latency claim.
+- Designer: Inspected fresh desktop and mobile captures of a real metadata refresh. Both show v2 before v1, two locales and five translations per publication, and the exact Inspect links. No UI changes were needed.
+- Security: An ID-only project check uses the existing team membership predicate before requesting any publication data. The SQL binds the project ID and limits the branch join to that project. It returns neither translation keys nor values. Member, outsider, unauthenticated and read-token behavior was checked.
+- QA/integration: The previous implementation failed the projected-list regression. Uncached API build, 710 API tests, 191 HTTP/PostgreSQL and SDK/CORS checks, 15 Settings browser checks, five docs checks and the static Docker check passed. A live Compose run is still unverified because there is no container runtime or socket here.

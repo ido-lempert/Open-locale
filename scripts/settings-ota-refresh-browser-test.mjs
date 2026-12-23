@@ -35,9 +35,18 @@ try {
   await page.goto(`${WEB}/login`,{waitUntil:'networkidle0'});await page.evaluate(t=>localStorage.setItem('ol_token',t),token);
 
 
-  await call(P+'/import/en',{entries:{title:'Fixture publication content'}},token);
+  await call(P+'/import/en',{entries:{title:'Fixture publication content',empty:'',subtitle:'More content'}},token);
+  await call(P+'/import/he',{entries:{title:'כותרת',subtitle:'תיאור'}},token);
   const first=await call(P+'/ota/publish',{branch:'main'},token);
   await page.goto(`${WEB}${P}/settings`,{waitUntil:'networkidle0'});await page.waitForSelector('[name=otaBranch]');await page.waitForNetworkIdle({idleTime:200});
+  const metadataPanel = await page.$$('section.panel');
+  const inspectHref = `${P}/ota/1/he?branch=main&publicationId=${first.id}`;
+  await page.waitForSelector(`a[href="${inspectHref}"]`);
+  check('Settings loads both pinned locale links and five retained translation values without showing their content',
+    metadataPanel.length>0 && await page.$eval(`a[href="${inspectHref}"]`,a=>{
+      const row=a.closest('li');return row?.textContent.includes('en, he')&&row.textContent.includes('5 translations')&&
+        row.textContent.includes('Inspect en')&&!row.textContent.includes('Fixture publication content');
+    }));
   let reads=0,writes=0,bundleReads=0,holdNext=false,held,holdPublish=false,heldPublish;
   await page.setRequestInterception(true);page.on('request',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/api/')){if(r.method()==='GET'){reads++;if(path.startsWith(`/api${P}/ota/`))bundleReads++;if(path===`/api${P}/ota`&&holdNext){holdNext=false;held=r;return;}}else {writes++;if(path===`/api${P}/ota/publish`&&holdPublish){holdPublish=false;heldPublish=r;return;}}}r.continue();});
   const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -49,7 +58,7 @@ try {
   const counts=[reads,writes];await start();await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).refreshOtaList());check('explicit metadata read once and duplicate button/handler refuse',reads===counts[0]+1&&writes===counts[1]&&await page.$eval('[name=refreshSettingsOta]',e=>e.disabled));
   await call(P+'/ota/publish',{branch:'main'},token);await answer(await call(P+'/ota',null,token));
   check('real newer publications preserve selected branch receipt all drafts and independent state',await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPubs().length===2&&c.otaPubs().some(p=>p.version===2)&&c.otaBranch()==='main'&&c.otaNotice()==='Earlier publish receipt'&&c.error()==='Independent error'&&c.name()==='Other draft'&&c.newRuleName()==='Unsent rule'&&JSON.stringify(c.branches())===window.originalBranches&&c.otaListRefreshNotice().includes('does not verify');}));
-  const capture=async label=>{await page.setViewport({width:1280,height:900});await page.$eval('[name=refreshSettingsOta]',e=>e.scrollIntoView({block:'center'}));await settle();await page.screenshot({path:`/downloads/settings-ota-refresh-${label}-desktop.png`});await page.setViewport({width:390,height:844});await page.$eval('[name=refreshSettingsOta]',e=>scrollTo(0,scrollY+e.getBoundingClientRect().top-95));await settle();await page.screenshot({path:`/downloads/settings-ota-refresh-${label}-mobile.png`});check(label+' metadata status fits390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&await page.$eval('[name=settingsOtaListRefreshNotice]',e=>e.getBoundingClientRect().right<=innerWidth));await page.setViewport({width:1280,height:900});};await capture('success');
+  const capture=async label=>{await page.setViewport({width:1280,height:900});await page.$eval('[name=refreshSettingsOta]',e=>e.scrollIntoView({block:'center'}));await settle();await page.screenshot({path:`/downloads/settings-ota-refresh-${label}-desktop.png`});await page.setViewport({width:390,height:844});await page.$eval('[name=refreshSettingsOta]',e=>scrollTo(0,scrollY+e.getBoundingClientRect().top-95));await settle();await page.screenshot({path:`/downloads/settings-ota-refresh-${label}-mobile.png`});check(label+' metadata status fits390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&await page.$eval('[name=settingsOtaListRefreshNotice]',e=>e.getBoundingClientRect().right<=innerWidth));await page.setViewport({width:1280,height:900});};await capture('projected-metadata');
   await start();await answer({message:'PRIVATE RAW ERROR'},503);check('503 retains previous publications branch receipt and bounded retry',await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPubs().length===2&&c.otaBranch()==='main'&&c.otaNotice()==='Earlier publish receipt'&&c.error()==='Independent error'&&c.otaListRefreshNotice().includes('could not be refreshed')&&!c.otaListRefreshNotice().includes('PRIVATE');}));await capture('failure');
   await start();await answer(await call(P+'/ota',null,token));check('explicit retry stays read-only without bundle fetch',writes===counts[1]&&bundleReads===0&&await page.$eval('[name=settingsOtaListRefreshNotice]',e=>e.textContent.includes('was refreshed')));
   for(const fail of [false,true]) {

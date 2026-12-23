@@ -11,6 +11,10 @@ import { DEFAULT_BRANCH } from '../branches/branches.service';
 // content, so keep the useful recent window (same rule as auto snapshots).
 const OTA_KEEP = 25;
 
+type OtaPublicationMetadata = {
+  id: string; version: number; createdAt: Date; branch: string; locales: string[]; translations: number;
+};
+
 // OTA publications: immutable per-branch translation bundles for OTA pull.
 // Publish is a release action (admin, session only). Pull is authenticated -
 // project members and read-scope API tokens - NEVER public: there is no
@@ -80,13 +84,25 @@ export class OtaService {
     }));
   }
 
-  async list(userId: string, projectId: string) {
-    await this.projects.getFor(userId, projectId);
-    const rows = await this.prisma.otaPublication.findMany({
-      where: { projectId }, orderBy: [{ branchId: 'asc' }, { version: 'desc' }],
-      select: { id: true, version: true, createdAt: true, payload: true, branch: { select: { name: true } } },
-    });
-    return rows.map((r) => this.meta(r));
+  async list(userId: string, projectId: string): Promise<OtaPublicationMetadata[]> {
+    await this.projects.requireReadableProject(userId, projectId);
+    // Settings and CLI lists need only locales and counts, not every retained
+    // value. Aggregate immutable payloads in PostgreSQL without returning
+    // their translation keys, values or plural data to the API process.
+    const rows = await this.prisma.$queryRaw<OtaPublicationMetadata[]>`
+      SELECT p.id, p.version, p."createdAt", b.name AS branch, summary.locales, summary.translations
+      FROM ota_publications p
+      INNER JOIN branches b ON b.id = p."branchId" AND b."projectId" = p."projectId"
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(array_agg(locale.code), ARRAY[]::text[]) AS locales,
+               COALESCE(sum((SELECT count(*) FROM jsonb_object_keys(locale.entries))), 0)::integer AS translations
+        FROM jsonb_each(p.payload) AS locale(code, entries)
+      ) summary
+      WHERE p."projectId" = ${projectId}::uuid
+      ORDER BY p."branchId" ASC, p.version DESC
+    `;
+    return rows.map(({id, version, createdAt, branch, locales, translations}) =>
+      ({id, version, branch, createdAt, locales: locales.sort(), translations}));
   }
 
   // Returns the bundle plus its caching validators. Callers translate a null
