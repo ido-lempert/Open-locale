@@ -136,3 +136,32 @@ describe('other retained versions from a loaded pinned bundle',()=>{
    wait.reject(new Error('PRIVATE'));await pending;expect(c.versionListState()).toBe('idle');expect(c.otherVersions()).toEqual([]);
  });
 });
+
+
+describe('OTA inspect search scope',()=>{
+ it('separates canonical key, flat, and opt-in plural matches without altering values',()=>{
+   const c=make({}),rows:[string,string][]=[['Cafe\u0301',''],['flat','CAFÉ'],['plural','else'],['unsearchable',42 as unknown as string]];
+   c.rows.set(rows);c.bundle.set({...bundle(Object.fromEntries(rows)),pluralForms:{plural:{other:'Cafe\u0301'}}});
+   c.search('Café');expect(c.filteredRows()).toEqual([rows[0],rows[1]]);
+   c.setSearchScope('keys');c.includePluralForms.set(true);expect(c.filteredRows()).toEqual([rows[0]]);
+   c.setSearchScope('values');expect(c.filteredRows()).toEqual([rows[1],rows[2]]);
+   c.setValueFilter('empty');expect(c.filteredRows()).toEqual([]);
+   c.setValueFilter('');c.search('42');expect(c.filteredRows()).toEqual([]);
+   c.setSearchScope('keys');expect(c.emptyLabel()).toBe('No published keys match this search.');
+   c.setSearchScope('values');expect(c.emptyLabel()).toBe('No flat values or loaded plural forms match this search.');
+   expect(c.rows()).toBe(rows);
+ });
+ it('scopes only nonempty queries, clamps paging, and treats scope-only state as resettable',()=>{
+   const api={getOtaBundle:jest.fn()},c=make(api),rows:[string,string][]=Array.from({length:101},(_,i)=>['key'+i,'key '+i]);c.rows.set(rows);
+   c.changePage(2);c.setSearchScope('values');expect(c.page()).toBe(0);expect(c.filteredRows()).toBe(rows);expect(c.hasLocalView()).toBe(true);
+   c.changePage(2);c.setSearchScope(null);c.setSearchScope('values');expect(c.page()).toBe(2);
+   c.search('key 100');expect(c.filteredRows()).toEqual([rows[100]]);c.search('');expect(c.searchScope()).toBe('values');
+   c.resetLocalView();expect(c.searchScope()).toBe('all');expect(c.hasLocalView()).toBe(false);expect(api.getOtaBundle).not.toHaveBeenCalled();
+   c.ngOnDestroy();c.setSearchScope('keys');expect(c.searchScope()).toBe('all');
+ });
+ it('preserves scope for refresh but clears it with local query and filter on a new publication',async()=>{
+   const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle())});c.setSearchScope('values');c.search('value');await c.reload();
+   expect(c.searchScope()).toBe('values');expect(c.filteredRows()).toEqual([['key','value']]);
+   c.visit('new','main','2','he');expect(c.query()).toBe('');expect(c.searchScope()).toBe('all');
+ });
+});

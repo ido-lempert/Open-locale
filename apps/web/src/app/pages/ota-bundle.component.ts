@@ -6,12 +6,13 @@ import { asapScheduler, auditTime, combineLatest, Subscription } from 'rxjs';
 import { ApiService, OtaBundle, OtaPublicationInfo } from '../api.service';
 import { canonicalSearchText } from '../canonical-search-text';
 
+type SearchScope = 'all'|'keys'|'values';
 type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
 const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.35rem 0}.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.35rem 0}.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -26,7 +27,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
      <button type="button" name="downloadBundle" [disabled]="loading() || error() || !bundle()" (click)="download()">Download loaded locale bundle (.json)</button>
      <p class="muted" name="bundleDownloadScope">Downloads all loaded retained translation values in this locale, regardless of search, value filter or page. Includes private translation content and publication context, not live editor changes. An unpinned link remains unpinned in the file. Downloading does not share, publish or confirm client delivery.</p>
      <button type="button" name="resetBundleView" [disabled]="!hasLocalView()" aria-describedby="bundleLocalViewScope" (click)="resetLocalView()">Reset local view</button>
-     <p class="muted" id="bundleLocalViewScope" name="bundleLocalViewScope">Clears local search and value filter, then returns to the first loaded page. Retained publication, loaded values and full download stay unchanged. This does not refresh, publish or confirm client delivery.</p>
+     <p class="muted" id="bundleLocalViewScope" name="bundleLocalViewScope">Clears local search and value filter, restores the default search scope, then returns to the first loaded page. Retained publication, loaded values and full download stay unchanged. This does not refresh, publish or confirm client delivery.</p>
      @if(downloadNotice()){<p role="status" name="bundleDownloadNotice">{{downloadNotice()}}</p>}
      @if(loading()){<p role="status" name="bundleLoading">Loading published bundle...</p>}
      @if(error()){<p role="alert" class="error">Bundle unavailable. Project membership and a retained publication are required. No translation values are shown. Try refreshing.</p>}
@@ -53,15 +54,20 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
          </section>
        }
        @if(includePluralForms()){
-         <p class="muted" name="bundlePluralScope">{{b.pluralForms===null?'This publication did not capture plural forms. The flat translations are still available.':'Showing published plural forms where available. Search includes these forms. The value filter still uses flat values only. The download includes all loaded forms.'}}</p>
+         <p class="muted" name="bundlePluralScope">{{b.pluralForms===null?'This publication did not capture plural forms. The flat translations are still available.':'Showing published plural forms where available. Search includes these forms when searching values. The value filter still uses flat values only. The download includes all loaded forms.'}}</p>
        }
        <p class="bundle-scope muted">Project: {{b.project}}; published <time name="bundlePublishedTime" [attr.datetime]="validPublishedTime(b.publishedAt)?b.publishedAt:null">{{timeLabel(b.publishedAt)}}</time>. {{rows().length}} translation values. Showing {{visibleRows().length}} on page {{page()+1}} of {{pageCount()}}.</p>
        <label>Published value <select name="bundleValueFilter" [ngModel]="valueFilter()" (ngModelChange)="setValueFilter($event)"><option value="">all values</option><option value="empty">empty values</option><option value="nonempty">non-empty values</option></select></label>
        <button type="button" name="clearBundleValueFilter" [disabled]="!valueFilter()" (click)="setValueFilter('')">Clear value filter</button>
        <p class="muted" name="bundleValueScope">Empty means exactly an empty string in this retained locale. Whitespace is non-empty. Nonstring values are not classified as empty or non-empty; all values and the raw download retain them. This filter does not find missing keys, run QA, read live editor values or confirm client delivery.</p>
-       <label>Find in published keys or values <input type="search" name="bundleSearch" maxlength="200" [ngModel]="query()" (ngModelChange)="search($event)" /></label>
-       <button type="button" name="clearBundleSearch" [disabled]="!query()" (click)="search('')">Clear search</button>
-       <p class="muted" role="status" name="bundleMatches">{{filteredRows().length}} of {{rows().length}} values match. Search matches equivalent Unicode spellings and ignores case, but keeps accent differences. It searches {{searchesPluralForms()?'published keys, flat values, and loaded plural forms':'published keys and flat values'}} for this locale only and combines with the value filter.</p>
+       <div class="bundle-search-controls">
+         <label>Search in <select name="bundleSearchScope" [ngModel]="searchScope()" (ngModelChange)="setSearchScope($event)">
+           <option value="all">Keys and values</option><option value="keys">Keys only</option><option value="values">Values only</option>
+         </select></label>
+         <label>Search published text <input type="search" name="bundleSearch" maxlength="200" [ngModel]="query()" (ngModelChange)="search($event)" /></label>
+         <button type="button" name="clearBundleSearch" [disabled]="!query()" (click)="search('')">Clear search</button>
+       </div>
+       <p class="muted" role="status" name="bundleMatches">{{filteredRows().length}} of {{rows().length}} values match. Search matches equivalent Unicode spellings and ignores case, but keeps accent differences. It searches {{searchScopeDescription()}} for this locale only and combines with the value filter.</p>
        <nav class="bundle-pages" aria-label="Bundle pages"><button type="button" name="previousBundlePage" [disabled]="page()===0" (click)="changePage(-1)">Previous</button><span>{{page()+1}} / {{pageCount()}}</span><button type="button" name="nextBundlePage" [disabled]="page()+1>=pageCount()" (click)="changePage(1)">Next</button></nav>
        <ul class="bundle-list" aria-live="polite">
          @for(row of visibleRows();track row[0]){
@@ -81,24 +87,38 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 })
 export class OtaBundleComponent implements OnInit,OnDestroy{
  publicationId:string|undefined;projectId='';branch='main';version='';locale='';bundle=signal<OtaBundle|null>(null);rows=signal<[string,string][]>([]);page=signal(0);loading=signal(false);error=signal(false);
- hasLocalView(){return !!this.query()||!!this.valueFilter()||this.page()!==0;}
- resetLocalView(){if(this.destroyed)return;this.query.set('');this.valueFilter.set('');this.page.set(0);}
+ hasLocalView(){return !!this.query()||!!this.valueFilter()||this.searchScope()!=='all'||this.page()!==0;}
+ resetLocalView(){if(this.destroyed)return;this.query.set('');this.valueFilter.set('');this.searchScope.set('all');this.page.set(0);}
  readonly ambiguousLink=signal(false);
  includePluralForms=signal(false);
  query=signal('');valueFilter=signal<''|'empty'|'nonempty'>('');downloadNotice=signal('');
+ readonly searchScope=signal<SearchScope>('all');
  searchesPluralForms=computed(()=>this.includePluralForms() && !!this.bundle()?.pluralForms);
+ searchScopeDescription=computed(()=>{
+   const scope=this.searchScope();
+   if(scope==='keys')return 'published keys only';
+   const values=this.searchesPluralForms()?'flat values and loaded plural forms':'flat values';
+   return scope==='values'?values:`published keys and ${values}`;
+ });
+ setSearchScope(value:unknown){
+   if(this.destroyed||(value!=='all'&&value!=='keys'&&value!=='values')||value===this.searchScope())return;
+   this.searchScope.set(value);this.page.set(0);
+ }
  filteredRows=computed(()=>{
-   const query=canonicalSearchText(this.query()),filter=this.valueFilter(),forms=this.searchesPluralForms()?this.bundle()?.pluralForms:null;
+   const query=canonicalSearchText(this.query()),filter=this.valueFilter(),scope=this.searchScope();
+   const forms=scope!=='keys'&&this.searchesPluralForms()?this.bundle()?.pluralForms:null;
    if(!query&&!filter)return this.rows();
    return this.rows().filter(([key,value])=>{
      const matchesFilter=!filter||(filter==='empty'?value==='':typeof value==='string'&&value!=='');
      if(!matchesFilter)return false;
-     if(!query||canonicalSearchText(key).includes(query)||(typeof value==='string'&&canonicalSearchText(value).includes(query)))return true;
+     if(!query||(scope!=='values'&&canonicalSearchText(key).includes(query)))return true;
+     if(scope==='keys')return false;
+     if(typeof value==='string'&&canonicalSearchText(value).includes(query))return true;
      return !!forms&&Object.prototype.hasOwnProperty.call(forms,key)&&Object.values(forms[key]).some(text=>canonicalSearchText(text).includes(query));
    });
  });
  setValueFilter(value:string){if(this.destroyed||!['','empty','nonempty'].includes(value))return;this.valueFilter.set(value as ''|'empty'|'nonempty');this.page.set(0);}
- emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';return this.query()?(this.searchesPluralForms()?'No published keys, flat values, or plural forms match this search.':'No published keys or values match this search.'):'No translation values in this published locale.';}
+ emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';if(!this.query())return 'No translation values in this published locale.';if(this.searchScope()==='keys')return 'No published keys match this search.';if(this.searchScope()==='values')return this.searchesPluralForms()?'No flat values or loaded plural forms match this search.':'No published values match this search.';return this.searchesPluralForms()?'No published keys, flat values, or plural forms match this search.':'No published keys or values match this search.';}
  readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
  readonly otherVersions=signal<VersionLink[]>([]);
  private versionListEpoch=0;
@@ -140,7 +160,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.visit(projectId,branches[0]??'main',p.get('version')??'',p.get('locale')??'',publications[0]);
    });
  }
- private clearLocalScope(){this.query.set('');this.valueFilter.set('');this.includePluralForms.set(false);}
+ private clearLocalScope(){this.query.set('');this.valueFilter.set('');this.searchScope.set('all');this.includePluralForms.set(false);}
  private rejectAmbiguousLink(projectId:string){
    if(this.destroyed)return;
    ++this.generation;this.projectId=projectId;this.clearLocalScope();this.clearLoadedBundle();

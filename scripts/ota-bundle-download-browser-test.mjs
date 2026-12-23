@@ -43,15 +43,25 @@ try {
   for(const [name,value] of specialEntries){const key=await call(`${P}/keys`,{name},token);await call(`${P}/keys/${key.id}/translations`,{locale:'en',value},token,'PUT');}
   const pub=await call(`${P}/ota/publish`,{},token);await call(`${P}/import/en`,{entries:{key2:'NEWER_LIVE'}},token);const expected=await call(`${P}/ota/1/en?branch=main&publicationId=${pub.id}`,undefined,token),bundlePath=`${P}/ota/1/en?branch=main&publicationId=${pub.id}`;
   await page.goto(`${WEB}${bundlePath}`,{waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');const cdp=await page.createCDPSession();await cdp.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});const file=join(downloadDir,'ota-locale-bundle.json'),readDownload=async()=>{for(let n=0;n<100&&!existsSync(file);n++)await new Promise(r=>setTimeout(r,20));if(!existsSync(file))throw new Error('download not finished');return JSON.parse(readFileSync(file,'utf8'));};
+  // Put the control below the sticky header even after paging changes document height.
+  const clickDownload=async()=>{
+    const selector='[name=downloadBundle]';
+    await page.$eval(selector, e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+    await page.waitForFunction(sel=>{
+      const e=document.querySelector(sel),r=e?.getBoundingClientRect();
+      return r&&!e.disabled&&e.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));
+    },{},selector);
+    await page.click(selector);
+  };
   let reads=0,writes=0,held,hold=false,fail=false,mismatched=false,wrongPin=false;await page.setRequestInterception(true);page.on('request',req=>{const u=new URL(req.url());if(u.pathname.startsWith('/api/')){if(req.method()==='GET')reads++;else writes++;if(u.pathname.includes('/ota/')){if(fail)return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'PRIVATE_API'})});if(mismatched)return req.respond({status:200,contentType:'application/json',headers:{'X-OpenLocale-Publication-Id':pub.id},body:JSON.stringify({...expected,locale:'he',translations:{'wrong.locale':'WRONG_LOCALE_TEXT'}})});if(wrongPin)return req.respond({status:200,contentType:'application/json',headers:{'X-OpenLocale-Publication-Id':'11111111-1111-4111-8111-111111111111'},body:JSON.stringify({...expected,translations:{'wrong.publication':'OTHER_PUBLICATION_TEXT'}})});if(hold){held=req;return;}}}req.continue();});
   await page.type('[name=bundleSearch]','__proto__');await page.waitForFunction(()=>!document.querySelector('[name=bundleLoading]'));
   check('actual stored prototype key is a literal searchable browser row',await page.$eval('[name=bundleMatches]',e=>e.textContent.includes('1 of 51'))&&await page.$$eval('.bundle-key',es=>es.length===1&&es[0].textContent==='__proto__')&&await page.$$eval('.bundle-value',es=>es.length===1&&es[0].textContent==='Prototype retained'));
-  await page.click('[name=downloadBundle]');const specialDownload=await readDownload();check('actual searched download preserves every prototype-named own key',Object.keys(specialDownload.bundle.translations).length===51&&specialEntries.every(([name,value])=>Object.hasOwn(specialDownload.bundle.translations,name)&&specialDownload.bundle.translations[name]===value)&&reads===0&&writes===0);rmSync(file);
+  await clickDownload();const specialDownload=await readDownload();check('actual searched download preserves every prototype-named own key',Object.keys(specialDownload.bundle.translations).length===51&&specialEntries.every(([name,value])=>Object.hasOwn(specialDownload.bundle.translations,name)&&specialDownload.bundle.translations[name]===value)&&reads===0&&writes===0);rmSync(file);
   if(failures)throw new Error('Prototype-key fixture failed before pagination checks');
   await page.screenshot({path:'/downloads/ota-prototype-key-desktop.png',fullPage:true});
   await page.$eval('[name=bundleSearch]',e=>{e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));});await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===50);
-  await page.click('[name=nextBundlePage]');await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===1);await page.click('[name=downloadBundle]');const paged=await readDownload();check('actual file includes all51 retained translations despite current last page with exact pinned scope',isDeepStrictEqual(paged,{schemaVersion:1,projectId:project.id,publicationId:pub.id,scope:'all-loaded-retained-locale-values',bundle:expected})&&Object.keys(paged.bundle.translations).length===51&&paged.bundle.translations.key2==='Retained 2');rmSync(file);
-  await page.type('[name=bundleSearch]','key0');await page.waitForFunction(()=>document.querySelector('[name=bundleMatches]')?.textContent.includes('1 of 51'));await page.click('[name=downloadBundle]');const searched=await readDownload();check('local search does not trim downloaded values or issue reads/writes, literal and empty values preserved',isDeepStrictEqual(searched,paged)&&searched.bundle.translations.key0===''&&searched.bundle.translations.key1===entries.key1&&reads===0&&writes===0&&await page.$eval('[name=bundleDownloadNotice]',e=>e.textContent.includes('does not confirm')));await page.screenshot({path:'/downloads/ota-bundle-download-desktop.png',fullPage:true});await page.setViewport({width:390,height:844});await page.screenshot({path:'/downloads/ota-bundle-download-mobile.png',fullPage:true});check('narrow private-content scope/notice/button fit viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&await page.$eval('[name=bundleDownloadScope]',e=>e.textContent.includes('private translation content')));rmSync(file);
+  await page.click('[name=nextBundlePage]');await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===1);await clickDownload();const paged=await readDownload();check('actual file includes all51 retained translations despite current last page with exact pinned scope',isDeepStrictEqual(paged,{schemaVersion:1,projectId:project.id,publicationId:pub.id,scope:'all-loaded-retained-locale-values',bundle:expected})&&Object.keys(paged.bundle.translations).length===51&&paged.bundle.translations.key2==='Retained 2');rmSync(file);
+  await page.type('[name=bundleSearch]','key0');await page.waitForFunction(()=>document.querySelector('[name=bundleMatches]')?.textContent.includes('1 of 51'));await clickDownload();const searched=await readDownload();check('local search does not trim downloaded values or issue reads/writes, literal and empty values preserved',isDeepStrictEqual(searched,paged)&&searched.bundle.translations.key0===''&&searched.bundle.translations.key1===entries.key1&&reads===0&&writes===0&&await page.$eval('[name=bundleDownloadNotice]',e=>e.textContent.includes('does not confirm')));await page.screenshot({path:'/downloads/ota-bundle-download-desktop.png',fullPage:true});await page.setViewport({width:390,height:844});await page.screenshot({path:'/downloads/ota-bundle-download-mobile.png',fullPage:true});check('narrow private-content scope/notice/button fit viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&await page.$eval('[name=bundleDownloadScope]',e=>e.textContent.includes('private translation content')));rmSync(file);
   hold=true;await page.$eval('[name=refreshBundle]',e=>e.click());await page.waitForFunction(()=>document.querySelector('[name=downloadBundle]')?.disabled&&!document.querySelector('[name=bundleDownloadNotice]'));for(let n=0;n<100&&!held;n++)await new Promise(r=>setTimeout(r,20));await page.evaluate(()=>ng.getComponent(document.querySelector('ol-ota-bundle')).download());check('pending read rejects captured export without stale file or notice',reads===1&&readdirSync(downloadDir).length===0);hold=false;await held.continue();held=null;await page.waitForFunction(()=>!document.querySelector('[name=bundleLoading]'));
   fail=true;await page.$eval('[name=refreshBundle]',e=>e.click());await page.waitForSelector('[role=alert]');await page.evaluate(()=>ng.getComponent(document.querySelector('ol-ota-bundle')).download());check('failed read refuses export without raw details or previous content',reads===2&&readdirSync(downloadDir).length===0&&await page.$eval('[name=downloadBundle]',e=>e.disabled)&&!(await page.content()).includes('PRIVATE_API'));
   fail=false;mismatched=true;
@@ -97,7 +107,7 @@ try {
     await page.setViewport({width:390,height:844});
     await page.screenshot({path:'/downloads/ota-locale-projection-plural-mobile.png',fullPage:true});
     check('retained plural forms fit a narrow viewport', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.click('[name=downloadBundle]');
+    await clickDownload();
     const pluralFile = await readDownload();
     check('opt-in download retains the complete locale forms and pinned identity', pluralFile.publicationId === pluralPub.id &&
       pluralFile.bundle.translations['cart.items'] === 'Items' && pluralFile.bundle.pluralForms['cart.items'].one === '' && pluralFile.bundle.pluralForms['cart.items'].other === publishedPluralText);
@@ -107,6 +117,16 @@ try {
     check('search finds literal text present only in a captured plural form without fetching', reads === readsBeforeLocalSearch &&
       await page.$eval('[name=bundleMatches]', e => e.textContent.includes('1 of 1') && e.textContent.includes('loaded plural forms')) &&
       await page.$eval('[name=bundlePluralForms]', e => e.textContent.includes('{count} items')));
+    await page.select('[name=bundleSearchScope]','keys');
+    await page.waitForSelector('[name=bundleEmpty]');
+    check('keys-only excludes loaded plural text without a read', reads===readsBeforeLocalSearch && await page.$eval('[name=bundleEmpty]', e=>e.textContent==='No published keys match this search.'));
+    await clickDownload();
+    const scopedFile=await readDownload();
+    check('scoped search with zero rows leaves the complete plural download unchanged',isDeepStrictEqual(scopedFile,pluralFile)&&reads===readsBeforeLocalSearch&&writes===0);
+    rmSync(file);
+    await page.select('[name=bundleSearchScope]','values');
+    await page.waitForSelector('[name=bundlePluralForms]');
+    check('values-only finds loaded plural text without a read',reads===readsBeforeLocalSearch&&await page.$eval('[name=bundleMatches]',e=>e.textContent.includes('1 of 1')&&e.textContent.includes('loaded plural forms')));
     await page.$eval('[name=bundleSearch]', e => e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/ota-search-published-form-mobile.png'});
     const setSearch=async query=>{

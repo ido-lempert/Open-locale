@@ -1234,8 +1234,12 @@ not verify a client received the bundle, check its integrity digest, or add CDN 
 native mobile delivery.
 The inspection search finds literal substrings in published keys or values in the
 currently downloaded locale, ignoring case and preserving whitespace. It makes no
-new API requests. Clear restores all values; changing publication scope clears the
-search. Paging is local to the matches. Search does not cover other publications
+new API requests. Choose **Keys only** or **Values only** to narrow where a query
+looks. Value search includes plural forms only when already loaded, and the value
+filter still checks only the flat value. Clearing the text keeps the chosen search
+scope; **Reset local view** or moving to another publication restores **Keys and
+values**. Refreshing the current bundle keeps the local search settings. Paging
+is local to the matches, and the download still includes the entire loaded bundle. Search does not cover other publications
 or locales, and no matches does not mean the publication itself is empty.
 
 ### Web build delivery
