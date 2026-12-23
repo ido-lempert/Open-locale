@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Prisma } from '@prisma/client';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
@@ -13,6 +14,12 @@ const OTA_KEEP = 25;
 
 type OtaPublicationMetadata = {
   id: string; version: number; createdAt: Date; branch: string; locales: string[]; translations: number;
+};
+
+type OtaLocaleProjection = {
+  id: string; version: number; createdAt: Date; branch: string;
+  translations: Record<string, string> | null;
+  pluralForms?: Record<string, Record<string, string>> | null;
 };
 
 // OTA publications: immutable per-branch translation bundles for OTA pull.
@@ -127,29 +134,36 @@ export class OtaService {
       throw new NotFoundException(`Locale ${opts.locale} is not part of this project`);
     }
     const branch = await this.branches.branchFor(projectId, typeof opts.branch === 'string' ? opts.branch : DEFAULT_BRANCH);
-    const select = { id: true, version: true, createdAt: true, payload: true, pluralPayload: includePluralForms, branch: { select: { name: true } } } as const;
-    const row = opts.version !== undefined
-      ? await this.prisma.otaPublication.findUnique({
-          where: { projectId_branchId_version: { projectId, branchId: branch.id, version: opts.version } },
-          select,
-        })
-      : await this.prisma.otaPublication.findFirst({
-          where: { projectId, branchId: branch.id }, orderBy: { version: 'desc' },
-          select,
-        });
+    // Use JSON field projection so PostgreSQL delivers just the requested
+    // locale. A flat read does not select the plural column at all. For a
+    // plural read, preserve the distinction between uncaptured and empty maps.
+    const pluralSelect = includePluralForms ? Prisma.sql`
+      , CASE WHEN p.plural_payload IS NULL OR p.plural_payload = 'null'::jsonb THEN NULL
+             ELSE COALESCE(NULLIF(p.plural_payload -> ${locale}::text, 'null'::jsonb), '{}'::jsonb)
+        END AS "pluralForms"
+    ` : Prisma.empty;
+    const versionCondition = opts.version === undefined ? Prisma.empty : Prisma.sql`AND p.version = ${opts.version}::integer`;
+    const [row] = await this.prisma.$queryRaw<OtaLocaleProjection[]>(Prisma.sql`
+      SELECT p.id, p.version, p."createdAt", b.name AS branch, p.payload -> ${locale}::text AS translations
+             ${pluralSelect}
+      FROM ota_publications p
+      INNER JOIN branches b ON b.id = p."branchId" AND b."projectId" = p."projectId"
+      WHERE p."projectId" = ${projectId}::uuid AND p."branchId" = ${branch.id}::uuid ${versionCondition}
+      ORDER BY p.version DESC
+      LIMIT 1
+    `);
     if (!row || (opts.publicationId !== undefined && row.id !== opts.publicationId)) throw new NotFoundException('OTA publication unavailable');
-    const payload = row.payload as Record<string, Record<string, string>>;
+    const translations = row.translations ?? {};
     // The validator must name the exact immutable thing: same v1/he on another
     // project or branch, or identical content re-published after a branch
     // delete/recreate, must never share an ETag. projectId + branchId +
     // version + a content hash of this locale's payload achieves that.
-    const hash = createHash('sha256').update(JSON.stringify(payload[locale] ?? {})).digest('hex').slice(0, 12);
-    const pluralPayload = row.pluralPayload as Record<string, Record<string, Record<string, string>>> | null;
+    const hash = createHash('sha256').update(JSON.stringify(translations)).digest('hex').slice(0, 12);
     const body = {
-      project: project.slug, branch: row.branch.name, locale: opts.locale,
+      project: project.slug, branch: row.branch, locale: opts.locale,
       version: row.version, publishedAt: row.createdAt,
-      translations: payload[locale] ?? {},
-      ...(includePluralForms ? { pluralForms: pluralPayload === null ? null : (pluralPayload[locale] ?? {}) } : {}),
+      translations,
+      ...(includePluralForms ? { pluralForms: row.pluralForms ?? null } : {}),
     };
     // Full-content integrity digest over the EXACT bytes served: the
     // controller serializes with JSON.stringify (Nest default), which is the

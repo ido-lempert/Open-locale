@@ -1,0 +1,7 @@
+# 1352: Return only the requested OTA locale from PostgreSQL
+
+- Developer: Select the requested locale directly from the retained publication, for latest and versioned reads. Select the requested plural map only when opted in. Legacy uncaptured forms remain null, and configured locales absent from the snapshot remain empty maps. No schema migration.
+- Product: The API sends the same retained view, while fewer bundle bytes are transferred from PostgreSQL to the API process. Publication pins, flat defaults and cache behavior stay as before. No speed claim or latency benchmark.
+- Designer: Inspected fresh desktop and narrow Chrome captures of the English opt-in view, backed by a publication that also contains Hebrew. The pinned scope, flat value and empty and populated English plural forms are shown; Hebrew is absent. No layout changes were needed.
+- Security: Project membership, exact configured locale and branch checks remain before the query. The query binds the project, branch, locale and optional version; mismatched publication pins still return not found before any response data. Other locale payloads are not returned by the database projection.
+- QA/integration: Two projection tests failed against the previous whole-payload reads. Uncached API build, 712 API tests, 192 live HTTP/PostgreSQL and SDK/CORS cases, 23 Chrome download and plural checks and five docs checks passed. Browser evidence came from a successful isolated rerun after an initial development-server startup timeout.

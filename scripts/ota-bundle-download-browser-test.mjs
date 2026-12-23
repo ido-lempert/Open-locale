@@ -73,9 +73,11 @@ try {
   // A separate publication keeps the existing flat download assertions intact.
   const pluralProject = await call('/projects', {name:'Plural bundle fixture',slug:'plural-bundle-fixture',locales:['en','he']}, token);
   const pluralBase = `/projects/${pluralProject.id}`;
-  const publishedPluralText = '{count} items at Cafe\u0301';
+  const publishedPluralText = '{count} items at Cafe\u0301 (retained English)';
   const pluralKey = await call(`${pluralBase}/keys`, {name:'cart.items',isPlural:true}, token);
   await call(`${pluralBase}/keys/${pluralKey.id}/translations`, {locale:'en',value:'Items',pluralForms:{one:'',other:publishedPluralText}}, token, 'PUT');
+  const otherLocaleText = 'פריטים שפורסמו';
+  await call(`${pluralBase}/keys/${pluralKey.id}/translations`, {locale:'he',value:'פריטים',pluralForms:{one:'פריט',other:otherLocaleText}}, token, 'PUT');
   const pluralPub = await call(`${pluralBase}/ota/publish`, {}, token);
   const pluralPath = `${pluralBase}/ota/1/en?branch=main&publicationId=${pluralPub.id}`;
   await page.goto(`${WEB}${pluralPath}`, {waitUntil:'networkidle0'});
@@ -88,11 +90,12 @@ try {
     await page.waitForSelector('[name=bundlePluralForms]');
     check('real opt-in shows the captured forms without replacing the base value', reads === priorReads + 1 &&
       await page.$eval('.bundle-value', e => e.textContent.trim() === 'Items') &&
-      await page.$eval('[name=bundlePluralForms]', e => e.textContent.includes('one') && e.textContent.includes('Empty form') && e.textContent.includes('{count} items')));
+      await page.$eval('[name=bundlePluralForms]', e => e.textContent.includes('one') && e.textContent.includes('Empty form') && e.textContent.includes('{count} items')) &&
+      !await page.$eval('main',(e,text)=>e.textContent.includes(text),otherLocaleText));
     await page.setViewport({width:1280,height:900});
-    await page.screenshot({path:'/downloads/ota-published-plural-desktop.png',fullPage:true});
+    await page.screenshot({path:'/downloads/ota-locale-projection-plural-desktop.png',fullPage:true});
     await page.setViewport({width:390,height:844});
-    await page.screenshot({path:'/downloads/ota-published-plural-mobile.png',fullPage:true});
+    await page.screenshot({path:'/downloads/ota-locale-projection-plural-mobile.png',fullPage:true});
     check('retained plural forms fit a narrow viewport', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.click('[name=downloadBundle]');
     const pluralFile = await readDownload();

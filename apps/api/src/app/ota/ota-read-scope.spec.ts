@@ -27,8 +27,9 @@ function setup() {
 }
 
 describe('OTA read scope', () => {
-  it.each([undefined, 3])('authorizes once and selects only bundle metadata (version: %s)', async (version) => {
+  it.each([undefined, 3])('authorizes once before reading a bundle (version: %s)', async (version) => {
     const {prisma,branches,service} = setup();
+    prisma.$queryRaw.mockResolvedValue([{id:'publication',version:3,createdAt:publication.createdAt,branch:'main',translations:{title:'Published text'}}]);
     const bundle = await service.bundle('member','project-id',{locale:'en',version,publicationId:'publication'});
     expect(bundle.body.translations).toEqual({title:'Published text'});
     expect(bundle.body.project).toBe('project-slug');
@@ -39,9 +40,30 @@ describe('OTA read scope', () => {
     expect(prisma.project.findFirst).toHaveBeenCalledWith({where:{id:'project-id',teamId:{in:['allowed-team']}},
       select:{slug:true,locales:{select:{code:true}}}});
     expect(branches.branchFor).toHaveBeenCalledWith('project-id','main');
-    expect(prisma.otaPublication.findFirst).toHaveBeenCalledTimes(version === undefined ? 1 : 0);
-    expect(prisma.otaPublication.findUnique).toHaveBeenCalledTimes(version === undefined ? 0 : 1);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.project.findFirst.mock.invocationCallOrder[0]).toBeLessThan(prisma.$queryRaw.mock.invocationCallOrder[0]);
   });
+
+  it.each([{version:undefined, includePluralForms:false},{version:3,includePluralForms:true}])(
+    'pulls only the selected locale from storage ($version, plural: $includePluralForms)', async ({version,includePluralForms}) => {
+      const {prisma,service} = setup();
+      prisma.$queryRaw.mockResolvedValue([{id:'publication',version:3,createdAt:publication.createdAt,branch:'main',
+        translations:{title:'Published text'},...(includePluralForms?{pluralForms:{title:{other:'Recorded form'}}}:{})}]);
+      prisma.otaPublication.findUnique.mockResolvedValue({...publication,pluralPayload:{en:{title:{other:'Recorded form'}}}});
+      const data = await service.bundle('member','project-id',{locale:'en',version,publicationId:'publication',includePluralForms:String(includePluralForms)});
+      expect(data.body.translations).toEqual({title:'Published text'});
+      if (includePluralForms) expect(data.body.pluralForms).toEqual({title:{other:'Recorded form'}});
+      else expect(data.body).not.toHaveProperty('pluralForms');
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      const [statement] = prisma.$queryRaw.mock.calls[0] as unknown as [{sql:string;values:unknown[]}];
+      expect(statement.sql).toContain('p.payload -> ?::text AS translations');
+      expect(statement.sql.includes('p.plural_payload')).toBe(includePluralForms);
+      expect(statement.sql.includes('AND p.version = ?::integer')).toBe(version!==undefined);
+      expect(statement.values).toEqual(['en',...(includePluralForms?['en']:[]),'project-id','main-branch',...(version===undefined?[]:[version])]);
+      expect(prisma.otaPublication.findFirst).not.toHaveBeenCalled();
+      expect(prisma.otaPublication.findUnique).not.toHaveBeenCalled();
+    },
+  );
 
   it('lists only projected publication metadata after checking membership without live key counts', async () => {
     const {prisma,service} = setup();
@@ -70,6 +92,7 @@ describe('OTA read scope', () => {
     await expect(service.bundle('outsider','project-id',{locale:'en',version:3})).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.project.findFirst).toHaveBeenCalledTimes(1);
     expect(branches.branchFor).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
     expect(prisma.otaPublication.findFirst).not.toHaveBeenCalled();
     expect(prisma.otaPublication.findUnique).not.toHaveBeenCalled();
   });

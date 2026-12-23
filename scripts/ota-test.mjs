@@ -480,19 +480,31 @@ try {
     matching.status === 304 && matching.sha256 === firstPluralBundle.sha256);
   check('OTA plural digest matches exact served bytes', firstPluralBundle.sha256 === createHash('sha256').update(await rawPlural.text()).digest('hex'));
   const otherLocalePlural = await call(`${pluralBase}/ota/latest?locale=he&includePluralForms=true`, { jwt });
-  check('OTA plural opt-in never returns forms from another locale', otherLocalePlural.status === 200 && Object.keys(otherLocalePlural.json?.pluralForms ?? { missing: true }).length === 0);
+  check('OTA returns empty locale maps when the publication has no values for that configured locale', otherLocalePlural.status === 200 &&
+    Object.keys(otherLocalePlural.json?.translations ?? {missing:true}).length===0 &&
+    Object.keys(otherLocalePlural.json?.pluralForms ?? {missing:true}).length===0);
   const badPluralOption = await call(`${pluralPath}&includePluralForms=false`, { jwt });
   const unknownPluralOption = await call(`${pluralBase}/ota/latest?locale=en&includePluralForms=maybe`, { jwt });
   const forbiddenPlural = await call(pluralPath, { jwt: other.accessToken });
   check('OTA plural option rejects ambiguous flags and keeps the existing read boundary',
     badPluralOption.status === 400 && unknownPluralOption.status === 400 && [403, 404].includes(forbiddenPlural.status) && forbiddenPlural.sha256 === null);
   await call(`${pluralBase}/keys/${pluralKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'items', pluralForms: { one: 'One item', other: '{count} new items' } } });
+  const translatedPluralSave = await call(`${pluralBase}/keys/${pluralKey}/translations`, {jwt,method:'PUT',body:{
+    locale:'he',value:'פריטים שסופקו',pluralForms:{one:'פריט אחד',other:'פריטים אחרים'},
+  }});
   const secondPluralRelease = await call(`${pluralBase}/ota/publish`, { jwt, method: 'POST', body: {} });
   const newPluralBundle = await call(pluralPath, { jwt });
   const pinnedPlural = await call(`${pluralBase}/ota/1/en?includePluralForms=true&publicationId=${firstPluralRelease.json.id}`, { jwt });
   check('OTA plural forms are versioned with the publication rather than live translations', secondPluralRelease.status === 201 &&
     newPluralBundle.json?.pluralForms?.['release.count']?.other === '{count} new items' &&
     pinnedPlural.etag === firstPluralBundle.etag && JSON.stringify(pinnedPlural.json?.pluralForms) === JSON.stringify(firstPluralBundle.json.pluralForms));
+  const selectedHe = await call(`${pluralBase}/ota/latest?locale=he&includePluralForms=true`,{jwt});
+  check('populated locale projections return only their own flat and plural values',translatedPluralSave.status===200 &&
+    selectedHe.status===200 && selectedHe.json?.translations?.['release.count']==='פריטים שסופקו' &&
+    selectedHe.json?.pluralForms?.['release.count']?.other==='פריטים אחרים' &&
+    newPluralBundle.json?.translations?.['release.count']==='items' &&
+    newPluralBundle.json?.pluralForms?.['release.count']?.other==='{count} new items' &&
+    !JSON.stringify(newPluralBundle.json).includes('פריטים שסופקו'));
   const pluralToken = (await call('/auth/tokens', { jwt, method: 'POST', body: { name: 'ota-plural-sdk', scopes: ['read'] } })).json.token;
   const sdkWithPlurals = createClient({ url: `http://127.0.0.1:${API_PORT}`, token: pluralToken });
   const sdkPluralOpts = { publicationId: firstPluralRelease.json.id, includePluralForms: true };
