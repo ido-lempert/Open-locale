@@ -232,6 +232,10 @@ export class IosStringsCatalogRejection extends Error {
   constructor() { super('The server rejected the iOS .strings catalog before writing'); }
 }
 
+export class ResxWhitespaceModeRejection extends Error {
+  constructor() { super('The server rejected a RESX whitespace mode before writing'); }
+}
+
 export class ResxCatalogRejection extends Error {
   constructor() { super('The server rejected the RESX catalog before writing'); }
 }
@@ -683,6 +687,7 @@ export class ApiService {
         if (body.code === 'POT_TRANSLATIONS_NOT_ALLOWED' && typeof payload['pot'] === 'string') return new PotTemplateRejection();
         if (body.code === 'YAML_CATALOG_REJECTED' && typeof payload['yaml'] === 'string') return new YamlCatalogRejection();
         if (body.code === 'IOS_STRINGS_CATALOG_REJECTED' && typeof payload['strings'] === 'string') return new IosStringsCatalogRejection();
+        if (body.code === 'RESX_WHITESPACE_MODE_REJECTED' && typeof payload['resx'] === 'string') return new ResxWhitespaceModeRejection();
         if (body.code === 'RESX_CATALOG_REJECTED' && typeof payload['resx'] === 'string') return new ResxCatalogRejection();
         if (body.code === 'XLIFF_TARGET_LOCALE_MISMATCH' && typeof payload['xliff'] === 'string') return new XliffTargetLocaleMismatch();
         if (body.code === 'XLIFF_WHITESPACE_MODE_REJECTED' && typeof payload['xliff'] === 'string') return new XliffWhitespaceModeRejection();

@@ -1,4 +1,4 @@
-import { hasUnresolvableEntity } from './xml-entities';
+import { decodeXmlEntities, hasUnresolvableEntity } from './xml-entities';
 
 // Read quoted start-tag attributes for the lexical XML formats. Some elements
 // restrict the names further with an explicit allowlist.
@@ -16,4 +16,12 @@ export function readXmlAttributes(tail: string, allowed?: ReadonlySet<string>): 
     fields.set(part[1], value);
   }
   return fields;
+}
+
+// Check the standard metadata values without using them to trim translation text.
+export function hasValidXmlWhitespaceMode(attrs: ReadonlyMap<string, string> | null | undefined): boolean {
+  const raw = attrs?.get('xml:space');
+  if (raw === undefined) return true;
+  const mode = decodeXmlEntities(raw);
+  return mode === 'default' || mode === 'preserve';
 }

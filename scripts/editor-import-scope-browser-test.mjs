@@ -941,6 +941,36 @@ try {
   }
   check('corrected RESX previews at the same scope without reloading',resxCanRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeRejectedResx);
+  const resxWhitespaceFixture=(scope,mode)=>('<root><data name="alpha"><value>Original</value></data>'+
+    '<data name="resx_whitespace_sibling"><value>  Private RESX fixture  </value></data></root>').replace(`<${scope}`,`<${scope} xml:space="${mode}"`);
+  const beforeResxWhitespace=await yamlState();
+  for(const [picker,scope,width,height,size] of [
+    ['previewFile','root',1280,900,'desktop'], ['importFile','value',390,844,'mobile'],
+  ]){
+    await page.setViewport({width,height});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickResx(picker,resxWhitespaceFixture(scope,'private-mode'));
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.error')||document.querySelector('.notice')));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('xml:space')&&e.textContent.includes('"default" or "preserve"')&&
+        !e.textContent.includes('private-mode')&&!e.textContent.includes('Private RESX fixture')&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+    }).catch(()=>false);
+    check(`RESX ${picker} explains unsupported whitespace without echoing or writing text (${size})`,response.status()===400&&
+      (await response.json()).code==='RESX_WHITESPACE_MODE_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&await yamlState()===beforeResxWhitespace);
+    if(fixed&&size==='mobile') await page.screenshot({path:'/downloads/editor-resx-whitespace-reject-mobile.png'});
+  }
+  await page.setViewport({width:1280,height:900});
+  await pickResx('previewFile',resxWhitespaceFixture('value','def&#97;ult'));
+  await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.error')||document.querySelector('.notice')));
+  const resxModeCorrected=await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation, 1 unchanged')&&
+    e.textContent.includes('nothing imported')).catch(()=>false);
+  check('corrected RESX whitespace mode previews normally without reloading or writing',resxModeCorrected&&await yamlState()===beforeResxWhitespace);
+  if(resxModeCorrected){
+    await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/editor-resx-whitespace-corrected-desktop.png'});
+  }
   const beforeResxSchema=await yamlState();
   const resxSchemaResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/en` && new URL(r.url()).searchParams.get('dryRun')==='true');
   await pickResx('previewFile','<root xmlns:xs="http://www.w3.org/2001/XMLSchema"><xs:schema><xs:element name="data"/></xs:schema>' +

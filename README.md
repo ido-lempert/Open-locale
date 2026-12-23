@@ -4868,6 +4868,10 @@ style or whitespace around `=`. Other unit metadata does not select the key.
 
 ### RESX resource attributes
 
+Use only `default` or `preserve` for `xml:space` on `<root>`, `<data>` and
+`<value>`, or omit it. Both modes keep spaces in the imported text. An unknown
+mode rejects the locale before any values are saved.
+
 Plain RESX string resources accept single- or double-quoted `name` and
 `xml:space` attributes, with XML whitespace allowed around `=`. Entries
 explicitly declared `System.String` are also accepted, including the supported

@@ -17,7 +17,7 @@
 
 import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute, isXmlChar } from './xml-entities';
 import { escapeXmlCdata } from './xml-cdata';
-import { readXmlAttributes } from './xml-attributes';
+import { hasValidXmlWhitespaceMode, readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
 import { hasDirectXmlRecords, trackXmlRecordBoundaries } from './xml-record-boundaries';
@@ -63,7 +63,9 @@ function isValidResourceComment(body: string): boolean {
   return true;
 }
 
-export function parseResx(text: string): { rows: [string, string][]; rejected: number } {
+const whitespaceModeRejected = () => ({rows: [], rejected: 1, invalidWhitespaceMode: true as const});
+
+export function parseResx(text: string): { rows: [string, string][]; rejected: number; invalidWhitespaceMode?: true } {
   const rows: [string, string][] = [];
   let rejected = 0;
   const withEscapedCdata = escapeXmlCdata(text, path =>
@@ -84,6 +86,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   }
   const document = readXmlDocumentEnvelope(text, 'root');
   if (!document) return { rows, rejected: 1 };
+  if (!hasValidXmlWhitespaceMode(document.attributes)) return whitespaceModeRejected();
   for (const [name, value] of document.attributes) {
     // Schema-only prefixes may be declared here instead of on the ignored
     // schema element. Never resolve a namespace URI or accept a default namespace.
@@ -105,6 +108,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     const attrs = m[1] ?? '';
     const body = m[2] ?? '';
     const attributes = readXmlAttributes(attrs, STRING_RESOURCE_ATTRIBUTES);
+    if (!hasValidXmlWhitespaceMode(attributes)) return whitespaceModeRejected();
     const name = attributes?.get('name');
     const type = attributes?.get('type');
     if (!name || (type !== undefined && !STRING_TYPES.has(xmlUnescape(type)))) { rejected++; continue; }
@@ -113,6 +117,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     seen.add(key);
     const value = readXmlTextElement(body, 'value', VALUE_ATTRIBUTES, true);
     if (value == null || !isValidResourceComment(body)) { rejected++; continue; }
+    if (!hasValidXmlWhitespaceMode(value.attributes)) return whitespaceModeRejected();
     rows.push([key, decodeXmlElementText(value.value)]);
   }
   if (!boundaries.allConsumed()) return { rows: [], rejected: 1 };

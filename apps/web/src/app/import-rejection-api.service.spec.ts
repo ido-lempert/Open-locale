@@ -1,4 +1,4 @@
-import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection } from './api.service';
+import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -128,6 +128,24 @@ describe('XLIFF whitespace mode rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(XliffWhitespaceModeRejection);
     else await expect(result).rejects.not.toBeInstanceOf(XliffWhitespaceModeRejection);
+  });
+});
+
+describe('RESX whitespace mode rejection identity', () => {
+  const code = 'RESX_WHITESPACE_MODE_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {resx:'fixture'}, {code}, true],
+    [400, {resx:'fixture'}, {message:code}, false],
+    [400, {xliff:'fixture'}, {code}, false],
+    [400, {resx:'fixture'}, {code:'RESX_CATALOG_REJECTED'}, false],
+    [500, {resx:'fixture'}, {code}, false],
+  ])('requires matching status, format and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(ResxWhitespaceModeRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(ResxWhitespaceModeRejection);
   });
 });
 

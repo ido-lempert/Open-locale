@@ -1598,6 +1598,20 @@ msgstr "Do not replace"` };
   const resxLf = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { resx: multilineResx('  a\nb\nc&#13;d  ') } });
   check('RESX LF-only preview finds the mixed-line-ending import unchanged', resxLf.status === 201 &&
     resxLf.json?.translationsUpserted === 0 && resxLf.json?.unchangedSkipped === 1);
+  const resxModeFixture=(scope,mode)=>('<root><data name="resx.title"><value>Never replace</value></data>'+
+    '<data name="resx.whitespace-sibling"><value>Never create</value></data></root>').replace(`<${scope}`,`<${scope} xml:space="${mode}"`);
+  const resxModeState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async path=>(await call(`${P}/${path}`,{token:at})).json)));
+  const beforeResxMode=await resxModeState();
+  for(const scope of ['root','data','value']){
+    const results=[];
+    for(const query of ['?dryRun=true','']) results.push(await call(`${P}/import/he${query}`,{token:at,method:'POST',body:{resx:resxModeFixture(scope,'private-mode')}}));
+    check(`RESX rejects unsupported ${scope} whitespace modes before preview or write`,results.every(r=>r.status===400&&
+      r.json?.code==='RESX_WHITESPACE_MODE_REJECTED'&&r.json?.message==='RESX xml:space must be default or preserve, or omitted.')&&
+      await resxModeState()===beforeResxMode);
+  }
+  const correctedResxMode=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{resx:resxModeFixture('value','def&#97;ult')}});
+  check('RESX preview accepts a corrected XML-decoded mode without changing server state',correctedResxMode.status===201 &&
+    correctedResxMode.json?.translationsUpserted===2&&await resxModeState()===beforeResxMode);
   const resxBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const resxTyped = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.bin" type="System.Drawing.Bitmap, System.Drawing"><value>QkFTRTY0</value></data><data name="resx.ok"><value>must not land</value></data></root>' } });
   const resxAfterTyped = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
@@ -2727,6 +2741,18 @@ msgstr "Do not replace"` };
 
   const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
   const { buildZip: buildFixtureZip } = await import('data:text/javascript;base64,'+Buffer.from(zipSource).toString('base64'));
+  const resxModeZip=buildFixtureZip([
+    {name:'he.resx',data:Buffer.from(resxModeFixture('value','private-mode'))},
+    {name:'en.resx',data:Buffer.from('<root><data name="resx.mode-neighbor" xml:space="default"><value>  Neighbor  </value></data></root>')},
+  ]);
+  const resxModeZipResponse=await fetch(`${API}${P}/import-bundle/resx`,{method:'POST',headers:{Authorization:`Bearer ${at}`,'Content-Type':'application/zip'},body:resxModeZip});
+  const resxModeReceipt=await resxModeZipResponse.json();
+  const resxModeTarget=(await call(`${P}/export/he?flat=true`,{token:at})).json;
+  check('RESX ZIP rejects the locale with an unsupported whitespace mode and saves the valid neighbor exactly',resxModeZipResponse.status===201&&
+    resxModeReceipt.failedLocales?.length===1&&resxModeReceipt.failedLocales[0].locale==='he'&&resxModeReceipt.failedLocales[0].status===400&&
+    resxModeReceipt.failedLocales[0].error==='RESX xml:space must be default or preserve, or omitted.'&&
+    resxModeReceipt.imported?.[0]?.locale==='en'&&!Object.hasOwn(resxModeTarget,'resx.whitespace-sibling')&&
+    resxModeTarget['resx.title']===resxBefore['resx.title']&&(await call(`${P}/export/en?flat=true`,{token:at})).json?.['resx.mode-neighbor']==='  Neighbor  ');
   const whitespaceModeBundle=buildFixtureZip([
     {name:'he.xlf',data:Buffer.from(badModeXliff('target'))},
     {name:'en.xlf',data:Buffer.from('<xliff><file target-language="en" xml:space="default"><body><trans-unit id="xliff.mode-neighbor"><source>Base</source><target>  Neighbor  </target></trans-unit></body></file></xliff>')},

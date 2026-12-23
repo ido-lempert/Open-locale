@@ -22,6 +22,20 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(text)).toEqual({ rows: [['k', '  a\nb\nc\rd\r\ne  ']], rejected: 0 });
   });
 
+  const withMode = (mode: string, scope: string) => {
+    const open = (tag: string, attrs = '') => `<${tag}${attrs}${tag === scope ? ` xml:space="${mode}"` : ''}>`;
+    return open('root')+'<data name="sibling"><value>Keep</value></data>'+open('data',' name="k"')+
+      open('value')+'  Exact\n text  </value></data></root>';
+  };
+  it.each(['root','data','value'])('rejects an unsupported xml:space mode on %s without returning sibling rows', scope => {
+    expect(parseResx(withMode('private-mode',scope))).toEqual({rows:[],rejected:1,invalidWhitespaceMode:true});
+  });
+  it.each(['root','data','value'])('accepts both XML whitespace modes on %s without trimming text', scope => {
+    for (const mode of ['def&#97;ult','preserv&#101;']) {
+      expect(parseResx(withMode(mode,scope))).toEqual({rows:[['sibling','Keep'],['k','  Exact\n text  ']],rejected:0});
+    }
+  });
+
   it('ignores XML comments instead of importing disabled resources', () => {
     expect(parseResx('<root><!-- <data name="disabled"><value>phantom</value></data> --><data name="real"><value>ok</value></data></root>')).toEqual({ rows: [['real', 'ok']], rejected: 0 });
   });

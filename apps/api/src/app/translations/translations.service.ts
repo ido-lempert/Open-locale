@@ -800,7 +800,11 @@ export class TranslationsService {
     }
     if (dto.resx != null) {
       this.assertXmlImportCharacters(dto.resx);
-      const { rows, rejected } = parseResx(dto.resx);
+      const { rows, rejected, invalidWhitespaceMode } = parseResx(dto.resx);
+      if (invalidWhitespaceMode) {
+        throw new BadRequestException({ statusCode: 400, code: 'RESX_WHITESPACE_MODE_REJECTED',
+          message: 'RESX xml:space must be default or preserve, or omitted.' });
+      }
       if (rejected > 0) {
         throw new BadRequestException({ statusCode: 400, code: 'RESX_CATALOG_REJECTED',
           message: `${rejected} RESX data row(s) rejected: a missing <root>, metadata/assembly sections (even when empty), non-string types or MIME declarations, inline markup and duplicate or missing names are not supported` });
