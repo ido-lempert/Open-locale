@@ -43,6 +43,16 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('declares whitespace preservation for saved pairs and source-only handoff text', () => {
+    const source = ' \tBase\n line\r ';
+    const target = '\t  Target\r\n line  ';
+    const doc = toXliff([['pair', source, target], ['handoff', source, undefined]], 'en', 'fr');
+    expect(doc).toMatch(/<file [^>]*\bxml:space="preserve"[^>]*>/);
+    expect(doc).toContain('<source> \tBase\n line&#13; </source>');
+    expect(doc).toContain('<target>\t  Target&#13;\n line  </target>');
+    expect(parseXliff(doc, 'fr')).toEqual({rows:[['pair',target]],rejected:0,skipped:1});
+  });
+
   it('omits missing targets but preserves explicitly empty targets', () => {
     const doc = toXliff([['missing', 'Base only', undefined], ['empty', 'Base for blank', '']], 'en', 'fr');
     expect(doc).toContain('<source>Base only</source>\n      </trans-unit>');

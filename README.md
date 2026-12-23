@@ -4928,7 +4928,10 @@ trim any spaces inside the translation itself.
 
 XLIFF exports use the saved base-language text from the same branch as
 `<source>` and the chosen locale as `<target>`. A missing base translation
-leaves `<source>` empty. The default export lists only keys with a saved target.
+leaves `<source>` empty. Exported XLIFF files, including ZIP entries and
+translator handoffs, set `xml:space="preserve"` on `<file>` to ask readers
+to keep spaces, tabs, and line breaks in saved text. The default export lists
+only keys with a saved target.
 For a translator handoff, call `GET /api/projects/{projectId}/export/{locale}/xliff?includeUntranslated=true`
 (optionally with `branch`). It adds keys with a saved base translation and no
 target row as units without `<target>`. A saved empty target is still exported

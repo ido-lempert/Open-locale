@@ -31,7 +31,7 @@ export function toXliff(rows: XliffExportRow[], sourceLanguage: string, targetLa
   return (
     `<?xml version="1.0" encoding="utf-8"?>\n` +
     `<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">\n` +
-    `  <file source-language="${escapeXmlAttribute(sourceLanguage)}" target-language="${escapeXmlAttribute(targetLanguage)}" datatype="plaintext" original="open-locale">\n` +
+    `  <file source-language="${escapeXmlAttribute(sourceLanguage)}" target-language="${escapeXmlAttribute(targetLanguage)}" datatype="plaintext" original="open-locale" xml:space="preserve">\n` +
     `    <body>\n${units}\n    </body>\n  </file>\n</xliff>\n`
   );
 }

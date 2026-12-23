@@ -167,8 +167,8 @@ try {
   await page.select('[name=ioFormat]','json');
   await page.select('[name=ioFormat]','csv');
   check('returning to CSV after a format change resets the safety default',await page.$eval('[name=csvExportMode]',el=>el.value==='safe'));
-  await call(`${P}/import/en`,{entries:{'forbidden.text':'Safe now','xliff.handoff':'Base text for translation'}},token);
-  await call(`${P}/import/he`,{entries:{'xliff.saved':'Existing translation'}},token);
+  await call(`${P}/import/en`,{entries:{'forbidden.text':'Safe now','xliff.handoff':' \tBase text\n for translation  '}},token);
+  await call(`${P}/import/he`,{entries:{'xliff.saved':'  Existing\r\n translation\t '}},token);
   await page.select('[name=ioFormat]','xliff');
   check('the XLIFF handoff is not offered for the base locale',!await page.$('[name=exportXliffHandoff]'));
   await page.select('[name=ioLocale]','he');
@@ -183,8 +183,21 @@ try {
     !new URL(regularResponse.url()).searchParams.has('includeUntranslated') &&
     !regularResponse.headers()['x-openlocale-xliff-include-untranslated'] && await page.evaluate(async()=>{
       const last=window.__downloads.at(-1);return last.filename==='sync-browser.he.xlf'&&
-        !(await last.blob.text()).includes('id="xliff.handoff"');
+        await last.blob.text().then(text=>!text.includes('id="xliff.handoff"') && /<file [^>]*xml:space="preserve"[^>]*>/.test(text));
     }));
+  const captureXliffWhitespace=async(size,width,height,notice)=>{
+    await page.setViewport({width,height});
+    const guidance='[name=xliffWhitespaceGuidance]';
+    await page.$eval(guidance,el=>el.scrollIntoView({block:'center'}));
+    const fits=await page.$eval(guidance,(el,receiptText)=>{
+      const receipt=document.querySelector('[name=exportNotice]');
+      return el.textContent.includes('spaces, tabs, and line breaks') && receipt?.textContent.includes(receiptText) &&
+        [el,receipt].every(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;});
+    },notice);
+    check(`XLIFF whitespace guidance and download receipt fit ${size}`,fits);
+    if(fits) await page.screenshot({path:`/downloads/editor-xliff-whitespace-${size}.png`});
+  };
+  await captureXliffWhitespace('desktop',1280,900,'exported for he on branch main');
   const ready=page.waitForResponse(r=>r.url().includes('/export/he/xliff?')&&new URL(r.url()).searchParams.get('includeUntranslated')==='true');
   await page.click(button);
   const handoff=await ready;
@@ -193,14 +206,16 @@ try {
     new URL(handoff.url()).searchParams.get('branch')==='main' && handoff.headers()['x-openlocale-xliff-include-untranslated']==='true' &&
     await page.evaluate(async()=>{
       const last=window.__downloads.at(-1),text=await last.blob.text();
-      const unit=text.split('<trans-unit id="xliff.handoff">')[1]?.split('</trans-unit>')[0];
-      return last.filename==='sync-browser.he.for-translation.xlf'&&unit?.includes('<source>Base text for translation</source>')&&!unit.includes('<target')&&
-        text.includes('<target>Existing translation</target>');
+      const doc=new DOMParser().parseFromString(text,'application/xml'),file=doc.querySelector('file');
+      const unit=file?.querySelector('[id="xliff.handoff"]');
+      return last.filename==='sync-browser.he.for-translation.xlf'&&file?.getAttributeNS('http://www.w3.org/XML/1998/namespace','space')==='preserve'&&
+        unit?.querySelector('source')?.textContent===' \tBase text\n for translation  '&&!unit.querySelector('target')&&
+        file?.querySelector('[id="xliff.saved"] target')?.textContent==='  Existing\r\n translation\t ';
     }));
+  await captureXliffWhitespace('mobile',390,844,'exported for translation into he on branch main');
   for (const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]) {
     await page.setViewport({width,height});
     await page.$eval(button,el=>el.scrollIntoView({block:'center'}));
-    await page.screenshot({path:`/downloads/editor-xliff-handoff-${size}.png`});
     check(`XLIFF handoff action and guidance fit ${size}`,await page.$eval(button,el=>{
       const hint=document.getElementById(el.getAttribute('aria-describedby'));
       return [el,hint].every(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;});

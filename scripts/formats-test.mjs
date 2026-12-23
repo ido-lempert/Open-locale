@@ -1062,6 +1062,15 @@ msgstr "Do not replace"` };
   } });
   check('XLIFF import folds raw line endings but preserves explicitly referenced carriage return', mixedEndings.status === 201 &&
     (await emptySourceExport())['xliff.eol'] === 'first\nsecond\nthird\rlast');
+  const whitespaceSeed=await call(`${P}/import/en`,{token:at,method:'POST',body:{entries:{'xliff.eol':' \t Base\r\n line  '}}});
+  const whitespaceFile=await fetch(`${API}${P}/export/he/xliff`,{headers:exportHeaders});
+  const whitespaceXml=await whitespaceFile.text();
+  const whitespacePreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{xliff:whitespaceXml}});
+  check('XLIFF export asks readers to preserve the exact saved source and target whitespace',whitespaceSeed.status===201 && whitespaceFile.ok &&
+    /<file [^>]*\bxml:space="preserve"[^>]*>/.test(whitespaceXml) &&
+    unitText(whitespaceXml,'xliff.eol').includes('<source> \t Base&#13;\n line  </source>') &&
+    unitText(whitespaceXml,'xliff.eol').includes('<target>first\nsecond\nthird&#13;last</target>') &&
+    whitespacePreview.status===201 && whitespacePreview.json?.translationsUpserted===0);
   const lfPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: {
     xliff: multilineXliff('first\nsecond\nthird&#13;last'),
   } });
@@ -1842,6 +1851,13 @@ msgstr "Do not replace"` };
   };
   const extFor = { csv: '.csv', android: '.xml', ios: '.strings', stringsdict: '.stringsdict', po: '.po', pot: '.pot', xliff: '.xlf', properties: '.properties', arb: '.arb', yaml: '.yaml', resx: '.resx' };
   const bundleJson = await fetch(`${API}${P}/export-bundle/json`, { headers: { Authorization: `Bearer ${at}` } });
+  const whitespaceZip=await fetch(`${API}${P}/export-bundle/xliff`,{headers:exportHeaders});
+  const whitespaceZipEntries=whitespaceZip.ok?readZip(Buffer.from(await whitespaceZip.arrayBuffer())):new Map();
+  const whitespaceHebrew=whitespaceZipEntries.get('he.xlf')?.toString('utf8')??'';
+  check('XLIFF ZIP entries use the same whitespace declaration and preserved text',whitespaceZipEntries.size===2 &&
+    [...whitespaceZipEntries.values()].every(bytes=>/<file [^>]*\bxml:space="preserve"[^>]*>/.test(bytes.toString('utf8'))) &&
+    unitText(whitespaceHebrew,'xliff.eol').includes('<source> \t Base&#13;\n line  </source>') &&
+    unitText(whitespaceHebrew,'xliff.eol').includes('<target>first\nsecond\nthird&#13;last</target>'));
   const jsonEntries = readZip(Buffer.from(await bundleJson.arrayBuffer()));
   check('json bundle: zip content-type, attachment disposition, one entry per locale', bundleJson.status === 200 && (bundleJson.headers.get('content-type') || '').includes('application/zip') && (bundleJson.headers.get('content-disposition') || '').includes('fmt-json.zip') && jsonEntries.size === 2 && jsonEntries.has('en.json') && jsonEntries.has('he.json'), `${bundleJson.status} ${bundleJson.headers.get('content-disposition')} ${[...jsonEntries.keys()].join(',')}`);
   const heFlatForBundle = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

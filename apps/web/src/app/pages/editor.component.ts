@@ -199,7 +199,7 @@ interface CellState {
           <button name="exportFile" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportFile()">Export {{ formatLabel() }}</button>
           @if (ioFormat() === 'xliff' && ioLocale() !== p.baseLocale) {
             <button type="button" name="exportXliffHandoff" aria-describedby="xliffHandoffGuidance" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportXliffHandoffFile()">Export XLIFF for translation</button>
-            <span class="muted csv-note" id="xliffHandoffGuidance">Includes saved base text for keys without a translation in {{ ioLocale() }}. Those entries have no target, so reimporting them unchanged won't erase a saved translation. Regular XLIFF and ZIP exports are unchanged.</span>
+            <span class="muted csv-note" id="xliffHandoffGuidance">Includes saved base text for keys without a translation in {{ ioLocale() }}. Those entries have no target, so reimporting them unchanged won't erase a saved translation. Regular XLIFF and ZIP exports omit entries without a saved target.</span>
           }
           <button name="exportBundle" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportBundleFile()" title="Download every locale as one zip in the selected format">Export all (.zip)</button>
           <button name="exportTmx" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportTmxFile()" title="Download the translation memory for the selected locale as TMX 1.4 (export-only)">Export TM (TMX)</button>
@@ -209,6 +209,9 @@ interface CellState {
           <div class="muted csv-note">.zip bundles: store-only archives from Export all (.zip) only - compressed zips are rejected. Each locale imports independently; skipped entries and failed locales are reported, not rolled back.</div>
           @if (ioFormat() === 'csv' && csvExportMode() === 'safe') {
             <div class="muted csv-note" id="csvExportGuidance">Spreadsheet-safe CSV adds protective prefixes to formula-like values. Reimporting it keeps those prefixes. Choose Raw for lossless interchange.</div>
+          }
+          @if (ioFormat() === 'xliff') {
+            <div class="muted csv-note" name="xliffWhitespaceGuidance">XLIFF files ask translation tools to keep spaces, tabs, and line breaks in saved text.</div>
           }
           @if (ioFormat() === 'yaml') {
             <p class="muted csv-note" id="yamlImportGuidance">YAML imports one map of text values. Use <code>|</code> to keep line breaks or <code>&gt;</code> to join wrapped lines. If the file has a locale at the top, select that same locale below.</p>
