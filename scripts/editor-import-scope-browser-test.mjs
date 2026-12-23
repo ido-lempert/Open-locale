@@ -424,6 +424,26 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
+  const androidTypedBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const androidTypedResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickEncodedXml('previewFile',true,'strings.xml','<resources><item type="string" name="android_utf16">שלום 😀</item>' +
+    '<item type="string" name="android_typed">New typed text</item><item type="string" name="android_typed_blank"/>' +
+    '<item type="string" name="android_typed_private" translatable="false">Internal</item>' +
+    '<item type="color" name="accent">#000000</item></resources>');
+  const androidTypedReceipt=await androidTypedResponse;
+  const androidTypedBody=await androidTypedReceipt.json();
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('unit marked do not translate would be skipped'));
+  const androidTypedNotice=androidTypedReceipt.status()===201 && androidTypedBody.unchangedSkipped===1 && androidTypedBody.nonTranslatableSkipped===1 &&
+    await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 2 keys, update 2 translations, 1 unchanged')).catch(()=>false);
+  check('Android typed string items preview new and unchanged translations, with a protected skip and no writes',androidTypedNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===androidTypedBefore);
+  if(androidTypedNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-typed-strings-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
     '<string name="android_new_sibling">Applied</string></resources>';

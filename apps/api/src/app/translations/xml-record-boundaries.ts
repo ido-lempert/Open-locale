@@ -20,7 +20,14 @@ export function trackXmlRecordBoundaries(text: string, name: 'trans-unit' | 'dat
 // Check that a lexical extractor cannot pull named records out of a wrapper.
 // This tracks delimiters only; it never reads schemas or resolves anything.
 export function hasDirectXmlRecords(body: string, ...recordNames: string[]): boolean {
-  const stack: string[] = [];
+  return scanXmlRecords(body, recordNames);
+}
+
+// A visitor may collect the exact value bounds of complete elements. Depth
+// zero means a direct child of the envelope supplied by the caller.
+export function scanXmlRecords(body: string, recordNames: readonly string[],
+  visit?: (name: string, tail: string, depth: number, valueStart: number, valueEnd: number) => boolean): boolean {
+  const stack: { name: string; tail: string; valueStart: number }[] = [];
   const tokens = /<\?[^<>]*?\?>|<(\/?)([A-Za-z_][\w.:-]*)(?=[ \t\r\n/>])((?:[^<>"']|"[^"<]*"|'[^'<]*')*)>/g;
   let end = 0;
   for (const token of body.matchAll(tokens)) {
@@ -29,10 +36,16 @@ export function hasDirectXmlRecords(body: string, ...recordNames: string[]): boo
     const [, close, name, tail] = token;
     if (!name) continue; // Processing instructions are not resource tags.
     if (close) {
-      if (!/^[ \t\r\n]*$/.test(tail) || stack.pop() !== name) return false;
+      const start = stack.pop();
+      if (!/^[ \t\r\n]*$/.test(tail) || start?.name !== name) return false;
+      if (visit && !visit(name, start.tail, stack.length, start.valueStart, token.index)) return false;
     } else {
       if (stack.length !== 0 && recordNames.includes(name)) return false;
-      if (!tail.endsWith('/')) stack.push(name);
+      if (tail.endsWith('/')) {
+        if (visit && !visit(name, tail.slice(0, -1), stack.length, end, end)) return false;
+      } else {
+        stack.push({ name, tail, valueStart: end });
+      }
     }
   }
   return stack.length === 0 && !body.slice(end).includes('<');

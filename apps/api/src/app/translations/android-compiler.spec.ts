@@ -156,6 +156,29 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, { recursive:true, force:true });
     }
   });
+  it('matches AAPT2 for direct typed string items, including empty and CDATA values', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-typed-strings-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled');
+      mkdirSync(values, { recursive:true }); mkdirSync(out);
+      const file = join(values, 'strings.xml');
+      const xml = '<resources><item type="string" name="title">Ready</item><item name="blank" type="string"/>' +
+        '<item name="held" type="string" translatable="false">Internal</item>' +
+        '<item type="string" name="example"><![CDATA[a < b]]></item><item type="color" name="accent">#000000</item></resources>';
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], { timeout:10_000 });
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
+        { encoding:'utf8', timeout:10_000 });
+      const parsed = parseAndroidXml(xml);
+      expect(parsed).toEqual({rows:[['title','Ready'],['blank',''],['example','a < b']],plurals:[],rejected:0,nonTranslatableKeys:['held']});
+      for (const [name, value] of parsed.rows) {
+        expect(table.split(`string/${name}\n`)[1]?.trimStart().startsWith(`() "${value}" src=`)).toBe(true);
+      }
+      expect(table).toContain('color/accent');
+    } finally {
+      rmSync(root, { recursive:true, force:true });
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

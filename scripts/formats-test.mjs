@@ -442,6 +442,25 @@ try {
     escapeValues.json?.['android.saved_backslash']==='Path\\' && escapeValues.json?.['android.escape_count']==='Two  results' &&
     escapeXml.includes(String.raw`<string name="android.saved_backslash">Path\\</string>`) &&
     escapeRoundtrip.status===201 && escapeRoundtrip.json?.translationsUpserted===0);
+  const androidTyped = {xml:'<resources><item type="color" name="android.accent">#000000</item>' +
+    '<item type="string" name="android.typed">Ready</item><item name="android.typed_empty" type="string"/>' +
+    '<item name="android.typed_protected" type="string" translatable="false">Internal</item></resources>'};
+  const typedPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:androidTyped});
+  const typedBefore = await call(`${P}/export/he?flat=true`,{token:at});
+  const typedWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:androidTyped});
+  const typedValues = await call(`${P}/export/he?flat=true`,{token:at});
+  check('Android typed string items preview and import, skip protected values and ignore color resources',
+    [typedPreview,typedWrite].every(r=>r.status===201 && r.json?.keysCreated===2 && r.json?.translationsUpserted===2 &&
+      r.json?.nonTranslatableSkipped===1) && !Object.hasOwn(typedBefore.json,'android.typed') &&
+    typedValues.json?.['android.typed']==='Ready' && typedValues.json?.['android.typed_empty']==='' &&
+    !Object.hasOwn(typedValues.json,'android.typed_protected') && !Object.hasOwn(typedValues.json,'android.accent'));
+  const typedDuplicate = await call(`${P}/import/he`,{token:at,method:'POST',body:{xml:'<resources>' +
+    '<item type="string" name="android.typed">Do not replace</item><string name="android.typed">Duplicate</string>' +
+    '<string name="android.typed_sibling">Do not write</string></resources>'}});
+  const typedUnchanged = await call(`${P}/export/he?flat=true`,{token:at});
+  check('Android treats regular strings and typed items as the same namespace for atomic duplicate checks',
+    typedDuplicate.status===400 && typedDuplicate.json?.code==='ANDROID_XML_CATALOG_REJECTED' &&
+    JSON.stringify(typedUnchanged.json)===JSON.stringify(typedValues.json));
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;

@@ -84,6 +84,27 @@ describe('Android plain string syntax', () => {
     const text = `<resources><string name='blank' /><string name = "quoted&#46;name">"  exact  "</string \t></resources>`;
     expect(parseAndroidXml(text)).toEqual({rows:[['blank', ''], ['quoted.name', '  exact  ']], plurals:[], rejected:0});
   });
+  it('imports root item type=string shorthand as plain Android resources', () => {
+    const xml = '<resources xmlns:lint="http://schemas.android.com/tools">' +
+      '<item type="string" name="title" lint:ignore="Typography">Ready</item>' +
+      '<string name="regular">Standard</string><item name="empty" type="str&#105;ng"/>' +
+      '<item name="held" translatable="false" type="string">Internal</item>' +
+      '<item name="snippet" type="string"><![CDATA[a < b]]></item>' +
+      '<item type="color" name="accent">#000000</item></resources>';
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({rows:[['title','Ready'],['regular','Standard'],['empty',''],['snippet','a < b']],
+      plurals:[], rejected:0, nonTranslatableKeys:['held']});
+    expect(parseAndroidXml(toAndroidXml(parsed.rows)).rows).toEqual(parsed.rows);
+  });
+  it('rejects nested typed strings, ambiguous types and active references', () => {
+    for (const row of ['<extension><item type="string" name="x">Not direct</item></extension>',
+      '<item type="color" type="string" name="x">Ambiguous</item>', '<item type="string">Nameless</item>',
+      '<item type="string" name="x"><b>Markup</b></item>', '<item name="x" type="string">@string/label</item>']) {
+      const parsed = parseAndroidXml(`<resources>${row}</resources>`);
+      expect(parsed.rows).toEqual([]);
+      expect(parsed.rejected).toBe(1);
+    }
+  });
   it('escapes Android reference markers in plain and plural values without losing literal backslashes', () => {
     const rows: [string, string][] = [['alias', '@string/welcome'], ['theme', '?attr/title'], ['escaped', String.raw`\@literal \?literal`]];
     const plurals: [string, Record<string, string>][] = [['count', { other:'@string/count' }]];

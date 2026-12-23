@@ -1,5 +1,5 @@
 // Android strings.xml interchange. Subset: <string name="...">text</string> entries
-// and self-closing named strings for explicitly empty values,
+// and direct <item type="string"> aliases, including self-closing empty values,
 // plus <plurals name="..."><item quantity="...">text</item></plurals> where quantity
 // is one of the six CLDR categories (zero/one/two/few/many/other). Keys with dots
 // are legal Android names, so mapping is 1:1. No string-array, no inner markup, no
@@ -12,7 +12,7 @@
 import { escapeXmlCdata } from './xml-cdata';
 import { readXmlAttributes } from './xml-attributes';
 import { readXmlDocumentEnvelope } from './xml-document-envelope';
-import { hasDirectXmlRecords, trackXmlRecordBoundaries } from './xml-record-boundaries';
+import { scanXmlRecords, trackXmlRecordBoundaries } from './xml-record-boundaries';
 import { decodeXmlElementText, decodeXmlEntities, escapeXmlAttribute, escapeXmlText, isXmlChar } from './xml-entities';
 
 // Canonical CLDR category order for deterministic output.
@@ -44,6 +44,7 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
 const xmlUnescape = decodeXmlEntities;
 const TOOLS_NAMESPACE = 'http://schemas.android.com/tools';
 const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted']);
+const TYPED_STRING_ATTRIBUTES = new Set([...STRING_ATTRIBUTES, 'type']);
 const PLURAL_ATTRIBUTES = new Set(['name', 'translatable']);
 const ITEM_ATTRIBUTES = new Set(['quantity']);
 
@@ -156,8 +157,10 @@ export function parseAndroidXml(text: string): {
   let rejectedReferences = 0;
   let rejectedApostrophes = 0;
   const nonTranslatableKeys: string[] = [];
-  const withEscapedCdata = escapeXmlCdata(text, path => path[0] === 'resources' &&
-    ((path.length === 2 && path[1] === 'string') || (path.length === 3 && path[1] === 'plurals' && path[2] === 'item')));
+  const withEscapedCdata = escapeXmlCdata(text, (path, tail) => path[0] === 'resources' &&
+    ((path.length === 2 && (path[1] === 'string' ||
+      (path[1] === 'item' && xmlUnescape(readXmlAttributes(tail)?.get('type') ?? '') === 'string'))) ||
+      (path.length === 3 && path[1] === 'plurals' && path[2] === 'item')));
   if (withEscapedCdata === null) return { rows, plurals, rejected: 1 };
   text = withEscapedCdata;
   // Comments are not resources, even when they contain valid-looking tags.
@@ -180,14 +183,26 @@ export function parseAndroidXml(text: string): {
   }
   if (!hasValidLintAnnotation(document.attributes, annotations)) return { rows, plurals, rejected: 1 };
   text = document.body;
-  // Only named plain strings are supported. A self-closing named tag has
-  // the same explicit empty value as <string name="..."></string>.
-  const re = /<string(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/string[ \t\r\n]*>)/g;
-  const stringBoundaries = trackXmlRecordBoundaries(text, 'string');
-  for (const m of text.matchAll(re)) {
-    stringBoundaries.consume(m[2] !== undefined);
-    const resource = readResource(m[1], STRING_ATTRIBUTES, annotations);
-    const value = m[2] ?? '';
+  // Read direct <string> and <item type="string"> through the same plain-text rules.
+  // Other valid item types are not translation resources. Plural items stay
+  // with their own parent and quantity checks.
+  const strings: { resource: ReturnType<typeof readResource>; value: string }[] = [];
+  const validStructure = scanXmlRecords(text, ['string', 'plurals'], (tag, tail, depth, valueStart, valueEnd) => {
+    if (tag === 'string') {
+      strings.push({ resource: readResource(tail, STRING_ATTRIBUTES, annotations), value: text.slice(valueStart, valueEnd) });
+    } else if (tag === 'item') {
+      const attrs = readXmlAttributes(tail);
+      const type = xmlUnescape(attrs?.get('type') ?? '');
+      if (depth === 0 && !type) return false;
+      if (type === 'string') {
+        if (depth !== 0) return false;
+        const resource = readResource(tail, TYPED_STRING_ATTRIBUTES, annotations);
+        strings.push({ resource, value: text.slice(valueStart, valueEnd) });
+      }
+    }
+    return true;
+  });
+  for (const { resource, value } of strings) {
     if (!resource || /<[a-zA-Z/]/.test(value)) { rejected++; continue; }
     const xmlDecoded = decodeXmlElementText(value);
     if (resource.translatable && hasActiveReference(xmlDecoded)) { rejected++; rejectedReferences++; continue; }
@@ -200,6 +215,7 @@ export function parseAndroidXml(text: string): {
     if (resource.translatable) rows.push([resource.name, decoded]);
     else nonTranslatableKeys.push(resource.name);
   }
+  if (!validStructure) return { rows: [], plurals: [], rejected: rejected + 1 };
   // <plurals name="..."><item quantity="cat">text</item>*</plurals>: quantity must
   // be a CLDR category, unique within the element; inner markup unsupported.
   const pre = /<plurals(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/plurals[ \t\r\n]*>)/g;
@@ -235,9 +251,7 @@ export function parseAndroidXml(text: string): {
     if (resource.translatable) plurals.push([resource.name, forms]);
     else nonTranslatableKeys.push(resource.name);
   }
-  const boundaryErrors = Number(!stringBoundaries.allConsumed()) + Number(!pluralBoundaries.allConsumed());
-  if (boundaryErrors) return { rows: [], plurals: [], rejected: rejected + boundaryErrors };
-  if (!hasDirectXmlRecords(text, 'string', 'plurals')) return { rows: [], plurals: [], rejected: rejected + 1 };
+  if (!pluralBoundaries.allConsumed()) return { rows: [], plurals: [], rejected: rejected + 1 };
   // String arrays are outside this subset and must not be silently dropped.
   rejected += (text.match(/<string-array[ \t\r\n/>]/g) ?? []).length;
   return { rows, plurals, rejected, ...(nonTranslatableKeys.length ? { nonTranslatableKeys } : {}),

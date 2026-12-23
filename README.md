@@ -4923,8 +4923,10 @@ From the JavaScript SDK, use
 The CLI and SDK require the server to confirm this mode. It is not available
 for ZIP exports. Regular XLIFF and ZIP downloads keep their default behavior.
 
-Android imports read `<string>` and `<plurals>` only as direct children of
-`<resources>`. A wrapped string or plural rejects the file before any rows
+Android imports read `<string>`, `<item type="string">` and `<plurals>` only as
+direct children of `<resources>`. The typed item form imports as an ordinary
+string and exports as `<string>`. Other typed items such as color resources
+are not imported as translations. A wrapped string or plural rejects the file before any rows
 are saved. Resources marked `translatable="false"` are skipped without adding
 or changing a translation. Previews, imports and ZIP receipts count them
 separately. The flag is not saved or re-exported, and unsupported markup or
