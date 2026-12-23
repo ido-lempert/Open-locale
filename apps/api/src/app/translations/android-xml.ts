@@ -237,7 +237,10 @@ export function parseAndroidXml(text: string): {
     const ire = /<item(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/item[ \t\r\n]*>)/g;
     let im: RegExpExecArray | null;
     while ((im = ire.exec(body)) !== null) {
-      const quantity = readResourceAttributes(im[1], ITEM_ATTRIBUTES, annotations)?.get('quantity');
+      const rawQuantity = readResourceAttributes(im[1], ITEM_ATTRIBUTES, annotations)?.get('quantity');
+      // Match AAPT2: decode XML entities once, then trim only XML whitespace.
+      // Validate and detect duplicates using the canonical category.
+      const quantity = xmlUnescape(rawQuantity ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
       const value = im[2] ?? '';
       if (!onlyXmlWhitespace.test(body.slice(end, im.index)) || !quantity || !CLDR_ORDER.includes(quantity) ||
           Object.prototype.hasOwnProperty.call(forms, quantity) || /<[a-zA-Z/]/.test(value)) { ok = false; break; }

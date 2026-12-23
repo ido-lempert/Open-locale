@@ -249,6 +249,31 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, { recursive:true, force:true });
     }
   });
+  it('matches AAPT2 on escaped and edge-padded plural quantities', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-quantity-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled'), file = join(values, 'strings.xml');
+      mkdirSync(values, {recursive:true}); mkdirSync(out);
+      const catalog = (other: string) => '<resources><plurals name="messages">' +
+        '<item quantity=" &#9;o&#110;e&#13;&#10; ">Single</item>' +
+        `<item quantity="${other}">Many</item></plurals></resources>`;
+      const xml = catalog(' &#x6F;ther ');
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000});
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')], {encoding:'utf8', timeout:10_000});
+      expect(table).toContain('one="Single"');
+      expect(table).toContain('other="Many"');
+      expect(parseAndroidXml(xml)).toEqual({rows:[],plurals:[['messages',{one:'Single',other:'Many'}]],rejected:0});
+      for (const bad of ['&#111;ne', 'o&#32;ther', '\u00a0other\u00a0', '&amp;#111;ther']) {
+        const invalid = catalog(bad);
+        writeFileSync(file, invalid);
+        expect(() => execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000,stdio:'pipe'})).toThrow();
+        expect(parseAndroidXml(invalid)).toEqual({rows:[],plurals:[],rejected:1});
+      }
+    } finally {
+      rmSync(root, {recursive:true,force:true});
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

@@ -82,6 +82,16 @@ describe('Android plain string syntax', () => {
       xml.replace('_tooling:ignore="MissingTranslation">Ready','_tooling:ignore="MissingTranslation" editor.lint:ignore="TypographyDashes">Ready'),
     ]) expect(parseAndroidXml(bad).rejected).toBeGreaterThan(0);
   });
+  it('normalizes XML plural quantities once, trimming only XML whitespace', () => {
+    const catalog = (one: string, other: string) => `<resources><plurals name="count">` +
+      `<item quantity="${one}">Single</item><item quantity="${other}">Many</item></plurals></resources>`;
+    const parsed = parseAndroidXml(catalog(' &#9;o&#110;e&#13;&#10;', '&#x6F;ther '));
+    expect(parsed).toEqual({ rows:[], plurals:[['count',{one:'Single',other:'Many'}]], rejected:0 });
+    expect(toAndroidXml(parsed.rows, parsed.plurals)).toContain('<item quantity="one">Single</item>');
+    for (const invalid of ['&#111;ne', '&amp;#111;ne', 'o&#32;ther', 'OTHER', '\u00a0other\u00a0', '\u2003other\u2003', '']) {
+      expect(parseAndroidXml(catalog('one', invalid))).toEqual({ rows:[], plurals:[], rejected:1 });
+    }
+  });
   it('rejects duplicate lint annotations even when their prefixes differ', () => {
     const ns='xmlns:tools="http://schemas.android.com/tools" xmlns:lint="http://schemas.android.com/tools"';
     const duplicates='tools:ignore="MissingTranslation" lint:ignore="MissingQuantity"';

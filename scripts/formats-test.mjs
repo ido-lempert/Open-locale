@@ -619,6 +619,28 @@ try {
   check('non-CLDR quantity rejected (400)', badCat.status === 400, String(badCat.status));
   const dupCat = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<resources><plurals name="dup.cat"><item quantity="one">a</item><item quantity="one">b</item></plurals></resources>' } });
   check('duplicate quantity rejected (400)', dupCat.status === 400, String(dupCat.status));
+  const quantityPath = `${P}/import/he`;
+  const quantityPayload = (other=' &#x6F;ther ') => ({xml:'<resources><string name="android.quantity_caption">Results</string>' +
+    '<plurals name="android.quantity_count"><item quantity=" &#9;o&#110;e ">One result</item>' +
+    `<item quantity="${other}">Many results</item></plurals></resources>`});
+  const quantityState = async () => JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async part => {
+    const r=await call(`${P}/${part}`,{token:at}); return [r.status,r.json];
+  })));
+  const quantityBefore = await quantityState();
+  const quantityPreview = await call(`${quantityPath}?dryRun=true`,{token:at,method:'POST',body:quantityPayload()});
+  check('Android encoded plural quantities preview as canonical categories without writes',quantityPreview.status===201 &&
+    quantityPreview.json?.keysCreated===2 && quantityPreview.json?.translationsUpserted===2 && await quantityState()===quantityBefore);
+  const quantityWrite = await call(quantityPath,{token:at,method:'POST',body:quantityPayload()});
+  const savedQuantity = (await call(`${P}/keys`,{token:at})).json.find(k=>k.name==='android.quantity_count')?.translations.find(t=>t.localeCode==='he');
+  const exportedQuantity = (await (await fetch(`${API}${P}/export/he/android`,{headers:{Authorization:`Bearer ${at}`}})).text())
+    .split('<plurals name="android.quantity_count">')[1]?.split('</plurals>')[0];
+  check('Android imports encoded plural categories and exports their ordinary spellings',quantityWrite.status===201 &&
+    savedQuantity?.pluralForms?.one==='One result' && savedQuantity?.pluralForms?.other==='Many results' &&
+    exportedQuantity?.includes('<item quantity="one">One result</item>') && exportedQuantity?.includes('<item quantity="other">Many results</item>'));
+  const quantitySaved = await quantityState();
+  const quantityDuplicate = await call(quantityPath,{token:at,method:'POST',body:{xml:quantityPayload('&#111;ne').xml.replace('>Results<','>Never saved<')}});
+  check('Android rejects duplicate decoded quantities before all effects',quantityDuplicate.status===400 &&
+    quantityDuplicate.json?.code==='ANDROID_XML_CATALOG_REJECTED' && !quantityDuplicate.json?.message.includes('Never saved') && await quantityState()===quantitySaved);
   // "few" is a valid CLDR category but NOT in hebrew's set: the key-level
   // failure is recorded on the import run, not a 400 (per-key semantics).
   const wrongLocale = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<resources><plurals name="few.cat"><item quantity="few">x</item><item quantity="other">y</item></plurals></resources>' } });
