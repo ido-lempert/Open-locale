@@ -84,8 +84,8 @@ try {
     if(!existsSync(downloadFile))throw new Error('Publication metadata download did not finish');
     const body=JSON.parse(readFileSync(downloadFile,'utf8'));rmSync(downloadFile);return body;
   };
-  const expectedMetadata=(publications,branch=null,locale=null,version=null)=>({schemaVersion:1,projectId:project.id,scope:'loaded-ota-publication-metadata',
-    filters:{branch,locale,...(version===null?{}:{version})},publications:publications.map(({id,version,branch,createdAt,locales,translations})=>({id,branch,version,createdAt,locales,translations}))});
+  const expectedMetadata=(publications,branch=null,locale=null,version=null,order=null)=>({schemaVersion:1,projectId:project.id,scope:'loaded-ota-publication-metadata',
+    filters:{branch,locale,...(version===null?{}:{version})},...(order===null?{}:{order}),publications:publications.map(({id,version,branch,createdAt,locales,translations})=>({id,branch,version,createdAt,locales,translations}))});
   const pageRequests=[reads,writes,bundleReads];
   await click('nextOtaPublicationPage');
   check('second OTA page renders the exact oldest publication and does not fetch or write',
@@ -113,6 +113,14 @@ try {
     await page.screenshot({path:`/downloads/settings-ota-publication-page-two-${size}.png`});
   }
   await page.setViewport({width:1280,height:900});
+  const orderField='[name=otaPublicationOrder]';
+  await page.select(orderField,'oldest');await settle();
+  const oldestLoaded=[...pageMetadata].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+  check('oldest-first sorts the complete loaded list before paging and jumps from page two back to page one',
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(oldestLoaded.slice(0,10)))&&
+    await page.$eval('[name=otaPublicationPageStatus]',e=>e.textContent.includes('Page 1 of 2'))&&
+    !await page.$('[name=otaPublicationDownloadNotice]')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(pageRequests));
+  await page.select(orderField,'loaded');await settle();await click('nextOtaPublicationPage');
   await start();await answer({message:'PRIVATE RAW ERROR'},503);
   check('failed metadata refresh retains page two and exact pinned links',
     JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(pageMetadata.slice(10))));
@@ -125,9 +133,11 @@ try {
   await call(P+'/branches',{name:'campaign-qa'},token);
   await call(P+'/import/en?branch=campaign',{entries:{campaign_title:'English campaign'}},token);
   await call(P+'/import/he?branch=campaign',{entries:{campaign_title:'כותרת הקמפיין'}},token);
-  await call(P+'/ota/publish',{branch:'campaign'},token);
+  const campaignPublication=await call(P+'/ota/publish',{branch:'campaign'},token);
+  await prisma.otaPublication.update({where:{id:campaignPublication.id},data:{createdAt:new Date(Date.parse(first.createdAt)-14*86_400_000)}});
   await call(P+'/import/he?branch=campaign-qa',{entries:{qa_campaign_title:'בדיקת הקמפיין'}},token);
-  await call(P+'/ota/publish',{branch:'campaign-qa'},token);
+  const qaPublication=await call(P+'/ota/publish',{branch:'campaign-qa'},token);
+  await prisma.otaPublication.update({where:{id:qaPublication.id},data:{createdAt:new Date(Date.parse(first.createdAt)-4*86_400_000)}});
   const allBranches=await call(P+'/ota',null,token);
   await start();await answer(allBranches);
   const filterRequests=[reads,writes,bundleReads];
@@ -167,6 +177,29 @@ try {
     JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(sameVersion))&&
     await page.$eval('[name=otaPublicationFilterCount]',e=>e.textContent.includes('3 of 10 loaded publications at version v1'))&&
     JSON.stringify([reads,writes,bundleReads])===JSON.stringify(versionRequests));
+  const orders=[['oldest','desktop',1280,900],['newest','mobile',390,844]];
+  for(const [order,size,width,height] of orders){
+    const matching=[...sameVersion].sort((a,b)=>(order==='oldest'?1:-1)*(Date.parse(a.createdAt)-Date.parse(b.createdAt)));
+    await page.select(orderField,order);await settle();
+    check(`${order} uses actual publication time across branches while keeping the pinned version rows`,
+      matching[0].branch===(order==='oldest'?'campaign':'main')&&
+      JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(matching))&&
+      JSON.stringify([reads,writes,bundleReads])===JSON.stringify(versionRequests));
+    if(order==='oldest'){
+      const orderedDownload=await downloadMetadata();
+      check('actual metadata JSON matches the visible oldest-first order, keeps version, and contains no content',
+        JSON.stringify(orderedDownload)===JSON.stringify(expectedMetadata(matching,null,null,1,'oldest'))&&
+        !JSON.stringify(orderedDownload).includes('English campaign')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(versionRequests));
+    }
+    await page.setViewport({width,height});
+    await page.$eval(orderField,e=>scrollTo(0,scrollY+e.getBoundingClientRect().top-(innerWidth>500?135:132)));await settle();
+    check(`publication order selector and first pinned row fit ${size}`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+      ['[name=otaPublicationOrder]','[name=otaPublicationRows] li:first-child'].every(selector=>{
+        const r=document.querySelector(selector).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+      })));
+    await page.screenshot({path:`/downloads/settings-ota-time-order-${size}.png`});
+  }
+  await page.setViewport({width:1280,height:900});await page.select(orderField,'loaded');await settle();
   await page.select('[name=otaPublicationFilter]','campaign');await page.select('[name=otaPublicationLocaleFilter]','en');await settle();
   const versionDownload=await downloadMetadata();
   check('actual JSON download includes the exact selected numeric version and only matching pinned metadata',
@@ -231,7 +264,7 @@ try {
     await page.$eval('[name=otaPublicationVersionFilterEmpty]',e=>e.textContent.includes('No loaded publications at version v8'))&&
     await page.$eval('[name=downloadOtaPublicationMetadata]',e=>e.disabled)&&!await page.$('[name=otaPublicationRows] a'));
   await page.setViewport({width:390,height:844});
-  await page.$eval('[name=downloadOtaPublicationMetadata]',e=>e.scrollIntoView({block:'center'}));await settle();
+  await page.$eval(versionField,e=>scrollTo(0,scrollY+e.getBoundingClientRect().top-95));await settle();
   check('the missing version and its clear control fit mobile',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
     ['[name=otaPublicationVersionFilter]','[name=clearOtaPublicationVersionFilter]','[name=otaPublicationVersionFilterEmpty]'].every(selector=>{
       const r=document.querySelector(selector).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;

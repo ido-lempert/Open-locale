@@ -34,6 +34,13 @@ describe('download loaded OTA publication metadata',()=>{
    expect(JSON.parse(text)).toEqual({schemaVersion:1,projectId:'p',scope:'loaded-ota-publication-metadata',
      filters:{branch:'feature',locale:'he',version:2},publications:[hit]});
  });
+ it('downloads filtered metadata in the selected time order and adds only its selected order',async()=>{
+   const {c}=make(), late={...row(1,'feature'),createdAt:'2026-12-21T00:00:00Z'},early={...row(2,'feature'),createdAt:'2026-12-01T00:00:00Z'};
+   c.otaPubs.set([late,row(100),early]);c.setOtaPublicationFilter('feature');c.setOtaPublicationOrder('oldest');c.downloadOtaPublicationMetadata();
+   const text=await new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
+   expect(JSON.parse(text)).toEqual({schemaVersion:1,projectId:'p',scope:'loaded-ota-publication-metadata',
+     filters:{branch:'feature',locale:null},order:'oldest',publications:[early,late]});
+ });
  it.each(['empty','refreshing','busy','departed','no matches','bad metadata'])('does not start a download for %s',state=>{
    const {c}=make();if(state!=='empty')c.otaPubs.set([row(1)]);
    if(state==='refreshing')c.otaListRefreshing.set(true);

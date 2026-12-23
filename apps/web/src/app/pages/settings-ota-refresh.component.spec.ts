@@ -116,3 +116,30 @@ describe('loaded OTA publication version filter',()=>{
    c.ngOnDestroy();c.setOtaPublicationVersionFilter('1');expect(c.otaPublicationVersionFilter()).toBe('');
  });
 });
+
+
+describe('loaded OTA publication order',()=>{
+ it('orders matched rows by exact instant before paging without mutating the loaded order or pins',()=>{
+   const api={listOtaPublications:jest.fn(),publishOta:jest.fn(),getOtaBundle:jest.fn()},c=make(api);
+   const p=(id:string,createdAt:string)=>({...row(id),createdAt});
+   const older=p('older','2026-12-02T08:00:00.000Z'), newest=p('newest','2026-12-20T09:00:00+02:00');
+   const tied=p('tied','2026-12-20T07:00:00.000Z'), missing=p('missing','bad'), zoneless=p('zoneless','2026-12-29T10:00:00');
+   const list=[missing,older,newest,tied,zoneless,...Array.from({length:6},(_,i)=>p(`missing-${i}`,''))];
+   c.otaPubs.set(list);c.moveOtaPublicationPage(1);c.otaPublicationDownloadNotice.set('Prior download');
+   c.setOtaPublicationOrder('newest');expect(c.otaPublicationPage()).toBe(0);expect(c.otaPublicationDownloadNotice()).toBe('');
+   expect(c.visibleOtaPublications().slice(0,5)).toEqual([newest,tied,older,missing,zoneless]);
+   c.setOtaPublicationOrder('oldest');expect(c.visibleOtaPublications().slice(0,5)).toEqual([older,newest,tied,missing,zoneless]);
+   c.setOtaPublicationOrder('unexpected');expect(c.otaPublicationOrder()).toBe('oldest');
+   expect(c.otaPubs()).toBe(list);expect(c.otaPublicationTimeLabel(zoneless.createdAt)).toBe('Time unavailable');
+   c.setOtaPublicationOrder('loaded');expect(c.visibleOtaPublications()).toEqual(list.slice(0,10));
+   for(const method of Object.values(api))expect(method).not.toHaveBeenCalled();
+ });
+ it('keeps old-to-new order across metadata refresh and changes only the first page when chosen',async()=>{
+   const earlier={...row('earlier'),createdAt:'2026-12-02T00:00:00Z'},later={...row('later'),createdAt:'2026-12-03T00:00:00Z'};
+   const c=make({listOtaPublications:jest.fn().mockResolvedValue([later,earlier])});
+   c.setOtaPublicationOrder('oldest');c.otaBranch.set('draft');c.otaNotice.set('receipt');
+   await c.refreshOtaList();expect(c.visibleOtaPublications()).toEqual([earlier,later]);
+   expect([c.otaBranch(),c.otaNotice()]).toEqual(['draft','receipt']);c.ngOnDestroy();
+   c.setOtaPublicationOrder('loaded');expect(c.otaPublicationOrder()).toBe('oldest');
+ });
+});

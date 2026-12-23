@@ -2457,13 +2457,17 @@ Version numbers are per branch, so the same version can appear on several
 branches. A row must match every selected filter. Matching rows retain all
 Inspect links, and clearing one filter leaves the others. A version that
 disappears on refresh stays selected with no matches until cleared.
+Publication order starts in the server's loaded order. Choose newest or oldest
+published first to sort filtered rows by their saved publish time across
+branches, before paging. Equal times keep their loaded order and unavailable
+times appear last. Changing order returns to page one, not a server refresh.
 A confirmed Publish receipt has its own pinned Inspect links, even if a list
 filter hides the new row or the metadata read fails. The receipt is evidence of
 that publish, not proof that its bundle is still retained or delivered.
 **Download publication metadata** saves a local JSON file with all matching
-loaded rows across pages, the filters in use, and the publication details and
+loaded rows across pages in the selected order, the filters in use, and the publication details and
 counts. The JSON includes a numeric `filters.version` only when a version is
-selected. It does not download translation text, refresh metadata, or verify
+selected, and `order` only when newest or oldest is selected. It does not download translation text, refresh metadata, or verify
 whether a bundle is still available.
 
 ### Read-only OTA publish branch choices Refresh

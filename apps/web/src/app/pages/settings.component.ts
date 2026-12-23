@@ -4,6 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicationInfo, ApiTokenInfo, GroupInfo, MemberInfo, Project, WebhookInfo } from '../api.service';
 
+// API timestamps identify an instant. Never interpret an unzoned value as local time.
+function publicationTimestamp(value: unknown): number | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+}
+
 @Component({
   selector: 'ol-settings',
   imports: [FormsModule, RouterLink],
@@ -743,8 +750,20 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
               <p role="status" name="otaPublicationFilterCount">{{filteredOtaPublications().length}} of {{otaPubs().length}} loaded publications@if (otaPublicationFilter()) { on <code>{{otaPublicationFilter()}}</code>}@if (otaPublicationLocaleFilter()) { with locale <code>{{otaPublicationLocaleFilter()}}</code>}@if (otaPublicationVersionFilter()) { at version <code>v{{otaPublicationVersionFilter()}}</code>}.</p>
             }
           }
+          @if (otaPubs().length || otaPublicationOrder() !== 'loaded') {
+            <div class="ota-publication-filter">
+              <label>Publication order
+                <select name="otaPublicationOrder" aria-describedby="otaPublicationOrderScope" [ngModel]="otaPublicationOrder()" (ngModelChange)="setOtaPublicationOrder($event)">
+                  <option value="loaded">Loaded order</option>
+                  <option value="newest">Newest published first</option>
+                  <option value="oldest">Oldest published first</option>
+                </select>
+              </label>
+            </div>
+            <p class="muted" id="otaPublicationOrderScope">Sorts matching loaded publications by saved publish time across branches. Publications with unavailable dates stay last. Changing order does not refresh or publish.</p>
+          }
           <button type="button" name="downloadOtaPublicationMetadata" [disabled]="!canDownloadOtaPublicationMetadata()" aria-describedby="otaPublicationDownloadScope" (click)="downloadOtaPublicationMetadata()">Download publication metadata (.json)</button>
-          <p class="muted" id="otaPublicationDownloadScope">Downloads matching metadata across all loaded pages, using the current branch, locale and version filters. Includes private publication details and counts, not translation text. This does not refresh the list or check bundle availability.</p>
+          <p class="muted" id="otaPublicationDownloadScope">Downloads matching metadata across all loaded pages in the selected order. Includes private publication details and counts, not translation text. This does not refresh the list or check bundle availability.</p>
           @if (otaPublicationDownloadNotice()) { <p role="status" name="otaPublicationDownloadNotice">{{otaPublicationDownloadNotice()}}</p> }
           @if (otaPublicationPageCount() > 1) {
             <nav class="ota-publication-pages" aria-label="Retained publication pages" aria-describedby="otaPublicationPageScope">
@@ -758,7 +777,7 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
             @for (o of visibleOtaPublications(); track o.id) {
               <li>
                 <span>{{ o.branch }} <span class="muted">v{{ o.version }}</span></span>
-                <span class="muted">{{ o.locales.join(', ') }} - {{ o.translations }} translations - <span name="settingsOtaCreatedTime">{{settingsTimeLabel(o.createdAt,'medium')}}</span></span>
+                <span class="muted">{{ o.locales.join(', ') }} - {{ o.translations }} translations - <span name="settingsOtaCreatedTime">{{otaPublicationTimeLabel(o.createdAt)}}</span></span>
                 @for (locale of o.locales; track locale) { <a [routerLink]="['/projects',projectId,'ota',o.version,locale]" [queryParams]="{branch:o.branch,publicationId:o.id}">Inspect {{locale}}</a> }
               </li>
             }
@@ -874,6 +893,18 @@ export class SettingsComponent implements OnInit, OnDestroy {
     return this.hasOtaPublicationFilter() ? publications.filter(pub =>
       (!branch || pub.branch === branch) && (!locale || pub.locales.includes(locale)) && (!version || pub.version === Number(version))) : publications;
   });
+  readonly otaPublicationOrder = signal<'loaded' | 'newest' | 'oldest'>('loaded');
+  readonly orderedOtaPublications = computed(() => {
+    const rows = this.filteredOtaPublications(), order = this.otaPublicationOrder();
+    if (order === 'loaded') return rows;
+    // Sort a separate list and keep the loaded order for equal or unavailable times.
+    return rows.map((row,index) => ({row,index,time:publicationTimestamp(row.createdAt)}))
+      .sort((a,b) => {
+        if (a.time === null) return b.time === null ? a.index-b.index : 1;
+        if (b.time === null) return -1;
+        return (order === 'newest' ? b.time-a.time : a.time-b.time) || a.index-b.index;
+      }).map(({row}) => row);
+  });
   readonly otaPublicationPageCount = computed(() => Math.max(1, Math.ceil(this.filteredOtaPublications().length / this.otaPublicationsPerPage)));
   readonly otaPublicationPage = linkedSignal({
     source: this.otaPublicationPageCount,
@@ -881,7 +912,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   });
   readonly visibleOtaPublications = computed(() => {
     const start = this.otaPublicationPage() * this.otaPublicationsPerPage;
-    return this.filteredOtaPublications().slice(start, start + this.otaPublicationsPerPage);
+    return this.orderedOtaPublications().slice(start, start + this.otaPublicationsPerPage);
   });
   setOtaPublicationFilter(branch: string): void {
     if (this.tokenCopyDeparted || branch === this.otaPublicationFilter() || (branch && !this.otaPublicationFilterBranches().includes(branch))) return;
@@ -901,6 +932,12 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.otaPublicationDownloadNotice.set('');
     this.otaPublicationPage.set(0);
   }
+  setOtaPublicationOrder(order: string): void {
+    if (this.tokenCopyDeparted || order === this.otaPublicationOrder() || (order !== 'loaded' && order !== 'newest' && order !== 'oldest')) return;
+    this.otaPublicationOrder.set(order);
+    this.otaPublicationDownloadNotice.set('');
+    this.otaPublicationPage.set(0);
+  }
   canDownloadOtaPublicationMetadata(): boolean {
     return !this.tokenCopyDeparted && !this.busy() && !this.otaListRefreshing() && this.filteredOtaPublications().length > 0;
   }
@@ -908,7 +945,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     if (!this.canDownloadOtaPublicationMetadata()) return;
     let url: string | undefined;
     try {
-      const publications = this.filteredOtaPublications().map(({id,branch,version,createdAt,locales,translations}) => {
+      const publications = this.orderedOtaPublications().map(({id,branch,version,createdAt,locales,translations}) => {
         if (typeof id !== 'string' || !id || typeof branch !== 'string' || !branch || typeof createdAt !== 'string' ||
             !Number.isSafeInteger(version) || version < 1 || !Number.isSafeInteger(translations) || translations < 0 ||
             !Array.isArray(locales) || !locales.every(locale => typeof locale === 'string')) throw new Error('Invalid publication metadata');
@@ -916,7 +953,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
       });
       const content = JSON.stringify({schemaVersion:1,projectId:this.projectId,scope:'loaded-ota-publication-metadata',
         filters:{branch:this.otaPublicationFilter() || null,locale:this.otaPublicationLocaleFilter() || null,
-          ...(this.otaPublicationVersionFilter() ? {version:Number(this.otaPublicationVersionFilter())} : {})},publications},null,2);
+          ...(this.otaPublicationVersionFilter() ? {version:Number(this.otaPublicationVersionFilter())} : {})},
+        ...(this.otaPublicationOrder() === 'loaded' ? {} : {order:this.otaPublicationOrder()}),publications},null,2);
       url = URL.createObjectURL(new Blob([content],{type:'application/json;charset=utf-8'}));
       const anchor = document.createElement('a');anchor.href=url;anchor.download='ota-publication-metadata.json';anchor.click();
       this.otaPublicationDownloadNotice.set(`Download requested for ${publications.length} loaded publication${publications.length === 1 ? '' : 's'}. This does not confirm the file was saved or shared.`);
@@ -938,6 +976,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
   constructor(private api: ApiService, route: ActivatedRoute, private router: Router, @Inject(LOCALE_ID) private readonly displayLocale='en-US') {
     this.projectId = route.snapshot.paramMap.get('id') ?? '';
   }
+  otaPublicationTimeLabel(value: unknown): string {
+    return publicationTimestamp(value) === null ? 'Time unavailable' : this.settingsTimeLabel(value,'medium');
+  }
+
   settingsTimeLabel(value:unknown,format:'mediumDate'|'short'|'medium'):string {
     if(typeof value!=='string'||!value.trim()||!Number.isFinite(Date.parse(value)))return 'Time unavailable';
     try{const pipe=new DatePipe(this.displayLocale),label=pipe.transform(value,format);return label ? format==='mediumDate' ? label : `${label} ${pipe.transform(value,'z')}` : 'Time unavailable';}catch{return 'Time unavailable';}
