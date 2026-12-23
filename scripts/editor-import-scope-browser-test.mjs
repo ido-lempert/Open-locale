@@ -444,6 +444,24 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
+  const androidLintPrefixBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const androidLintPrefixResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickEncodedXml('previewFile',true,'strings.xml','<resources xmlns:_tooling="http://schemas.android.com/tools" ' +
+    'xmlns:editor.lint="http://schemas.android.com/tools"><string name="android_utf16" _tooling:ignore="MissingTranslation">שלום 😀</string>' +
+    '<item type="string" name="android_lint_preview" editor.lint:ignore="TypographyDashes">Ready</item></resources>');
+  const androidLintPrefixReceipt=await androidLintPrefixResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 1 key, update 1 translation, 1 unchanged'));
+  const androidLintPrefixNotice=androidLintPrefixReceipt.status()===201 &&
+    await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 1 key, update 1 translation, 1 unchanged')).catch(()=>false);
+  check('Android tools prefixes with underscores and periods preview without changing saved translations',androidLintPrefixNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===androidLintPrefixBefore);
+  if(androidLintPrefixNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-lint-prefix-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
     '<string name="android_new_sibling">Applied</string></resources>';

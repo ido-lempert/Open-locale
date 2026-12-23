@@ -181,7 +181,7 @@ export function parseAndroidXml(text: string): {
   }
   const annotations = new Set<string>();
   for (const [name, uri] of document.attributes) {
-    const prefix = /^xmlns:([A-Za-z][A-Za-z0-9-]*)$/.exec(name)?.[1];
+    const prefix = /^xmlns:([A-Za-z_][A-Za-z0-9._-]*)$/.exec(name)?.[1];
     if (prefix && prefix !== 'xml' && prefix !== 'xmlns' && xmlUnescape(uri) === TOOLS_NAMESPACE) {
       annotations.add(`${prefix}:ignore`);
     }

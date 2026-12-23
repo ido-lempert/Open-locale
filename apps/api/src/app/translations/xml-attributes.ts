@@ -7,7 +7,7 @@ import { hasUnresolvableEntity } from './xml-entities';
 export function readXmlAttributes(tail: string, allowed?: ReadonlySet<string>): Map<string, string> | null {
   const text = tail.replace(/[ \t\r\n]+$/, '');
   const fields = new Map<string, string>();
-  const token = /[ \t\r\n]+([a-zA-Z][a-zA-Z0-9:-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"<>]*)"|'([^'<>]*)')/y;
+  const token = /[ \t\r\n]+([A-Za-z_][A-Za-z0-9._:-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"<>]*)"|'([^'<>]*)')/y;
   while (token.lastIndex < text.length) {
     const part = token.exec(text);
     if (!part || (allowed && !allowed.has(part[1])) || fields.has(part[1])) return null;

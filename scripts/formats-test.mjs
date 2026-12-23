@@ -491,6 +491,22 @@ try {
   }});
   check('Android still accepts an empty default namespace alongside an ordinary tools prefix',
     namespaceCorrected.status===201 && namespaceCorrected.json?.unchangedSkipped===1 && namespaceCorrected.json?.translationsUpserted===0);
+  const lintPrefixesAndroid = {xml:'<resources xmlns:_tooling="http://schemas.android.com/tools" ' +
+    'xmlns:editor.lint="http://schemas.android.com/tools"><string name="android.lint_prefix" _tooling:ignore="MissingTranslation">Ready</string>' +
+    '<plurals name="android.lint_prefix_plural" editor.lint:ignore="MissingQuantity"><item quantity="other">Many</item></plurals></resources>'};
+  const lintPrefixWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:lintPrefixesAndroid});
+  const lintPrefixBefore = await call(`${P}/export/he?flat=true`,{token:at});
+  const lintPrefixWrongUri = await call(`${P}/import/he`,{token:at,method:'POST',body:{
+    xml:lintPrefixesAndroid.xml.replace('xmlns:_tooling="http://schemas.android.com/tools"','xmlns:_tooling="urn:other"').replace('>Ready<','>Never written<')
+  }});
+  const lintPrefixAfter = await call(`${P}/export/he?flat=true`,{token:at});
+  const lintPrefixExport = await (await fetch(`${API}${P}/export/he/android`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('Android accepts tools prefixes with underscores and dots, but does not store annotations or accept another URI',
+    lintPrefixWrite.status===201 && lintPrefixWrite.json?.translationsUpserted===2 &&
+    lintPrefixBefore.json?.['android.lint_prefix']==='Ready' && lintPrefixBefore.json?.['android.lint_prefix_plural']==='Many' &&
+    lintPrefixWrongUri.status===400 && lintPrefixWrongUri.json?.code==='ANDROID_XML_CATALOG_REJECTED' &&
+    JSON.stringify(lintPrefixBefore.json)===JSON.stringify(lintPrefixAfter.json) &&
+    !lintPrefixExport.includes('editor.lint:') && !lintPrefixExport.includes('_tooling:'));
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;

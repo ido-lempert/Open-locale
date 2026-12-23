@@ -70,6 +70,18 @@ describe('Android plain string syntax', () => {
       '<plurals name="count" lint:ignore="MissingQuantity"><item quantity="other" lint:ignore="MissingTranslation">Many</item></plurals></resources>';
     expect(parseAndroidXml(xml)).toEqual({rows:[['label','Saved']],plurals:[['count',{other:'Many'}]],rejected:0});
   });
+  it('accepts Android tools prefixes with an underscore or interior dot', () => {
+    const xml = '<resources xmlns:_tooling="http://schemas.android.com/tools" ' +
+      'xmlns:editor.lint="http://schemas.android.com/tools" _tooling:ignore="MissingTranslation">' +
+      '<string name="label" _tooling:ignore="MissingTranslation">Ready</string>' +
+      '<item name="typed" type="string" editor.lint:ignore="TypographyDashes">Go</item>' +
+      '<plurals name="count" editor.lint:ignore="MissingQuantity"><item quantity="other" _tooling:ignore="TypographyDashes">Many</item></plurals></resources>';
+    expect(parseAndroidXml(xml)).toEqual({rows:[['label','Ready'],['typed','Go']],plurals:[['count',{other:'Many'}]],rejected:0});
+    for (const bad of [xml.replace('xmlns:_tooling="http://schemas.android.com/tools"','xmlns:_tooling="urn:other"'),
+      xml.replace('_tooling:ignore="MissingTranslation">Ready','_tooling:discard="MissingTranslation">Ready'),
+      xml.replace('_tooling:ignore="MissingTranslation">Ready','_tooling:ignore="MissingTranslation" editor.lint:ignore="TypographyDashes">Ready'),
+    ]) expect(parseAndroidXml(bad).rejected).toBeGreaterThan(0);
+  });
   it('rejects duplicate lint annotations even when their prefixes differ', () => {
     const ns='xmlns:tools="http://schemas.android.com/tools" xmlns:lint="http://schemas.android.com/tools"';
     const duplicates='tools:ignore="MissingTranslation" lint:ignore="MissingQuantity"';

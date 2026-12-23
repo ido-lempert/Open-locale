@@ -228,6 +228,27 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, { recursive:true, force:true });
     }
   });
+  it('agrees with AAPT2 on Android tools prefixes containing underscores and periods', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-tools-prefix-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled');
+      mkdirSync(values, { recursive:true }); mkdirSync(out);
+      const file = join(values, 'strings.xml');
+      const xml = '<resources xmlns:_tooling="http://schemas.android.com/tools" xmlns:editor.lint="http://schemas.android.com/tools">' +
+        '<string name="label" _tooling:ignore="MissingTranslation">Ready</string>' +
+        '<plurals name="count" editor.lint:ignore="MissingQuantity"><item quantity="other">Many</item></plurals></resources>';
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], { timeout:10_000 });
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
+        { encoding:'utf8', timeout:10_000 });
+      expect(table).toMatch(/string\/label\s+\(\) "Ready" src=/);
+      expect(table).toContain('other="Many"');
+      expect(table).not.toContain('MissingTranslation');
+      expect(parseAndroidXml(xml)).toEqual({rows:[['label','Ready']],plurals:[['count',{other:'Many'}]],rejected:0});
+    } finally {
+      rmSync(root, { recursive:true, force:true });
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {
