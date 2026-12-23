@@ -217,6 +217,7 @@ describe('read-only retained publication comparison',()=>{
    const {c,api}=await setup(Promise.resolve(after));c.bundle.set({...before,pluralForms:beforeForms});c.includePluralForms.set(true);
    await c.compareWith(pin(2));expect(c.filteredComparisonKeys()).toEqual([{key:'both',kind:'changed'},{key:'flat',kind:'changed'},{key:'gone',kind:'removed'},{key:'new',kind:'added'}]);
    expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2));
+   c.toggleComparisonDetails();c.setComparisonFilter('plural');expect(c.comparisonFilter()).toBe('all');
    c.setComparePluralForms(true);expect(c.comparison()).toBeNull();api.getOtaBundle.mockResolvedValueOnce(after);
    await c.compareWith(pin(2));expect(c.comparison()).toMatchObject({status:'ready',includePluralForms:true,counts:{added:1,removed:1,changed:5,unchanged:1}});
    expect(c.filteredComparisonKeys()).toEqual([
@@ -225,7 +226,14 @@ describe('read-only retained publication comparison',()=>{
      {key:'plural',kind:'changed',changedFields:'plural'},{key:'removedForm',kind:'changed',changedFields:'plural'},
    ]);
    expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2),true);
-   c.hideOtherVersions();expect(c.comparePluralForms()).toBe(false);
+   c.toggleComparisonDetails();
+   c.setComparisonFilter('plural');expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['addedForm','plural','removedForm']);
+   c.searchComparisonKeys('form');expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['addedForm','removedForm']);
+   c.setComparisonFilter('both');expect(c.filteredComparisonKeys()).toEqual([]);c.searchComparisonKeys('');
+   expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['both']);
+   c.setComparisonFilter('flat');expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['flat']);
+   c.hideOtherVersions();expect(c.comparePluralForms()).toBe(false);expect(c.comparisonFilter()).toBe('all');
+   expect(api.getOtaBundle).toHaveBeenCalledTimes(3);
  });
  it.each([null,undefined,{unrelated:{other:'not for this locale'}}])('gives no plural comparison for missing or invalid target forms: %p',async pluralForms=>{
    const {c,base}=await setup(Promise.resolve({...bundle(),version:2,pluralForms}));

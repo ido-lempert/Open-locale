@@ -67,6 +67,7 @@ try {
   await page.setViewport({width:1280,height:900});await searchKeys('');await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===50);
   await page.$eval('[name=nextBundlePage]',e=>e.click());await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===1);
   await clickDownload(keyButton);const keys=await readDownload(keyFile);
+  await page.waitForFunction(()=>document.querySelector('[name=bundleKeyExportNotice]')&&!document.querySelector('[name=bundleDownloadNotice]'));
   const expectedKeys={schemaVersion:1,scope:'matching-retained-locale-keys',projectId:project.id,publicationId:pub.id,branch:'main',locale:'en',version:1,matchCount:51,loadedKeyCount:51,keys:Object.keys(expected.translations)};
   check('matching key download spans both pages, preserves literal names and omits value fields',isDeepStrictEqual(keys,expectedKeys)&&reads===0&&writes===0&&!existsSync(file)&&!(await page.$('[name=bundleDownloadNotice]')));rmSync(keyFile);
   await page.$eval('.bundle-search-controls',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-matching-keys-desktop.png',fullPage:false});
@@ -230,11 +231,31 @@ try {
   const reasonReport=await readDownload(reasonFile);rmSync(reasonFile);
   check('real reason export contains all three reason codes without values',reasonReport.comparisonMode==='flat-and-plural'&&reasonReport.from.publicationId===beforeReasons.id&&reasonReport.to.publicationId===afterReasons.id&&isDeepStrictEqual(reasonReport.changes,[{key:'text.both',kind:'changed',changedFields:'both'},{key:'text.flat',kind:'changed',changedFields:'flat'},{key:'text.plural',kind:'changed',changedFields:'plural'}])&&!JSON.stringify(reasonReport).includes('New plural')&&reads===optsBefore+1);
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-reasons-desktop.png',fullPage:false});
-  await page.setViewport({width:390,height:844});await clickDownload(opt);
+  const reasonSelect='[name=bundleComparisonFilter]',reasonQuery='[name=bundleComparisonQuery]';
+  await page.select(reasonSelect,'plural');
+  await page.waitForFunction(()=>document.querySelector('[name=bundleComparisonKeyCount]')?.textContent.includes('1 of 3'));
+  check('plural-only filter selects one exact row and leaves release totals and reads unchanged',
+    await page.$eval('.bundle-comparison-key code',e=>e.textContent==='text.plural')&&
+    await page.$eval('[name=bundleComparisonStatus]',e=>e.textContent.includes('3 changed'))&&reads===optsBefore+1);
+  await clickDownload('[name=downloadBundleComparisonKeys]');const filteredReasons=await readDownload(reasonFile);rmSync(reasonFile);
+  check('filtered download records its exact reason scope and both pins without exact values',
+    filteredReasons.changeType==='changed'&&filteredReasons.changedFieldsFilter==='plural'&&filteredReasons.matchCount===1&&filteredReasons.totalCounts.changed===3&&
+    filteredReasons.from.publicationId===beforeReasons.id&&filteredReasons.to.publicationId===afterReasons.id&&
+    isDeepStrictEqual(filteredReasons.changes,[{key:'text.plural',kind:'changed',changedFields:'plural'}])&&!JSON.stringify(filteredReasons).includes('New plural'));
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-filter-plural-desktop.png',fullPage:false});
+  await page.setViewport({width:390,height:844});await page.select(reasonSelect,'both');await page.type(reasonQuery,'flat');
+  await page.waitForSelector('[name=emptyBundleComparisonFilter]');
+  check('mobile reason filter narrows key search and disables empty download without another read',
+    await page.$eval('[name=downloadBundleComparisonKeys]',e=>e.disabled)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&reads===optsBefore+1);
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-filter-empty-mobile.png',fullPage:false});
+  await clickDownload('[name=clearBundleComparisonQuery]');
+  await page.waitForFunction(()=>document.querySelector('.bundle-comparison-key code')?.textContent==='text.both');
+  check('clear search keeps exact reason filter and restores its single match',await page.$eval(reasonSelect,e=>e.value==='both')&&reads===optsBefore+1);
+  await clickDownload(opt);
   await page.waitForFunction(()=>!document.querySelector('[name=bundleComparisonStatus]'));
   await clickDownload(compareSelector);await page.waitForFunction(()=>document.querySelector('[name=bundleComparisonStatus]')?.textContent.includes('2 changed'));
   await clickDownload('[name=toggleBundleComparisonKeys]');await page.waitForFunction(()=>document.querySelectorAll('.bundle-comparison-key').length===2);
-  check('flat comparison leaves the plural-only change out and keeps legacy labels',reads===optsBefore+2&&await page.$$eval('.bundle-comparison-key',es=>es.every(e=>e.querySelector('span').textContent==='Changed text'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  check('flat comparison leaves the plural-only change out and keeps legacy labels',reads===optsBefore+2&&await page.$eval(reasonSelect,e=>e.value==='all'&&!e.querySelector('optgroup'))&&await page.$$eval('.bundle-comparison-key',es=>es.every(e=>e.querySelector('span').textContent==='Changed text'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-reasons-flat-mobile.png',fullPage:false});
   check('no OTA download runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
