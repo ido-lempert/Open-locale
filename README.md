@@ -1230,14 +1230,19 @@ pin is no longer in the list, no alternative links are shown from that view.
 An Inspect link opens that immutable publication. Choose **Compare v…** for a
 separate read of its pinned locale bundle and counts of added, removed, changed,
 and unchanged keys, from the open version to the chosen version. This compares
-exact flat text across all keys, ignores local filters and plural forms, and does
-not replace the open bundle or confirm delivery. **Show changed keys** reveals
+exact flat text across all keys by default and ignores local filters. If the open
+bundle has loaded captured plural forms, opt in to compare those too. A key
+counts as changed if its flat text, stored categories, or category text differs.
+If the target did not capture forms, no plural comparison is shown. Turn the
+option off to compare flat text only. The comparison does not replace the open
+bundle or confirm delivery. **Show changed keys** reveals
 which key names were added, removed, or changed. Filter by change type and page
 through up to 25 names at a time. The list does not display translation text
 from the comparison version or make another request. **Download comparison keys**
 exports the key names and change types matching the current comparison filter
 across all pages, with both pinned publication IDs and counts for the full comparison.
-The file does not include translation values or plural forms, but key names may be
+When plural comparison is on, the file records that it counted flat and plural
+changes. It does not include translation values or plural forms, but key names may be
 private. No file is offered for an empty result. If a comparison read fails,
 no counts or key names are shown. Hiding or refreshing the list or changing bundle scope discards
 the comparison.

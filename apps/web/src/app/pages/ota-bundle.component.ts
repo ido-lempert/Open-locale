@@ -11,16 +11,24 @@ type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
 type ChangeKind = 'added'|'removed'|'changed';
 type KeyChange = {key:string;kind:ChangeKind};
 type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
-type Comparison = {status:'loading'|'error';version:number}|{status:'ready';version:number;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
+type Comparison = {status:'loading'|'error'|'no-plural';version:number}|{status:'ready';version:number;includePluralForms?:true;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
 const comparisonPageSize=25;
 
-function compareFlatValues(before:Record<string,string>,after:Record<string,string>){
+type PluralMap = NonNullable<OtaBundle['pluralForms']>;
+function keyForms(map:PluralMap|undefined,key:string){return map&&Object.prototype.hasOwnProperty.call(map,key)?map[key]:undefined;}
+function equalForms(before:Record<string,string>|undefined,after:Record<string,string>|undefined):boolean{
+  if(!before||!after)return before===after;
+  const entries=Object.entries(before);
+  return entries.length===Object.keys(after).length&&entries.every(([category,text])=>Object.prototype.hasOwnProperty.call(after,category)&&after[category]===text);
+}
+
+function compareValues(before:Record<string,string>,after:Record<string,string>,beforeForms?:PluralMap,afterForms?:PluralMap){
   const counts:DifferenceCounts={added:0,removed:0,changed:0,unchanged:0},changes:KeyChange[]=[];
   const record=(key:string,kind:ChangeKind)=>{counts[kind]++;changes.push({key,kind});};
   for(const [key,value] of Object.entries(after)){
     if(typeof value!=='string')throw new Error('Non-text retained value');
     if(!Object.prototype.hasOwnProperty.call(before,key))record(key,'added');
-    else if(before[key]===value)counts.unchanged++;
+    else if(before[key]===value&&equalForms(keyForms(beforeForms,key),keyForms(afterForms,key)))counts.unchanged++;
     else record(key,'changed');
   }
   for(const [key,value] of Object.entries(before)){
@@ -67,6 +75,10 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            @if(versionListState()==='ready'){
              @if(otherVersions().length){
                <p role="status" name="bundleVersionsCount">{{otherVersions().length}} other retained {{otherVersions().length===1?'version':'versions'}} for <code>{{branch}}</code> / <code>{{locale}}</code>.</p>
+               @if(searchesPluralForms()){
+                 <label class="bundle-plural-control"><input type="checkbox" name="comparePublishedPluralForms" [ngModel]="comparePluralForms()" (ngModelChange)="setComparePluralForms($event)" [disabled]="comparison()?.status==='loading'"> Include plural forms in comparisons</label>
+                 <p class="muted">Off by default. When on, Compare also checks stored plural categories and exact text. Both publications must have captured plural forms.</p>
+               }
                <ul name="bundleVersionLinks">
                  @for(candidate of otherVersions();track candidate.id){
                    <li><a [routerLink]="['/projects',projectId,'ota',candidate.version,locale]" [queryParams]="{branch:branch,publicationId:candidate.id}">Inspect v{{candidate.version}}</a>
@@ -81,10 +93,12 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                        <p>Reading v{{comparisonResult.version}} for comparison with v{{b.version}}...</p>
                      }@else if(comparisonResult.status==='error'){
                        <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
+                     }@else if(comparisonResult.status==='no-plural'){
+                       <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
                      }@else if(comparisonResult.status==='ready'){
                        <p><strong>From v{{b.version}} to v{{comparisonResult.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
                        <ul><li>{{comparisonResult.counts.added}} added</li><li>{{comparisonResult.counts.removed}} removed</li><li>{{comparisonResult.counts.changed}} changed</li><li>{{comparisonResult.counts.unchanged}} unchanged</li></ul>
-                       <p class="muted">Counts all keys and exact flat text. Search, value filters and plural forms do not affect this comparison.</p>
+                       <p class="muted">{{comparisonResult.includePluralForms?'Counts all keys, exact flat text, and stored plural categories and text.':'Counts all keys and exact flat text only. Plural forms are not compared.'}} Search and value filters do not affect this comparison.</p>
                      }
                    </div>
                    <div class="bundle-compare-actions">
@@ -97,7 +111,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                      <section class="bundle-compare-details" id="bundleCompareDetails" aria-label="Keys changed between retained publications">
                        <p class="muted">Key names and change types only. No translation text from the comparison version is shown here.</p>
                        <label>Change type <select name="bundleComparisonFilter" [ngModel]="comparisonFilter()" (ngModelChange)="setComparisonFilter($event)">
-                         <option value="all">All changes</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">Changed text</option>
+                         <option value="all">All changes</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">{{comparisonResult.includePluralForms?'Changed':'Changed text'}}</option>
                        </select></label>
                        <p role="status" name="bundleComparisonKeyCount">{{filteredComparisonKeys().length}} of {{comparisonResult.changes.length}} keys with changes match this filter.</p>
                        <button type="button" name="downloadBundleComparisonKeys" [disabled]="!filteredComparisonKeys().length" aria-describedby="bundleComparisonExportScope" (click)="downloadComparisonKeys()">Download comparison keys (.json)</button>
@@ -111,7 +125,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                          </nav>
                          <ol>
                            @for(change of visibleComparisonKeys();track change.key){
-                             <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{change.kind==='changed'?'Changed text':change.kind==='added'?'Added':'Removed'}}</span></li>
+                             <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{change.kind==='changed'?(comparisonResult.includePluralForms?'Changed':'Changed text'):change.kind==='added'?'Added':'Removed'}}</span></li>
                            }
                          </ol>
                        }@else{<p name="emptyBundleComparisonFilter">No keys have this change type.</p>}
@@ -199,6 +213,11 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly otherVersions=signal<VersionLink[]>([]);
  readonly comparison=signal<Comparison|null>(null);
  readonly comparisonDetails=signal(false);
+ readonly comparePluralForms=signal(false);
+ setComparePluralForms(value:unknown){
+   if(this.destroyed||this.versionListState()!=='ready'||!this.searchesPluralForms()||typeof value!=='boolean'||value===this.comparePluralForms()||this.comparison()?.status==='loading')return;
+   this.invalidateComparison();this.comparePluralForms.set(value);
+ }
  readonly comparisonExportNotice=signal('');
  readonly comparisonFilter=signal<ChangeKind|'all'>('all');
  readonly comparisonPage=signal(0);
@@ -230,18 +249,24 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.versionListState()!=='ready'||this.comparison()?.status==='loading')return;
    const candidate=this.otherVersions().find(row=>row.id===id);
    if(!candidate||candidate.id===publicationId)return;
+   const withPlurals=this.comparePluralForms(),beforeForms=before.pluralForms;
+   if(withPlurals&&(!beforeForms||!this.searchesPluralForms()||!this.validPluralBundle(before)))return;
    const epoch=++this.comparisonEpoch,current=()=>!this.destroyed&&epoch===this.comparisonEpoch;
    this.resetComparisonDetails();this.comparison.set({status:'loading',version:candidate.version});
    try{
-     const other=await this.api.getOtaBundle(projectId,branch,String(candidate.version),locale,candidate.id);
+     const args=[projectId,branch,String(candidate.version),locale,candidate.id] as const;
+     const other=await (withPlurals?this.api.getOtaBundle(...args,true):this.api.getOtaBundle(...args));
      if(!current())return;
-     const result=compareFlatValues(before.translations,other.translations);
-     this.comparison.set({status:'ready',version:candidate.version,fromPublicationId:publicationId,toPublicationId:candidate.id,...result});
+     if(withPlurals&&other.pluralForms===null){this.comparison.set({status:'no-plural',version:candidate.version});return;}
+     if(withPlurals&&!this.validPluralBundle(other))throw new Error('Invalid plural comparison payload');
+     const result=compareValues(before.translations,other.translations,withPlurals?beforeForms??undefined:undefined,withPlurals?other.pluralForms??undefined:undefined);
+     this.comparison.set({status:'ready',version:candidate.version,fromPublicationId:publicationId,toPublicationId:candidate.id,
+       ...(withPlurals?{includePluralForms:true as const}:{}),...result});
    }catch{if(current())this.comparison.set({status:'error',version:candidate.version});}
  }
  private versionListEpoch=0;
  hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}
- private clearVersionList(){this.invalidateComparison();++this.versionListEpoch;this.otherVersions.set([]);this.versionListState.set('idle');}
+ private clearVersionList(){this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.versionListState.set('idle');}
  async loadOtherVersions(){
    const {projectId,branch,locale,publicationId}=this, loaded=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!loaded||!publicationId||
@@ -358,7 +383,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    try{
      this.saveLocalJson({schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:this.projectId,
        branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},
-       to:{version:result.version,publicationId:result.toPublicationId},changeType:this.comparisonFilter(),
+       to:{version:result.version,publicationId:result.toPublicationId},...(result.includePluralForms?{comparisonMode:'flat-and-plural'}:{}),changeType:this.comparisonFilter(),
        totalCounts:result.counts,matchCount:changes.length,changes:changes.map(({key,kind})=>({key,kind}))},'ota-comparison-keys.json');
      this.comparisonExportNotice.set(`Download requested for ${changes.length} ${changes.length===1?'key':'keys'} with changes. This does not confirm the file was saved or shared.`);
    }catch{this.comparisonExportNotice.set('Comparison keys could not be downloaded. Try again from this view.');}

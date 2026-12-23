@@ -197,6 +197,23 @@ describe('read-only retained publication comparison',()=>{
    c.setComparisonFilter('wrong');expect(c.comparisonFilter()).toBe('changed');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
    c.clearComparison();expect(c.comparisonDetails()).toBe(false);expect(c.comparisonFilter()).toBe('all');expect(c.visibleComparisonKeys()).toEqual([]);
  });
+ it('compares stored plural categories and exact text only with explicit opt-in',async()=>{
+   const before=bundle({same:'S',plural:'P',addedForm:'A',removedForm:'R'}),beforeForms={same:{one:'one',other:'same'},plural:{other:'Café'},removedForm:{other:''}};
+   const after={...before,version:2,pluralForms:{same:{other:'same',one:'one'},plural:{other:'Cafe\u0301'},addedForm:{other:''}}};
+   const {c,api}=await setup(Promise.resolve(after));c.bundle.set({...before,pluralForms:beforeForms});c.includePluralForms.set(true);
+   await c.compareWith(pin(2));expect(c.filteredComparisonKeys()).toEqual([]);expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2));
+   c.setComparePluralForms(true);expect(c.comparison()).toBeNull();api.getOtaBundle.mockResolvedValueOnce(after);
+   await c.compareWith(pin(2));expect(c.comparison()).toMatchObject({status:'ready',includePluralForms:true,counts:{changed:3,unchanged:1}});
+   expect(c.filteredComparisonKeys()).toEqual(['addedForm','plural','removedForm'].map(key=>({key,kind:'changed'})));
+   expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2),true);
+   c.hideOtherVersions();expect(c.comparePluralForms()).toBe(false);
+ });
+ it.each([null,undefined,{unrelated:{other:'not for this locale'}}])('gives no plural comparison for missing or invalid target forms: %p',async pluralForms=>{
+   const {c,base}=await setup(Promise.resolve({...bundle(),version:2,pluralForms}));
+   c.setComparePluralForms(true);expect(c.comparePluralForms()).toBe(false);
+   c.bundle.set({...base,pluralForms:{}});c.includePluralForms.set(true);c.setComparePluralForms(true);
+   await c.compareWith(pin(2));expect(c.comparison()).toEqual({status:pluralForms===null?'no-plural':'error',version:2});expect(c.filteredComparisonKeys()).toEqual([]);
+ });
  it('rejects non-text comparisons with no data in the result',async()=>{
    const {c}=await setup(Promise.resolve({...bundle({bad:4}),version:2}));await c.compareWith(pin(2));
    expect(c.comparison()).toEqual({status:'error',version:2});expect(c.bundle()).not.toBeNull();
