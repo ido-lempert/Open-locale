@@ -331,6 +331,29 @@ try {
   const afterWrongTools=(await call(`${P}/export/he?flat=true`,{token:at})).json;
   check('Android rejects lint annotations with an unrelated namespace without overwriting saved text',
     wrongToolsResult.status===400&&JSON.stringify(afterWrongTools)===JSON.stringify(afterAndroidTools));
+  const androidLocalToolsUri='http://schemas.android.com/tools';
+  const androidLocalTools={xml:`<resources><string name="android_local_lint" xmlns:flag="${androidLocalToolsUri}" flag:ignore="Typos">Local caption</string>` +
+    `<plurals name="android_local_count" xmlns:group="${androidLocalToolsUri}"><item quantity="one" group:ignore="Typos">One result</item>` +
+    `<item quantity="other" xmlns:cell="${androidLocalToolsUri}" cell:ignore="Typos">Many results</item></plurals></resources>`};
+  const androidLocalToolsState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(path=>call(`${P}/${path}`,{token:at}))));
+  const localToolsBefore=await androidLocalToolsState();
+  const localToolsPreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:androidLocalTools});
+  check('Android local tools bindings preview both translations without writing',localToolsPreview.status===201 &&
+    localToolsPreview.json?.translationsUpserted===2 && await androidLocalToolsState()===localToolsBefore);
+  const localToolsWrite=await call(`${P}/import/he`,{token:at,method:'POST',body:androidLocalTools});
+  const localToolsExport=await fetch(`${API}${P}/export/he/android`,{headers:{Authorization:`Bearer ${at}`}});
+  const localToolsText=await localToolsExport.text();
+  check('Android scoped lint annotations do not alter stored strings and plural forms or appear on export',localToolsWrite.status===201 &&
+    localToolsWrite.json?.translationsUpserted===2 && localToolsExport.ok &&
+    localToolsText.includes('<string name="android_local_lint">Local caption</string>') &&
+    localToolsText.includes('<item quantity="one">One result</item>') && localToolsText.includes('<item quantity="other">Many results</item>') &&
+    !localToolsText.includes(':ignore'));
+  const localToolsSaved=await androidLocalToolsState();
+  const wrongLocalTools={xml:androidLocalTools.xml.replace('Local caption','Do not overwrite')
+    .replace('</resources>','<string name="android_local_invalid" flag:ignore="Typos">Do not import</string></resources>')};
+  const localToolsInvalid=await call(`${P}/import/he`,{token:at,method:'POST',body:wrongLocalTools});
+  check('Android sibling never inherits a local tools prefix, and rejection is atomic',localToolsInvalid.status===400 &&
+    localToolsInvalid.json?.code==='ANDROID_XML_CATALOG_REJECTED' && await androidLocalToolsState()===localToolsSaved);
   const emptyAndroidKey = 'android.explicit-empty';
   const seedEmptyAndroid = await call(`${P}/import/he`, { token: at, method: 'POST', body: { entries:{[emptyAndroidKey]:'Saved text'} } });
   const selfClosingAndroid = {xml:`<resources><string name = '${emptyAndroidKey}' /></resources>`};

@@ -67,6 +67,14 @@ const TYPED_STRING_ATTRIBUTES = new Set([...STRING_ATTRIBUTES, 'type']);
 const PLURAL_ATTRIBUTES = new Set(['name', 'translatable']);
 const ITEM_ATTRIBUTES = new Set(['quantity']);
 
+function androidLintAnnotation(name: string, uri: string): string | undefined {
+  const prefix = /^xmlns:([A-Za-z_][A-Za-z0-9._-]*)$/.exec(name)?.[1];
+  if (prefix && prefix !== 'xml' && prefix !== 'xmlns' && xmlUnescape(uri) === TOOLS_NAMESPACE) {
+    return `${prefix}:ignore`;
+  }
+  return undefined;
+}
+
 function hasValidLintAnnotation(attrs: ReadonlyMap<string, string>, annotations: ReadonlySet<string>): boolean {
   let count = 0;
   for (const name of attrs.keys()) {
@@ -77,21 +85,33 @@ function hasValidLintAnnotation(attrs: ReadonlyMap<string, string>, annotations:
 
 function readResourceAttributes(tail: string, allowed: ReadonlySet<string>, annotations: ReadonlySet<string>) {
   const attrs = readXmlAttributes(tail);
-  if (!attrs || !hasValidLintAnnotation(attrs, annotations)) return null;
-  for (const name of attrs.keys()) if (!allowed.has(name) && !annotations.has(name)) return null;
-  return attrs;
+  if (!attrs) return null;
+  let local: Set<string> | undefined;
+  for (const [name, uri] of attrs) {
+    if (!name.startsWith('xmlns:')) continue;
+    const annotation = androidLintAnnotation(name, uri);
+    if (!annotation) return null;
+    (local ??= new Set(annotations)).add(annotation);
+  }
+  const scope = local ?? annotations;
+  if (!hasValidLintAnnotation(attrs, scope)) return null;
+  for (const name of attrs.keys()) {
+    if (!name.startsWith('xmlns:') && !allowed.has(name) && !scope.has(name)) return null;
+  }
+  return { attrs, annotations: scope };
 }
 
 // Protected rows are validated but not stored. For any supported string,
 // formatted=false remains out of scope because the store cannot preserve it.
 function readResource(tail: string, allowed: ReadonlySet<string>, annotations: ReadonlySet<string>) {
-  const attrs = readResourceAttributes(tail, allowed, annotations);
-  const name = decodeAndroidToken(attrs?.get('name'));
+  const fields = readResourceAttributes(tail, allowed, annotations);
+  if (!fields) return undefined;
+  const name = decodeAndroidToken(fields.attrs.get('name'));
   if (!isAndroidResourceName(name)) return undefined;
-  const translatable = readAndroidBoolean(attrs?.get('translatable'));
-  const formatted = readAndroidBoolean(attrs?.get('formatted'));
+  const translatable = readAndroidBoolean(fields.attrs.get('translatable'));
+  const formatted = readAndroidBoolean(fields.attrs.get('formatted'));
   if (translatable === undefined || formatted !== true) return undefined;
-  return { name, translatable };
+  return { name, translatable, annotations: fields.annotations };
 }
 
 // AAPT2 checks references on XML-decoded, edge-trimmed text before Android
@@ -200,10 +220,8 @@ export function parseAndroidXml(text: string): {
   }
   const annotations = new Set<string>();
   for (const [name, uri] of document.attributes) {
-    const prefix = /^xmlns:([A-Za-z_][A-Za-z0-9._-]*)$/.exec(name)?.[1];
-    if (prefix && prefix !== 'xml' && prefix !== 'xmlns' && xmlUnescape(uri) === TOOLS_NAMESPACE) {
-      annotations.add(`${prefix}:ignore`);
-    }
+    const annotation = androidLintAnnotation(name, uri);
+    if (annotation) annotations.add(annotation);
   }
   if (!hasValidLintAnnotation(document.attributes, annotations)) return { rows, plurals, rejected: 1 };
   text = document.body;
@@ -256,7 +274,7 @@ export function parseAndroidXml(text: string): {
     const ire = /<item(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/item[ \t\r\n]*>)/g;
     let im: RegExpExecArray | null;
     while ((im = ire.exec(body)) !== null) {
-      const rawQuantity = readResourceAttributes(im[1], ITEM_ATTRIBUTES, annotations)?.get('quantity');
+      const rawQuantity = readResourceAttributes(im[1], ITEM_ATTRIBUTES, resource.annotations)?.attrs.get('quantity');
       // Validate and detect duplicates using the canonical category.
       const quantity = decodeAndroidToken(rawQuantity);
       const value = im[2] ?? '';

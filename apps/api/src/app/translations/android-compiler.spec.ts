@@ -54,6 +54,31 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root,{recursive:true,force:true});
     }
   });
+  it('matches AAPT2 for tools bindings on strings, typed strings and plural groups or items', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-local-tools-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled');
+      mkdirSync(values, {recursive:true}); mkdirSync(out);
+      const file = join(values, 'strings.xml'), uri = 'http://schemas.android.com/tools';
+      const xml = `<resources><string name="label" xmlns:lint="${uri}" lint:ignore="Typos">Ready</string>` +
+        `<item type="string" name="typed" xmlns:_local="${uri}" _local:ignore="Typos">Go</item>` +
+        `<plurals name="count" xmlns:group="${uri}"><item quantity="one" group:ignore="Typos">Photo</item>` +
+        `<item quantity="other" xmlns:cell="${uri}" cell:ignore="Typos">Photos</item></plurals></resources>`;
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000});
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
+        {encoding:'utf8', timeout:10_000});
+      const parsed = parseAndroidXml(xml);
+      expect(parsed).toEqual({rows:[['label','Ready'],['typed','Go']],plurals:[['count',{one:'Photo',other:'Photos'}]],rejected:0});
+      for (const [name, value] of parsed.rows) {
+        expect(table.split(`string/${name}\n`)[1]?.trimStart().startsWith(`() "${value}" src=`)).toBe(true);
+      }
+      for (const [quantity, value] of Object.entries(parsed.plurals[0][1])) expect(table).toContain(`${quantity}="${value}"`);
+      expect(table).not.toContain('Typos');
+    } finally {
+      rmSync(root, {recursive:true, force:true});
+    }
+  });
   it('matches AAPT2 whitespace handling in plain text and plurals', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-whitespace-'));
     try {

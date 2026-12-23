@@ -4943,7 +4943,9 @@ rejection, the editor instead points to the supported resource structure and
 unique names. Neither case requires a reload to preview the corrected file. Quoted or backslash-escaped
 literal markers still import as text. Standard `tools:ignore` lint annotations
 on the resource document, strings, plurals, and plural items are accepted when
-the root binds their prefix to the Android tools namespace. This includes
+their prefix is bound to the Android tools namespace on the root, on the
+annotated element, or on the enclosing plural group for a plural item. A
+binding on one resource does not carry over to its siblings. This includes
 renamed prefixes such as `_tooling` and `editor.lint`. A single
 annotation per element is allowed, even if several prefixes are bound.
 Annotations are not kept on export

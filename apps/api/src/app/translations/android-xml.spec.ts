@@ -93,6 +93,28 @@ describe('Android plain string syntax', () => {
       xml.replace('_tooling:ignore="MissingTranslation">Ready','_tooling:ignore="MissingTranslation" editor.lint:ignore="TypographyDashes">Ready'),
     ]) expect(parseAndroidXml(bad).rejected).toBeGreaterThan(0);
   });
+  it('honors tools bindings on individual resources and within one plural group', () => {
+    const uri = 'http://schemas.android.com/tools';
+    const group = `<plurals name="count" xmlns:group="${uri}" group:ignore="MissingQuantity">` +
+      `<item quantity="one" group:ignore="Typos">One</item>` +
+      `<item quantity="other" cell:ignore="Typos" xmlns:cell="${uri}">Many</item></plurals>`;
+    const xml = `<resources xmlns:root="${uri}"><string name="label" here:ignore="Typos" xmlns:here="${uri}">Ready</string>` +
+      `<item type="string" name="held" translatable="false" xmlns:local="${uri}" local:ignore="Typos"/>` +
+      group + '<string name="next" root:ignore="Typos">Next</string></resources>';
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({rows:[['label','Ready'],['next','Next']],plurals:[['count',{one:'One',other:'Many'}]],
+      rejected:0,nonTranslatableKeys:['held']});
+    expect(toAndroidXml(parsed.rows,parsed.plurals)).not.toMatch(/xmlns|:ignore/);
+    for (const invalid of [
+      xml.replace('root:ignore="Typos">Next','here:ignore="Typos">Next'),
+      xml.replace('root:ignore="Typos">Next','group:ignore="Typos">Next'),
+      xml.replace('root:ignore="Typos">Next','cell:ignore="Typos">Next'),
+      xml.replace('group:ignore="Typos">One','cell:ignore="Typos">One'),
+      xml.replace(`xmlns:here="${uri}"`, 'xmlns:here="urn:other"'),
+      xml.replace('here:ignore="Typos"', 'here:ignore="Typos" root:ignore="Typos"'),
+      xml.replace('here:ignore="Typos"', 'here:ignore="Typos" xmlns="urn:other"'),
+    ]) expect(parseAndroidXml(invalid).rejected).toBeGreaterThan(0);
+  });
   it('normalizes XML plural quantities once, trimming only XML whitespace', () => {
     const catalog = (one: string, other: string) => `<resources><plurals name="count">` +
       `<item quantity="${one}">Single</item><item quantity="${other}">Many</item></plurals></resources>`;

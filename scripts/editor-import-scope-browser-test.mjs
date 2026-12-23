@@ -462,6 +462,29 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
+  const localToolsBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const localToolsResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  const localToolsUri='http://schemas.android.com/tools';
+  await pickEncodedXml('previewFile',true,'localized-labels.xml',`<resources><string name="android_utf16">שלום 😀</string>` +
+    `<string name="android_local_label" xmlns:here="${localToolsUri}" here:ignore="Typos">Ready</string>` +
+    `<plurals name="android_local_quantity" xmlns:group="${localToolsUri}"><item quantity="one" group:ignore="Typos">Photo</item>` +
+    `<item quantity="other" xmlns:cell="${localToolsUri}" cell:ignore="Typos">Photos</item></plurals>` +
+    `<item type="string" name="android_local_held_typed" translatable="false" xmlns:flag="${localToolsUri}" flag:ignore="Typos"/>` +
+    `<string name="android_local_held_regular" translatable="false">Internal</string></resources>`);
+  const localToolsReceipt=await localToolsResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('2 units marked do not translate would be skipped'));
+  const localToolsNotice=localToolsReceipt.status()===201 &&
+    await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 2 keys, update 2 translations, 1 unchanged')&&
+      e.textContent.includes('2 units marked do not translate would be skipped')).catch(()=>false);
+  check('Android locally scoped lint annotations preview two new translations, one unchanged and two protected skips without writes',localToolsNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===localToolsBefore);
+  if(localToolsNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-tools-local-scope-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidQuantityBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
   const androidQuantityResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
   await pickEncodedXml('previewFile',true,'strings.xml','<resources><string name="android_utf16">שלום 😀</string>' +
