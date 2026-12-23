@@ -4959,13 +4959,14 @@ back to literal text. This format does not resolve aliases or theme references.
 Android XML exports quote plain strings and plural values with edge spaces
 or repeated spaces so AAPT2 does not collapse them. Carriage returns are
 encoded as XML references inside quoted values to preserve CR and CRLF.
-The importer reads one full-value quote pair as Android syntax, ignoring XML
-formatting whitespace outside the quotes while preserving spaces inside them.
+The importer treats unescaped double quotes as Android syntax, preserving
+whitespace within quoted segments, even when a value combines quoted and
+unquoted text.
 Unquoted spaces, tabs and line breaks are collapsed to one space between words,
 with leading and trailing XML whitespace removed. Spaces produced by Android
 escapes and Unicode spaces such as nonbreaking spaces are kept. Escaped quotes
-remain literal. Mixed quoted segments are outside this subset. To check actual
-compiler output, run the optional test with an installed
+remain literal. To check actual compiler output, run the optional test with an
+installed
 [AAPT2](https://developer.android.com/tools/aapt2):
 
 ```sh

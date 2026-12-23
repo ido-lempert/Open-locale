@@ -143,6 +143,19 @@ describe('Android plain string syntax', () => {
     expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
   });
 
+  it('matches AAPT2 quote transitions inside text without discarding escaped quotes', () => {
+    const xml = '<resources><string name="mixed">  first   &quot;  second  &quot;   third  </string>' +
+      '<string name="empty_segments">  ""   alpha   ""  </string>' +
+      '<string name="unclosed">  alpha "  b  </string>' +
+      String.raw`<string name="escaped"> Word  "it's \"OK\""    today </string>` +
+      '<plurals name="results"><item quantity="other">Many "  results  " today</item></plurals></resources>';
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({ rows: [['mixed','first   second   third'], ['empty_segments',' alpha '],
+      ['unclosed','alpha   b'], ['escaped',`Word it's "OK" today`]],
+      plurals:[['results',{other:'Many   results   today'}]], rejected:0 });
+    expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
+  });
+
   it('normalizes literal XML line endings before interpreting Android escapes', () => {
     const raw = '<resources><string name="k">"  a\r\nb\rc&#13;d\\nlast  "</string>' +
       '<plurals name="count"><item quantity="other">"a\rb&#xD;c"</item></plurals></resources>';

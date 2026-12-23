@@ -258,7 +258,7 @@ try {
     '<?xml version="1.0" encoding="utf-8"?>',
     '<resources>',
     '  <string name="app.title">Rocks &amp; Co</string>',
-    '  <string name="msg.quote">say &quot;hi&quot;\\nnext</string>',
+    String.raw`  <string name="msg.quote">say \&quot;hi\&quot;\nnext</string>`,
     '</resources>',
   ].join('\n') + '\n';
   const impXml = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: xmlIn } });
@@ -398,6 +398,19 @@ try {
     androidPlainValue('android.plain_count')?.pluralForms?.other==='Many results' &&
     androidPlainPreview.status===201 && androidPlainPreview.json?.unchangedSkipped===2 &&
     androidPlainPreview.json?.translationsUpserted===0);
+  const segmentsAndroid = { xml:'<resources><string name="android.segments">Ready  &quot;  to go  &quot;  now</string>' +
+    '<plurals name="android.segment_count"><item quantity="other">Many "  results  " today</item></plurals></resources>' };
+  const segmentsWrite = await call(`${P}/import/he`, { token:at, method:'POST', body:segmentsAndroid });
+  const segmentsKeys = await call(`${P}/keys`, { token:at });
+  const segmentsValue = name=>segmentsKeys.json?.find(k=>k.name===name)?.translations?.find(t=>t.localeCode==='he');
+  const segmentsExport = await (await fetch(`${API}${P}/export/he/android`, {headers:{Authorization:`Bearer ${at}`}})).text();
+  const segmentsReimport = await call(`${P}/import/he?dryRun=true`, {token:at,method:'POST',body:{xml:segmentsExport}});
+  check('Android quoted segments import their literal spaces and roundtrip through a canonical quoted export',
+    segmentsWrite.status===201 && segmentsWrite.json?.translationsUpserted===2 &&
+    segmentsValue('android.segments')?.value==='Ready   to go   now' &&
+    segmentsValue('android.segment_count')?.pluralForms?.other==='Many   results   today' &&
+    segmentsExport.includes('<string name="android.segments">"Ready   to go   now"</string>') &&
+    segmentsReimport.status===201 && segmentsReimport.json?.translationsUpserted===0);
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;

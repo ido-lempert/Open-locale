@@ -98,11 +98,14 @@ const XML_WHITESPACE = /[ \t\r\n]/;
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
 const unescapeValue = (decoded: string): string | null => {
-  // A single full-value quote pair is Android syntax, even when it is
-  // surrounded by XML formatting whitespace. Keep the inside exactly as-is.
-  // Do not peel escaped quotes or try to parse mixed quoted segments.
-  const quotedValue = /^[ \t\r\n]*"((?:\\[\s\S]|[^"\\])*)"[ \t\r\n]*$/.exec(decoded)?.[1];
-  const s = quotedValue ?? decoded;
+  // AAPT2 trims raw surrounding XML whitespace before scanning. Unescaped
+  // quotes toggle whitespace preservation anywhere in the value; escaped
+  // quotes are consumed by the escape branch and stay literal.
+  let start = 0, end = decoded.length;
+  while (start < end && XML_WHITESPACE.test(decoded[start])) start++;
+  while (end > start && XML_WHITESPACE.test(decoded[end - 1])) end--;
+  const s = decoded.slice(start, end);
+  let quoted = false;
   let out = '';
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '\\' && i + 1 < s.length) {
@@ -125,11 +128,15 @@ const unescapeValue = (decoded: string): string | null => {
       out += '\\' + c; // unknown escape: keep both characters, never drop data
       continue;
     }
-    if (quotedValue === undefined && XML_WHITESPACE.test(s[i])) {
+    if (s[i] === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (!quoted && XML_WHITESPACE.test(s[i])) {
       // Collapse only raw XML whitespace. Spaces produced by Android escapes
       // have already been appended and are never trimmed or collapsed.
       while (i + 1 < s.length && XML_WHITESPACE.test(s[i + 1])) i++;
-      if (out && i + 1 < s.length) out += ' ';
+      out += ' ';
       continue;
     }
     out += s[i];

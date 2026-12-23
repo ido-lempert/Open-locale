@@ -386,6 +386,26 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
+  const androidSegmentsBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const androidSegmentsResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickEncodedXml('previewFile',true,'strings.xml','<resources><string name="android_utf16">  &quot;שלום&quot;   😀  </string>' +
+    '<plurals name="android_utf16_count"><item quantity="one">פריט  "😀"</item>' +
+    '<item quantity="other">"פריטים"   "😀"</item></plurals>' +
+    '<string name="android_new_segment">New "  quoted  " resource</string></resources>');
+  const androidSegmentsReceipt=await androidSegmentsResponse;
+  const androidSegmentsBody=await androidSegmentsReceipt.json();
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 1 key, update 1 translation, 2 unchanged'));
+  const androidSegmentsNotice=androidSegmentsReceipt.status()===201 && androidSegmentsBody.unchangedSkipped===2 &&
+    await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 1 key, update 1 translation, 2 unchanged')).catch(()=>false);
+  check('Android quoted segments preview one new and two unchanged values without writes',androidSegmentsNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===androidSegmentsBefore);
+  if(androidSegmentsNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-quote-segments-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
     '<string name="android_new_sibling">Applied</string></resources>';
