@@ -1235,7 +1235,10 @@ bundle has loaded captured plural forms, opt in to compare those too. A key
 counts as changed if its flat text, stored categories, or category text differs.
 If the target did not capture forms, no plural comparison is shown. Turn the
 option off to compare flat text only. The comparison does not replace the open
-bundle or confirm delivery. **Show changed keys** reveals
+bundle or confirm delivery. **Download comparison totals** exports the full counts,
+comparison mode, project, branch, locale, and both exact publication IDs without
+key names, translations, search terms or filters. It is available even when no
+keys changed. **Show changed keys** reveals
 which key names were added, removed, or changed. A plural-aware comparison splits
 the changed total into flat text only, plural forms only, and both, and labels
 each changed key the same way. Pick one of

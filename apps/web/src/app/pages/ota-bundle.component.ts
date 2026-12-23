@@ -55,7 +55,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-summary{margin-top:.65rem}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -124,6 +124,13 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                        <button type="button" name="toggleBundleComparisonKeys" aria-controls="bundleCompareDetails" [attr.aria-expanded]="comparisonDetails()" (click)="toggleComparisonDetails()">{{comparisonDetails()?'Hide changed keys':'Show changed keys'}}</button>
                      }
                    </div>
+                   @if(comparisonResult.status==='ready'){
+                     <div class="bundle-key-export bundle-compare-summary">
+                       <button type="button" name="downloadBundleComparisonSummary" aria-describedby="bundleComparisonSummaryScope" (click)="downloadComparisonSummary()">Download comparison totals (.json)</button>
+                       <p class="muted" id="bundleComparisonSummaryScope">Includes branch, locale, both publication IDs and full totals. No key names or translation text.</p>
+                       @if(comparisonSummaryNotice()){<p role="status" name="bundleComparisonSummaryNotice">{{comparisonSummaryNotice()}}</p>}
+                     </div>
+                   }
                    @if(comparisonResult.status==='ready'&&comparisonDetails()){
                      <section class="bundle-compare-details" id="bundleCompareDetails" aria-label="Keys changed between retained publications">
                        <p class="muted">Key names and change types only. No translation text from the comparison version is shown here.</p>
@@ -245,6 +252,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    this.invalidateComparison();this.comparePluralForms.set(value);
  }
  readonly comparisonExportNotice=signal('');
+ readonly comparisonSummaryNotice=signal('');
  readonly comparisonFilter=signal<ComparisonFilter>('all');
  readonly comparisonQuery=signal('');
  readonly comparisonPage=signal(0);
@@ -283,7 +291,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
    this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
  }
- private resetComparisonDetails(){this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
+ private resetComparisonDetails(){this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  clearComparison(){if(!this.destroyed)this.invalidateComparison();}
  private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparison.set(null);}
@@ -401,7 +409,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  download(){
    const b=this.bundle();if(this.destroyed||this.loading()||this.error()||!b)return;
-   this.keyExportNotice.set('');this.comparisonExportNotice.set('');
+   this.keyExportNotice.set('');this.comparisonExportNotice.set('');this.comparisonSummaryNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,projectId:this.projectId,publicationId:this.publicationId??null,scope:'all-loaded-retained-locale-values',bundle:{project:b.project,branch:b.branch,locale:b.locale,version:b.version,publishedAt:b.publishedAt,translations:b.translations,...(this.includePluralForms()?{pluralForms:b.pluralForms}:{})}},'ota-locale-bundle.json');
      this.downloadNotice.set('Download requested for the loaded retained locale bundle. This does not confirm the file was saved, shared or delivered to clients.');
@@ -410,7 +418,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  downloadMatchingKeys(){
    const b=this.bundle();if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b)return;
    const matches=this.filteredRows();if(!matches.length)return;
-   this.downloadNotice.set('');this.comparisonExportNotice.set('');
+   this.downloadNotice.set('');this.comparisonExportNotice.set('');this.comparisonSummaryNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,scope:'matching-retained-locale-keys',projectId:this.projectId,
        publicationId:this.publicationId??null,branch:b.branch,locale:b.locale,version:b.version,
@@ -418,12 +426,25 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.keyExportNotice.set(`Download requested for ${matches.length} matching ${matches.length===1?'key':'keys'}. This does not confirm the file was saved or shared.`);
    }catch{this.keyExportNotice.set('Matching keys could not be downloaded. Try again from this view.');}
  }
+ downloadComparisonSummary(){
+   const result=this.comparison(),b=this.bundle();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||result?.status!=='ready'||
+     this.publicationId!==result.fromPublicationId)return;
+   this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonExportNotice.set('');
+   try{
+     this.saveLocalJson({schemaVersion:1,scope:'retained-ota-comparison-totals',projectId:this.projectId,
+       branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},
+       to:{version:result.version,publicationId:result.toPublicationId},comparisonMode:result.includePluralForms?'flat-and-plural':'flat',
+       totalCounts:result.counts,...(result.changedFieldsCounts?{totalChangedFields:result.changedFieldsCounts}:{})},'ota-comparison-totals.json');
+     this.comparisonSummaryNotice.set('Download requested for comparison totals. This does not confirm the file was saved or shared.');
+   }catch{this.comparisonSummaryNotice.set('Comparison totals could not be downloaded. Try again from this view.');}
+ }
  downloadComparisonKeys(){
    const result=this.comparison(),b=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||!this.comparisonDetails()||result?.status!=='ready'||
      this.publicationId!==result.fromPublicationId)return;
    const changes=this.filteredComparisonKeys(),filter=this.comparisonFilter();if(!changes.length)return;
-   this.downloadNotice.set('');this.keyExportNotice.set('');
+   this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonSummaryNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:this.projectId,
        branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},

@@ -44,6 +44,23 @@ describe('loaded retained OTA bundle download',()=>{
    const c=make(api);c.visit('p',before.branch,'3',before.locale,beforePin);await Promise.resolve();await c.loadOtherVersions();await c.compareWith(afterPin);
    return {c,names,api};
  };
+ it('exports totals and exact pins without key names, values, filters or search, even before showing keys',async()=>{
+   const {c,api}=await compareSetup();c.downloadComparisonSummary();expect(c.comparisonDetails()).toBe(false);
+   const read=()=>new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
+   const before=await read();
+   expect(JSON.parse(before)).toEqual({schemaVersion:1,scope:'retained-ota-comparison-totals',projectId:'p',branch:'release',locale:'he',
+     from:{version:3,publicationId:beforePin},to:{version:4,publicationId:afterPin},comparisonMode:'flat',totalCounts:{added:26,removed:1,changed:0,unchanged:1}});
+   c.toggleComparisonDetails();c.setComparisonFilter('added');c.searchComparisonKeys('PRIVATE SEARCH');expect(c.filteredComparisonKeys()).toHaveLength(0);
+   c.downloadComparisonSummary();expect(await read()).toBe(before);expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   expect(c.comparisonSummaryNotice()).toContain('does not confirm');
+ });
+ it('rejects comparison totals after pin change and reports only fixed download failure text',async()=>{
+   const {c}=await compareSetup();c.publicationId=afterPin;c.downloadComparisonSummary();expect(click).not.toHaveBeenCalled();
+   c.publicationId=beforePin;click.mockImplementation(()=>{throw new Error('PRIVATE');});c.downloadComparisonSummary();
+   expect(c.comparisonSummaryNotice()).toBe('Comparison totals could not be downloaded. Try again from this view.');
+   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local');c.hideOtherVersions();c.downloadComparisonSummary();
+   expect(c.comparisonSummaryNotice()).toBe('');expect(click).toHaveBeenCalledTimes(1);
+ });
  it('exports all comparison matches across pages, both pins, and no translation data',async()=>{
    const {c,names,api}=await compareSetup();c.downloadComparisonKeys();expect(click).not.toHaveBeenCalled();
    c.toggleComparisonDetails();c.setComparisonFilter('added');c.moveComparisonPage(1);expect(c.visibleComparisonKeys()).toHaveLength(1);
