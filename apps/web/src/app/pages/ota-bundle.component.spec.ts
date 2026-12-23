@@ -232,6 +232,9 @@ describe('read-only retained publication comparison',()=>{
    c.setComparisonFilter('both');expect(c.filteredComparisonKeys()).toEqual([]);c.searchComparisonKeys('');
    expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['both']);
    c.setComparisonFilter('flat');expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['flat']);
+   c.reverseComparison();expect(c.filteredComparisonKeys()).toEqual([{key:'flat',kind:'changed',changedFields:'flat'}]);
+   expect(c.comparisonView()).toMatchObject({from:{publicationId:pin(2)},to:{publicationId:pin(1)},counts:{added:1,removed:1,changed:5,unchanged:1}});
+   expect(c.comparison()).toMatchObject({changedFieldsCounts:{flat:1,plural:3,both:1}});
    c.hideOtherVersions();expect(c.comparePluralForms()).toBe(false);expect(c.comparisonFilter()).toBe('all');
    expect(api.getOtaBundle).toHaveBeenCalledTimes(3);
  });

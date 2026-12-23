@@ -54,6 +54,20 @@ describe('loaded retained OTA bundle download',()=>{
    c.downloadComparisonSummary();expect(await read()).toBe(before);expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
    expect(c.comparisonSummaryNotice()).toContain('does not confirm');
  });
+ it('reverses direction locally and exports swapped pins, counts and kinds without replacing the open bundle',async()=>{
+   const {c,names,api}=await compareSetup(),open=c.bundle();c.toggleComparisonDetails();c.setComparisonFilter('added');c.moveComparisonPage(1);
+   c.downloadComparisonSummary();expect(c.comparisonSummaryNotice()).not.toBe('');c.reverseComparison();
+   expect(c.comparisonSummaryNotice()).toBe('');expect(c.comparisonPage()).toBe(0);expect(c.comparisonFilter()).toBe('added');
+   expect(c.filteredComparisonKeys()).toEqual([{key:'old',kind:'added'}]);
+   const read=()=>new Promise<any>(r=>{const f=new FileReader();f.onload=()=>r(JSON.parse(String(f.result)));f.readAsText(blob);});
+   const pins={from:{version:4,publicationId:afterPin},to:{version:3,publicationId:beforePin}};
+   const totalCounts={added:1,removed:26,changed:0,unchanged:1};
+   c.downloadComparisonSummary();expect(await read()).toMatchObject({...pins,totalCounts});
+   c.setComparisonFilter('removed');c.downloadComparisonKeys();expect(await read()).toMatchObject({...pins,totalCounts,changeType:'removed',matchCount:26,changes:names.map(key=>({key,kind:'removed'}))});
+   c.reverseComparison();expect(c.filteredComparisonKeys()).toEqual([{key:'old',kind:'removed'}]);expect(c.bundle()).toBe(open);
+   expect(c.publicationId).toBe(beforePin);expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   c.hideOtherVersions();c.reverseComparison();expect(c.comparisonView()).toBeNull();
+ });
  it('rejects comparison totals after pin change and reports only fixed download failure text',async()=>{
    const {c}=await compareSetup();c.publicationId=afterPin;c.downloadComparisonSummary();expect(click).not.toHaveBeenCalled();
    c.publicationId=beforePin;click.mockImplementation(()=>{throw new Error('PRIVATE');});c.downloadComparisonSummary();

@@ -98,6 +98,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                  }
                </ul>
                @if(comparison();as comparisonResult){
+                 @let view = comparisonView();
                  <div class="bundle-compare">
                    <div role="status" name="bundleComparisonStatus">
                      @if(comparisonResult.status==='loading'){
@@ -106,9 +107,9 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                        <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
                      }@else if(comparisonResult.status==='no-plural'){
                        <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
-                     }@else if(comparisonResult.status==='ready'){
-                       <p><strong>From v{{b.version}} to v{{comparisonResult.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
-                       <ul><li>{{comparisonResult.counts.added}} added</li><li>{{comparisonResult.counts.removed}} removed</li><li>{{comparisonResult.counts.changed}} changed</li><li>{{comparisonResult.counts.unchanged}} unchanged</li></ul>
+                     }@else if(comparisonResult.status==='ready'&&view){
+                       <p><strong>From v{{view.from.version}} to v{{view.to.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
+                       <ul><li>{{view.counts.added}} added</li><li>{{view.counts.removed}} removed</li><li>{{view.counts.changed}} changed</li><li>{{view.counts.unchanged}} unchanged</li></ul>
                        @if(comparisonResult.changedFieldsCounts;as fields){
                          <p class="bundle-field-heading"><strong>Breakdown of changed keys</strong></p>
                          <ul name="bundleComparisonFieldCounts" aria-label="Breakdown of changed keys">
@@ -120,11 +121,15 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                    </div>
                    <div class="bundle-compare-actions">
                      <button type="button" name="clearBundleComparison" (click)="clearComparison()">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
+                     @if(comparisonResult.status==='ready'){
+                       <button type="button" name="reverseBundleComparison" aria-describedby="bundleComparisonDirectionScope" (click)="reverseComparison()">Reverse comparison direction</button>
+                     }
                      @if(comparisonResult.status==='ready'&&comparisonResult.changes.length){
                        <button type="button" name="toggleBundleComparisonKeys" aria-controls="bundleCompareDetails" [attr.aria-expanded]="comparisonDetails()" (click)="toggleComparisonDetails()">{{comparisonDetails()?'Hide changed keys':'Show changed keys'}}</button>
                      }
                    </div>
                    @if(comparisonResult.status==='ready'){
+                     <p class="muted" id="bundleComparisonDirectionScope">Reversing swaps which version is before and after without changing the open bundle.</p>
                      <div class="bundle-key-export bundle-compare-summary">
                        <button type="button" name="downloadBundleComparisonSummary" aria-describedby="bundleComparisonSummaryScope" (click)="downloadComparisonSummary()">Download comparison totals (.json)</button>
                        <p class="muted" id="bundleComparisonSummaryScope">Includes branch, locale, both publication IDs and full totals. No key names or translation text.</p>
@@ -245,6 +250,22 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
  readonly otherVersions=signal<VersionLink[]>([]);
  readonly comparison=signal<Comparison|null>(null);
+ private readonly comparisonReversed=signal(false);
+ readonly comparisonView=computed(()=>{
+   const result=this.comparison(),b=this.bundle();
+   if(result?.status!=='ready'||!b)return null;
+   const open={version:b.version,publicationId:result.fromPublicationId},other={version:result.version,publicationId:result.toPublicationId};
+   if(!this.comparisonReversed())return {from:open,to:other,counts:result.counts,changes:result.changes};
+   return {from:other,to:open,counts:{...result.counts,added:result.counts.removed,removed:result.counts.added},
+     changes:result.changes.map((row):KeyChange=>row.kind==='changed'?row:{...row,kind:row.kind==='added'?'removed':'added'})};
+ });
+ reverseComparison(){
+   const result=this.comparison();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||result?.status!=='ready'||
+      this.publicationId!==result.fromPublicationId)return;
+   this.comparisonReversed.update(value=>!value);this.comparisonPage.set(0);
+   this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');
+ }
  readonly comparisonDetails=signal(false);
  readonly comparePluralForms=signal(false);
  setComparePluralForms(value:unknown){
@@ -257,8 +278,8 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly comparisonQuery=signal('');
  readonly comparisonPage=signal(0);
  readonly filteredComparisonKeys=computed(()=>{
-   const result=this.comparison(),filter=this.comparisonFilter(),query=canonicalSearchText(this.comparisonQuery());
-   if(result?.status!=='ready')return [];
+   const result=this.comparisonView(),filter=this.comparisonFilter(),query=canonicalSearchText(this.comparisonQuery());
+   if(!result)return [];
    if(filter==='all'&&!query)return result.changes;
    return result.changes.filter(row=>(isFieldsFilter(filter)?row.kind==='changed'&&row.changedFields===filter:filter==='all'||row.kind===filter)&&(!query||canonicalSearchText(row.key).includes(query)));
  });
@@ -291,7 +312,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
    this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
  }
- private resetComparisonDetails(){this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
+ private resetComparisonDetails(){this.comparisonReversed.set(false);this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  clearComparison(){if(!this.destroyed)this.invalidateComparison();}
  private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparison.set(null);}
@@ -430,12 +451,12 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    const result=this.comparison(),b=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||result?.status!=='ready'||
      this.publicationId!==result.fromPublicationId)return;
+   const view=this.comparisonView();if(!view)return;
    this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonExportNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,scope:'retained-ota-comparison-totals',projectId:this.projectId,
-       branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},
-       to:{version:result.version,publicationId:result.toPublicationId},comparisonMode:result.includePluralForms?'flat-and-plural':'flat',
-       totalCounts:result.counts,...(result.changedFieldsCounts?{totalChangedFields:result.changedFieldsCounts}:{})},'ota-comparison-totals.json');
+       branch:b.branch,locale:b.locale,from:view.from,to:view.to,comparisonMode:result.includePluralForms?'flat-and-plural':'flat',
+       totalCounts:view.counts,...(result.changedFieldsCounts?{totalChangedFields:result.changedFieldsCounts}:{})},'ota-comparison-totals.json');
      this.comparisonSummaryNotice.set('Download requested for comparison totals. This does not confirm the file was saved or shared.');
    }catch{this.comparisonSummaryNotice.set('Comparison totals could not be downloaded. Try again from this view.');}
  }
@@ -443,14 +464,13 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    const result=this.comparison(),b=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||!this.comparisonDetails()||result?.status!=='ready'||
      this.publicationId!==result.fromPublicationId)return;
-   const changes=this.filteredComparisonKeys(),filter=this.comparisonFilter();if(!changes.length)return;
+   const view=this.comparisonView(),changes=this.filteredComparisonKeys(),filter=this.comparisonFilter();if(!view||!changes.length)return;
    this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonSummaryNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:this.projectId,
-       branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},
-       to:{version:result.version,publicationId:result.toPublicationId},...(result.includePluralForms?{comparisonMode:'flat-and-plural'}:{}),changeType:isFieldsFilter(filter)?'changed':filter,
+       branch:b.branch,locale:b.locale,from:view.from,to:view.to,...(result.includePluralForms?{comparisonMode:'flat-and-plural'}:{}),changeType:isFieldsFilter(filter)?'changed':filter,
        ...(isFieldsFilter(filter)?{changedFieldsFilter:filter}:{}),
-       ...(this.comparisonQuery()?{keyNameSearch:true}:{}),totalCounts:result.counts,
+       ...(this.comparisonQuery()?{keyNameSearch:true}:{}),totalCounts:view.counts,
        ...(result.changedFieldsCounts?{totalChangedFields:result.changedFieldsCounts}:{}),matchCount:changes.length,changes:changes.map(({key,kind,changedFields})=>({key,kind,...(changedFields?{changedFields}:{})}))},'ota-comparison-keys.json');
      this.comparisonExportNotice.set(`Download requested for ${changes.length} ${changes.length===1?'key':'keys'} with changes. This does not confirm the file was saved or shared.`);
    }catch{this.comparisonExportNotice.set('Comparison keys could not be downloaded. Try again from this view.');}

@@ -139,10 +139,10 @@ try {
   const comparisonNotice='[name=bundleComparisonExportNotice]';
   const cdp=await page.createCDPSession();await cdp.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});
   const reportFile=join(downloadDir,'ota-comparison-keys.json');
-  const readReport=async()=>{
-    for(let n=0;n<100&&!existsSync(reportFile);n++)await new Promise(resolve=>setTimeout(resolve,20));
-    if(!existsSync(reportFile))throw new Error('comparison download did not finish');
-    const data=JSON.parse(readFileSync(reportFile,'utf8'));rmSync(reportFile);return data;
+  const readReport=async(file=reportFile)=>{
+    for(let n=0;n<100&&!existsSync(file);n++)await new Promise(resolve=>setTimeout(resolve,20));
+    if(!existsSync(file))throw new Error('comparison download did not finish');
+    const data=JSON.parse(readFileSync(file,'utf8'));rmSync(file);return data;
   };
   await clickCompare(comparisonDownload);const allReport=await readReport();
   const reportContext={schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:project.id,branch:'main',locale:'en',
@@ -175,10 +175,35 @@ try {
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-key-search-empty-mobile.png',fullPage:false});
   await clickCompare('[name=clearBundleComparisonQuery]');await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.startsWith('26 of 27'),{},detailCount);
   check('clear comparison query keeps its added category without any additional read',await page.$eval(changeFilter,e=>e.value==='added')&&pickerReads.length===2);
+  const reverse='[name=reverseBundleComparison]';
+  await page.setViewport({width:1280,height:900});await clickCompare(reverse);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v3 to v1'),{},summary);
+  await page.waitForSelector('[name=emptyBundleComparisonFilter]');await page.select(changeFilter,'removed');
+  await setCompareQuery('RELEASE.24');
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.startsWith('1 of 27'),{},detailCount);
+  check('reverse swaps visible counts and labels but leaves the open pin, search and requests intact',
+    await page.$eval(summary,e=>['0 added','26 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&
+    await page.$eval('.bundle-comparison-key',e=>e.querySelector('code').textContent==='release.24'&&e.textContent.includes('Removed'))&&
+    await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&pickerReads.length===2);
+  const reverseContext={...reportContext,from:reportContext.to,to:reportContext.from,totalCounts:{added:0,removed:26,changed:1,unchanged:50}};
+  await clickCompare('[name=downloadBundleComparisonSummary]');const reverseTotals=await readReport(join(downloadDir,'ota-comparison-totals.json'));
+  await clickCompare(comparisonDownload);const reverseNames=await readReport();
+  check('both real downloads follow the swapped direction and counts, while the names file swaps the row kind',
+    isDeepStrictEqual(reverseTotals,{...reverseContext,scope:'retained-ota-comparison-totals',comparisonMode:'flat'})&&
+    isDeepStrictEqual(reverseNames,{...reverseContext,changeType:'removed',keyNameSearch:true,matchCount:1,changes:[{key:'release.24',kind:'removed'}]})&&pickerReads.length===2);
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-65));await page.screenshot({path:'/downloads/ota-comparison-reverse-desktop.png',fullPage:false});
+  await page.setViewport({width:390,height:844});await clickCompare(reverse);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v1 to v3'),{},summary);
+  await page.waitForSelector('[name=emptyBundleComparisonFilter]');
+  check('reversing back keeps filters, clears download status and restores original counts without a read',
+    await page.$eval(summary,e=>['26 added','0 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&
+    await page.$eval(changeFilter,e=>e.value==='removed')&&await page.$eval(compareQuery,e=>e.value==='RELEASE.24')&&
+    await page.$eval(comparisonDownload,e=>e.disabled)&&!(await page.$(comparisonNotice))&&pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));await page.screenshot({path:'/downloads/ota-comparison-reverse-mobile.png',fullPage:false});
   await prisma.otaPublication.delete({where:{id:secondMain.id}});
   await page.setViewport({width:390,height:844});await clickCompare(compare2);
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v2.'),{},summary);
-  check('removed comparator never shows stale counts and preserves the open bundle on mobile',pickerReads.length===3&&pickerReads[2]===`/api${expectedLinks[1]}`&&!(await page.$('.bundle-comparison-key'))&&await page.$eval(summary,e=>!e.querySelector('li')&&e.textContent.includes('The open bundle is unchanged.'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  check('removed comparator never shows stale counts and preserves the open bundle on mobile',pickerReads.length===3&&pickerReads[2]===`/api${expectedLinks[1]}`&&!(await page.$(`.bundle-comparison-key,${reverse}`))&&await page.$eval(summary,e=>!e.querySelector('li')&&e.textContent.includes('The open bundle is unchanged.'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-retained-compare-mobile.png',fullPage:false});
   await clickCompare('[name=clearBundleComparison]');await page.waitForFunction(sel=>!document.querySelector(sel),{},summary);check('clear comparison discards status locally without another request',pickerReads.length===3&&!(await page.$(summary)));
   await page.click(`[name=bundleVersionLinks] a[href="${expectedLinks[0]}"]`);await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Main version 3 published separately'));
