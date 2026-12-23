@@ -181,8 +181,21 @@ describe('read-only retained publication comparison',()=>{
    await c.compareWith(pin(1));await c.compareWith(pin(3));expect(api.getOtaBundle).toHaveBeenCalledTimes(1);
    c.search('no match');c.setValueFilter('empty');await c.compareWith(pin(2));
    expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2));
-   expect(c.comparison()).toEqual({status:'ready',version:2,counts:{added:2,removed:1,changed:1,unchanged:2}});
+   expect(c.comparison()).toEqual({status:'ready',version:2,counts:{added:2,removed:1,changed:1,unchanged:2},changes:[
+     {key:'changed',kind:'changed'},{key:'new-a',kind:'added'},{key:'new-b',kind:'added'},{key:'old',kind:'removed'},
+   ]});
    expect(c.bundle()).toBe(base);expect(c.filteredRows()).toEqual([]);expect(c.query()).toBe('no match');
+ });
+ it('paginates comparison key names and filters locally, independent of bundle rows',async()=>{
+   const additions=Array.from({length:26},(_,i)=>[`new-${String(i).padStart(2,'0')}`,'NEVER SHOW THIS TEXT']);
+   const {c,api}=await setup(Promise.resolve({...bundle(Object.fromEntries(additions)),version:2}));
+   await c.compareWith(pin(2));expect(c.comparisonDetails()).toBe(false);expect(JSON.stringify(c.comparison())).not.toContain('NEVER SHOW');
+   c.toggleComparisonDetails();c.setComparisonFilter('added');expect(c.visibleComparisonKeys()).toHaveLength(25);
+   c.moveComparisonPage(1);c.moveComparisonPage(1);expect(c.visibleComparisonKeys()).toEqual([{key:'new-25',kind:'added'}]);
+   c.setComparisonFilter('removed');expect(c.comparisonPage()).toBe(0);expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['__proto__','changed','old','stable']);
+   c.setComparisonFilter('changed');expect(c.filteredComparisonKeys()).toEqual([]);expect(c.comparisonPageCount()).toBe(1);
+   c.setComparisonFilter('wrong');expect(c.comparisonFilter()).toBe('changed');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   c.clearComparison();expect(c.comparisonDetails()).toBe(false);expect(c.comparisonFilter()).toBe('all');expect(c.visibleComparisonKeys()).toEqual([]);
  });
  it('rejects non-text comparisons with no data in the result',async()=>{
    const {c}=await setup(Promise.resolve({...bundle({bad:4}),version:2}));await c.compareWith(pin(2));

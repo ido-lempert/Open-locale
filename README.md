@@ -1231,8 +1231,11 @@ An Inspect link opens that immutable publication. Choose **Compare v…** for a
 separate read of its pinned locale bundle and counts of added, removed, changed,
 and unchanged keys, from the open version to the chosen version. This compares
 exact flat text across all keys, ignores local filters and plural forms, and does
-not replace the open bundle or confirm delivery. If a comparison read fails, no
-counts are shown. Hiding or refreshing the list or changing bundle scope discards
+not replace the open bundle or confirm delivery. **Show changed keys** reveals
+which key names were added, removed, or changed. Filter by change type and page
+through up to 25 names at a time. The list does not display translation text
+from the comparison version or make another request. If a comparison read fails,
+no counts or key names are shown. Hiding or refreshing the list or changing bundle scope discards
 the comparison.
 Pins do not extend retention or provide permanent archival storage. This view does
 not verify a client received the bundle, check its integrity digest, or add CDN or

@@ -8,29 +8,35 @@ import { canonicalSearchText } from '../canonical-search-text';
 
 type SearchScope = 'all'|'keys'|'values';
 type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
-type DifferenceCounts = {added:number;removed:number;changed:number;unchanged:number};
-type Comparison = {status:'loading'|'error';version:number}|{status:'ready';version:number;counts:DifferenceCounts};
+type ChangeKind = 'added'|'removed'|'changed';
+type KeyChange = {key:string;kind:ChangeKind};
+type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
+type Comparison = {status:'loading'|'error';version:number}|{status:'ready';version:number;counts:DifferenceCounts;changes:KeyChange[]};
+const comparisonPageSize=25;
 
-function countDifferences(before:Record<string,string>,after:Record<string,string>):DifferenceCounts{
-  const counts:DifferenceCounts={added:0,removed:0,changed:0,unchanged:0};
+function compareFlatValues(before:Record<string,string>,after:Record<string,string>){
+  const counts:DifferenceCounts={added:0,removed:0,changed:0,unchanged:0},changes:KeyChange[]=[];
+  const record=(key:string,kind:ChangeKind)=>{counts[kind]++;changes.push({key,kind});};
   for(const [key,value] of Object.entries(after)){
     if(typeof value!=='string')throw new Error('Non-text retained value');
-    if(!Object.prototype.hasOwnProperty.call(before,key))counts.added++;
+    if(!Object.prototype.hasOwnProperty.call(before,key))record(key,'added');
     else if(before[key]===value)counts.unchanged++;
-    else counts.changed++;
+    else record(key,'changed');
   }
   for(const [key,value] of Object.entries(before)){
     if(typeof value!=='string')throw new Error('Non-text retained value');
-    if(!Object.prototype.hasOwnProperty.call(after,key))counts.removed++;
+    if(!Object.prototype.hasOwnProperty.call(after,key))record(key,'removed');
   }
-  return counts;
+  // Stable, locale-independent ordering; key names retain their original spelling.
+  changes.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
+  return {counts,changes};
 }
 
 const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -81,7 +87,33 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                        <p class="muted">Counts all keys and exact flat text. Search, value filters and plural forms do not affect this comparison.</p>
                      }
                    </div>
-                   <button type="button" name="clearBundleComparison" (click)="clearComparison()">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
+                   <div class="bundle-compare-actions">
+                     <button type="button" name="clearBundleComparison" (click)="clearComparison()">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
+                     @if(comparisonResult.status==='ready'&&comparisonResult.changes.length){
+                       <button type="button" name="toggleBundleComparisonKeys" aria-controls="bundleCompareDetails" [attr.aria-expanded]="comparisonDetails()" (click)="toggleComparisonDetails()">{{comparisonDetails()?'Hide changed keys':'Show changed keys'}}</button>
+                     }
+                   </div>
+                   @if(comparisonResult.status==='ready'&&comparisonDetails()){
+                     <section class="bundle-compare-details" id="bundleCompareDetails" aria-label="Keys changed between retained publications">
+                       <p class="muted">Key names and change types only. No translation text from the comparison version is shown here.</p>
+                       <label>Change type <select name="bundleComparisonFilter" [ngModel]="comparisonFilter()" (ngModelChange)="setComparisonFilter($event)">
+                         <option value="all">All changes</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">Changed text</option>
+                       </select></label>
+                       <p role="status" name="bundleComparisonKeyCount">{{filteredComparisonKeys().length}} of {{comparisonResult.changes.length}} keys with changes match this filter.</p>
+                       @if(filteredComparisonKeys().length){
+                         <nav class="bundle-pages" aria-label="Comparison change pages">
+                           <button type="button" name="previousBundleComparisonPage" [disabled]="comparisonPage()===0" (click)="moveComparisonPage(-1)">Previous</button>
+                           <span>{{comparisonPage()+1}} / {{comparisonPageCount()}}</span>
+                           <button type="button" name="nextBundleComparisonPage" [disabled]="comparisonPage()+1>=comparisonPageCount()" (click)="moveComparisonPage(1)">Next</button>
+                         </nav>
+                         <ol>
+                           @for(change of visibleComparisonKeys();track change.key){
+                             <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{change.kind==='changed'?'Changed text':change.kind==='added'?'Added':'Removed'}}</span></li>
+                           }
+                         </ol>
+                       }@else{<p name="emptyBundleComparisonFilter">No keys have this change type.</p>}
+                     </section>
+                   }
                  </div>
                }
              }@else{<p role="status" name="bundleVersionsEmpty">No other retained versions for this branch and locale.</p>}
@@ -163,9 +195,30 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
  readonly otherVersions=signal<VersionLink[]>([]);
  readonly comparison=signal<Comparison|null>(null);
+ readonly comparisonDetails=signal(false);
+ readonly comparisonFilter=signal<ChangeKind|'all'>('all');
+ readonly comparisonPage=signal(0);
+ readonly filteredComparisonKeys=computed(()=>{
+   const result=this.comparison(),filter=this.comparisonFilter();
+   return result?.status==='ready'?(filter==='all'?result.changes:result.changes.filter(row=>row.kind===filter)):[];
+ });
+ readonly comparisonPageCount=computed(()=>Math.max(1,Math.ceil(this.filteredComparisonKeys().length/comparisonPageSize)));
+ readonly visibleComparisonKeys=computed(()=>this.filteredComparisonKeys().slice(this.comparisonPage()*comparisonPageSize,(this.comparisonPage()+1)*comparisonPageSize));
+ toggleComparisonDetails(){
+   const result=this.comparison();if(!this.destroyed&&result?.status==='ready'&&result.changes.length)this.comparisonDetails.update(open=>!open);
+ }
+ setComparisonFilter(value:unknown){
+   if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(value!=='all'&&value!=='added'&&value!=='removed'&&value!=='changed')||value===this.comparisonFilter())return;
+   this.comparisonFilter.set(value);this.comparisonPage.set(0);
+ }
+ moveComparisonPage(delta:-1|1){
+   if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
+   this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
+ }
+ private resetComparisonDetails(){this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  clearComparison(){if(!this.destroyed)this.invalidateComparison();}
- private invalidateComparison(){++this.comparisonEpoch;this.comparison.set(null);}
+ private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparison.set(null);}
  async compareWith(id:string){
    const {projectId,branch,locale,publicationId}=this,before=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!before||!publicationId||
@@ -173,12 +226,12 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    const candidate=this.otherVersions().find(row=>row.id===id);
    if(!candidate||candidate.id===publicationId)return;
    const epoch=++this.comparisonEpoch,current=()=>!this.destroyed&&epoch===this.comparisonEpoch;
-   this.comparison.set({status:'loading',version:candidate.version});
+   this.resetComparisonDetails();this.comparison.set({status:'loading',version:candidate.version});
    try{
      const other=await this.api.getOtaBundle(projectId,branch,String(candidate.version),locale,candidate.id);
      if(!current())return;
-     const counts=countDifferences(before.translations,other.translations);
-     this.comparison.set({status:'ready',version:candidate.version,counts});
+     const result=compareFlatValues(before.translations,other.translations);
+     this.comparison.set({status:'ready',version:candidate.version,...result});
    }catch{if(current())this.comparison.set({status:'error',version:candidate.version});}
  }
  private versionListEpoch=0;
