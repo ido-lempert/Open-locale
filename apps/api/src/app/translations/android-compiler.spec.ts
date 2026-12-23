@@ -316,6 +316,28 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, {recursive:true,force:true});
     }
   });
+  it('matches AAPT2 on Unicode identifiers and invalid resource punctuation', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-name-grammar-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled'), file = join(values, 'strings.xml');
+      mkdirSync(values, {recursive:true}); mkdirSync(out);
+      const wrap = (name:string) => `<resources><string name="${name}">Value</string></resources>`;
+      const valid = ['_name','Name9','a.b-c','étiquette','שלום','e\u0301','名前'];
+      const invalid = ['9name','.name','-name','a/b','a:b','a&#32;b','a&quot;b','emoji😀','&amp;name','\u0301start','𐐀name','a\u200c'];
+      for (const name of valid) {
+        writeFileSync(file, wrap(name));
+        execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000,stdio:'pipe'});
+      }
+      for (const name of invalid) {
+        writeFileSync(file, wrap(name));
+        expect(() => execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000,stdio:'pipe'})).toThrow();
+      }
+      expect(valid.every(name=>parseAndroidXml(wrap(name)).rejected===0)).toBe(true);
+      expect(invalid.every(name=>parseAndroidXml(wrap(name)).rejected===1)).toBe(true);
+    } finally {
+      rmSync(root, {recursive:true,force:true});
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

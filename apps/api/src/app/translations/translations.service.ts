@@ -14,7 +14,7 @@ import { TasksService } from '../tasks/tasks.service';
 import { flattenJson, parseBundleJson, unflattenJson } from './json-flatten';
 import type { ImportJsonDto } from './dto';
 import { parseCsv, toCsv } from './csv';
-import { isAndroidNameStable, parseAndroidXml, toAndroidXml } from './android-xml';
+import { isAndroidResourceName, parseAndroidXml, toAndroidXml } from './android-xml';
 import { parseStringsdict, toStringsdict } from './stringsdict';
 import { importSlotCategories, parsePluralFormsHeader, parsePo, toPo, toPot } from './po';
 import { toTmx } from './tmx';
@@ -446,9 +446,9 @@ export class TranslationsService {
     for (const t of translations) {
       // Do not emit a resource AAPT2 would rename or read as nameless. Other
       // formats still expose the exact saved name; the export changes no data.
-      if (!isAndroidNameStable(t.key.name)) {
+      if (!hasForbiddenXmlChars(t.key.name) && !isAndroidResourceName(t.key.name)) {
         throw new UnprocessableEntityException({ statusCode: 422, code: 'ANDROID_XML_EXPORT_KEY_NAME',
-          message: 'Android XML cannot preserve empty key names or key names with leading or trailing XML whitespace. Choose JSON to preserve the saved names.' });
+          message: 'Some saved key names are not valid Android resource names. Choose JSON to preserve the saved names.' });
       }
       const forms = t.pluralForms as Record<string, string> | null;
       // Plural key with stored forms -> <plurals>. A plural key without forms
@@ -860,7 +860,7 @@ export class TranslationsService {
       }
       if (rejected > 0) {
         throw new BadRequestException({ statusCode: 400, code: 'ANDROID_XML_CATALOG_REJECTED',
-          message: `${rejected} unsupported or unparsable element(s) in Android XML: a missing <resources> root, string-array, <item type="plurals">, DOCTYPE/entity declarations, nested markup, and plurals items with a non-CLDR quantity, duplicate quantities or inner markup are not supported` });
+          message: `${rejected} unsupported or unparsable element(s) in Android XML: a missing <resources> root, invalid Android resource names, string-array, <item type="plurals">, DOCTYPE/entity declarations, nested markup, and plurals items with a non-CLDR quantity, duplicate quantities or inner markup are not supported` });
       }
       const names = new Set<string>();
       const resourceNames = [...rows.map(([name]) => name), ...plurals.map(([name]) => name), ...nonTranslatableKeys];

@@ -130,6 +130,15 @@ describe('Android plain string syntax', () => {
         .toEqual({rows:[],plurals:[],rejected:1});
     }
   });
+  it('accepts Android identifier characters but rejects names AAPT2 cannot compile', () => {
+    const wrap = (name: string) => `<resources><string name="${name}">Value</string></resources>`;
+    for (const good of ['_label','Name9','a.b-c','étiquette','שלום','e\u0301','名前']) {
+      expect(parseAndroidXml(wrap(good))).toEqual({rows:[[good,'Value']],plurals:[],rejected:0});
+    }
+    for (const bad of ['9label','.label','-label','a/b','a:b','a&#32;b','a&quot;b','emoji😀','&amp;name','\u0301start','𐐀name','a\u200c']) {
+      expect(parseAndroidXml(wrap(bad))).toEqual({rows:[],plurals:[],rejected:1});
+    }
+  });
   it('imports root item type=string shorthand as plain Android resources', () => {
     const xml = '<resources xmlns:lint="http://schemas.android.com/tools">' +
       '<item type="string" name="title" lint:ignore="Typography">Ready</item>' +

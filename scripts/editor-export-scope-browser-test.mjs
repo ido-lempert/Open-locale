@@ -245,7 +245,10 @@ try {
   check('the JSON alternative exports the saved ARB-incompatible key unchanged', !await page.$('[name=exportError]') &&
     await page.evaluate(async count=>window.__downloads.length===count+1 &&
       JSON.parse(await window.__downloads.at(-1).blob.text())['@fixture-note']==='Fixture text',arbDownloadCount));
-  const androidKey=' android_legacy_key ';
+  await prisma.key.deleteMany({where:{projectId:project.id,name:'@fixture-note'}});
+  const supportedAndroid=await fetch(`${API}${P}/export/en/android`,{headers:{Authorization:`Bearer ${token}`}});
+  check('the Android fixture exports before the incompatible name is saved',supportedAndroid.ok && (await supportedAndroid.text()).includes('<string name="alpha">Saved server</string>'));
+  const androidKey='9-android_legacy_key';
   await call(`${P}/import/en`,{entries:{[androidKey]:'Exact saved key and value'}},token);
   await page.select('[name=ioFormat]','android');
   const androidCount=await page.evaluate(()=>window.__downloads.length);
@@ -258,11 +261,11 @@ try {
     const correctHint=await page.$eval('[name=exportError]',el=>{
       el.scrollIntoView({block:'center'});
       const bounds=el.getBoundingClientRect();
-      return el.textContent.includes('Android XML cannot keep empty key names') && el.textContent.includes('Choose JSON') &&
+      return el.textContent.includes('not valid Android resource names') && el.textContent.includes('Choose JSON') &&
         el.textContent.includes('No file was downloaded') && !el.textContent.includes('android_legacy_key') &&
         bounds.left>=0 && bounds.right<=innerWidth && bounds.top>=0 && bounds.bottom<=innerHeight;
     });
-    check(`Android ${control} explains name trimming without a download (${size})`,response.status()===422 && correctHint &&
+    check(`Android ${control} explains invalid resource names without a download (${size})`,response.status()===422 && correctHint &&
       await page.evaluate(count=>window.__downloads.length===count,androidCount));
     if(correctHint)await page.screenshot({path:`/downloads/editor-android-export-key-name-${size}.png`});
   }

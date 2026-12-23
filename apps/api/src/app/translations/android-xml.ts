@@ -47,8 +47,11 @@ const xmlUnescape = decodeXmlEntities;
 const trimXmlEdges = (value: string): string => value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 const decodeAndroidToken = (value: string | undefined): string => trimXmlEdges(xmlUnescape(value ?? ''));
 
-/** AAPT2 trims enclosing XML whitespace from names and rejects empty names. */
-export const isAndroidNameStable = (name: string): boolean => name.length > 0 && trimXmlEdges(name) === name;
+// Android resource entries use XID_Start/XID_Continue, with underscore
+// allowed initially and dot/dash after the first position. The verified
+// AAPT2 build rejects supplementary characters and join controls in names.
+export const isAndroidResourceName = (name: string): boolean =>
+  !/[\u200c\u200d\u{10000}-\u{10ffff}]/u.test(name) && /^[\p{XID_Start}_][\p{XID_Continue}.\-]*$/u.test(name);
 // AAPT2 accepts lower case, upper case and initial capitals, not arbitrary
 // mixed case. A missing attribute defaults to true; a present blank is invalid.
 function readAndroidBoolean(value: string | undefined): boolean | undefined {
@@ -84,7 +87,7 @@ function readResourceAttributes(tail: string, allowed: ReadonlySet<string>, anno
 function readResource(tail: string, allowed: ReadonlySet<string>, annotations: ReadonlySet<string>) {
   const attrs = readResourceAttributes(tail, allowed, annotations);
   const name = decodeAndroidToken(attrs?.get('name'));
-  if (!name) return undefined;
+  if (!isAndroidResourceName(name)) return undefined;
   const translatable = readAndroidBoolean(attrs?.get('translatable'));
   const formatted = readAndroidBoolean(attrs?.get('formatted'));
   if (translatable === undefined || formatted !== true) return undefined;

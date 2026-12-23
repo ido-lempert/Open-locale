@@ -35,11 +35,11 @@ describe('ios-strings', () => {
 });
 
 describe('android-xml adversarial', () => {
-  it('escapes quotes inside keys so export stays well-formed', () => {
+  it('keeps the low-level XML serializer escaped even for a name validation rejects', () => {
     const rows: [string, string][] = [['we"ird', 'v']];
     const xml = toAndroidXml(rows);
     expect(xml).toContain('name="we&quot;ird"');
-    expect(parseAndroidXml(xml).rows).toEqual(rows);
+    expect(parseAndroidXml(xml)).toEqual({rows:[],plurals:[],rejected:1});
   });
   it('keeps a literal backslash+n as backslash+n, not a newline', () => {
     const rows: [string, string][] = [['path', 'C:\\new\\folder']];

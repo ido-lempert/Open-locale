@@ -2373,6 +2373,36 @@ msgstr "Do not replace"` };
   check('Android export rejects an empty saved key name',blankLegacy.status===201&&blankLegacy.json?.translationsUpserted===1&&
     blankExport.status===422 && (await blankExport.json())?.code==='ANDROID_XML_EXPORT_KEY_NAME');
 
+  const invalidNameProject = await call('/projects',{token:at,method:'POST',body:{name:'Android name grammar',slug:'android-name-grammar',locales:['en','he']}});
+  const invalidNameBase = `/projects/${invalidNameProject.json.id}`;
+  const validUnicode = await call(`${invalidNameBase}/import/he`,{token:at,method:'POST',body:{xml:
+    '<resources><string name="שלום">Ready</string><plurals name="_count-é"><item quantity="other">Many 😀</item></plurals></resources>'}});
+  const validUnicodeExport = await fetch(`${API}${invalidNameBase}/export/he/android`,{headers:exportHeaders});
+  const unicodeXml = await validUnicodeExport.text();
+  check('Android permits Unicode names in its supported identifier set and preserves supplementary translation text',
+    validUnicode.status===201 && validUnicode.json?.translationsUpserted===2 && validUnicodeExport.status===200 &&
+    unicodeXml.includes('name="שלום"') && unicodeXml.includes('name="_count-é"') && unicodeXml.includes('Many 😀'));
+  const grammarState = async () => JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async part=>
+    (await call(`${invalidNameBase}/${part}`,{token:at})).json)));
+  const grammarBefore = await grammarState();
+  for (const query of ['?dryRun=true','']) {
+    const invalidCatalog = await call(`${invalidNameBase}/import/he${query}`,{token:at,method:'POST',body:{xml:
+      '<resources><string name="שלום">Never changed</string><item type="string" name="9bad&#47;name">Invalid</item></resources>'}});
+    check(`Android invalid resource names reject ${query?'preview':'write'} without accepting sibling text`,invalidCatalog.status===400 &&
+      invalidCatalog.json?.code==='ANDROID_XML_CATALOG_REJECTED' && invalidCatalog.json?.message.includes('invalid Android resource names') &&
+      !invalidCatalog.json?.message.includes('Never changed') && await grammarState()===grammarBefore);
+  }
+  const invalidLegacyKey='9legacy/key';
+  const grammarJson = await call(`${invalidNameBase}/import/en`,{token:at,method:'POST',body:{entries:{[invalidLegacyKey]:'Keep exact'}}});
+  for (const path of ['/export/en/android','/export-bundle/android']) {
+    const blocked = await fetch(`${API}${invalidNameBase}${path}`,{headers:exportHeaders});
+    const error = await blocked.json().catch(()=>null);
+    check(`Android name grammar blocks incompatible JSON names in ${path}`,grammarJson.status===201 && blocked.status===422 &&
+      error?.code==='ANDROID_XML_EXPORT_KEY_NAME' && !blocked.headers.has('content-disposition') && !error?.message.includes(invalidLegacyKey));
+  }
+  check('JSON still returns the original Android-incompatible name',
+    (await call(`${invalidNameBase}/export/en?flat=true`,{token:at})).json?.[invalidLegacyKey]==='Keep exact');
+
   const paddedKey = 'padded.close';
   const paddedValue = '  saved & exact  ';
   for (const [format, text] of [

@@ -5083,9 +5083,12 @@ initial capital, with optional surrounding XML whitespace. Import skips
 other unsupported flag values.
 Import matches AAPT2 by trimming XML whitespace around Android resource
 names after decoding XML references. Equivalent names in one file are still
-duplicates. The Android XML file and ZIP exports reject empty saved key names
-and names with leading or trailing XML whitespace rather than returning a
-file that Android would read differently. JSON retains the exact saved names.
+duplicates. Names follow the Android identifier rule: start with a supported
+Unicode identifier character or underscore, then use identifier characters,
+dots or dashes. Supplementary characters and join controls are outside the
+supported name set. Plain translation values can still contain emoji and other
+supplementary characters. Android file and ZIP exports reject invalid saved
+key names instead of changing them. JSON retains the exact saved names.
 `<resources/>` is accepted as an empty file.
 String and plural text normalize literal CRLF and CR to LF before decoding
 XML references and Android escapes. Written `&#13;` still keeps a carriage

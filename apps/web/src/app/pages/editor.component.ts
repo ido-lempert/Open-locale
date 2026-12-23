@@ -1630,7 +1630,7 @@ export class EditorComponent implements OnInit, OnDestroy {
         const message = fmt === 'arb' && (kind === 'file' || kind === 'bundle') && error instanceof ArbReservedKeyExportError
           ? 'ARB reserves keys starting with @ for metadata. Rename those keys or choose JSON to keep their names. No file was downloaded.'
           : fmt === 'android' && (kind === 'file' || kind === 'bundle') && error instanceof AndroidXmlExportKeyNameError
-          ? 'Android XML cannot keep empty key names or spaces, tabs or line breaks at the start or end of key names. Choose JSON to keep the saved names. No file was downloaded.'
+          ? 'Some saved key names are not valid Android resource names. Choose JSON to keep the saved names. No file was downloaded.'
           : xml && error instanceof ExportRequestError && error.status === 422
           ? kind === 'tmx'
             ? 'TMX export unavailable. Translation memory contains text XML 1.0 cannot represent. No file was downloaded.'
