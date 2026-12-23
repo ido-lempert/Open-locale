@@ -196,6 +196,13 @@ try {
   const linkedParams=new URLSearchParams({branch:'main',publicationId:thirdMain.id,compareTo:pub.id,compareMode:'flat'});
   check('generated comparison link follows the reversed exact pins without query or filter',
     reversedLink.href===`${P}/ota/${thirdMain.version}/en?${linkedParams}`&&reversedLink.target==='_blank'&&pickerReads.length===2);
+  const copyPinned='[name=copyBundlePinnedComparisonLink]',copyNotice='[name=bundleComparisonLinkCopyNotice]';
+  const clipboardContext=browser.defaultBrowserContext();await clipboardContext.overridePermissions(WEB,['clipboard-read','clipboard-sanitized-write']);await page.bringToFront();
+  await clickCompare(copyPinned);await page.waitForSelector(copyNotice);
+  check('real clipboard receives the exact reversed link, with no name query and no additional reads',
+    await page.evaluate(async()=>await navigator.clipboard.readText())===`${WEB}${reversedLink.href}`&&
+    await page.$eval(copyNotice,e=>e.textContent.includes('browser accepted')&&e.textContent.includes('not sent or shared'))&&pickerReads.length===2);
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-58));await page.screenshot({path:'/downloads/ota-comparison-copy-link-desktop.png',fullPage:false});
   await page.setViewport({width:390,height:844});await clickCompare(reverse);
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v1 to v3'),{},summary);
   await page.waitForSelector('[name=emptyBundleComparisonFilter]');
@@ -204,6 +211,16 @@ try {
     await page.$eval(changeFilter,e=>e.value==='removed')&&await page.$eval(compareQuery,e=>e.value==='RELEASE.24')&&
     await page.$eval(comparisonDownload,e=>e.disabled)&&!(await page.$(comparisonNotice))&&pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));await page.screenshot({path:'/downloads/ota-comparison-reverse-mobile.png',fullPage:false});
+  check('reversing clears the prior clipboard status',!(await page.$(copyNotice)));
+  await clickCompare(toggleKeys);
+  await cdp.send('Browser.setPermission',{permission:{name:'clipboard-write',allowWithoutSanitization:true},setting:'denied',origin:WEB});
+  await cdp.send('Browser.setPermission',{permission:{name:'clipboard-write',allowWithoutSanitization:false},setting:'denied',origin:WEB});
+  await clickCompare(copyPinned);await page.waitForSelector(copyNotice);
+  check('clipboard denial keeps the direct link and gives fixed mobile recovery without a read',
+    await page.$eval(copyNotice,e=>e.textContent.includes('did not confirm')&&e.textContent.includes('copy its address'))&&
+    await page.$eval('[name=bundlePinnedComparisonLink]',e=>e.href.includes('compareMode=flat'))&&
+    pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));await page.screenshot({path:'/downloads/ota-comparison-copy-link-denied-mobile.png',fullPage:false});
   await prisma.otaPublication.delete({where:{id:secondMain.id}});
   await page.setViewport({width:390,height:844});await clickCompare(compare2);
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v2.'),{},summary);

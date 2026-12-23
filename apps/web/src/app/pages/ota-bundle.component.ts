@@ -56,7 +56,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-summary{margin-top:.65rem}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-summary{margin-top:.65rem}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -142,8 +142,14 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                    </div>
                    @if(comparisonResult.status==='ready'){
                      @if(view){
-                       <a name="bundlePinnedComparisonLink" target="_blank" rel="noopener" [routerLink]="['/projects',projectId,'ota',view.from.version,locale]"
-                         [queryParams]="{branch:branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:comparisonResult.includePluralForms?'flat-and-plural':'flat'}">Open pinned comparison link in a new tab</a>
+                       <div class="bundle-compare-link">
+                         <button type="button" name="copyBundlePinnedComparisonLink" [disabled]="comparisonLinkCopyPending()" aria-describedby="bundleComparisonLinkScope" (click)="copyComparisonLink(comparisonAnchor.href)">{{comparisonLinkCopyPending()?'Copying link...':'Copy pinned comparison link'}}</button>
+                         <a #comparisonAnchor name="bundlePinnedComparisonLink" target="_blank" rel="noopener" [routerLink]="['/projects',projectId,'ota',view.from.version,locale]"
+                           [queryParams]="{branch:branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:comparisonResult.includePluralForms?'flat-and-plural':'flat'}">Open pinned comparison link in a new tab</a>
+                       </div>
+                       <p class="muted" id="bundleComparisonLinkScope">The link preserves the exact publications and mode. It does not grant access or send the link to anyone.</p>
+                       @if(comparisonLinkCopyNotice()){<p role="status" name="bundleComparisonLinkCopyNotice">{{comparisonLinkCopyNotice()}}</p>}
+
                      }
                      <p class="muted" id="bundleComparisonDirectionScope">Reversing swaps which version is before and after without changing the open bundle.</p>
                      <div class="bundle-key-export bundle-compare-summary">
@@ -302,11 +308,38 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    return {from:other,to:open,counts:{...result.counts,added:result.counts.removed,removed:result.counts.added},
      changes:result.changes.map((row):KeyChange=>row.kind==='changed'?row:{...row,kind:row.kind==='added'?'removed':'added'})};
  });
+ private comparisonLinkCopyEpoch=0;
+ readonly comparisonLinkCopyPending=signal(false);
+ readonly comparisonLinkCopyNotice=signal('');
+ private resetComparisonLinkCopy(){++this.comparisonLinkCopyEpoch;this.comparisonLinkCopyNotice.set('');}
+ async copyComparisonLink(href:string){
+   const view=this.comparisonView(),result=this.comparison();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||this.comparisonLinkCopyPending()||!view||result?.status!=='ready'||
+      this.publicationId!==result.fromPublicationId)return;
+   const epoch=this.comparisonLinkCopyEpoch;
+   this.comparisonLinkCopyPending.set(true);this.comparisonLinkCopyNotice.set('');
+   let accepted=false;
+   try{
+     const url=new URL(href);
+     const route=['projects',this.projectId,'ota',String(view.from.version),this.locale].map(encodeURIComponent).join('/');
+     const expectedPath=new URL(route,document.baseURI).pathname;
+     const params={branch:this.branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:result.includePluralForms?'flat-and-plural':'flat'};
+     const valid=url.origin===location.origin&&url.pathname===expectedPath&&!url.hash&&!url.username&&!url.password&&
+       [...url.searchParams].length===4&&Object.entries(params).every(([name,value])=>url.searchParams.getAll(name).length===1&&url.searchParams.get(name)===value);
+     if(valid){await navigator.clipboard.writeText(url.href);accepted=true;}
+   }catch{ /* Use bounded feedback and keep the regular link available. */ }
+   finally{
+     this.comparisonLinkCopyPending.set(false);
+     if(!this.destroyed&&epoch===this.comparisonLinkCopyEpoch)this.comparisonLinkCopyNotice.set(accepted?
+       'The browser accepted copying the pinned comparison link. The link was not sent or shared.':
+       'The browser did not confirm copying the link. Use the link above to open it or copy its address.');
+   }
+ }
  reverseComparison(){
    const result=this.comparison();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||result?.status!=='ready'||
       this.publicationId!==result.fromPublicationId)return;
-   this.comparisonReversed.update(value=>!value);this.comparisonPage.set(0);
+   this.comparisonReversed.update(value=>!value);this.comparisonPage.set(0);this.resetComparisonLinkCopy();
    this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');
  }
  readonly comparisonDetails=signal(false);
@@ -355,7 +388,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
    this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
  }
- private resetComparisonDetails(){this.comparisonReversed.set(false);this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
+ private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  clearComparison(){if(!this.destroyed)this.invalidateComparison();}
  private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparison.set(null);}

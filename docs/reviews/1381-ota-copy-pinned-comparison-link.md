@@ -1,0 +1,7 @@
+# 1381: Copy the exact OTA comparison link
+
+- Developer: Copy uses the same destination as the new-tab link and checks it against the current scope, both exact pins, and the displayed direction and mode. Only one clipboard write can be pending. A new comparison or reversal clears prior feedback and suppresses late feedback from the old write.
+- Product: Copy the link without opening another tab. The confirmation reports browser acceptance, not pasting, sending, sharing, or access. The regular link stays available if the browser refuses the write.
+- Designer: Grouped the copy control and regular link, with short scope and recovery text. Inspected desktop copy acceptance on the reversed comparison and actual browser denial on a 390px mobile forward comparison. Both controls, direction and feedback are visible without sideways scrolling.
+- Security: Only the exact same-origin route and four allowed parameters can reach the clipboard. Stale directions, extra or repeated parameters, and off-origin URLs are rejected. No translation text, key names, search, or filter values are copied. No API access or mutation is added.
+- QA/integration: Removing the same-origin check failed the intended unit check with 65 others passing; reverted. Uncached production Angular/API builds, 243 focused web tests, 107 Chrome/API/PostgreSQL checks, and five docs checks passed. Chrome verified the exact clipboard URL, actual denial recovery, no new API read, and clearing stale feedback on reverse. Existing size warning and coverage totals unchanged.

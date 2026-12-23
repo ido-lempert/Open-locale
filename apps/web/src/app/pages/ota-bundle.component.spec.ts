@@ -204,6 +204,30 @@ describe('read-only retained publication comparison',()=>{
    const api={getOtaBundle:jest.fn().mockResolvedValueOnce(base).mockReturnValueOnce(other).mockResolvedValue(base),listOtaPublications:jest.fn().mockResolvedValue([candidate(1),candidate(2)])};
    const c=make(api);c.visit('project','main','1','he',pin(1));await Promise.resolve();await c.loadOtherVersions();return {c,api,base};
  };
+ const linkHref=(from:number,to:number)=>new URL(`/projects/project/ota/${from}/he?branch=main&publicationId=${pin(from)}&compareTo=${pin(to)}&compareMode=flat`,location.origin).href;
+ it('copies only the exact displayed link, not a stale direction, extra query or outside URL',async()=>{
+   const {c,api}=await setup(Promise.resolve({...bundle(),version:2}));await c.compareWith(pin(2));c.reverseComparison();
+   const clipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard'),write=jest.fn().mockResolvedValue(undefined);
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:write}});
+   try{
+     for(const bad of [linkHref(1,2),linkHref(2,1)+'&search=PRIVATE',linkHref(2,1)+'&compareMode=flat',linkHref(2,1).replace(location.origin,'https://example.invalid')]){
+       await c.copyComparisonLink(bad);expect(c.comparisonLinkCopyNotice()).toContain('did not confirm');
+     }
+     expect(write).not.toHaveBeenCalled();await c.copyComparisonLink(linkHref(2,1));expect(write).toHaveBeenCalledTimes(1);
+     expect(write).toHaveBeenCalledWith(linkHref(2,1));expect(c.comparisonLinkCopyNotice()).toContain('browser accepted');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+     write.mockRejectedValue(new Error('PRIVATE'));await c.copyComparisonLink(linkHref(2,1));expect(c.comparisonLinkCopyNotice()).not.toContain('PRIVATE');
+   }finally{clipboard?Object.defineProperty(navigator,'clipboard',clipboard):delete (navigator as any).clipboard;}
+ });
+ it('guards duplicate clipboard writes and discards stale completion feedback after reversing',async()=>{
+   const {c}=await setup(Promise.resolve({...bundle(),version:2}));await c.compareWith(pin(2));
+   const clipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard'),hold=deferred(),write=jest.fn().mockReturnValue(hold.promise);
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:write}});
+   try{
+     const pending=c.copyComparisonLink(linkHref(1,2));expect(c.comparisonLinkCopyPending()).toBe(true);c.reverseComparison();
+     await c.copyComparisonLink(linkHref(2,1));expect(write).toHaveBeenCalledTimes(1);hold.resolve(undefined);await pending;
+     expect(c.comparisonLinkCopyPending()).toBe(false);expect(c.comparisonLinkCopyNotice()).toBe('');
+   }finally{clipboard?Object.defineProperty(navigator,'clipboard',clipboard):delete (navigator as any).clipboard;}
+ });
  it('counts exact flat matches across all loaded keys with one scope-pinned read and no byte replacement',async()=>{
    const data=Object.fromEntries([['__proto__','same'],['stable',''],['changed','Cafe\u0301'],['new-a','new'],['new-b','']]);
    const {c,api,base}=await setup(Promise.resolve({...bundle(data),version:2}));

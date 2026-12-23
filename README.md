@@ -1239,7 +1239,9 @@ bundle or confirm delivery. **Reverse comparison direction** swaps before and
 after, including additions and removals, without switching the open bundle or
 reading either version again. The active filter and name search stay in place,
 and the key list returns to page one. Both comparison downloads follow the
-shown direction. **Open pinned comparison link in a new tab** preserves both
+shown direction. **Copy pinned comparison link** asks the browser to copy the
+current comparison URL without opening a tab or sending it. Its regular link
+remains available if the browser blocks clipboard access. Both forms preserve
 exact publication IDs and the mode without saving any key names, filters or
 search. On that page, choose **Run linked comparison** to verify the retained
 publications and compare them. The link grants no access and does not read the
