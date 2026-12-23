@@ -781,7 +781,11 @@ export class TranslationsService {
     }
     if (dto.xliff != null) {
       this.assertXmlImportCharacters(dto.xliff);
-      const { rows, rejected, skipped, nonTranslatableSkipped, targetLanguageMismatch } = parseXliff(dto.xliff, locale);
+      const { rows, rejected, skipped, nonTranslatableSkipped, targetLanguageMismatch, invalidWhitespaceMode } = parseXliff(dto.xliff, locale);
+      if (invalidWhitespaceMode) {
+        throw new BadRequestException({ statusCode: 400, code: 'XLIFF_WHITESPACE_MODE_REJECTED',
+          message: 'XLIFF xml:space must be default or preserve, or omitted.' });
+      }
       if (targetLanguageMismatch) {
         throw new BadRequestException({ statusCode: 400, code: 'XLIFF_TARGET_LOCALE_MISMATCH',
           message: targetLanguageMismatch === 'file'

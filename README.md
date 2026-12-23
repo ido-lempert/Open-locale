@@ -4857,7 +4857,10 @@ discovery of unmarked page text). Chrome incontext tests pass.
 XLIFF 1.2 import accepts `xml:lang` and `xml:space` on plain-text source and
 target elements, plus `state` and `state-qualifier` on targets. The target's text
 is imported as usual; these attributes do not change review status, select a
-locale, or round-trip on export. A missing target still skips the unit, while
+locale, or round-trip on export. Use only `default` or `preserve` for
+`xml:space` on the supported XLIFF document, file, body, group, unit, source,
+and target elements. Neither mode trims the saved text. Unsupported values
+reject the file before writes; the editor explains how to correct it. A missing target still skips the unit, while
 malformed or duplicate source/target elements are rejected. Inline markup and
 full XML validation are still outside the supported subset.
 A translation unit's key is its exact `id` attribute, regardless of quote

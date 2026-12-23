@@ -1193,11 +1193,22 @@ msgstr "Do not replace"` };
     [metadataPreview,metadataWrite].every(r=>r.status===201&&r.json?.translationsUpserted===1) &&
     !Object.hasOwn(metadataBeforeWrite,'xliff.metadata') && metadataAfterWrite['xliff.metadata']==='  First line\n  Second line  ' &&
     !Object.keys(metadataAfterWrite).some(key=>key.includes('Main & settings')));
-  const badMetadata = metadataXliff('xml:space="collapse"');
-  badMetadata.xliff = badMetadata.xliff.replace('First line','Should not replace');
-  const badMetadataResult = await call(`${P}/import/he`,{token:at,method:'POST',body:badMetadata});
-  check('unsupported XLIFF group whitespace modes reject the upload without writes',badMetadataResult.status===400 &&
-    JSON.stringify(metadataAfterWrite)===JSON.stringify(await emptySourceExport()));
+  const unsupportedXliffMode = 'private-mode';
+  const xliffModeState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async path=>(await call(`${P}/${path}`,{token:at})).json)));
+  const whitespaceModeBefore=await xliffModeState();
+  const badModeXliff=(scope)=>{
+    const pair='<trans-unit id="xliff.metadata"><source>Private source</source><target>Never save</target></trans-unit>' +
+      '<trans-unit id="xliff.mode-sibling"><source>Base</source><target>Never create</target></trans-unit>';
+    const xml='<xliff><file target-language="he"><body><group>'+pair+'</group></body></file></xliff>';
+    return xml.replace(`<${scope}`,`<${scope} xml:space="${unsupportedXliffMode}"`);
+  };
+  for(const scope of ['file','group','trans-unit','target']){
+    const results=[];
+    for(const query of ['?dryRun=true','']) results.push(await call(`${P}/import/he${query}`,{token:at,method:'POST',body:{xliff:badModeXliff(scope)}}));
+    check(`XLIFF rejects unsupported ${scope} whitespace modes before preview or write`,results.every(r=>r.status===400 &&
+      r.json?.code==='XLIFF_WHITESPACE_MODE_REJECTED' && r.json?.message==='XLIFF xml:space must be default or preserve, or omitted.') &&
+      await xliffModeState()===whitespaceModeBefore);
+  }
   const xlMarkup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.markup"><source>a<g id="1">bad</g></source><target>x</target></trans-unit></body></file></xliff>' } });
   check('XLIFF inline markup rejected (400)', xlMarkup.status === 400, String(xlMarkup.status));
   const xlDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
@@ -2716,6 +2727,17 @@ msgstr "Do not replace"` };
 
   const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
   const { buildZip: buildFixtureZip } = await import('data:text/javascript;base64,'+Buffer.from(zipSource).toString('base64'));
+  const whitespaceModeBundle=buildFixtureZip([
+    {name:'he.xlf',data:Buffer.from(badModeXliff('target'))},
+    {name:'en.xlf',data:Buffer.from('<xliff><file target-language="en" xml:space="default"><body><trans-unit id="xliff.mode-neighbor"><source>Base</source><target>  Neighbor  </target></trans-unit></body></file></xliff>')},
+  ]);
+  const whitespaceModeZip=await fetch(`${API}${P}/import-bundle/xliff`,{method:'POST',headers:{Authorization:`Bearer ${at}`,'Content-Type':'application/zip'},body:whitespaceModeBundle});
+  const whitespaceModeReceipt=await whitespaceModeZip.json();
+  check('XLIFF ZIP rejects the locale with an unsupported whitespace mode, but imports a valid neighbor',whitespaceModeZip.status===201 &&
+    whitespaceModeReceipt.failedLocales?.length===1 && whitespaceModeReceipt.failedLocales[0].locale==='he' &&
+    whitespaceModeReceipt.failedLocales[0].status===400 && whitespaceModeReceipt.failedLocales[0].error==='XLIFF xml:space must be default or preserve, or omitted.' &&
+    whitespaceModeReceipt.imported?.[0]?.locale==='en' && !Object.hasOwn(await emptySourceExport(),'xliff.mode-sibling') &&
+    (await call(`${P}/export/en?flat=true`,{token:at})).json?.['xliff.mode-neighbor']==='  Neighbor  ');
   const protectedBundle = buildFixtureZip([{name:'he.xlf',data:Buffer.from(protectedXliff)}]);
   const androidProtectedZip = buildFixtureZip([{name:'he.xml',data:Buffer.from('<resources><item type="string" name="zip_protected" translatable="false" formatted="false">No write %s %d</item></resources>')}]);
   const androidProtectedResponse = await fetch(`${API}${P}/import-bundle/android`,{method:'POST',

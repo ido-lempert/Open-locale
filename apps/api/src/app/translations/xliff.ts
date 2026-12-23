@@ -15,6 +15,16 @@ import { readXmlDocumentEnvelope } from './xml-document-envelope';
 import { hasDirectXmlRecords, trackXmlRecordBoundaries } from './xml-record-boundaries';
 
 const xmlUnescape = decodeXmlEntities;
+const INVALID_WHITESPACE_MODE = Symbol('invalid XLIFF whitespace mode');
+const whitespaceModeRejected = () => ({rows: [], rejected: 1, skipped: 0, invalidWhitespaceMode: true as const});
+
+// The flag is validated as metadata. Even default mode does not trim saved text.
+function hasValidWhitespaceMode(attrs: ReadonlyMap<string, string> | null | undefined): boolean {
+  const raw = attrs?.get('xml:space');
+  if (raw === undefined) return true;
+  const mode = xmlUnescape(raw);
+  return mode === 'default' || mode === 'preserve';
+}
 
 export type XliffExportRow = [key: string, source: string, target: string | undefined];
 
@@ -116,7 +126,7 @@ type XliffUnit = { attributes: string; body?: string; inheritedTranslate: string
 // attributes describe a resource but never change its key, text, or scope.
 const GROUP_ATTRIBUTES = new Set(['id', 'translate', 'datatype', 'restype', 'resname', 'xml:space']);
 
-function readUnits(text: string, explicitBody: boolean): XliffUnit[] | null {
+function readUnits(text: string, explicitBody: boolean): XliffUnit[] | typeof INVALID_WHITESPACE_MODE | null {
   if (!GROUP_BOUNDARY.test(text)) {
     if (!hasDirectXmlRecords(text, 'trans-unit')) return null;
     const boundaries = trackXmlRecordBoundaries(text, 'trans-unit');
@@ -166,11 +176,7 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | null {
       const empty = tail.endsWith('/');
       const attrs = readXmlAttributes(empty ? tail.slice(0, -1) : tail, GROUP_ATTRIBUTES);
       if (!attrs || groups.length > MAX_GROUP_DEPTH) return null;
-      const xmlSpace = attrs.get('xml:space');
-      if (xmlSpace !== undefined) {
-        const mode = xmlUnescape(xmlSpace);
-        if (mode !== 'default' && mode !== 'preserve') return null;
-      }
+      if (!hasValidWhitespaceMode(attrs)) return INVALID_WHITESPACE_MODE;
       const translate = xmlUnescape(attrs.get('translate') ?? parent.translate);
       if (translate !== 'yes' && translate !== 'no') return null;
       parent.startedChildren = true;
@@ -182,7 +188,7 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | null {
 }
 
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
-  rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target';
+  rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target'; invalidWhitespaceMode?: true;
 } {
   const rows: [string, string][] = [];
   let rejected = 0;
@@ -224,10 +230,12 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       (namespace && xmlUnescape(namespace) !== XLIFF_12_NAMESPACE)) {
     return { rows, rejected: 1, skipped: 0 };
   }
+  if (!hasValidWhitespaceMode(rootAttrs)) return whitespaceModeRejected();
   const files = readFileSections(text);
   if (!files) return { rows, rejected: 1, skipped: 0 };
   let targetLocale = expectedTargetLanguage?.toLowerCase();
   for (const file of files) {
+    if (!hasValidWhitespaceMode(file.attrs)) return whitespaceModeRejected();
     const targetLanguage = file.attrs?.get('target-language');
     if (targetLanguage === undefined) continue;
     const declaredLocale = xmlUnescape(targetLanguage).toLowerCase();
@@ -239,11 +247,14 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
   const seen = new Set<string>();
   for (const file of files) {
     const unitBody = unwrapUnitContainer(file.text, 'body');
+    if (!hasValidWhitespaceMode(unitBody?.attrs)) return whitespaceModeRejected();
     const units = unitBody && readUnits(unitBody.text, file.attrs !== null && unitBody.attrs !== null);
+    if (units === INVALID_WHITESPACE_MODE) return whitespaceModeRejected();
     if (!units) return { rows: [], rejected: 1, skipped: 0 };
     for (const unit of units) {
       const body = unit.body ?? '';
       const attrs = readXmlAttributes(unit.attributes);
+      if (!hasValidWhitespaceMode(attrs)) return whitespaceModeRejected();
       const id = attrs?.get('id');
       if (!id) { rejected++; continue; }
       const translate = xmlUnescape(attrs?.get('translate') ?? unit.inheritedTranslate);
@@ -254,7 +265,9 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       if (UNSUPPORTED_UNIT_RE.test(body) || !trackXmlRecordBoundaries(body, 'trans-unit').allConsumed() ||
           !hasValidUnitNotes(body)) { rejected++; continue; }
       // Both <source/> and <source></source> are present, empty XML elements.
-      if (readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true) == null) { rejected++; continue; }
+      const source = readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true);
+      if (source == null) { rejected++; continue; }
+      if (!hasValidWhitespaceMode(source.attributes)) return whitespaceModeRejected();
       const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
       if (target === undefined) {
         if (translate === 'no') nonTranslatableSkipped++;
@@ -262,6 +275,7 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
         continue;
       }
       if (target === null) { rejected++; continue; }
+      if (!hasValidWhitespaceMode(target.attributes)) return whitespaceModeRejected();
       // Empty xml:lang makes no language assertion. Nonempty values must
       // agree with the import locale, even if a file declaration also agrees.
       const targetLang = target.attributes.get('xml:lang');

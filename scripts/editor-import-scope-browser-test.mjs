@@ -1022,6 +1022,37 @@ try {
   }
   check('corrected XLIFF catalog can be previewed without a reload',xliffCatalogRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeXliffCatalog);
+  const beforeXliffWhitespace=await yamlState();
+  const xliffWhitespaceFixture=(scope, mode)=>(`<xliff version="1.2"><file target-language="en"><body>`+
+    `<trans-unit id="alpha"><source>Source</source><target>  Original  </target></trans-unit>`+
+    `<trans-unit id="xliff_whitespace_sibling"><source>Source</source><target>Private whitespace fixture</target></trans-unit></body></file></xliff>`)
+    .replace(`<${scope}`,`<${scope} xml:space="${mode}"`);
+  for(const [picker,scope,width,height,size] of [
+    ['previewFile','file',1280,900,'desktop'], ['importFile','target',390,844,'mobile'],
+  ]){
+    await page.setViewport({width,height});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickLocaleXliff(picker,xliffWhitespaceFixture(scope,'private-mode'));
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.error')||document.querySelector('.notice')));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('xml:space')&&e.textContent.includes('"default" or "preserve"')&&
+        !e.textContent.includes('private-mode')&&!e.textContent.includes('Private whitespace fixture')&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+    }).catch(()=>false);
+    check(`XLIFF ${picker} gives precise guidance without echoing or writing text (${size})`,response.status()===400&&
+      (await response.json()).code==='XLIFF_WHITESPACE_MODE_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&await yamlState()===beforeXliffWhitespace);
+    if(fixed&&size==='desktop') await page.screenshot({path:'/downloads/editor-xliff-whitespace-reject-desktop.png'});
+  }
+  await pickLocaleXliff('previewFile',xliffWhitespaceFixture('target','preserv&#101;'));
+  await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.error')||document.querySelector('.notice')));
+  const correctedWhitespace=await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 2 translations, 0 unchanged')&&
+    e.textContent.includes('nothing imported')).catch(()=>false);
+  check('corrected encoded XLIFF whitespace mode can be previewed without a reload or write',correctedWhitespace && await yamlState()===beforeXliffWhitespace);
+  if(correctedWhitespace){
+    await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/editor-xliff-whitespace-corrected-mobile.png'});
+  }
   await page.select('[name=ioFormat]','stringsdict');
   const beforeSdCatalog=await yamlState();
   const sdEntry=name=>`<key>${name}</key><dict><key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string>`+

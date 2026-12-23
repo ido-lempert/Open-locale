@@ -221,9 +221,25 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(text)).toEqual({rows:[['title','  Line one\n  Line two  ']],rejected:0,skipped:0,nonTranslatableSkipped:1});
   });
 
+  const whitespaceScopes = ['xliff','file','body','group','trans-unit','source','target'];
+  const withMode = (mode: string, scope: string) => {
+    const open = (tag: string, attrs = '') => `<${tag}${attrs}${tag === scope ? ` xml:space="${mode}"` : ''}>`;
+    return open('xliff')+open('file')+open('body')+open('group')+
+      '<trans-unit id="sibling"><source>Base</source><target>Sibling</target></trans-unit>'+
+      open('trans-unit',' id="k"')+open('source')+'Base</source>'+open('target')+'  Exact\n text  </target></trans-unit></group></body></file></xliff>';
+  };
+  it.each(whitespaceScopes)('validates xml:space on %s before accepting any sibling', scope => {
+    expect(parseXliff(withMode('private-mode',scope))).toEqual({rows:[],rejected:1,skipped:0,invalidWhitespaceMode:true});
+  });
+  it.each(whitespaceScopes)('accepts both standard xml:space modes on %s without normalizing text', scope => {
+    for (const mode of ['def&#97;ult','preserv&#101;']) {
+      expect(parseXliff(withMode(mode,scope))).toEqual({rows:[['sibling','Sibling'],['k','  Exact\n text  ']],rejected:0,skipped:0});
+    }
+  });
+
   it('rejects malformed group resource metadata rather than partially accepting the document', () => {
     const unit = '<trans-unit id="title"><source>s</source><target>Do not save</target></trans-unit>';
-    for (const attrs of ['xml:space="collapse"','resname="Broken &unknown;"','resname="first" resname="second"','maxbytes="40"']) {
+    for (const attrs of ['resname="Broken &unknown;"','resname="first" resname="second"','maxbytes="40"']) {
       expect(parseXliff(`<xliff><file><body><group ${attrs}>${unit}</group></body></file></xliff>`)).toEqual({rows:[],rejected:1,skipped:0});
     }
   });
