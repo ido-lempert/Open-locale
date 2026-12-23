@@ -980,6 +980,26 @@ try {
   }
   check('corrected Android apostrophe can be previewed without reloading',androidApostropheRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeAndroidApostrophe);
+  const androidTypedPluralBefore=await yamlState();
+  for(const [picker,resource,width,size] of [
+    ['previewFile','<item type="plurals" name="hidden">@plurals/private_label</item>',1280,'desktop'],
+    ['importFile','<item type="plurals" name="hidden"><item quantity="other">Private styled text</item></item>',390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickEncodedXml(picker,true,'strings.xml',`<resources><string name="alpha">Do not replace</string>${resource}</resources>`);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'});const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('<plurals> directly inside <resources>')&&
+        !e.textContent.includes('private_label')&&!e.textContent.includes('Private styled text')&&box.left>=0&&box.right<=innerWidth;
+    }).catch(()=>false);
+    check(`Android ${picker} rejects typed plurals without accepting sibling values (${size})`,response.status()===400&&
+      (await response.json()).code==='ANDROID_XML_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===androidTypedPluralBefore);
+    if(fixed)await page.screenshot({path:`/downloads/editor-android-typed-plural-${size}.png`});
+  }
   const beforeAndroidCatalog=await yamlState();
   for(const [picker,text,width,size] of [
     ['previewFile','<resources><string name="alpha">Private XML fixture</string>',1280,'desktop'],

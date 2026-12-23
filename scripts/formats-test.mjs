@@ -461,6 +461,20 @@ try {
   check('Android treats regular strings and typed items as the same namespace for atomic duplicate checks',
     typedDuplicate.status===400 && typedDuplicate.json?.code==='ANDROID_XML_CATALOG_REJECTED' &&
     JSON.stringify(typedUnchanged.json)===JSON.stringify(typedValues.json));
+  const typedPluralState = () => Promise.all(['keys','imports','snapshots'].map(path=>call(`${P}/${path}`,{token:at})));
+  const typedPluralBefore = await typedPluralState();
+  const typedPluralRejected = [];
+  for (const [query,resource] of [['?dryRun=true','<item type="plurals" name="android.alias">@plurals/cart.items</item>'],
+    ['', '<item type="plurals" name="android.styled"><item quantity="other">Many</item></item>']]) {
+    typedPluralRejected.push(await call(`${P}/import/he${query}`,{token:at,method:'POST',body:{
+      xml:`<resources><string name="android.typed_plural_sibling">Never written</string>${resource}</resources>`
+    }}));
+  }
+  const typedPluralAfter = await typedPluralState();
+  check('Android rejects typed plurals before preview or import can omit the resource and accept its siblings',
+    typedPluralRejected.every(r=>r.status===400 && r.json?.code==='ANDROID_XML_CATALOG_REJECTED' &&
+      r.json?.message.includes('<item type="plurals">') && !r.json?.message.includes('Never written')) &&
+      JSON.stringify(typedPluralAfter.map(r=>r.json))===JSON.stringify(typedPluralBefore.map(r=>r.json)));
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;

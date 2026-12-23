@@ -850,7 +850,7 @@ export class TranslationsService {
       }
       if (rejected > 0) {
         throw new BadRequestException({ statusCode: 400, code: 'ANDROID_XML_CATALOG_REJECTED',
-          message: `${rejected} unsupported or unparsable element(s) in Android XML: a missing <resources> root, string-array, DOCTYPE/entity declarations, nested markup, and plurals items with a non-CLDR quantity, duplicate quantities or inner markup are not supported` });
+          message: `${rejected} unsupported or unparsable element(s) in Android XML: a missing <resources> root, string-array, <item type="plurals">, DOCTYPE/entity declarations, nested markup, and plurals items with a non-CLDR quantity, duplicate quantities or inner markup are not supported` });
       }
       const names = new Set<string>();
       const resourceNames = [...rows.map(([name]) => name), ...plurals.map(([name]) => name), ...nonTranslatableKeys];

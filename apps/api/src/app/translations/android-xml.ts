@@ -184,8 +184,8 @@ export function parseAndroidXml(text: string): {
   if (!hasValidLintAnnotation(document.attributes, annotations)) return { rows, plurals, rejected: 1 };
   text = document.body;
   // Read direct <string> and <item type="string"> through the same plain-text rules.
-  // Other valid item types are not translation resources. Plural items stay
-  // with their own parent and quantity checks.
+  // Plural quantities belong to <plurals>. Reject typed plural resources:
+  // AAPT2 emits an alias or styled string rather than a quantity map.
   const strings: { resource: ReturnType<typeof readResource>; value: string }[] = [];
   const validStructure = scanXmlRecords(text, ['string', 'plurals'], (tag, tail, depth, valueStart, valueEnd) => {
     if (tag === 'string') {
@@ -193,7 +193,7 @@ export function parseAndroidXml(text: string): {
     } else if (tag === 'item') {
       const attrs = readXmlAttributes(tail);
       const type = xmlUnescape(attrs?.get('type') ?? '');
-      if (depth === 0 && !type) return false;
+      if (type === 'plurals' || (depth === 0 && !type)) return false;
       if (type === 'string') {
         if (depth !== 0) return false;
         const resource = readResource(tail, TYPED_STRING_ATTRIBUTES, annotations);

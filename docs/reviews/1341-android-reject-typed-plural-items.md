@@ -1,0 +1,7 @@
+# 1341: Reject Android typed plurals instead of silently skipping them
+
+- Developer: Detect decoded `type="plurals"` on an Android item during structural scanning and reject the catalog. Do not treat a typed item as a quantity group, resolve an alias, or change canonical `<plurals>` imports.
+- Product: A file containing a typed plural no longer reports a successful partial import that leaves the plural behind. Replace aliases with literal quantity text in a direct `<plurals>` group. Non-translation color items still do not enter the catalog.
+- Designer: Inspected the desktop preview rejection and mobile import rejection in Chrome. Both show the existing correction guidance, confirm no changes, and leave the saved value visible. No UI change was needed.
+- Security: Detection checks parsed, decoded attributes. The generic rejection is returned before keys, import runs or snapshots are written and does not disclose source text or resolve resource aliases.
+- QA/integration: The new targeted regression failed before the fix. AAPT2 2.20-16666295 emitted a quantity map only for the regular `<plurals>` fixture; typed forms emitted an alias and a styled string. The uncached API build, 692 API tests (all nine AAPT2 cases), 772 format checks, 136 Chrome/API/PostgreSQL checks and five docs checks passed. Real API and browser tests verified atomic rejection. No APK linking or Compose claim.

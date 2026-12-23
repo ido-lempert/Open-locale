@@ -105,6 +105,18 @@ describe('Android plain string syntax', () => {
       expect(parsed.rejected).toBe(1);
     }
   });
+  it('fails closed rather than silently dropping Android typed plural resources', () => {
+    const root = '<resources><string name="sibling">Ordinary</string>';
+    for (const typed of ['<item type="plurals" name="p">@plurals/existing</item>',
+      '<item type="plurals" name="p"><item quantity="other">Many</item></item>',
+      '<item type="pl&#117;rals" name="p"/>',
+      '<item name="p" translatable="false" type="plurals">@plurals/existing</item>']) {
+      expect(parseAndroidXml(`${root}${typed}</resources>`)).toEqual({rows:[],plurals:[],rejected:1});
+    }
+    expect(parseAndroidXml(`${root}<item type="color" name="accent">#000000</item>` +
+      '<plurals name="p"><item quantity="other">Many</item></plurals></resources>'))
+      .toEqual({rows:[['sibling','Ordinary']],plurals:[['p',{other:'Many'}]],rejected:0});
+  });
   it('escapes Android reference markers in plain and plural values without losing literal backslashes', () => {
     const rows: [string, string][] = [['alias', '@string/welcome'], ['theme', '?attr/title'], ['escaped', String.raw`\@literal \?literal`]];
     const plurals: [string, Record<string, string>][] = [['count', { other:'@string/count' }]];
