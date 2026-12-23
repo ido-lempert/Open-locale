@@ -411,6 +411,26 @@ try {
     segmentsValue('android.segment_count')?.pluralForms?.other==='Many   results   today' &&
     segmentsExport.includes('<string name="android.segments">"Ready   to go   now"</string>') &&
     segmentsReimport.status===201 && segmentsReimport.json?.translationsUpserted===0);
+  const apostropheBefore = await Promise.all(['keys','imports','snapshots'].map(path=>call(`${P}/${path}`,{token:at})));
+  const apostropheResponses = [];
+  for (const [query,row] of [['?dryRun=true','<string name="android.bad_apostrophe">it&apos;s ready</string>'],
+    ['',`<plurals name="android.bad_count"><item quantity="other">items' names</item></plurals>`]]) {
+    apostropheResponses.push(await call(`${P}/import/he${query}`, { token:at, method:'POST', body:{
+      xml:`<resources><string name="android.apostrophe_sibling">Never written</string>${row}</resources>`
+    } }));
+  }
+  const apostropheAfter = await Promise.all(['keys','imports','snapshots'].map(path=>call(`${P}/${path}`,{token:at})));
+  check('Android rejects unescaped apostrophes in preview and import before changing siblings, runs or snapshots',
+    apostropheResponses.every(r=>r.status===400 && r.json?.code==='ANDROID_XML_APOSTROPHE_REJECTED' && !r.json?.message.includes('Never written')) &&
+    JSON.stringify(apostropheBefore.map(r=>r.json))===JSON.stringify(apostropheAfter.map(r=>r.json)));
+  const apostropheCorrected = await call(`${P}/import/he`, { token:at, method:'POST', body:{
+    xml:String.raw`<resources><string name="android.corrected_apostrophe">it\&apos;s ready</string>` +
+      `<plurals name="android.corrected_count"><item quantity="other">"items' names"</item></plurals></resources>`
+  } });
+  const apostropheValues = await call(`${P}/export/he?flat=true`,{token:at});
+  check('Android saves escaped and quoted apostrophes as literal text after correction',apostropheCorrected.status===201 &&
+    apostropheCorrected.json?.translationsUpserted===2 && apostropheValues.json?.['android.corrected_apostrophe']==="it's ready" &&
+    apostropheValues.json?.['android.corrected_count']==="items' names");
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;

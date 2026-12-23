@@ -914,6 +914,34 @@ try {
   }
   check('corrected Android literal reference can be previewed without reloading',androidRefRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeReference);
+  const beforeAndroidApostrophe=await yamlState();
+  for(const [picker,text,width,size] of [
+    ['previewFile',plainAndroid('Private fixture&apos;s text'),1280,'desktop'],
+    ['importFile',`<resources><plurals name="hidden"><item quantity="other">Private fixture's plural</item></plurals></resources>`,390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickEncodedXml(picker,true,'strings.xml',text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'});const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('unescaped apostrophe')&&
+        e.textContent.includes('backslash')&&e.textContent.includes('double quotes')&&!e.textContent.includes('Private fixture')&&
+        box.left>=0&&box.right<=innerWidth;
+    }).catch(()=>false);
+    check(`Android ${picker} explains an unescaped apostrophe without changes (${size})`,response.status()===400&&
+      (await response.json()).code==='ANDROID_XML_APOSTROPHE_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeAndroidApostrophe);
+    if(fixed)await page.screenshot({path:`/downloads/editor-android-apostrophe-rejection-${size}.png`});
+  }
+  const androidApostropheRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(androidApostropheRetry){
+    await pickEncodedXml('previewFile',true,'strings.xml',plainAndroid(String.raw`Corrected\&apos;s text`));
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected Android apostrophe can be previewed without reloading',androidApostropheRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeAndroidApostrophe);
   const beforeAndroidCatalog=await yamlState();
   for(const [picker,text,width,size] of [
     ['previewFile','<resources><string name="alpha">Private XML fixture</string>',1280,'desktop'],

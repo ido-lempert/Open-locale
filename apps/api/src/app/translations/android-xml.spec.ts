@@ -156,6 +156,24 @@ describe('Android plain string syntax', () => {
     expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
   });
 
+  it('rejects unescaped ASCII apostrophes outside Android quotes after XML decoding', () => {
+    for (const value of ["it's ready", 'it&apos;s ready', 'it&#39;s ready', `<![CDATA[it's ready]]>`, `"it"'s ready`]) {
+      for (const row of [`<string name="title">${value}</string>`,
+        `<string name="title" translatable="false">${value}</string>`,
+        `<plurals name="count"><item quantity="other">${value}</item></plurals>`]) {
+        expect(parseAndroidXml(`<resources>${row}</resources>`))
+          .toEqual({rows:[], plurals:[], rejected:1, rejectedApostrophes:1});
+      }
+    }
+    const valid = String.raw`<resources><string name="escaped">it\'s ready</string>` +
+      String.raw`<string name="unicode">it\u0027s ready</string><string name="charset">it’s ready</string>` +
+      `<plurals name="count"><item quantity="other">"many items' names"</item></plurals></resources>`;
+    const parsed = parseAndroidXml(valid);
+    expect(parsed).toEqual({rows:[['escaped',"it's ready"],['unicode',"it's ready"],['charset','it’s ready']],
+      plurals:[['count',{other:"many items' names"}]], rejected:0});
+    expect(parseAndroidXml(toAndroidXml(parsed.rows, parsed.plurals))).toEqual(parsed);
+  });
+
   it('normalizes literal XML line endings before interpreting Android escapes', () => {
     const raw = '<resources><string name="k">"  a\r\nb\rc&#13;d\\nlast  "</string>' +
       '<plurals name="count"><item quantity="other">"a\rb&#xD;c"</item></plurals></resources>';

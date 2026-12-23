@@ -104,6 +104,34 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, { recursive:true, force:true });
     }
   });
+  it('agrees with AAPT2 about escaped and unescaped ASCII apostrophes', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-apostrophe-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled');
+      mkdirSync(values, { recursive:true }); mkdirSync(out);
+      const file = join(values, 'strings.xml');
+      const compile = (xml: string) => {
+        writeFileSync(file, xml);
+        execFileSync(compiler!, ['compile', file, '-o', out], { timeout:10_000, stdio:'pipe' });
+      };
+      const valid = String.raw`<resources><string name="escaped">it\'s ready</string>` +
+        `<plurals name="count"><item quantity="other">"many items' names"</item></plurals></resources>`;
+      compile(valid);
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
+        { encoding:'utf8', timeout:10_000 });
+      const parsed = parseAndroidXml(valid);
+      expect(table).toContain(`() "${parsed.rows[0][1]}" src=`);
+      expect(table).toContain(`other="${parsed.plurals[0][1].other}"`);
+      for (const row of ['<string name="title">it&apos;s ready</string>',
+        `<plurals name="count"><item quantity="other">items' names</item></plurals>`]) {
+        const invalid = `<resources>${row}</resources>`;
+        expect(() => compile(invalid)).toThrow(/unescaped apostrophe/);
+        expect(parseAndroidXml(invalid).rejectedApostrophes).toBe(1);
+      }
+    } finally {
+      rmSync(root, { recursive:true, force:true });
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

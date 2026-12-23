@@ -242,6 +242,10 @@ export class AndroidXmlReferenceRejection extends Error {
   constructor() { super('The server rejected an Android XML reference before writing'); }
 }
 
+export class AndroidXmlApostropheRejection extends Error {
+  constructor() { super('The server rejected an unescaped Android XML apostrophe before writing'); }
+}
+
 export class AndroidXmlCatalogRejection extends Error {
   constructor() { super('The server rejected the Android XML catalog before writing'); }
 }
@@ -666,6 +670,7 @@ export class ApiService {
         if (body.code === 'XLIFF_CATALOG_REJECTED' && typeof payload['xliff'] === 'string') return new XliffCatalogRejection();
         if (body.code === 'IOS_STRINGSDICT_CATALOG_REJECTED' && typeof payload['stringsdict'] === 'string') return new IosStringsdictCatalogRejection();
         if (body.code === 'ANDROID_XML_REFERENCE_REJECTED' && typeof payload['xml'] === 'string') return new AndroidXmlReferenceRejection();
+        if (body.code === 'ANDROID_XML_APOSTROPHE_REJECTED' && typeof payload['xml'] === 'string') return new AndroidXmlApostropheRejection();
         if (body.code === 'ANDROID_XML_CATALOG_REJECTED' && typeof payload['xml'] === 'string') return new AndroidXmlCatalogRejection();
         if (body.code === 'ARB_LOCALE_REJECTED' && typeof payload['arb'] === 'string') return new ArbLocaleRejection();
         if (body.code === 'ARB_CATALOG_REJECTED' && typeof payload['arb'] === 'string') return new ArbCatalogRejection();

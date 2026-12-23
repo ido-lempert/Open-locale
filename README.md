@@ -4965,7 +4965,10 @@ unquoted text.
 Unquoted spaces, tabs and line breaks are collapsed to one space between words,
 with leading and trailing XML whitespace removed. Spaces produced by Android
 escapes and Unicode spaces such as nonbreaking spaces are kept. Escaped quotes
-remain literal. To check actual compiler output, run the optional test with an
+remain literal. A plain straight apostrophe outside double quotes needs an
+Android backslash escape (`\'`); using `&apos;` alone is not enough. The
+importer rejects the whole file before saving if it finds an unescaped
+apostrophe. To check actual compiler output, run the optional test with an
 installed
 [AAPT2](https://developer.android.com/tools/aapt2):
 

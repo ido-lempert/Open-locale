@@ -839,10 +839,14 @@ export class TranslationsService {
     }
     if (dto.xml != null) {
       this.assertXmlImportCharacters(dto.xml);
-      const { rows, plurals, rejected, rejectedReferences, nonTranslatableKeys = [] } = parseAndroidXml(dto.xml);
+      const { rows, plurals, rejected, rejectedReferences, rejectedApostrophes, nonTranslatableKeys = [] } = parseAndroidXml(dto.xml);
       if (rejectedReferences) {
         throw new BadRequestException({ statusCode: 400, code: 'ANDROID_XML_REFERENCE_REJECTED',
           message: 'Android XML contains a resource or theme reference in translatable text. Replace references with saved text or escape a literal marker.' });
+      }
+      if (rejectedApostrophes) {
+        throw new BadRequestException({ statusCode: 400, code: 'ANDROID_XML_APOSTROPHE_REJECTED',
+          message: 'Android XML contains an unescaped apostrophe. Put a backslash before the apostrophe or enclose the text in double quotes.' });
       }
       if (rejected > 0) {
         throw new BadRequestException({ statusCode: 400, code: 'ANDROID_XML_CATALOG_REJECTED',

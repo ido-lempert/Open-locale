@@ -1,4 +1,4 @@
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from './api.service';
+import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -146,6 +146,24 @@ describe('Android resource reference rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main');
     if (classified) await expect(result).rejects.toBeInstanceOf(AndroidXmlReferenceRejection);
     else await expect(result).rejects.not.toBeInstanceOf(AndroidXmlReferenceRejection);
+  });
+});
+
+describe('Android XML apostrophe rejection identity', () => {
+  const code = 'ANDROID_XML_APOSTROPHE_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {xml:'fixture'}, {code}, true],
+    [400, {xml:'fixture'}, {message:code}, false],
+    [400, {xliff:'fixture'}, {code}, false],
+    [400, {xml:'fixture'}, {code:'ANDROID_XML_REFERENCE_REJECTED'}, false],
+    [500, {xml:'fixture'}, {code}, false],
+  ])('requires matching status, format and error code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main');
+    if (classified) await expect(result).rejects.toBeInstanceOf(AndroidXmlApostropheRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(AndroidXmlApostropheRejection);
   });
 });
 

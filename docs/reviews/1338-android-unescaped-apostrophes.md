@@ -1,0 +1,7 @@
+# 1338: Explain unescaped Android apostrophes before import
+
+- Developer: Detect a straight apostrophe after XML decoding and only when Android double-quote mode is off. Existing Android backslash/Unicode escapes, quoted segments and typographic apostrophes remain valid. The API returns a specific pre-write HTTP 400.
+- Product: Android files rejected by AAPT2 for this syntax issue no longer look like a valid import. Show both ways to correct it, leave the saved text alone, and allow trying the corrected file without reloading.
+- Designer: Inspected the desktop preview error and the mobile import error. Both are readable at their viewport width, state that nothing changed, show the existing editor text and keep correction/retry in the same editor.
+- Security: Typed browser handling requires HTTP 400, the exact code, an XML payload and a submitted Android import. The fixed message does not echo any resource text or turn other response failures into a guarantee. Catalog validation precedes key, import-run and snapshot writes.
+- QA/integration: The new parser regression failed before the fix. AAPT2 2.20-16666295 rejected the unsupported syntax and the accepted forms compiled to the expected values. Uncached API and production web builds, 685 API tests (six AAPT2 tests, no skips), 170 focused web tests, 768 format checks, 132 Chrome/API/PostgreSQL checks and five docs checks passed. The broader web suite was stopped by the command time limit and is not counted. No APK linking or Compose assertion.

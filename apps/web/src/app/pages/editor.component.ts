@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1872,6 +1872,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && fmt === 'android' && error instanceof AndroidXmlReferenceRejection) {
           this.notice.set('');
           this.error.set('Android XML rejected. No changes were made. Replace resource and theme references with their text. For a literal @ or ? at the start, put a backslash before it.');
+          return;
+        }
+        if (submitted && fmt === 'android' && error instanceof AndroidXmlApostropheRejection) {
+          this.notice.set('');
+          this.error.set('Android XML contains an unescaped apostrophe. No changes were made. Put a backslash before the apostrophe or enclose the text in double quotes.');
           return;
         }
         if (submitted && fmt === 'android' && error instanceof AndroidXmlCatalogRejection) {

@@ -94,10 +94,11 @@ function hasActiveReference(decoded: string): boolean {
 }
 
 const XML_WHITESPACE = /[ \t\r\n]/;
+const UNESCAPED_APOSTROPHE = Symbol('unescaped Android apostrophe');
 
 // Sequential left-to-right scan: replace- chains get \\\\n (escaped backslash +
 // 'n') wrong by turning it into a newline; the roundtrip must stay lossless.
-const unescapeValue = (decoded: string): string | null => {
+const unescapeValue = (decoded: string): string | null | typeof UNESCAPED_APOSTROPHE => {
   // AAPT2 trims raw surrounding XML whitespace before scanning. Unescaped
   // quotes toggle whitespace preservation anywhere in the value; escaped
   // quotes are consumed by the escape branch and stay literal.
@@ -132,6 +133,7 @@ const unescapeValue = (decoded: string): string | null => {
       quoted = !quoted;
       continue;
     }
+    if (!quoted && s[i] === "'") return UNESCAPED_APOSTROPHE;
     if (!quoted && XML_WHITESPACE.test(s[i])) {
       // Collapse only raw XML whitespace. Spaces produced by Android escapes
       // have already been appended and are never trimmed or collapsed.
@@ -146,12 +148,13 @@ const unescapeValue = (decoded: string): string | null => {
 
 export function parseAndroidXml(text: string): {
   rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number;
-  nonTranslatableKeys?: string[]; rejectedReferences?: number;
+  nonTranslatableKeys?: string[]; rejectedReferences?: number; rejectedApostrophes?: number;
 } {
   const rows: [string, string][] = [];
   const plurals: [string, Record<string, string>][] = [];
   let rejected = 0;
   let rejectedReferences = 0;
+  let rejectedApostrophes = 0;
   const nonTranslatableKeys: string[] = [];
   const withEscapedCdata = escapeXmlCdata(text, path => path[0] === 'resources' &&
     ((path.length === 2 && path[1] === 'string') || (path.length === 3 && path[1] === 'plurals' && path[2] === 'item')));
@@ -189,7 +192,11 @@ export function parseAndroidXml(text: string): {
     const xmlDecoded = decodeXmlElementText(value);
     if (resource.translatable && hasActiveReference(xmlDecoded)) { rejected++; rejectedReferences++; continue; }
     const decoded = unescapeValue(xmlDecoded);
-    if (decoded === null) { rejected++; continue; }
+    if (typeof decoded !== 'string') {
+      if (decoded === UNESCAPED_APOSTROPHE) rejectedApostrophes++;
+      rejected++;
+      continue;
+    }
     if (resource.translatable) rows.push([resource.name, decoded]);
     else nonTranslatableKeys.push(resource.name);
   }
@@ -216,7 +223,11 @@ export function parseAndroidXml(text: string): {
       const xmlDecoded = decodeXmlElementText(value);
       if (resource.translatable && hasActiveReference(xmlDecoded)) { rejectedReferences++; ok = false; break; }
       const decoded = unescapeValue(xmlDecoded);
-      if (decoded === null) { ok = false; break; }
+      if (typeof decoded !== 'string') {
+        if (decoded === UNESCAPED_APOSTROPHE) rejectedApostrophes++;
+        ok = false;
+        break;
+      }
       forms[quantity] = decoded;
       end = ire.lastIndex;
     }
@@ -230,5 +241,5 @@ export function parseAndroidXml(text: string): {
   // String arrays are outside this subset and must not be silently dropped.
   rejected += (text.match(/<string-array[ \t\r\n/>]/g) ?? []).length;
   return { rows, plurals, rejected, ...(nonTranslatableKeys.length ? { nonTranslatableKeys } : {}),
-    ...(rejectedReferences ? { rejectedReferences } : {}) };
+    ...(rejectedReferences ? { rejectedReferences } : {}), ...(rejectedApostrophes ? { rejectedApostrophes } : {}) };
 }
