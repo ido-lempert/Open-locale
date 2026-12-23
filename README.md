@@ -4951,8 +4951,9 @@ rejects the file rather than silently skipping a plural alias or styled text.
 Use a direct `<plurals>` group with text for each quantity instead. A wrapped
 string or plural also rejects the file before any rows are saved. Resources marked `translatable="false"` are skipped without adding
 or changing a translation. Previews, imports and ZIP receipts count them
-separately. The flag is not saved or re-exported, and unsupported markup or
-`formatted="false"` still rejects the file. Android resource aliases, theme
+separately. Protected strings and typed strings can also use
+`formatted="false"` because they are not saved or re-exported. Unsupported
+markup, invalid flags, and `formatted="false"` on writable strings still reject the file. Android resource aliases, theme
 references, `@null`, and `@empty` in translatable entries are not imported as
 plain text. Replace a reference with its text first. A confirmed reference
 rejection leaves the editor open and explains the difference between an

@@ -279,15 +279,20 @@ try {
   const afterNonDefaults = (await call(`${P}/export/he?flat=true`, {token:at})).json;
   check('Android nondefault formatted flag rejects the entire file without modifying sibling rows', rejectedNonDefaults.status === 400 &&
     afterNonDefaults.android_nondefault_sibling === undefined && afterNonDefaults.android_explicit_defaults === (writeDefaults.status === 201 ? 'Hi %1$s' : undefined));
-  const protectedAndroid = {xml:'<resources><string name="android_explicit_defaults" translatable="false">Do not replace</string>' +
+  const protectedAndroid = {xml:'<resources><string name="android_explicit_defaults" translatable="false" formatted="false">Do not replace %s %d</string>' +
     '<plurals name="android_protected_count" translatable="false"><item quantity="other">Protected</item></plurals>' +
+    '<item type="string" name="android_private_metric" translatable="FALSE" formatted=" &#9;Fals&#101; ">100% off 20% off</item>' +
     '<string name="android_active_sibling">Applied</string></resources>'};
+  const protectedAndroidState = async () => JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async path => (await call(`${P}/${path}`,{token:at})).json)));
+  const protectedAndroidBefore = await protectedAndroidState();
   const protectedAndroidPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:protectedAndroid});
+  const protectedAndroidPreviewUnchanged = await protectedAndroidState()===protectedAndroidBefore;
   const beforeProtectedAndroid = (await call(`${P}/export/he?flat=true`,{token:at})).json;
   const protectedAndroidWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:protectedAndroid});
   const afterProtectedAndroid = (await call(`${P}/export/he?flat=true`,{token:at})).json;
-  check('Android preview and import skip protected strings and plural resources without touching saved values',
-    [protectedAndroidPreview,protectedAndroidWrite].every(r=>r.status===201&&r.json?.nonTranslatableSkipped===2&&r.json?.translationsUpserted===1) &&
+  check('Android preview and import skip protected nonformatted strings and plurals without touching saved values',
+    protectedAndroidPreviewUnchanged && !Object.hasOwn(afterProtectedAndroid,'android_private_metric') &&
+    [protectedAndroidPreview,protectedAndroidWrite].every(r=>r.status===201&&r.json?.nonTranslatableSkipped===3&&r.json?.translationsUpserted===1) &&
     !Object.hasOwn(beforeProtectedAndroid,'android_active_sibling') && !Object.hasOwn(afterProtectedAndroid,'android_protected_count') &&
     afterProtectedAndroid.android_explicit_defaults==='Hi %1$s' && afterProtectedAndroid.android_active_sibling==='Applied');
   const duplicateProtectedAndroid = {xml:protectedAndroid.xml.replace('android_active_sibling','android_explicit_defaul&#116;s')};
@@ -2696,7 +2701,7 @@ msgstr "Do not replace"` };
   const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
   const { buildZip: buildFixtureZip } = await import('data:text/javascript;base64,'+Buffer.from(zipSource).toString('base64'));
   const protectedBundle = buildFixtureZip([{name:'he.xlf',data:Buffer.from(protectedXliff)}]);
-  const androidProtectedZip = buildFixtureZip([{name:'he.xml',data:Buffer.from('<resources><string name="zip_protected" translatable="false">No write</string></resources>')}]);
+  const androidProtectedZip = buildFixtureZip([{name:'he.xml',data:Buffer.from('<resources><item type="string" name="zip_protected" translatable="false" formatted="false">No write %s %d</item></resources>')}]);
   const androidProtectedResponse = await fetch(`${API}${P}/import-bundle/android`,{method:'POST',
     headers:{Authorization:`Bearer ${at}`,'Content-Type':'application/zip'},body:androidProtectedZip});
   const androidProtectedReceipt = await androidProtectedResponse.json();

@@ -98,6 +98,27 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, {recursive:true, force:true});
     }
   });
+  it('accepts nonformatted protected strings and typed strings that compile with AAPT2', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-protected-format-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled');
+      mkdirSync(values, {recursive:true}); mkdirSync(out);
+      const file = join(values, 'strings.xml');
+      const xml = '<resources><string name="held" translatable="false" formatted="false">%s %d</string>' +
+        '<item name="fixed" type="string" translatable="false" formatted="false">100% off 20% off</item>' +
+        '<string name="active">Ready</string></resources>';
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000, stdio:'pipe'});
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
+        {encoding:'utf8', timeout:10_000});
+      expect(table).toMatch(/string\/held\s+\(\) "%s %d" src=/);
+      expect(table).toMatch(/string\/fixed\s+\(\) "100% off 20% off" src=/);
+      expect(parseAndroidXml(xml)).toEqual({rows:[['active','Ready']],plurals:[],rejected:0,
+        nonTranslatableKeys:['held','fixed']});
+    } finally {
+      rmSync(root, {recursive:true, force:true});
+    }
+  });
   it('matches the default AAPT2 positional check on emitted strings, not plural items', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-positional-'));
     try {

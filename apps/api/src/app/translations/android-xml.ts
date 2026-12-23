@@ -118,7 +118,7 @@ function readResourceAttributes(tail: string, allowed: ReadonlySet<string>, anno
   return { attrs, annotations: scope };
 }
 
-// Protected rows are validated but not stored. For any supported string,
+// Protected rows are validated but not stored. For writable strings,
 // formatted=false remains out of scope because the store cannot preserve it.
 function readResource(tail: string, allowed: ReadonlySet<string>, annotations: ReadonlySet<string>) {
   const fields = readResourceAttributes(tail, allowed, annotations);
@@ -127,7 +127,7 @@ function readResource(tail: string, allowed: ReadonlySet<string>, annotations: R
   if (!isAndroidResourceName(name)) return undefined;
   const translatable = readAndroidBoolean(fields.attrs.get('translatable'));
   const formatted = readAndroidBoolean(fields.attrs.get('formatted'));
-  if (translatable === undefined || formatted !== true) return undefined;
+  if (translatable === undefined || formatted === undefined || (translatable && !formatted)) return undefined;
   return { name, translatable, annotations: fields.annotations };
 }
 

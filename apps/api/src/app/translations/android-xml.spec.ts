@@ -37,10 +37,17 @@ describe('Android plain string syntax', () => {
     expect(parseAndroidXml(xml)).toEqual({rows:[['label','Label']],plurals:[['count',{other:'Many'}]],rejected:0,
       nonTranslatableKeys:['held','internal','fixed']});
   });
+  it('counts nonformatted protected strings and typed strings without returning their values', () => {
+    const xml = '<resources><string name="held" translatable="false" formatted="false">%s %d</string>' +
+      '<item type="string" name="internal" translatable=" FALSE " formatted=" &#9;Fals&#101; "/>' +
+      '<string name="active">Ready</string></resources>';
+    expect(parseAndroidXml(xml)).toEqual({rows:[['active','Ready']],plurals:[],rejected:0,
+      nonTranslatableKeys:['held','internal']});
+  });
   it('validates protected content and preserves unsupported formatted mode errors', () => {
     for (const xml of [
       '<string name="k" translatable="false"><b>Unsupported</b></string>',
-      '<string name="k" translatable="false" formatted="false">Unsupported</string>',
+      '<string name="k" translatable="false" formatted="fAlSe">Invalid flag</string>',
       '<plurals name="p" translatable="false"><item quantity="other">A</item><item quantity="other">B</item></plurals>',
       '<string name="k" translatable="fAlSe"/>',
     ]) expect(parseAndroidXml(`<resources>${xml}</resources>`)).toEqual({rows:[], plurals:[], rejected:1});
@@ -48,6 +55,7 @@ describe('Android plain string syntax', () => {
   it('rejects flags not faithfully expressible in a later export', () => {
     for (const xml of [
       '<string name="x" formatted="false"/>', '<string name="x" formatted=" Fals&#101; "/>',
+      '<item type="string" name="x" translatable="true" formatted="false"/>',
       '<string name="x" formatted="tRuE"/>', '<string name="x" translatable="&#xA0;false&#xA0;"/>',
       '<string name="x" translatable="0"/>', '<string name="x" translatable=""/>',
       '<string name="x" translatable="true" translatable="true"/>',

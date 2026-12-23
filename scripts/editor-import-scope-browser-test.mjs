@@ -566,27 +566,37 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
-  const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
+  const androidProtectedText='<resources><string name="android_utf16" translatable="false" formatted="false">Keep original %s %d</string>' +
+    '<item type="string" name="android_private_metric" translatable="false" formatted="false">100% off 20% off</item>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
-    '<string name="android_new_sibling">Applied</string></resources>';
+    '<string name="android_utf16_keep">Ready</string></resources>';
+  const protectedState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const protectedBefore=await protectedState();
   await pickEncodedXml('previewFile',true,'strings.xml',androidProtectedText);
-  await page.waitForFunction(()=>document.querySelector('.notice')?.textContent.includes('would create 1 key, update 1 translation'));
-  check('Android preview lists protected skips without creating active or protected resource keys',
-    await page.$eval('.notice',e=>e.textContent.includes('2 units marked do not translate would be skipped')) &&
-    !(await call(`${P}/keys`,null,token)).some(k=>['android_private_count','android_new_sibling'].includes(k.name)));
-  await page.setViewport({width:390,height:844});
-  await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
-  await page.screenshot({path:'/downloads/editor-android-protected-preview-mobile.png'});
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('3 units marked do not translate would be skipped'));
+  const protectedPreview=await page.$eval('.notice',e=>e.textContent.includes('3 units marked do not translate would be skipped')&&
+    e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged')&&e.textContent.includes('nothing imported')&&
+    !e.textContent.includes('Keep original')).catch(()=>false);
+  check('Android preview counts both nonformatted protected strings and the protected plural without writes',protectedPreview &&
+    await protectedState()===protectedBefore);
+  if(protectedPreview){
+    await page.setViewport({width:390,height:844});
+    await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/editor-android-protected-format-preview-mobile.png'});
+  }
   await page.setViewport({width:1280,height:900});
   await pickEncodedXml('importFile',true,'strings.xml',androidProtectedText);
-  await page.waitForSelector('[aria-label="android_new_sibling in he"]');
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('3 units marked do not translate were skipped'));
   const afterProtectedAndroid=await call(`${P}/export/he?flat=true`,null,token);
-  check('Android import keeps the saved string and reports both protected resources as skipped',
-    await page.$eval('.notice',e=>e.textContent.includes('2 units marked do not translate were skipped')) &&
-    afterProtectedAndroid.android_utf16==='שלום 😀' && afterProtectedAndroid.android_new_sibling==='Applied' &&
-    !Object.hasOwn(afterProtectedAndroid,'android_private_count'));
-  await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
-  await page.screenshot({path:'/downloads/editor-android-protected-import-desktop.png'});
+  const protectedImported=await page.$eval('.notice',e=>e.textContent.includes('3 units marked do not translate were skipped')&&
+    !e.textContent.includes('Keep original')).catch(()=>false);
+  check('Android import keeps existing text, saves the writable sibling and never creates protected keys',protectedImported &&
+    afterProtectedAndroid.android_utf16==='שלום 😀' && afterProtectedAndroid.android_utf16_keep==='Ready' &&
+    !Object.hasOwn(afterProtectedAndroid,'android_private_count')&&!Object.hasOwn(afterProtectedAndroid,'android_private_metric'));
+  if(protectedImported){
+    await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/editor-android-protected-format-import-desktop.png'});
+  }
 
   await page.select('[name=ioLocale]','en');
 
