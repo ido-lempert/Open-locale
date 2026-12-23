@@ -2451,6 +2451,9 @@ The separate branch filter matches exact branch names in the loaded publication
 list; it does not change the branch selected for publishing. Refresh keeps the
 filter even if that branch no longer has retained publications. Clear it to see
 all loaded branches again.
+A separate locale filter matches exact codes present in each publication's
+loaded metadata. When both filters are selected, a row must match both. Matching
+rows keep all their Inspect links, and clearing one filter leaves the other.
 
 ### Read-only OTA publish branch choices Refresh
 Refresh publish branches reads choices without changing selected branch, earlier

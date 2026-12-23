@@ -706,9 +706,9 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
           @if(otaListRefreshing()){<p role="status" name="settingsOtaListRefreshing">Refreshing publication metadata. The previous list stays until this read succeeds.</p>}
           @if(otaListRefreshNotice()){<p role="status" name="settingsOtaListRefreshNotice">{{otaListRefreshNotice()}}</p>}
           <p class="muted">Immutable per-branch translation bundles for OTA pull. Pull requires a session or a read API token - bundles are never public. A bundle includes EVERY translation on the branch: empty values and all review statuses, not only reviewed ones.</p>
-          @if (otaPubs().length || otaPublicationFilter()) {
+          @if (otaPubs().length || otaPublicationFilter() || otaPublicationLocaleFilter()) {
             <div class="ota-publication-filter">
-              <label>Filter loaded publications by branch
+              <label>Publication branch
                 <select name="otaPublicationFilter" aria-describedby="otaPublicationFilterScope" [ngModel]="otaPublicationFilter()" (ngModelChange)="setOtaPublicationFilter($event)">
                   <option value="">All loaded branches</option>
                   @if (otaPublicationFilterMissing()) { <option [value]="otaPublicationFilter()">{{otaPublicationFilter()}} (no loaded publications)</option> }
@@ -717,16 +717,26 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
               </label>
               <button type="button" name="clearOtaPublicationFilter" [disabled]="!otaPublicationFilter()" (click)="setOtaPublicationFilter('')">Clear branch filter</button>
             </div>
-            <p class="muted" id="otaPublicationFilterScope">Filters the loaded list only. It does not change the separate Publish branch or check current bundle availability.</p>
-            @if (otaPublicationFilter() && !otaPublicationFilterMissing()) {
-              <p role="status" name="otaPublicationFilterCount">{{filteredOtaPublications().length}} of {{otaPubs().length}} loaded publications on <code>{{otaPublicationFilter()}}</code>.</p>
+            <div class="ota-publication-filter">
+              <label>Published locale
+                <select name="otaPublicationLocaleFilter" aria-describedby="otaPublicationFilterScope" [ngModel]="otaPublicationLocaleFilter()" (ngModelChange)="setOtaPublicationLocaleFilter($event)">
+                  <option value="">All loaded locales</option>
+                  @if (otaPublicationLocaleFilterMissing()) { <option [value]="otaPublicationLocaleFilter()">{{otaPublicationLocaleFilter()}} (no loaded publications)</option> }
+                  @for (locale of otaPublicationFilterLocales(); track locale) { <option [value]="locale">{{locale}}</option> }
+                </select>
+              </label>
+              <button type="button" name="clearOtaPublicationLocaleFilter" [disabled]="!otaPublicationLocaleFilter()" (click)="setOtaPublicationLocaleFilter('')">Clear locale filter</button>
+            </div>
+            <p class="muted" id="otaPublicationFilterScope">Filters the loaded list only. Matching publications keep all their Inspect links. This does not change the separate Publish branch or check current bundle availability.</p>
+            @if ((otaPublicationFilter() || otaPublicationLocaleFilter()) && filteredOtaPublications().length) {
+              <p role="status" name="otaPublicationFilterCount">{{filteredOtaPublications().length}} of {{otaPubs().length}} loaded publications@if (otaPublicationFilter()) { on <code>{{otaPublicationFilter()}}</code>}@if (otaPublicationLocaleFilter()) { with locale <code>{{otaPublicationLocaleFilter()}}</code>}.</p>
             }
           }
           @if (otaPublicationPageCount() > 1) {
             <nav class="ota-publication-pages" aria-label="Retained publication pages" aria-describedby="otaPublicationPageScope">
               <button type="button" name="previousOtaPublicationPage" (click)="moveOtaPublicationPage(-1)" [disabled]="otaPublicationPage() === 0">Previous</button>
               <button type="button" name="nextOtaPublicationPage" (click)="moveOtaPublicationPage(1)" [disabled]="otaPublicationPage()+1 >= otaPublicationPageCount()">Next</button>
-              <span role="status" name="otaPublicationPageStatus">Page {{otaPublicationPage()+1}} of {{otaPublicationPageCount()}}. Showing {{visibleOtaPublications().length}} of {{filteredOtaPublications().length}} loaded publications{{otaPublicationFilter() ? ' on this branch' : ''}}.</span>
+              <span role="status" name="otaPublicationPageStatus">Page {{otaPublicationPage()+1}} of {{otaPublicationPageCount()}}. Showing {{visibleOtaPublications().length}} of {{filteredOtaPublications().length}} loaded publications{{otaPublicationFilter() || otaPublicationLocaleFilter() ? ' matching the filters' : ''}}.</span>
             </nav>
             <p class="muted" id="otaPublicationPageScope">Pages use the loaded list only. Changing pages does not refresh the list or open a bundle.</p>
           }
@@ -739,7 +749,11 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
               </li>
             }
             @if (otaPublicationFilterMissing()) {
-              <li class="muted" role="status" name="otaPublicationFilterEmpty"><span>No loaded publications on <code>{{otaPublicationFilter()}}</code>. The branch filter is still selected. Clear it to show all loaded publications.</span></li>
+              <li class="muted" role="status" name="otaPublicationFilterEmpty"><span>No loaded publications on <code>{{otaPublicationFilter()}}</code>. The branch filter is still selected. Clear it to see other branches.</span></li>
+            } @else if (otaPublicationLocaleFilterMissing()) {
+              <li class="muted" role="status" name="otaPublicationLocaleFilterEmpty"><span>No loaded publications include locale <code>{{otaPublicationLocaleFilter()}}</code>. The locale filter is still selected. Clear it to see publications for other locales.</span></li>
+            } @else if (otaPublicationFilter() && otaPublicationLocaleFilter() && !filteredOtaPublications().length) {
+              <li class="muted" role="status" name="otaPublicationCombinedFilterEmpty"><span>No loaded publications on <code>{{otaPublicationFilter()}}</code> include locale <code>{{otaPublicationLocaleFilter()}}</code>. Clear either filter to see more results.</span></li>
             } @else if (!otaPubs().length) { <li class="muted">No publications yet.</li> }
           </ul>
           @if (isTeamAdmin()) {
@@ -787,7 +801,7 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
       }
     </main>
   `,
-  styles: [`.ota-publication-filter {display:flex;align-items:end;flex-wrap:wrap;gap:.5rem} .ota-publication-filter label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%;margin-bottom:0} .ota-publication-filter select {min-width:0;max-width:100%} [name=otaPublicationFilterCount],[name=otaPublicationFilterEmpty]{overflow-wrap:anywhere} .ota-publication-pages {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.6rem 0} .ota-publication-pages [role=status] {flex-basis:100%} .loaded-project-locale {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-group-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-member-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-provider-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-token-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-hook-events {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-remove-dependencies {width:100%;box-sizing:border-box;margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .locale-remove-dependencies h3 {margin-top:0} .locale-remove-dependencies li {display:list-item;padding:0;list-style:decimal} .locale-reference-state {display:block;margin-top:.25rem} .loaded-rule-label {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-reference-name {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .origin-choice-list code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-choice-list .badge {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-remove-preview,.origin-remove-preview {width:100%;box-sizing:border-box} .status-remove-preview li,.origin-remove-preview li {display:list-item;padding:0;list-style:decimal} .status-add-preview,.origin-add-preview,.status-remove-preview,.origin-remove-preview {margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .status-add-preview h3,.origin-add-preview h3,.status-remove-preview h3,.origin-remove-preview h3 {margin-top:0} .status-add-preview code,.origin-add-preview code,.status-remove-preview code,.origin-remove-preview code {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .status-add-preview li,.origin-add-preview li,.status-remove-preview li,.origin-remove-preview li {min-width:0} .new-member-form label,.new-group-form label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%} .saml-display code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .loaded-general {margin:1rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .loaded-general h3 {margin-top:0} .loaded-general dt {font-weight:600} .loaded-general dd {margin:.25rem 0 .75rem;min-width:0} .loaded-general-value {white-space:pre-wrap;overflow-wrap:anywhere} .missing-rule-locale {display:inline-flex;align-items:center;gap:.4rem;overflow-wrap:anywhere;max-width:100%} .missing-rule-locale input {width:auto;flex:none}`],
+  styles: [`.ota-publication-filter {display:flex;align-items:end;flex-wrap:wrap;gap:.5rem;margin:.5rem 0} .ota-publication-filter label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%;margin-bottom:0} .ota-publication-filter select {min-width:0;max-width:100%} [name=otaPublicationFilterCount],[name=otaPublicationFilterEmpty],[name=otaPublicationLocaleFilterEmpty],[name=otaPublicationCombinedFilterEmpty]{overflow-wrap:anywhere} .ota-publication-pages {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.6rem 0} .ota-publication-pages [role=status] {flex-basis:100%} .loaded-project-locale {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-group-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-member-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-provider-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-token-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-hook-events {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-remove-dependencies {width:100%;box-sizing:border-box;margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .locale-remove-dependencies h3 {margin-top:0} .locale-remove-dependencies li {display:list-item;padding:0;list-style:decimal} .locale-reference-state {display:block;margin-top:.25rem} .loaded-rule-label {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-reference-name {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .origin-choice-list code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-choice-list .badge {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-remove-preview,.origin-remove-preview {width:100%;box-sizing:border-box} .status-remove-preview li,.origin-remove-preview li {display:list-item;padding:0;list-style:decimal} .status-add-preview,.origin-add-preview,.status-remove-preview,.origin-remove-preview {margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .status-add-preview h3,.origin-add-preview h3,.status-remove-preview h3,.origin-remove-preview h3 {margin-top:0} .status-add-preview code,.origin-add-preview code,.status-remove-preview code,.origin-remove-preview code {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .status-add-preview li,.origin-add-preview li,.status-remove-preview li,.origin-remove-preview li {min-width:0} .new-member-form label,.new-group-form label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%} .saml-display code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .loaded-general {margin:1rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .loaded-general h3 {margin-top:0} .loaded-general dt {font-weight:600} .loaded-general dd {margin:.25rem 0 .75rem;min-width:0} .loaded-general-value {white-space:pre-wrap;overflow-wrap:anywhere} .missing-rule-locale {display:inline-flex;align-items:center;gap:.4rem;overflow-wrap:anywhere;max-width:100%} .missing-rule-locale input {width:auto;flex:none}`],
 })
 export class SettingsComponent implements OnInit, OnDestroy {
   project = signal<Project | null>(null);
@@ -811,9 +825,12 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly otaPublicationFilter = signal('');
   readonly otaPublicationFilterBranches = computed(() => [...new Set(this.otaPubs().map(pub => pub.branch))]);
   readonly otaPublicationFilterMissing = computed(() => !!this.otaPublicationFilter() && !this.otaPublicationFilterBranches().includes(this.otaPublicationFilter()));
+  readonly otaPublicationLocaleFilter = signal('');
+  readonly otaPublicationFilterLocales = computed(() => [...new Set(this.otaPubs().flatMap(pub => pub.locales))]);
+  readonly otaPublicationLocaleFilterMissing = computed(() => !!this.otaPublicationLocaleFilter() && !this.otaPublicationFilterLocales().includes(this.otaPublicationLocaleFilter()));
   readonly filteredOtaPublications = computed(() => {
-    const branch = this.otaPublicationFilter(), publications = this.otaPubs();
-    return branch ? publications.filter(pub => pub.branch === branch) : publications;
+    const branch = this.otaPublicationFilter(), locale = this.otaPublicationLocaleFilter(), publications = this.otaPubs();
+    return branch || locale ? publications.filter(pub => (!branch || pub.branch === branch) && (!locale || pub.locales.includes(locale))) : publications;
   });
   readonly otaPublicationPageCount = computed(() => Math.max(1, Math.ceil(this.filteredOtaPublications().length / this.otaPublicationsPerPage)));
   readonly otaPublicationPage = linkedSignal({
@@ -827,6 +844,11 @@ export class SettingsComponent implements OnInit, OnDestroy {
   setOtaPublicationFilter(branch: string): void {
     if (this.tokenCopyDeparted || branch === this.otaPublicationFilter() || (branch && !this.otaPublicationFilterBranches().includes(branch))) return;
     this.otaPublicationFilter.set(branch);
+    this.otaPublicationPage.set(0);
+  }
+  setOtaPublicationLocaleFilter(locale: string): void {
+    if (this.tokenCopyDeparted || locale === this.otaPublicationLocaleFilter() || (locale && !this.otaPublicationFilterLocales().includes(locale))) return;
+    this.otaPublicationLocaleFilter.set(locale);
     this.otaPublicationPage.set(0);
   }
   moveOtaPublicationPage(delta: -1 | 1): void {

@@ -103,6 +103,7 @@ try {
   await call(P+'/import/en?branch=campaign',{entries:{campaign_title:'English campaign'}},token);
   await call(P+'/import/he?branch=campaign',{entries:{campaign_title:'כותרת הקמפיין'}},token);
   await call(P+'/ota/publish',{branch:'campaign'},token);
+  await call(P+'/import/he?branch=campaign-qa',{entries:{qa_campaign_title:'בדיקת הקמפיין'}},token);
   await call(P+'/ota/publish',{branch:'campaign-qa'},token);
   const allBranches=await call(P+'/ota',null,token);
   await start();await answer(allBranches);
@@ -114,6 +115,33 @@ try {
     JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(allBranches.filter(pub=>pub.branch==='campaign')))&&
     await page.$eval('[name=otaPublicationFilterCount]',e=>e.textContent.includes('1 of 10 loaded publications on campaign'))&&
     await page.$eval('[name=otaBranch]',e=>e.value==='main')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(filterRequests));
+  const localeRequests=[reads,writes,bundleReads];
+  await page.select('[name=otaPublicationLocaleFilter]','en');await settle();
+  check('matching locale and branch preserve both pinned locale inspection links and make no requests',
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(allBranches.filter(pub=>pub.branch==='campaign')))&&
+    await page.$eval('[name=otaPublicationFilterCount]',e=>e.textContent.includes('1 of 10 loaded publications on campaign with locale en'))&&
+    JSON.stringify([reads,writes,bundleReads])===JSON.stringify(localeRequests));
+  const captureLocaleFilter=async label=>{
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('[name=otaPublicationLocaleFilter]',e=>e.scrollIntoView({block:'center'}));await settle();
+      check(`${label} combined OTA filters fit ${size}`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&
+        await page.$eval('[name=otaPublicationLocaleFilter]',e=>e.getBoundingClientRect().right<=innerWidth));
+      await page.screenshot({path:`/downloads/settings-ota-locale-filter-${label}-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  };
+  await captureLocaleFilter('match');
+  await page.select('[name=otaPublicationFilter]','campaign-qa');await settle();
+  check('a locale on another branch does not widen the selected branch or show unrelated links',
+    await page.$eval('[name=otaPublicationCombinedFilterEmpty]',e=>e.textContent.includes('No loaded publications on campaign-qa include locale en'))&&
+    !await page.$('[name=otaPublicationRows] a')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(localeRequests));
+  await captureLocaleFilter('no-match');
+  await click('clearOtaPublicationLocaleFilter');
+  check('clearing locale preserves branch selection and restores its exact Hebrew pin without requests',
+    await page.$eval('[name=otaPublicationFilter]',e=>e.value==='campaign-qa')&&
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(allBranches.filter(pub=>pub.branch==='campaign-qa')))&&
+    JSON.stringify([reads,writes,bundleReads])===JSON.stringify(localeRequests));
+  await page.select('[name=otaPublicationFilter]','campaign');await settle();
   const captureFilter=async label=>{
     for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
       await page.setViewport({width,height});await page.$eval('[name=otaPublicationFilter]',e=>e.scrollIntoView({block:'center'}));await settle();

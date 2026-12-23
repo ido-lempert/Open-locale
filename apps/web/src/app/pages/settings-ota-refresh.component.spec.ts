@@ -62,3 +62,27 @@ describe('loaded OTA publication branch filter',()=>{
    expect(api.listOtaPublications).toHaveBeenCalledTimes(1);c.ngOnDestroy();c.setOtaPublicationFilter('main');expect(c.otaPublicationFilter()).toBe('');
  });
 });
+
+describe('loaded OTA publication locale filter',()=>{
+ it('matches exact locales, intersects with branch, and keeps every locale and pin on the matching row',()=>{
+   const api={listOtaPublications:jest.fn(),getOtaBundle:jest.fn(),publishOta:jest.fn()},c=make(api);
+   const main={...row('main-pin'),locales:['en','he']},regional={...row('regional-pin'),branch:'campaign',locales:['en-US']};
+   const campaign={...row('campaign-pin'),branch:'campaign',locales:['en','he']};
+   c.otaPubs.set([campaign,regional,main]);c.otaBranch.set('untouched');c.otaNotice.set('Prior receipt');
+   expect(c.otaPublicationFilterLocales()).toEqual(['en','he','en-US']);
+   c.setOtaPublicationLocaleFilter('en');expect(c.visibleOtaPublications()).toEqual([campaign,main]);
+   c.setOtaPublicationFilter('campaign');expect(c.visibleOtaPublications()).toEqual([campaign]);
+   c.setOtaPublicationLocaleFilter('en-US');expect(c.visibleOtaPublications()).toEqual([regional]);
+   c.setOtaPublicationFilter('main');expect(c.visibleOtaPublications()).toEqual([]);
+   c.setOtaPublicationLocaleFilter('unknown');expect(c.otaPublicationLocaleFilter()).toBe('en-US');
+   c.setOtaPublicationLocaleFilter('');expect(c.visibleOtaPublications()).toEqual([main]);
+   expect([c.otaBranch(),c.otaNotice()]).toEqual(['untouched','Prior receipt']);for(const method of Object.values(api))expect(method).not.toHaveBeenCalled();
+ });
+ it('resets the page on explicit filter edits and retains a locale that disappears on refresh',async()=>{
+   const loaded=Array.from({length:11},(_,i)=>({...row(`pub-${i}`),locales:['he','en']}));
+   const api={listOtaPublications:jest.fn().mockResolvedValue([row()])},c=make(api);
+   c.otaPubs.set(loaded);c.moveOtaPublicationPage(1);c.setOtaPublicationLocaleFilter('he');expect(c.otaPublicationPage()).toBe(0);
+   await c.refreshOtaList();expect(c.otaPublicationLocaleFilterMissing()).toBe(true);expect(c.visibleOtaPublications()).toEqual([]);
+   c.ngOnDestroy();c.setOtaPublicationLocaleFilter('');expect(c.otaPublicationLocaleFilter()).toBe('he');
+ });
+});
