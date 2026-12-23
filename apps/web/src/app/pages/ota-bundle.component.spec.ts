@@ -181,7 +181,7 @@ describe('read-only retained publication comparison',()=>{
    await c.compareWith(pin(1));await c.compareWith(pin(3));expect(api.getOtaBundle).toHaveBeenCalledTimes(1);
    c.search('no match');c.setValueFilter('empty');await c.compareWith(pin(2));
    expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2));
-   expect(c.comparison()).toEqual({status:'ready',version:2,counts:{added:2,removed:1,changed:1,unchanged:2},changes:[
+   expect(c.comparison()).toEqual({status:'ready',version:2,fromPublicationId:pin(1),toPublicationId:pin(2),counts:{added:2,removed:1,changed:1,unchanged:2},changes:[
      {key:'changed',kind:'changed'},{key:'new-a',kind:'added'},{key:'new-b',kind:'added'},{key:'old',kind:'removed'},
    ]});
    expect(c.bundle()).toBe(base);expect(c.filteredRows()).toEqual([]);expect(c.query()).toBe('no match');

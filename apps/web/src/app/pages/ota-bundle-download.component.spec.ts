@@ -34,4 +34,30 @@ describe('loaded retained OTA bundle download',()=>{
    expect(c.downloadNotice()).toBe('');expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local');
    c.setSearchScope('keys');expect(c.keyExportNotice()).toBe('');
  });
+
+ const beforePin='00000000-0000-4000-8000-000000000001',afterPin='00000000-0000-4000-8000-000000000002';
+ const compareSetup=async()=>{
+   const before={...bundle,translations:{stable:'KEEP PRIVATE',old:'PRIVATE OLD'}},names=Array.from({length:26},(_,i)=>`name-${String(i).padStart(2,'0')}`);
+   const after={...before,version:4,translations:{stable:'KEEP PRIVATE',...Object.fromEntries(names.map(name=>[name,'PRIVATE NEW']))}};
+   const metadata=(id:string,version:number)=>({id,version,branch:before.branch,locales:[before.locale],createdAt:before.publishedAt});
+   const api={getOtaBundle:jest.fn().mockResolvedValueOnce(before).mockResolvedValueOnce(after),listOtaPublications:jest.fn().mockResolvedValue([metadata(beforePin,3),metadata(afterPin,4)])};
+   const c=make(api);c.visit('p',before.branch,'3',before.locale,beforePin);await Promise.resolve();await c.loadOtherVersions();await c.compareWith(afterPin);
+   return {c,names,api};
+ };
+ it('exports all comparison matches across pages, both pins, and no translation data',async()=>{
+   const {c,names,api}=await compareSetup();c.downloadComparisonKeys();expect(click).not.toHaveBeenCalled();
+   c.toggleComparisonDetails();c.setComparisonFilter('added');c.moveComparisonPage(1);expect(c.visibleComparisonKeys()).toHaveLength(1);
+   c.downloadComparisonKeys();const text=await new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
+   expect(JSON.parse(text)).toEqual({schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:'p',branch:'release',locale:'he',
+     from:{version:3,publicationId:beforePin},to:{version:4,publicationId:afterPin},changeType:'added',
+     totalCounts:{added:26,removed:1,changed:0,unchanged:1},matchCount:26,changes:names.map(key=>({key,kind:'added'}))});
+   expect(text).not.toContain('PRIVATE');expect(c.comparisonExportNotice()).toContain('26 keys with changes');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   c.setComparisonFilter('changed');expect(c.comparisonExportNotice()).toBe('');c.downloadComparisonKeys();expect(click).toHaveBeenCalledTimes(1);
+ });
+ it('rejects comparison output after scope replacement and suppresses raw export errors',async()=>{
+   const {c}=await compareSetup();c.toggleComparisonDetails();click.mockImplementation(()=>{throw new Error('PRIVATE');});c.downloadComparisonKeys();
+   expect(c.comparisonExportNotice()).toBe('Comparison keys could not be downloaded. Try again from this view.');
+   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local');c.hideOtherVersions();c.downloadComparisonKeys();
+   expect(c.comparisonExportNotice()).toBe('');expect(click).toHaveBeenCalledTimes(1);
+ });
 });

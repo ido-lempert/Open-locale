@@ -1234,7 +1234,11 @@ exact flat text across all keys, ignores local filters and plural forms, and doe
 not replace the open bundle or confirm delivery. **Show changed keys** reveals
 which key names were added, removed, or changed. Filter by change type and page
 through up to 25 names at a time. The list does not display translation text
-from the comparison version or make another request. If a comparison read fails,
+from the comparison version or make another request. **Download comparison keys**
+exports the key names and change types matching the current comparison filter
+across all pages, with both pinned publication IDs and counts for the full comparison.
+The file does not include translation values or plural forms, but key names may be
+private. No file is offered for an empty result. If a comparison read fails,
 no counts or key names are shown. Hiding or refreshing the list or changing bundle scope discards
 the comparison.
 Pins do not extend retention or provide permanent archival storage. This view does

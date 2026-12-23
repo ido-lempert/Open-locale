@@ -11,7 +11,7 @@ type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
 type ChangeKind = 'added'|'removed'|'changed';
 type KeyChange = {key:string;kind:ChangeKind};
 type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
-type Comparison = {status:'loading'|'error';version:number}|{status:'ready';version:number;counts:DifferenceCounts;changes:KeyChange[]};
+type Comparison = {status:'loading'|'error';version:number}|{status:'ready';version:number;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
 const comparisonPageSize=25;
 
 function compareFlatValues(before:Record<string,string>,after:Record<string,string>){
@@ -100,6 +100,9 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                          <option value="all">All changes</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">Changed text</option>
                        </select></label>
                        <p role="status" name="bundleComparisonKeyCount">{{filteredComparisonKeys().length}} of {{comparisonResult.changes.length}} keys with changes match this filter.</p>
+                       <button type="button" name="downloadBundleComparisonKeys" [disabled]="!filteredComparisonKeys().length" aria-describedby="bundleComparisonExportScope" (click)="downloadComparisonKeys()">Download comparison keys (.json)</button>
+                       <p class="muted" id="bundleComparisonExportScope">Includes both publication IDs and matching keys and change types across all pages. No translation text. Key names may be private.</p>
+                       @if(comparisonExportNotice()){<p role="status" name="bundleComparisonExportNotice">{{comparisonExportNotice()}}</p>}
                        @if(filteredComparisonKeys().length){
                          <nav class="bundle-pages" aria-label="Comparison change pages">
                            <button type="button" name="previousBundleComparisonPage" [disabled]="comparisonPage()===0" (click)="moveComparisonPage(-1)">Previous</button>
@@ -196,6 +199,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly otherVersions=signal<VersionLink[]>([]);
  readonly comparison=signal<Comparison|null>(null);
  readonly comparisonDetails=signal(false);
+ readonly comparisonExportNotice=signal('');
  readonly comparisonFilter=signal<ChangeKind|'all'>('all');
  readonly comparisonPage=signal(0);
  readonly filteredComparisonKeys=computed(()=>{
@@ -205,17 +209,18 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly comparisonPageCount=computed(()=>Math.max(1,Math.ceil(this.filteredComparisonKeys().length/comparisonPageSize)));
  readonly visibleComparisonKeys=computed(()=>this.filteredComparisonKeys().slice(this.comparisonPage()*comparisonPageSize,(this.comparisonPage()+1)*comparisonPageSize));
  toggleComparisonDetails(){
-   const result=this.comparison();if(!this.destroyed&&result?.status==='ready'&&result.changes.length)this.comparisonDetails.update(open=>!open);
+   const result=this.comparison();if(this.destroyed||result?.status!=='ready'||!result.changes.length)return;
+   this.comparisonExportNotice.set('');this.comparisonDetails.update(open=>!open);
  }
  setComparisonFilter(value:unknown){
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(value!=='all'&&value!=='added'&&value!=='removed'&&value!=='changed')||value===this.comparisonFilter())return;
-   this.comparisonFilter.set(value);this.comparisonPage.set(0);
+   this.comparisonFilter.set(value);this.comparisonPage.set(0);this.comparisonExportNotice.set('');
  }
  moveComparisonPage(delta:-1|1){
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
    this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
  }
- private resetComparisonDetails(){this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonPage.set(0);}
+ private resetComparisonDetails(){this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  clearComparison(){if(!this.destroyed)this.invalidateComparison();}
  private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparison.set(null);}
@@ -231,7 +236,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      const other=await this.api.getOtaBundle(projectId,branch,String(candidate.version),locale,candidate.id);
      if(!current())return;
      const result=compareFlatValues(before.translations,other.translations);
-     this.comparison.set({status:'ready',version:candidate.version,...result});
+     this.comparison.set({status:'ready',version:candidate.version,fromPublicationId:publicationId,toPublicationId:candidate.id,...result});
    }catch{if(current())this.comparison.set({status:'error',version:candidate.version});}
  }
  private versionListEpoch=0;
@@ -327,7 +332,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  download(){
    const b=this.bundle();if(this.destroyed||this.loading()||this.error()||!b)return;
-   this.keyExportNotice.set('');
+   this.keyExportNotice.set('');this.comparisonExportNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,projectId:this.projectId,publicationId:this.publicationId??null,scope:'all-loaded-retained-locale-values',bundle:{project:b.project,branch:b.branch,locale:b.locale,version:b.version,publishedAt:b.publishedAt,translations:b.translations,...(this.includePluralForms()?{pluralForms:b.pluralForms}:{})}},'ota-locale-bundle.json');
      this.downloadNotice.set('Download requested for the loaded retained locale bundle. This does not confirm the file was saved, shared or delivered to clients.');
@@ -336,13 +341,27 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  downloadMatchingKeys(){
    const b=this.bundle();if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b)return;
    const matches=this.filteredRows();if(!matches.length)return;
-   this.downloadNotice.set('');
+   this.downloadNotice.set('');this.comparisonExportNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,scope:'matching-retained-locale-keys',projectId:this.projectId,
        publicationId:this.publicationId??null,branch:b.branch,locale:b.locale,version:b.version,
        matchCount:matches.length,loadedKeyCount:this.rows().length,keys:matches.map(([key])=>key)},'ota-matching-keys.json');
      this.keyExportNotice.set(`Download requested for ${matches.length} matching ${matches.length===1?'key':'keys'}. This does not confirm the file was saved or shared.`);
    }catch{this.keyExportNotice.set('Matching keys could not be downloaded. Try again from this view.');}
+ }
+ downloadComparisonKeys(){
+   const result=this.comparison(),b=this.bundle();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||!this.comparisonDetails()||result?.status!=='ready'||
+     this.publicationId!==result.fromPublicationId)return;
+   const changes=this.filteredComparisonKeys();if(!changes.length)return;
+   this.downloadNotice.set('');this.keyExportNotice.set('');
+   try{
+     this.saveLocalJson({schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:this.projectId,
+       branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},
+       to:{version:result.version,publicationId:result.toPublicationId},changeType:this.comparisonFilter(),
+       totalCounts:result.counts,matchCount:changes.length,changes:changes.map(({key,kind})=>({key,kind}))},'ota-comparison-keys.json');
+     this.comparisonExportNotice.set(`Download requested for ${changes.length} ${changes.length===1?'key':'keys'} with changes. This does not confirm the file was saved or shared.`);
+   }catch{this.comparisonExportNotice.set('Comparison keys could not be downloaded. Try again from this view.');}
  }
  ngOnDestroy(){this.destroyed=true;++this.generation;this.clearVersionList();this.sub?.unsubscribe();}
 }

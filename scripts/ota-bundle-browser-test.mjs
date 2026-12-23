@@ -1,7 +1,8 @@
 // Real local browser -> OTA bundle -> built API + Postgres.
 // No external provider requests. Requires nx build api.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync,mkdtempSync,readFileSync,readdirSync,rmSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
@@ -17,6 +18,7 @@ process.on('exit',()=>{if(!completed||failures)process.exitCode=1;});
 const check = (name, ok) => console.log(`${ok ? 'PASS' : (failures++, 'FAIL')} ${name}`);
 const waitFor = async (url) => { for (let n=0;n<120;n++) { if (await fetch(url).then(r=>r.status<500).catch(()=>false)) return; await new Promise(r=>setTimeout(r,500)); } throw new Error(`Not ready: ${url}`); };
 const dataDir = mkdtempSync(join(tmpdir(), 'ol-pg-ota-bundle-browser-'));
+const downloadDir=mkdtempSync(join(tmpdir(),'ol-ota-comparison-download-'));
 const pg = new EmbeddedPostgres({ databaseDir: dataDir, user: 'postgres', password: 'postgres', port: PG_PORT, persistent: false });
 try {
   await pg.initialise();await pg.start();await pg.createDatabase('ota_bundle_browser');
@@ -133,12 +135,32 @@ try {
   await page.waitForFunction(()=>document.querySelectorAll('.bundle-comparison-key').length===2);
   check('second comparison page retains remaining exact key names and makes no read',await page.$$eval('.bundle-comparison-key code',els=>els.map(e=>e.textContent).join(',')==='release.24,release.25')&&await page.$eval('[name=nextBundleComparisonPage]',e=>e.disabled)&&pickerReads.length===2);
   await page.$eval(detailCount,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-keys-page-two-desktop.png',fullPage:false});
+  const comparisonDownload='[name=downloadBundleComparisonKeys]';
+  const comparisonNotice='[name=bundleComparisonExportNotice]';
+  const cdp=await page.createCDPSession();await cdp.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});
+  const reportFile=join(downloadDir,'ota-comparison-keys.json');
+  const readReport=async()=>{
+    for(let n=0;n<100&&!existsSync(reportFile);n++)await new Promise(resolve=>setTimeout(resolve,20));
+    if(!existsSync(reportFile))throw new Error('comparison download did not finish');
+    const data=JSON.parse(readFileSync(reportFile,'utf8'));rmSync(reportFile);return data;
+  };
+  await clickCompare(comparisonDownload);const allReport=await readReport();
+  const reportContext={schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:project.id,branch:'main',locale:'en',
+    from:{version:1,publicationId:pub.id},to:{version:3,publicationId:thirdMain.id},totalCounts:{added:26,removed:0,changed:1,unchanged:50}};
+  const allChanges=[{key:'key2',kind:'changed'},...Array.from({length:26},(_,n)=>({key:`release.${String(n).padStart(2,'0')}`,kind:'added'}))];
+  check('actual comparison file includes all 27 changes from page two, with exact pins and no translation values',isDeepStrictEqual(allReport,{...reportContext,changeType:'all',matchCount:27,changes:allChanges})&&pickerReads.length===2&&await page.$eval(comparisonNotice,e=>e.textContent.includes('27 keys')));
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-export-desktop.png',fullPage:false});
   await page.setViewport({width:390,height:844});
   await page.select(changeFilter,'removed');await page.waitForSelector('[name=emptyBundleComparisonFilter]');
   check('empty removed filter is specific and has no paging controls',await page.$eval(detailCount,e=>e.textContent.includes('0 of 27'))&&!(await page.$('[name=nextBundleComparisonPage]')));
+  await page.evaluate(()=>ng.getComponent(document.querySelector('ol-ota-bundle')).downloadComparisonKeys());
+  check('empty comparison filter disables download and drops stale feedback',await page.$eval(comparisonDownload,e=>e.disabled)&&!(await page.$(comparisonNotice))&&readdirSync(downloadDir).length===0);
   await page.select(changeFilter,'changed');await page.waitForFunction(()=>document.querySelectorAll('.bundle-comparison-key').length===1);
   check('mobile changed-text filter resets the page and does not change open-bundle search',await page.$eval(detailCount,e=>e.textContent.includes('1 of 27'))&&await page.$eval('.bundle-comparison-key code',e=>e.textContent==='key2')&&await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-keys-filter-mobile.png',fullPage:false});
+  await clickCompare(comparisonDownload);const changedReport=await readReport();
+  check('actual filtered mobile file contains only the changed key with full comparison totals',isDeepStrictEqual(changedReport,{...reportContext,changeType:'changed',matchCount:1,changes:[{key:'key2',kind:'changed'}]})&&pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-export-mobile.png',fullPage:false});
   await prisma.otaPublication.delete({where:{id:secondMain.id}});
   await page.setViewport({width:390,height:844});await clickCompare(compare2);
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v2.'),{},summary);
@@ -169,7 +191,7 @@ finally {
     else child.kill('SIGKILL');
   }));
   await Promise.all(stopped);
-  await prisma?.$disconnect();await pg.stop().catch(()=>{});rmSync(dataDir,{recursive:true,force:true});
+  await prisma?.$disconnect();await pg.stop().catch(()=>{});rmSync(dataDir,{recursive:true,force:true});rmSync(downloadDir,{recursive:true,force:true});
 }
 // Some child shutdown callbacks can reset exitCode. Exit with the verified result.
 process.exit(!completed||failures?1:0);
