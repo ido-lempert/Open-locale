@@ -86,3 +86,33 @@ describe('loaded OTA publication locale filter',()=>{
    c.ngOnDestroy();c.setOtaPublicationLocaleFilter('');expect(c.otaPublicationLocaleFilter()).toBe('he');
  });
 });
+
+
+describe('loaded OTA publication version filter',()=>{
+ it('matches exact versions across branches then intersects with branch and locale',()=>{
+   const api={listOtaPublications:jest.fn(),publishOta:jest.fn(),getOtaBundle:jest.fn()},c=make(api);
+   const main={...row('main-pin'),version:1,locales:['en','he']};
+   const campaign={...row('campaign-pin'),version:1,branch:'campaign',locales:['he']};
+   const ten=Array.from({length:10},(_,i)=>({...row(`main-${i+2}`),version:i+2}));
+   const list=[main,campaign,...ten];c.otaPubs.set(list);c.moveOtaPublicationPage(1);c.otaPublicationDownloadNotice.set('Earlier download');
+   c.otaBranch.set('draft');c.otaNotice.set('Earlier publish');
+   expect(c.otaPublicationFilterVersions()).toEqual(Array.from({length:11},(_,i)=>String(11-i)));
+   c.setOtaPublicationVersionFilter('1');expect(c.visibleOtaPublications()).toEqual([main,campaign]);
+   expect(c.otaPublicationPage()).toBe(0);expect(c.otaPublicationDownloadNotice()).toBe('');
+   for(const invalid of ['01','0','12','v1','1.0'])c.setOtaPublicationVersionFilter(invalid);
+   expect(c.otaPublicationVersionFilter()).toBe('1');
+   c.setOtaPublicationFilter('campaign');c.setOtaPublicationLocaleFilter('en');expect(c.visibleOtaPublications()).toEqual([]);
+   c.setOtaPublicationLocaleFilter('he');expect(c.visibleOtaPublications()).toEqual([campaign]);
+   expect([c.otaBranch(),c.otaNotice()]).toEqual(['draft','Earlier publish']);
+   for(const method of Object.values(api))expect(method).not.toHaveBeenCalled();
+ });
+ it('keeps a pruned version selected and never widens from no match until explicitly cleared',async()=>{
+   const api={listOtaPublications:jest.fn().mockResolvedValue([row()])},c=make(api);
+   c.otaPubs.set([row(),{...row('pruned'),version:2}]);c.setOtaPublicationVersionFilter('2');
+   await c.refreshOtaList();expect(c.otaPublicationVersionFilterMissing()).toBe(true);
+   expect(c.otaPublicationVersionFilter()).toBe('2');expect(c.visibleOtaPublications()).toEqual([]);
+   expect(c.canDownloadOtaPublicationMetadata()).toBe(false);
+   c.setOtaPublicationVersionFilter('');expect(c.visibleOtaPublications()).toEqual([row()]);
+   c.ngOnDestroy();c.setOtaPublicationVersionFilter('1');expect(c.otaPublicationVersionFilter()).toBe('');
+ });
+});

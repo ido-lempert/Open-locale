@@ -2452,14 +2452,18 @@ list; it does not change the branch selected for publishing. Refresh keeps the
 filter even if that branch no longer has retained publications. Clear it to see
 all loaded branches again.
 A separate locale filter matches exact codes present in each publication's
-loaded metadata. When both filters are selected, a row must match both. Matching
-rows keep all their Inspect links, and clearing one filter leaves the other.
+loaded metadata. The version filter matches an exact loaded version number.
+Version numbers are per branch, so the same version can appear on several
+branches. A row must match every selected filter. Matching rows retain all
+Inspect links, and clearing one filter leaves the others. A version that
+disappears on refresh stays selected with no matches until cleared.
 A confirmed Publish receipt has its own pinned Inspect links, even if a list
 filter hides the new row or the metadata read fails. The receipt is evidence of
 that publish, not proof that its bundle is still retained or delivered.
 **Download publication metadata** saves a local JSON file with all matching
 loaded rows across pages, the filters in use, and the publication details and
-counts. It does not download translation text, refresh metadata, or verify
+counts. The JSON includes a numeric `filters.version` only when a version is
+selected. It does not download translation text, refresh metadata, or verify
 whether a bundle is still available.
 
 ### Read-only OTA publish branch choices Refresh

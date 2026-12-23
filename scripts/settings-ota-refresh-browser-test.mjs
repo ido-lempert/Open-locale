@@ -84,8 +84,8 @@ try {
     if(!existsSync(downloadFile))throw new Error('Publication metadata download did not finish');
     const body=JSON.parse(readFileSync(downloadFile,'utf8'));rmSync(downloadFile);return body;
   };
-  const expectedMetadata=(publications,branch=null,locale=null)=>({schemaVersion:1,projectId:project.id,scope:'loaded-ota-publication-metadata',
-    filters:{branch,locale},publications:publications.map(({id,version,branch,createdAt,locales,translations})=>({id,branch,version,createdAt,locales,translations}))});
+  const expectedMetadata=(publications,branch=null,locale=null,version=null)=>({schemaVersion:1,projectId:project.id,scope:'loaded-ota-publication-metadata',
+    filters:{branch,locale,...(version===null?{}:{version})},publications:publications.map(({id,version,branch,createdAt,locales,translations})=>({id,branch,version,createdAt,locales,translations}))});
   const pageRequests=[reads,writes,bundleReads];
   await click('nextOtaPublicationPage');
   check('second OTA page renders the exact oldest publication and does not fetch or write',
@@ -158,6 +158,34 @@ try {
     await page.setViewport({width:1280,height:900});
   };
   await captureLocaleFilter('match');
+  const versionRequests=[reads,writes,bundleReads];
+  const versionField='[name=otaPublicationVersionFilter]';
+  await page.select('[name=otaPublicationFilter]','');await page.select('[name=otaPublicationLocaleFilter]','');
+  await page.select(versionField,'1');await settle();
+  const sameVersion=allBranches.filter(pub=>pub.version===1);
+  check('exact OTA version can match several branches and keeps their own pinned links with no requests',sameVersion.length===3&&
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(sameVersion))&&
+    await page.$eval('[name=otaPublicationFilterCount]',e=>e.textContent.includes('3 of 10 loaded publications at version v1'))&&
+    JSON.stringify([reads,writes,bundleReads])===JSON.stringify(versionRequests));
+  await page.select('[name=otaPublicationFilter]','campaign');await page.select('[name=otaPublicationLocaleFilter]','en');await settle();
+  const versionDownload=await downloadMetadata();
+  check('actual JSON download includes the exact selected numeric version and only matching pinned metadata',
+    JSON.stringify(versionDownload)===JSON.stringify(expectedMetadata(sameVersion.filter(pub=>pub.branch==='campaign'),'campaign','en',1))&&
+    JSON.stringify([reads,writes,bundleReads])===JSON.stringify(versionRequests)&&
+    await page.$eval('[name=otaBranch]',e=>e.value==='main'));
+  await page.$eval('[name=otaPublicationFilterCount]',e=>e.scrollIntoView({block:'center'}));await settle();
+  await page.screenshot({path:'/downloads/settings-ota-version-filter-match-desktop.png'});
+  await page.select(versionField,'2');await settle();
+  check('a version on another branch does not widen combined filters or enable download',
+    await page.$eval('[name=otaPublicationVersionCombinationEmpty]',e=>e.textContent.includes('version v2'))&&
+    !await page.$('[name=otaPublicationRows] a')&&await page.$eval('[name=downloadOtaPublicationMetadata]',e=>e.disabled)&&
+    !await page.$('[name=otaPublicationDownloadNotice]')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(versionRequests));
+  await click('clearOtaPublicationVersionFilter');
+  check('clearing only version leaves branch and locale selections and restores their pinned row',
+    await page.$eval('[name=otaPublicationFilter]',e=>e.value==='campaign')&&await page.$eval('[name=otaPublicationLocaleFilter]',e=>e.value==='en')&&
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(sameVersion.filter(pub=>pub.branch==='campaign')))&&
+    JSON.stringify([reads,writes,bundleReads])===JSON.stringify(versionRequests));
+
   await page.select('[name=otaPublicationFilter]','campaign-qa');await settle();
   check('a locale on another branch does not widen the selected branch or show unrelated links',
     await page.$eval('[name=otaPublicationCombinedFilterEmpty]',e=>e.textContent.includes('No loaded publications on campaign-qa include locale en'))&&
@@ -192,7 +220,26 @@ try {
     JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(allBranches.filter(pub=>pub.branch!=='campaign')))&&
     JSON.stringify([reads,writes,bundleReads])===JSON.stringify(clearRequests)&&
     await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaBranch()==='main'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft';}));
+  await page.select(versionField,'8');await settle();
+  const toPrune=allBranches.find(pub=>pub.branch==='main'&&pub.version===8);
+  if(!toPrune)throw new Error('Expected main v8 in fixture');
+  await prisma.otaPublication.delete({where:{id:toPrune.id}});
+  const afterVersionPrune=await call(P+'/ota',null,token);
+  await start();await answer(afterVersionPrune);
+  check('pruned version stays selected after the real retained list refresh and never widens to other publications',
+    afterVersionPrune.length===8 && await page.$eval(versionField,e=>e.value==='8'&&e.selectedOptions[0].textContent.includes('no loaded publications'))&&
+    await page.$eval('[name=otaPublicationVersionFilterEmpty]',e=>e.textContent.includes('No loaded publications at version v8'))&&
+    await page.$eval('[name=downloadOtaPublicationMetadata]',e=>e.disabled)&&!await page.$('[name=otaPublicationRows] a'));
+  await page.setViewport({width:390,height:844});
+  await page.$eval('[name=downloadOtaPublicationMetadata]',e=>e.scrollIntoView({block:'center'}));await settle();
+  check('the missing version and its clear control fit mobile',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+    ['[name=otaPublicationVersionFilter]','[name=clearOtaPublicationVersionFilter]','[name=otaPublicationVersionFilterEmpty]'].every(selector=>{
+      const r=document.querySelector(selector).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+    })));
+  await page.screenshot({path:'/downloads/settings-ota-version-filter-missing-mobile.png'});
+  await click('clearOtaPublicationVersionFilter');await page.setViewport({width:1280,height:900});
   await prisma.otaPublication.deleteMany({where:{projectId:project.id}});await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).otaBranch.set('missing-retained-choice'));await start();await answer(await call(P+'/ota',null,token));check('empty retained snapshot preserves missing selection earlier receipt and literal limits',await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPubs().length===0&&c.otaBranch()==='missing-retained-choice'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft'&&c.newRuleName()==='Unsent rule';})&&await page.$eval('#settingsOtaListRefreshScope',e=>e.textContent.includes('not a complete release history')&&e.textContent.includes('no longer retained')));
+
   await call(P+'/ota/publish',{branch:'campaign-qa'},token);
   await start();await answer(await call(P+'/ota',null,token));
   await page.select('[name=otaPublicationFilter]','campaign-qa');

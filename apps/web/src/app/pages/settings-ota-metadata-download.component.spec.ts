@@ -25,6 +25,15 @@ describe('download loaded OTA publication metadata',()=>{
    expect(text).not.toContain('PRIVATE');expect(click).toHaveBeenCalledTimes(1);expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:metadata');
    expect(c.otaPublicationPage()).toBe(1);for(const method of Object.values(api))expect(method).not.toHaveBeenCalled();
  });
+ it('includes the selected numeric version and only matching rows without expanding the branch or locale',async()=>{
+   const {c}=make(), hit=row(2,'feature',['en','he']);
+   c.otaPubs.set([row(2),hit,row(3,'feature'),row(1,'feature')]);
+   c.setOtaPublicationVersionFilter('2');c.setOtaPublicationFilter('feature');c.setOtaPublicationLocaleFilter('he');
+   c.downloadOtaPublicationMetadata();
+   const text=await new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
+   expect(JSON.parse(text)).toEqual({schemaVersion:1,projectId:'p',scope:'loaded-ota-publication-metadata',
+     filters:{branch:'feature',locale:'he',version:2},publications:[hit]});
+ });
  it.each(['empty','refreshing','busy','departed','no matches','bad metadata'])('does not start a download for %s',state=>{
    const {c}=make();if(state!=='empty')c.otaPubs.set([row(1)]);
    if(state==='refreshing')c.otaListRefreshing.set(true);
