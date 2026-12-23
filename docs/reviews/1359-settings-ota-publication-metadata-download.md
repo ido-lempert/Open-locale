@@ -1,0 +1,7 @@
+# 1359: Download loaded OTA publication metadata
+
+- Developer: Download versioned JSON from the filtered loaded list, not the current page. Include project ID, exact selected filters and the six metadata fields in loaded order. Temporary download URLs are released on success or failure. Filter edits and refresh clear the old download status.
+- Product: Users can keep a metadata snapshot without opening bundles. The file includes IDs, branches, versions, timestamps, locale codes and translation counts, not translation text. It is not a full release history or verification of retained bundles. Empty results or a pending refresh cannot be exported.
+- Designer: Inspected fresh desktop and 390px captures: page two shows one row, the download status names eleven matched publications, and the scope explains that the file uses all loaded pages. The notice acknowledges the download request without claiming a file was saved or shared.
+- Security: The local download is user-initiated and makes no requests or writes. Only the named metadata fields go in; unexpected fields are dropped, malformed selected metadata does not get downloaded, and no keys, contents, credentials or publish receipts are read by this action.
+- QA/integration: Eight scoped tests failed before implementation. Uncached Angular production and API builds, 1,117 Settings tests, 43 real Chrome/HTTP/PostgreSQL checks and five docs checks passed. Opened actual local JSON downloads and compared every row with real metadata for page two and the combined branch/locale filter.

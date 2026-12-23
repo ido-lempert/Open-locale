@@ -732,6 +732,9 @@ import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicat
               <p role="status" name="otaPublicationFilterCount">{{filteredOtaPublications().length}} of {{otaPubs().length}} loaded publications@if (otaPublicationFilter()) { on <code>{{otaPublicationFilter()}}</code>}@if (otaPublicationLocaleFilter()) { with locale <code>{{otaPublicationLocaleFilter()}}</code>}.</p>
             }
           }
+          <button type="button" name="downloadOtaPublicationMetadata" [disabled]="!canDownloadOtaPublicationMetadata()" aria-describedby="otaPublicationDownloadScope" (click)="downloadOtaPublicationMetadata()">Download publication metadata (.json)</button>
+          <p class="muted" id="otaPublicationDownloadScope">Downloads matching metadata across all loaded pages, using the current branch and locale filters. Includes private publication details and counts, not translation text. This does not refresh the list or check bundle availability.</p>
+          @if (otaPublicationDownloadNotice()) { <p role="status" name="otaPublicationDownloadNotice">{{otaPublicationDownloadNotice()}}</p> }
           @if (otaPublicationPageCount() > 1) {
             <nav class="ota-publication-pages" aria-label="Retained publication pages" aria-describedby="otaPublicationPageScope">
               <button type="button" name="previousOtaPublicationPage" (click)="moveOtaPublicationPage(-1)" [disabled]="otaPublicationPage() === 0">Previous</button>
@@ -840,6 +843,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly otaPublicationFilterBranches = computed(() => [...new Set(this.otaPubs().map(pub => pub.branch))]);
   readonly otaPublicationFilterMissing = computed(() => !!this.otaPublicationFilter() && !this.otaPublicationFilterBranches().includes(this.otaPublicationFilter()));
   readonly otaPublicationLocaleFilter = signal('');
+  readonly otaPublicationDownloadNotice = signal('');
   readonly otaPublicationFilterLocales = computed(() => [...new Set(this.otaPubs().flatMap(pub => pub.locales))]);
   readonly otaPublicationLocaleFilterMissing = computed(() => !!this.otaPublicationLocaleFilter() && !this.otaPublicationFilterLocales().includes(this.otaPublicationLocaleFilter()));
   readonly filteredOtaPublications = computed(() => {
@@ -858,12 +862,36 @@ export class SettingsComponent implements OnInit, OnDestroy {
   setOtaPublicationFilter(branch: string): void {
     if (this.tokenCopyDeparted || branch === this.otaPublicationFilter() || (branch && !this.otaPublicationFilterBranches().includes(branch))) return;
     this.otaPublicationFilter.set(branch);
+    this.otaPublicationDownloadNotice.set('');
     this.otaPublicationPage.set(0);
   }
   setOtaPublicationLocaleFilter(locale: string): void {
     if (this.tokenCopyDeparted || locale === this.otaPublicationLocaleFilter() || (locale && !this.otaPublicationFilterLocales().includes(locale))) return;
     this.otaPublicationLocaleFilter.set(locale);
+    this.otaPublicationDownloadNotice.set('');
     this.otaPublicationPage.set(0);
+  }
+  canDownloadOtaPublicationMetadata(): boolean {
+    return !this.tokenCopyDeparted && !this.busy() && !this.otaListRefreshing() && this.filteredOtaPublications().length > 0;
+  }
+  downloadOtaPublicationMetadata(): void {
+    if (!this.canDownloadOtaPublicationMetadata()) return;
+    let url: string | undefined;
+    try {
+      const publications = this.filteredOtaPublications().map(({id,branch,version,createdAt,locales,translations}) => {
+        if (typeof id !== 'string' || !id || typeof branch !== 'string' || !branch || typeof createdAt !== 'string' ||
+            !Number.isSafeInteger(version) || version < 1 || !Number.isSafeInteger(translations) || translations < 0 ||
+            !Array.isArray(locales) || !locales.every(locale => typeof locale === 'string')) throw new Error('Invalid publication metadata');
+        return {id,branch,version,createdAt,locales:[...locales],translations};
+      });
+      const content = JSON.stringify({schemaVersion:1,projectId:this.projectId,scope:'loaded-ota-publication-metadata',
+        filters:{branch:this.otaPublicationFilter() || null,locale:this.otaPublicationLocaleFilter() || null},publications},null,2);
+      url = URL.createObjectURL(new Blob([content],{type:'application/json;charset=utf-8'}));
+      const anchor = document.createElement('a');anchor.href=url;anchor.download='ota-publication-metadata.json';anchor.click();
+      this.otaPublicationDownloadNotice.set(`Download requested for ${publications.length} loaded publication${publications.length === 1 ? '' : 's'}. This does not confirm the file was saved or shared.`);
+    } catch {
+      this.otaPublicationDownloadNotice.set('The metadata download could not be started. Refresh the publication list and try again.');
+    } finally { if (url) URL.revokeObjectURL(url); }
   }
   moveOtaPublicationPage(delta: -1 | 1): void {
     if (this.tokenCopyDeparted) return;
@@ -1264,7 +1292,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   otaListRefreshNotice = signal('');
   private otaListRefreshEpoch = 0;
   private invalidateOtaListRefresh() {
-    this.otaListRefreshEpoch++;this.otaListRefreshing.set(false);this.otaListRefreshNotice.set('');
+    this.otaListRefreshEpoch++;this.otaListRefreshing.set(false);this.otaListRefreshNotice.set('');this.otaPublicationDownloadNotice.set('');
   }
   canRefreshOtaList():boolean {
     return !this.tokenCopyDeparted && !this.busy() && !this.otaListRefreshing();
@@ -1272,7 +1300,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   async refreshOtaList() {
     if(!this.canRefreshOtaList())return;
     const epoch=++this.otaListRefreshEpoch,projectId=this.projectId;
-    this.otaListRefreshing.set(true);this.otaListRefreshNotice.set('');
+    this.otaListRefreshing.set(true);this.otaListRefreshNotice.set('');this.otaPublicationDownloadNotice.set('');
     const current=()=>!this.tokenCopyDeparted && epoch===this.otaListRefreshEpoch && projectId===this.projectId;
     try {
       const publications=await this.api.listOtaPublications(projectId);

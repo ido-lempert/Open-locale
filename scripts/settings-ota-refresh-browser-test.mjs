@@ -1,7 +1,7 @@
 // Real local browser -> settings read-only OTA publication metadata refresh -> built API + Postgres.
 // No external provider requests. Requires nx build api.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
@@ -16,6 +16,7 @@ process.on('exit',()=>{if(!completed||failures)process.exitCode=1;});
 const check = (name, ok) => console.log(`${ok ? 'PASS' : (failures++, 'FAIL')} ${name}`);
 const waitFor = async (url) => { for (let n=0;n<120;n++) { if (await fetch(url).then(r=>r.status<500).catch(()=>false)) return; await new Promise(r=>setTimeout(r,500)); } throw new Error(`Not ready: ${url}`); };
 const dataDir = mkdtempSync(join(tmpdir(), 'ol-pg-ota-refresh-browser-'));
+const downloadDir = mkdtempSync(join(tmpdir(), 'ol-ota-metadata-download-'));
 const pg = new EmbeddedPostgres({ databaseDir: dataDir, user: 'postgres', password: 'postgres', port: PG_PORT, persistent: false });
 try {
   await pg.initialise();await pg.start();await pg.createDatabase('ota_refresh_browser');
@@ -74,6 +75,17 @@ try {
   check('first OTA page renders ten publications in loaded order with exact branch locale and pin links',pageMetadata.length===11&&
     JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(pageMetadata.slice(0,10)))&&
     await page.$eval('[name=previousOtaPublicationPage]',button=>button.disabled));
+  const downloadClient=await page.createCDPSession();
+  await downloadClient.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});
+  const downloadFile=join(downloadDir,'ota-publication-metadata.json');
+  const downloadMetadata=async()=>{
+    await click('downloadOtaPublicationMetadata');
+    for(let n=0;n<100&&!existsSync(downloadFile);n++)await new Promise(r=>setTimeout(r,20));
+    if(!existsSync(downloadFile))throw new Error('Publication metadata download did not finish');
+    const body=JSON.parse(readFileSync(downloadFile,'utf8'));rmSync(downloadFile);return body;
+  };
+  const expectedMetadata=(publications,branch=null,locale=null)=>({schemaVersion:1,projectId:project.id,scope:'loaded-ota-publication-metadata',
+    filters:{branch,locale},publications:publications.map(({id,version,branch,createdAt,locales,translations})=>({id,branch,version,createdAt,locales,translations}))});
   const pageRequests=[reads,writes,bundleReads];
   await click('nextOtaPublicationPage');
   check('second OTA page renders the exact oldest publication and does not fetch or write',
@@ -81,6 +93,17 @@ try {
     JSON.stringify([reads,writes,bundleReads])===JSON.stringify(pageRequests)&&
     await page.$eval('[name=nextOtaPublicationPage]',button=>button.disabled)&&
     await page.$eval('[name=otaPublicationPageStatus]',e=>e.textContent.includes('Page 2 of 2. Showing 1 of 11 loaded publications.')));
+  const pageDownload=await downloadMetadata();
+  check('an actual page-two JSON download contains all eleven loaded metadata rows, not bundle bytes',
+    JSON.stringify(pageDownload)===JSON.stringify(expectedMetadata(pageMetadata))&&
+    !JSON.stringify(pageDownload).includes('Fixture publication content')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(pageRequests));
+  for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+    await page.setViewport({width,height});await page.$eval('[name=downloadOtaPublicationMetadata]',e=>e.scrollIntoView({block:'center'}));await settle();
+    check(`publication metadata download controls fit ${size}`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&
+      await page.$eval('[name=otaPublicationDownloadNotice]',e=>e.getBoundingClientRect().right<=innerWidth));
+    await page.screenshot({path:`/downloads/settings-ota-metadata-download-${size}.png`});
+  }
+  await page.setViewport({width:1280,height:900});
   for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
     await page.setViewport({width,height});await page.$eval('[name=otaPublicationPageStatus]',e=>e.scrollIntoView({block:'center'}));await settle();
     check(`OTA page controls and pinned links fit ${size}`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&
@@ -121,6 +144,10 @@ try {
     JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(allBranches.filter(pub=>pub.branch==='campaign')))&&
     await page.$eval('[name=otaPublicationFilterCount]',e=>e.textContent.includes('1 of 10 loaded publications on campaign with locale en'))&&
     JSON.stringify([reads,writes,bundleReads])===JSON.stringify(localeRequests));
+  const filteredDownload=await downloadMetadata();
+  check('actual filtered JSON preserves the matched publication pin and locales, not translations or receipt',
+    JSON.stringify(filteredDownload)===JSON.stringify(expectedMetadata(allBranches.filter(pub=>pub.branch==='campaign'),'campaign','en'))&&
+    !JSON.stringify(filteredDownload).includes('English campaign')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(localeRequests));
   const captureLocaleFilter=async label=>{
     for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
       await page.setViewport({width,height});await page.$eval('[name=otaPublicationLocaleFilter]',e=>e.scrollIntoView({block:'center'}));await settle();
@@ -134,7 +161,8 @@ try {
   await page.select('[name=otaPublicationFilter]','campaign-qa');await settle();
   check('a locale on another branch does not widen the selected branch or show unrelated links',
     await page.$eval('[name=otaPublicationCombinedFilterEmpty]',e=>e.textContent.includes('No loaded publications on campaign-qa include locale en'))&&
-    !await page.$('[name=otaPublicationRows] a')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(localeRequests));
+    !await page.$('[name=otaPublicationRows] a')&&await page.$eval('[name=downloadOtaPublicationMetadata]',e=>e.disabled)&&
+    !await page.$('[name=otaPublicationDownloadNotice]')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(localeRequests));
   await captureLocaleFilter('no-match');
   await click('clearOtaPublicationLocaleFilter');
   check('clearing locale preserves branch selection and restores its exact Hebrew pin without requests',
@@ -204,7 +232,7 @@ finally {
     else child.kill('SIGKILL');
   }));
   await Promise.all(stopped);
-  await prisma?.$disconnect();await pg.stop().catch(()=>{});rmSync(dataDir,{recursive:true,force:true});
+  await prisma?.$disconnect();await pg.stop().catch(()=>{});rmSync(dataDir,{recursive:true,force:true});rmSync(downloadDir,{recursive:true,force:true});
 }
 // Some child shutdown callbacks can reset exitCode. Exit with the verified result.
 process.exit(!completed||failures?1:0);
