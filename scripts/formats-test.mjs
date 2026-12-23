@@ -1687,6 +1687,23 @@ msgstr "Do not replace"` };
     sdNewlinesImport.status === 201 && sdNewlinesJson.json?.['sd.newlines'] === 'first\nsecond\nthird\rlast' &&
     sdNewlinesOut.includes('<string>first\nsecond\nthird&#13;last</string>') && sdNewlinesRound.status === 201 &&
     sdNewlinesRound.json?.translationsUpserted === 0 && sdNewlinesRound.json?.failed === 0);
+  // The shared decoder must agree with strict validation in attributes and text.
+  const paddedRefValue='&#000000000000065; &#x00000000001F600; &amp;#000000000000065;';
+  const paddedRefExpected='A 😀 &#000000000000065;';
+  const paddedRefId='&#000000000112;added_';
+  for (const [format, key, request, plural] of [
+    ['Android','padded_android', {xml:`<resources><plurals name="${paddedRefId}android"><item quantity="&#x00000000006F;ther">${paddedRefValue}</item></plurals></resources>`},true],
+    ['XLIFF','padded_xliff', {xliff:`<xliff><trans-unit id="${paddedRefId}xliff"><source>Example</source><target>${paddedRefValue}</target></trans-unit></xliff>`},false],
+    ['RESX','padded_resx', {resx:`<root><data name="${paddedRefId}resx"><value>${paddedRefValue}</value></data></root>`},false],
+    ['stringsdict','padded_stringsdict', {stringsdict:`<plist version="1.0"><dict><key>${paddedRefId}stringsdict</key><dict>`+
+      `<key>NSStringFormatSpecTypeKey</key><string>NSStringPluralRuleType</string><key>&#x00000000006F;ther</key>`+
+      `<string>${paddedRefValue}</string></dict></dict></plist>`},true],
+  ]) {
+    const written=await call(`${P}/import/he`,{token:at,method:'POST',body:request});
+    const saved=(await call(`${P}/keys`,{token:at})).json.find(k=>k.name===key)?.translations.find(t=>t.localeCode==='he');
+    check(`${format} zero-padded references decode in keys and text exactly once`,written.status===201 &&
+      written.json?.translationsUpserted===1 && saved?.value===paddedRefExpected && (!plural || saved.pluralForms?.other===paddedRefExpected));
+  }
   const sdNoPlist = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stringsdict: '<dict><key>sd.x</key><dict></dict></dict>' } });
   check('stringsdict without a plist root rejected (400)', sdNoPlist.status === 400, String(sdNoPlist.status));
   const sdTruncated = sdDoc.replace('<key>sd.cats</key>', '<key>sd.truncated</key>').replace('</plist>', '');

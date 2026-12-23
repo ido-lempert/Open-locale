@@ -485,6 +485,27 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
+  const paddedXmlBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const paddedXmlResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickEncodedXml('previewFile',false,'char-references.xml','<resources>' +
+    '<string name="android_utf16">שלום &#x00000000001F600;</string>' +
+    '<string name="&#000000000097;ndroid_padding_caption">&#000000000000065; label</string>' +
+    '<item type="&#000000000115;tring" name="android_padding_button">Start</item>' +
+    '<plurals name="android_padding_count"><item quantity="&#x00000000006F;ther">Many</item></plurals></resources>');
+  const paddedXmlReceipt=await paddedXmlResponse;
+  const paddedXmlCounts='would create 3 keys, update 3 translations, 1 unchanged';
+  await page.waitForFunction(text=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes(text),{},paddedXmlCounts);
+  const paddedXmlNotice=paddedXmlReceipt.status()===201 &&
+    await page.$eval('.notice',(e,text)=>e.textContent.includes('nothing imported')&&e.textContent.includes(text),paddedXmlCounts).catch(()=>false);
+  check('Android UTF-16 XML preview resolves padded decimal and hexadecimal references without writes',paddedXmlNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===paddedXmlBefore);
+  if(paddedXmlNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-xml-padded-references-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidQuantityBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
   const androidQuantityResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
   await pickEncodedXml('previewFile',true,'strings.xml','<resources><string name="android_utf16">שלום 😀</string>' +

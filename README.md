@@ -4961,6 +4961,11 @@ Android plural groups accept explicit empty items such as
 `<item quantity="other"/>`. A group still needs an `other` form and only valid
 quantities for the chosen locale. Groups with unsupported children reject.
 
+Android XML, XLIFF, RESX and iOS `.stringsdict` imports accept leading zeros
+in valid decimal and hexadecimal XML character references, such as
+`&#000000000065;` for `A`. Escaped reference text stays literal, and the rules
+for invalid references do not change.
+
 Android XML export escapes literal `@` and `?` in plain strings and plural
 values using Android resource syntax. Import decodes those escaped markers
 back to literal text. This format does not resolve aliases or theme references.

@@ -1,13 +1,13 @@
-// Shared XML entity handling for the lexical XML formats (XLIFF, RESX, Android).
+// Shared XML entity handling for the lexical XML formats (XLIFF, RESX, Android and stringsdict).
 // Supports the five predefined entities plus numeric character references
 // (&#65; and &#x41;). A numeric reference is only valid when it names a legal
-// XML 1.0 Char; anything else (NUL, lone surrogates, out of range, huge digit
-// strings) is treated as unresolvable so callers can reject it fail-closed.
+// XML 1.0 Char; anything else (NUL, lone surrogates, out of range) is treated
+// as unresolvable so callers can reject it fail-closed.
 // Decoding is a single left-to-right pass, so "&amp;#65;" stays the literal
 // text "&#65;" and never double-decodes.
 
 const NAMED = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"]]);
-const ENTITY_RE = /&(?:([a-z]+)|#([0-9]{1,8})|#x([0-9a-fA-F]{1,6}));/g;
+const ENTITY_RE = /&(?:([a-z]+)|#([0-9]+)|#x([0-9a-fA-F]+));/g;
 
 export const isXmlChar = (cp: number) =>
   cp === 0x9 || cp === 0xa || cp === 0xd ||
@@ -15,7 +15,11 @@ export const isXmlChar = (cp: number) =>
 
 function resolve(name?: string, dec?: string, hex?: string): string | null {
   if (name !== undefined) return NAMED.get(name) ?? null;
-  const cp = dec !== undefined ? parseInt(dec, 10) : parseInt(hex as string, 16);
+  // XML allows leading zeros. Bound significant digits before conversion so
+  // oversized numbers are never rounded into or converted as code points.
+  const digits = (dec ?? hex ?? '').replace(/^0+/, '');
+  if (!digits || digits.length > (dec === undefined ? 6 : 7)) return null;
+  const cp = Number.parseInt(digits, dec === undefined ? 16 : 10);
   return isXmlChar(cp) ? String.fromCodePoint(cp) : null;
 }
 

@@ -79,6 +79,25 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, {recursive:true, force:true});
     }
   });
+  it('matches AAPT2 on zero-padded XML character references in names, quantities and text', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-padded-refs-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled');
+      mkdirSync(values, {recursive:true}); mkdirSync(out);
+      const file = join(values, 'strings.xml');
+      const xml = '<resources><string name="&#000000000108;abel">&#000000000000065; &#x00000000001F600;</string>' +
+        '<plurals name="count"><item quantity="&#x00000000006F;ther">&#000000000000077;any</item></plurals></resources>';
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000});
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
+        {encoding:'utf8', timeout:10_000});
+      expect(table).toMatch(/string\/label\s+\(\) "A 😀" src=/);
+      expect(table).toContain('other="Many"');
+      expect(parseAndroidXml(xml)).toEqual({rows:[['label','A 😀']],plurals:[['count',{other:'Many'}]],rejected:0});
+    } finally {
+      rmSync(root, {recursive:true, force:true});
+    }
+  });
   it('matches AAPT2 whitespace handling in plain text and plurals', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-whitespace-'));
     try {
