@@ -48,11 +48,24 @@ export class ProjectsService {
     });
   }
 
-  async getFor(userId: string, projectId: string) {
+  private async readableProjectWhere(userId: string, projectId: string) {
     const teamIds = await this.teamIdsFor(userId);
+    return { id: projectId, teamId: { in: teamIds } };
+  }
+
+  async getFor(userId: string, projectId: string) {
     const project = await this.prisma.project.findFirst({
-      where: { id: projectId, teamId: { in: teamIds } },
+      where: await this.readableProjectWhere(userId, projectId),
       include: { locales: true, _count: { select: { keys: true } } },
+    });
+    if (!project) throw new NotFoundException('Project not found');
+    return project;
+  }
+
+  async getOtaReadContext(userId: string, projectId: string) {
+    const project = await this.prisma.project.findFirst({
+      where: await this.readableProjectWhere(userId, projectId),
+      select: { slug: true, locales: { select: { code: true } } },
     });
     if (!project) throw new NotFoundException('Project not found');
     return project;

@@ -92,8 +92,7 @@ export class OtaService {
   // Returns the bundle plus its caching validators. Callers translate a null
   // row into 404 and handle If-None-Match against etag.
   async bundle(userId: string, projectId: string, opts: { branch?: unknown; locale: unknown; version?: number; publicationId?: unknown; includePluralForms?: unknown }) {
-    await this.projects.getFor(userId, projectId);
-    const project = await this.projects.getFor(userId, projectId);
+    const project = await this.projects.getOtaReadContext(userId, projectId);
     if (opts.branch !== undefined && typeof opts.branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
     }
