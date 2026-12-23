@@ -66,6 +66,38 @@ try {
     await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).publishOta());check('actual pending publish refuses duplicate handler '+fail,writes===priorWrites+1&&await page.$eval('[name=publishSettingsOta]',e=>e.disabled));await heldPublish.continue();heldPublish=null;await page.waitForFunction(()=>!ng.getComponent(document.querySelector('ol-settings')).busy());await answer(fail?{message:'PRIVATE LATE ERROR'}:old,fail?503:200);
     const saved=await call(P+'/ota',null,token);check('late metadata '+(fail?'failure':'success')+' cannot replace actual newer publish or add feedback',await page.evaluate(saved=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPubs().length===saved.length&&c.otaPubs()[0].id===saved[0].id&&c.otaNotice().includes('Published main v'+saved[0].version)&&c.otaListRefreshNotice()==='';},saved));
   }
+  for(let n=0;n<7;n++)await call(P+'/ota/publish',{branch:'main'},token);
+  const pageMetadata=await call(P+'/ota',null,token);
+  await start();await answer(pageMetadata);
+  const renderedPublications=()=>page.$$eval('[name=otaPublicationRows] li',rows=>rows.map(row=>Array.from(row.querySelectorAll('a'),a=>a.getAttribute('href'))));
+  const expectedLinks=(items)=>items.map(item=>item.locales.map(locale=>`${P}/ota/${item.version}/${locale}?branch=${item.branch}&publicationId=${item.id}`));
+  check('first OTA page renders ten publications in loaded order with exact branch locale and pin links',pageMetadata.length===11&&
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(pageMetadata.slice(0,10)))&&
+    await page.$eval('[name=previousOtaPublicationPage]',button=>button.disabled));
+  const pageRequests=[reads,writes,bundleReads];
+  await click('nextOtaPublicationPage');
+  check('second OTA page renders the exact oldest publication and does not fetch or write',
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(pageMetadata.slice(10)))&&
+    JSON.stringify([reads,writes,bundleReads])===JSON.stringify(pageRequests)&&
+    await page.$eval('[name=nextOtaPublicationPage]',button=>button.disabled)&&
+    await page.$eval('[name=otaPublicationPageStatus]',e=>e.textContent.includes('Page 2 of 2. Showing 1 of 11 loaded publications.')));
+  for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+    await page.setViewport({width,height});await page.$eval('[name=otaPublicationPageStatus]',e=>e.scrollIntoView({block:'center'}));await settle();
+    check(`OTA page controls and pinned links fit ${size}`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&
+      await page.$eval('[name=otaPublicationRows]',e=>e.getBoundingClientRect().right<=innerWidth)&&
+      await page.evaluate(()=>document.querySelector('[name=previousOtaPublicationPage]').getBoundingClientRect().top===
+        document.querySelector('[name=nextOtaPublicationPage]').getBoundingClientRect().top));
+    await page.screenshot({path:`/downloads/settings-ota-publication-page-two-${size}.png`});
+  }
+  await page.setViewport({width:1280,height:900});
+  await start();await answer({message:'PRIVATE RAW ERROR'},503);
+  check('failed metadata refresh retains page two and exact pinned links',
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(pageMetadata.slice(10))));
+  await prisma.otaPublication.deleteMany({where:{projectId:project.id,version:{gt:8}}});
+  await start();await answer(await call(P+'/ota',null,token));
+  check('shrinking the real retained list clamps to the last valid page without changing the prior receipt or drafts',
+    (await renderedPublications()).length===8&&!await page.$('[name=otaPublicationPageStatus]')&&
+    await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPublicationPage()===0&&c.otaBranch()==='main'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft';}));
   await prisma.otaPublication.deleteMany({where:{projectId:project.id}});await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).otaBranch.set('missing-retained-choice'));await start();await answer(await call(P+'/ota',null,token));check('empty retained snapshot preserves missing selection earlier receipt and literal limits',await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPubs().length===0&&c.otaBranch()==='missing-retained-choice'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft'&&c.newRuleName()==='Unsent rule';})&&await page.$eval('#settingsOtaListRefreshScope',e=>e.textContent.includes('not a complete release history')&&e.textContent.includes('no longer retained')));
   await start();await page.evaluate(()=>window.departedSettings=ng.getComponent(document.querySelector('ol-settings')));const departureRead=held;held=null;await page.click('a.back');await page.waitForSelector('ol-editor');await departureRead.respond({status:200,contentType:'application/json',body:'[]'}).catch(()=>{});await settle();check('actual route departure suppresses pending metadata feedback',await page.evaluate(()=>window.departedSettings.otaListRefreshNotice()===''&&!window.departedSettings.otaListRefreshing())&&!await page.$('[name=settingsOtaListRefreshNotice]'));
   check('no bundles fetched or effects providers tokens tasks webhooks deliveries rules remain',bundleReads===0&&await prisma.mtProvider.count()===0&&await prisma.apiToken.count()===0&&await prisma.task.count()===0&&await prisma.webhook.count()===0&&await prisma.webhookDelivery.count()===0&&await prisma.automationRule.count()===0&&await prisma.otaPublication.count()===0);check('no metadata runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;

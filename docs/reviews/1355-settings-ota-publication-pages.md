@@ -1,0 +1,7 @@
+# 1355: Page the retained OTA publication list in Settings
+
+- Developer: Render up to ten loaded metadata entries in the API's order. Clamp the page to the last available one after a smaller result; failed refresh preserves the current page. A completed publish followed by the updated list returns to page one.
+- Product: Users can browse older retained publications without scanning a long list. The counter describes only the loaded list, not release history or current bundle availability. Refresh and Publish stay separate and preserve existing draft rules.
+- Designer: Inspected the first layout, then moved Previous and Next together above the counter. Fresh final desktop and 390px captures show page 2 of 2 with one of eleven loaded publications, the older main v1 row and its locale links. No horizontal overflow. Buttons have native disabled states and the page counter is announced as a status.
+- Security: Paging does not fetch, publish or open bundles. The existing Inspect links keep the exact project, branch, version, locale and publication ID for each visible row. No API or authorization change.
+- QA/integration: All three pagination tests failed before implementation. Uncached Angular production and API builds, 1,098 Settings unit tests, 21 real Chrome/HTTP/PostgreSQL checks and five docs checks passed. The unfiltered web unit run reached its execution limit and is not counted as passed. Browser checks use eleven real publications, verify no page-click requests and check failed refresh and shrinking-list behavior.

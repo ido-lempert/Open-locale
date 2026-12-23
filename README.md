@@ -2443,6 +2443,10 @@ with retry guidance. Explicit Publish/full reload/departure fence older reads.
 Refresh does not publish/download/verify bundles, reload branch choices or deploy
 to a CDN/device. Kept receipts can refer to pruned publications; this is not a
 complete release history or current bundle-availability check.
+Settings shows the loaded publications ten at a time. Page controls make no
+request and keep the exact branch, locale and pin on each Inspect link. A
+metadata refresh keeps the current page if it still exists, or moves to the
+last available page. Publishing and loading its updated list returns to page one.
 
 ### Read-only OTA publish branch choices Refresh
 Refresh publish branches reads choices without changing selected branch, earlier

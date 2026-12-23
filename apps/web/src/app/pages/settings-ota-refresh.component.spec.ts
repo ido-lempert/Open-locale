@@ -10,3 +10,32 @@ describe('read-only OTA retained publication metadata refresh',()=>{
  for(const fails of [false,true])it('actual later publish fences old refresh '+(fails?'failure':'success'),async()=>{const d=deferred(),api={listOtaPublications:jest.fn().mockReturnValueOnce(d.promise).mockResolvedValue([row('published')]),publishOta:jest.fn().mockResolvedValue(row('published'))},c=make(api),p=c.refreshOtaList();await c.publishOta();fails?d.reject(new Error('PRIVATE')):d.resolve([row('stale')]);await p;expect(api.publishOta).toHaveBeenCalledTimes(1);expect(c.otaPubs()[0].id).toBe('published');expect(c.otaListRefreshNotice()).toBe('');expect(c.otaListRefreshing()).toBe(false);});
  for(const state of ['destroy','project'])it(state+' fences pending response',async()=>{const d=deferred(),c=make({listOtaPublications:()=>d.promise}),p=c.refreshOtaList();if(state==='destroy')c.ngOnDestroy();else c.projectId='other';d.resolve([row('stale')]);await p;expect(c.otaPubs()[0].id).toBe('old');expect(c.otaListRefreshNotice()).toBe('');});
 });
+
+describe('loaded OTA publication pages',()=>{
+ const retained=(count:number)=>Array.from({length:count},(_,i)=>({...row(`pin-${count-i}`),version:count-i}));
+ it('pages in loaded order, keeps exact publication identities and performs no requests',()=>{
+   const api={listOtaPublications:jest.fn(),publishOta:jest.fn(),getOtaBundle:jest.fn()},c=make(api),list=retained(21);
+   c.otaPubs.set(list);c.otaBranch.set('unsent');c.otaNotice.set('receipt');
+   expect(c.visibleOtaPublications()).toEqual(list.slice(0,10));
+   expect(c.otaPublicationPageCount()).toBe(3);
+   c.moveOtaPublicationPage(1);expect(c.visibleOtaPublications()).toEqual(list.slice(10,20));
+   c.moveOtaPublicationPage(1);c.moveOtaPublicationPage(1);expect(c.visibleOtaPublications()).toEqual([list[20]]);
+   c.ngOnDestroy();c.moveOtaPublicationPage(-1);expect(c.otaPublicationPage()).toBe(2);
+   expect([c.otaBranch(),c.otaNotice()]).toEqual(['unsent','receipt']);
+   expect(c.otaPubs()).toBe(list);
+   for(const method of Object.values(api))expect(method).not.toHaveBeenCalled();
+ });
+ it('keeps the page on failed or same-sized refresh and clamps it when fewer pages remain',async()=>{
+   const api={listOtaPublications:jest.fn().mockRejectedValueOnce(new Error()).mockResolvedValueOnce(retained(21)).mockResolvedValueOnce(retained(11)).mockResolvedValueOnce([])},c=make(api);
+   c.otaPubs.set(retained(21));c.moveOtaPublicationPage(1);c.moveOtaPublicationPage(1);
+   await c.refreshOtaList();expect(c.otaPublicationPage()).toBe(2);
+   await c.refreshOtaList();expect(c.otaPublicationPage()).toBe(2);
+   await c.refreshOtaList();expect(c.otaPublicationPage()).toBe(1);expect(c.visibleOtaPublications().map(p=>p.id)).toEqual(['pin-1']);
+   await c.refreshOtaList();expect(c.otaPublicationPage()).toBe(0);expect(c.visibleOtaPublications()).toEqual([]);
+ });
+ it('returns to page one after publishing and loading its updated list',async()=>{
+   const next=retained(12),api={listOtaPublications:jest.fn().mockResolvedValue(next),publishOta:jest.fn().mockResolvedValue(next[0])},c=make(api);
+   c.otaPubs.set(retained(11));c.moveOtaPublicationPage(1);await c.publishOta();
+   expect(c.otaPublicationPage()).toBe(0);expect(c.visibleOtaPublications()[0].id).toBe('pin-12');
+ });
+});
