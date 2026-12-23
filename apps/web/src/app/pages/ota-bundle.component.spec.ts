@@ -165,3 +165,33 @@ describe('OTA inspect search scope',()=>{
    c.visit('new','main','2','he');expect(c.query()).toBe('');expect(c.searchScope()).toBe('all');
  });
 });
+
+
+describe('read-only retained publication comparison',()=>{
+ const pin=(version:number)=>`00000000-0000-4000-8000-00000000000${version}`;
+ const candidate=(version:number)=>({id:pin(version),version,locales:['he'],branch:'main',createdAt:'2026-11-05T12:00:00Z'});
+ const setup=async(other:Promise<any>)=>{
+   const base=bundle(Object.fromEntries([['__proto__','same'],['stable',''],['old','gone'],['changed','Café']]));
+   const api={getOtaBundle:jest.fn().mockResolvedValueOnce(base).mockReturnValueOnce(other).mockResolvedValue(base),listOtaPublications:jest.fn().mockResolvedValue([candidate(1),candidate(2)])};
+   const c=make(api);c.visit('project','main','1','he',pin(1));await Promise.resolve();await c.loadOtherVersions();return {c,api,base};
+ };
+ it('counts exact flat matches across all loaded keys with one scope-pinned read and no byte replacement',async()=>{
+   const data=Object.fromEntries([['__proto__','same'],['stable',''],['changed','Cafe\u0301'],['new-a','new'],['new-b','']]);
+   const {c,api,base}=await setup(Promise.resolve({...bundle(data),version:2}));
+   await c.compareWith(pin(1));await c.compareWith(pin(3));expect(api.getOtaBundle).toHaveBeenCalledTimes(1);
+   c.search('no match');c.setValueFilter('empty');await c.compareWith(pin(2));
+   expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2));
+   expect(c.comparison()).toEqual({status:'ready',version:2,counts:{added:2,removed:1,changed:1,unchanged:2}});
+   expect(c.bundle()).toBe(base);expect(c.filteredRows()).toEqual([]);expect(c.query()).toBe('no match');
+ });
+ it('rejects non-text comparisons with no data in the result',async()=>{
+   const {c}=await setup(Promise.resolve({...bundle({bad:4}),version:2}));await c.compareWith(pin(2));
+   expect(c.comparison()).toEqual({status:'error',version:2});expect(c.bundle()).not.toBeNull();
+ });
+ it.each(['dismiss','hide','refresh-list','refresh-bundle','route','destroy'])('fences old comparison on %s',async when=>{
+   const pending=deferred(),{c,api}=await setup(pending.promise);const wait=c.compareWith(pin(2));await c.compareWith(pin(2));expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   if(when==='dismiss')c.clearComparison();if(when==='hide')c.hideOtherVersions();if(when==='refresh-list')await c.loadOtherVersions();
+   if(when==='refresh-bundle')await c.reload();if(when==='route')c.visit('different-project','main','1','he',pin(1));if(when==='destroy')c.ngOnDestroy();
+   pending.resolve({...bundle({unexpected:'private'}),version:2});await wait;expect(c.comparison()).toBeNull();
+ });
+});

@@ -8,11 +8,29 @@ import { canonicalSearchText } from '../canonical-search-text';
 
 type SearchScope = 'all'|'keys'|'values';
 type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
+type DifferenceCounts = {added:number;removed:number;changed:number;unchanged:number};
+type Comparison = {status:'loading'|'error';version:number}|{status:'ready';version:number;counts:DifferenceCounts};
+
+function countDifferences(before:Record<string,string>,after:Record<string,string>):DifferenceCounts{
+  const counts:DifferenceCounts={added:0,removed:0,changed:0,unchanged:0};
+  for(const [key,value] of Object.entries(after)){
+    if(typeof value!=='string')throw new Error('Non-text retained value');
+    if(!Object.prototype.hasOwnProperty.call(before,key))counts.added++;
+    else if(before[key]===value)counts.unchanged++;
+    else counts.changed++;
+  }
+  for(const [key,value] of Object.entries(before)){
+    if(typeof value!=='string')throw new Error('Non-text retained value');
+    if(!Object.prototype.hasOwnProperty.call(after,key))counts.removed++;
+  }
+  return counts;
+}
+
 const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.35rem 0}.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -36,7 +54,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
          <section class="bundle-versions" aria-label="Other retained versions">
            <div class="bundle-versions-actions"><button type="button" name="loadBundleVersions" (click)="loadOtherVersions()" [disabled]="versionListState()==='loading'" aria-describedby="bundleVersionsScope">{{versionListState()==='idle'?'Find other retained versions':'Refresh retained version list'}}</button>
            @if(versionListState()!=='idle'){<button type="button" name="hideBundleVersions" (click)="hideOtherVersions()">Hide version list</button>}</div>
-           <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale. No other translation values are fetched until you open an Inspect link.</p>
+           <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale. Translation values for another version are fetched only if you choose Inspect or Compare.</p>
            @if(versionListState()==='loading'){<p role="status" name="bundleVersionsLoading">Reading retained publication metadata...</p>}
            @if(versionListState()==='error'){<p role="status" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
            @if(versionListState()==='missing'){<p role="status" name="bundleVersionsMissing">This exact publication is no longer in the retained list for this branch and locale. No alternate links are shown. Open Settings to find a fresh publication.</p>}
@@ -46,9 +64,26 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                <ul name="bundleVersionLinks">
                  @for(candidate of otherVersions();track candidate.id){
                    <li><a [routerLink]="['/projects',projectId,'ota',candidate.version,locale]" [queryParams]="{branch:branch,publicationId:candidate.id}">Inspect v{{candidate.version}}</a>
-                   <span class="muted"> published <time [attr.datetime]="validPublishedTime(candidate.createdAt)?candidate.createdAt:null">{{timeLabel(candidate.createdAt)}}</time></span></li>
+                   <span class="muted"> published <time [attr.datetime]="validPublishedTime(candidate.createdAt)?candidate.createdAt:null">{{timeLabel(candidate.createdAt)}}</time></span>
+                   <button type="button" name="compareBundleVersion" [value]="candidate.version" [disabled]="comparison()?.status==='loading'" (click)="compareWith(candidate.id)">Compare v{{candidate.version}}</button></li>
                  }
                </ul>
+               @if(comparison();as comparisonResult){
+                 <div class="bundle-compare">
+                   <div role="status" name="bundleComparisonStatus">
+                     @if(comparisonResult.status==='loading'){
+                       <p>Reading v{{comparisonResult.version}} for comparison with v{{b.version}}...</p>
+                     }@else if(comparisonResult.status==='error'){
+                       <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
+                     }@else if(comparisonResult.status==='ready'){
+                       <p><strong>From v{{b.version}} to v{{comparisonResult.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
+                       <ul><li>{{comparisonResult.counts.added}} added</li><li>{{comparisonResult.counts.removed}} removed</li><li>{{comparisonResult.counts.changed}} changed</li><li>{{comparisonResult.counts.unchanged}} unchanged</li></ul>
+                       <p class="muted">Counts all keys and exact flat text. Search, value filters and plural forms do not affect this comparison.</p>
+                     }
+                   </div>
+                   <button type="button" name="clearBundleComparison" (click)="clearComparison()">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
+                 </div>
+               }
              }@else{<p role="status" name="bundleVersionsEmpty">No other retained versions for this branch and locale.</p>}
            }
          </section>
@@ -127,16 +162,35 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';if(!this.query())return 'No translation values in this published locale.';if(this.searchScope()==='keys')return 'No published keys match this search.';if(this.searchScope()==='values')return this.searchesPluralForms()?'No flat values or loaded plural forms match this search.':'No published values match this search.';return this.searchesPluralForms()?'No published keys, flat values, or plural forms match this search.':'No published keys or values match this search.';}
  readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
  readonly otherVersions=signal<VersionLink[]>([]);
+ readonly comparison=signal<Comparison|null>(null);
+ private comparisonEpoch=0;
+ clearComparison(){if(!this.destroyed)this.invalidateComparison();}
+ private invalidateComparison(){++this.comparisonEpoch;this.comparison.set(null);}
+ async compareWith(id:string){
+   const {projectId,branch,locale,publicationId}=this,before=this.bundle();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!before||!publicationId||
+     this.versionListState()!=='ready'||this.comparison()?.status==='loading')return;
+   const candidate=this.otherVersions().find(row=>row.id===id);
+   if(!candidate||candidate.id===publicationId)return;
+   const epoch=++this.comparisonEpoch,current=()=>!this.destroyed&&epoch===this.comparisonEpoch;
+   this.comparison.set({status:'loading',version:candidate.version});
+   try{
+     const other=await this.api.getOtaBundle(projectId,branch,String(candidate.version),locale,candidate.id);
+     if(!current())return;
+     const counts=countDifferences(before.translations,other.translations);
+     this.comparison.set({status:'ready',version:candidate.version,counts});
+   }catch{if(current())this.comparison.set({status:'error',version:candidate.version});}
+ }
  private versionListEpoch=0;
  hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}
- private clearVersionList(){++this.versionListEpoch;this.otherVersions.set([]);this.versionListState.set('idle');}
+ private clearVersionList(){this.invalidateComparison();++this.versionListEpoch;this.otherVersions.set([]);this.versionListState.set('idle');}
  async loadOtherVersions(){
    const {projectId,branch,locale,publicationId}=this, loaded=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!loaded||!publicationId||
      !publicationUuid.test(publicationId)||loaded.branch!==branch||loaded.locale!==locale||loaded.version!==Number(this.version)||
      this.versionListState()==='loading')return;
    const epoch=++this.versionListEpoch,version=loaded.version,current=()=>!this.destroyed&&epoch===this.versionListEpoch;
-   this.otherVersions.set([]);this.versionListState.set('loading');
+   this.invalidateComparison();this.otherVersions.set([]);this.versionListState.set('loading');
    try{
      const publications=await this.api.listOtaPublications(projectId);
      if(!current())return;

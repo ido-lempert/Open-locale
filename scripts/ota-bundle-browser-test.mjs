@@ -101,7 +101,7 @@ try {
   await navigateScope('en',new URLSearchParams({branch:'main',publicationId:pub.id}));await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===50);page.off('request',captureScope);
   await call(`${P}/import/en`,{entries:{key2:'Main version 2 published separately'}},token);
   const secondMain=await call(`${P}/ota/publish`,{},token);
-  await call(`${P}/import/en`,{entries:{key2:'Main version 3 published separately'}},token);
+  await call(`${P}/import/en`,{entries:{key2:'Main version 3 published separately',additional:'New in version 3'}},token);
   const thirdMain=await call(`${P}/ota/publish`,{},token);
   const pickerReads=[];const trackPicker=req=>{const {pathname,search}=new URL(req.url());if(pathname.startsWith(`/api${P}/ota`))pickerReads.push(pathname+search);};page.on('request',trackPicker);
   await page.setViewport({width:1280,height:900});
@@ -110,8 +110,27 @@ try {
   const expectedLinks=[thirdMain,secondMain].map(p=>`${P}/ota/${p.version}/en?branch=main&publicationId=${p.id}`);
   check('version list reads metadata only and offers exact same-locale pins newest version first',JSON.stringify(candidateLinks)===JSON.stringify(expectedLinks)&&pickerReads.join()===`/api${P}/ota`&&await page.$eval('[name=bundleVersionsCount]',e=>e.textContent.includes('2 other retained versions'))&&await page.$eval('.bundle-list',e=>e.textContent.includes('Published 2')&&!e.textContent.includes('Main version 3 published separately')));
   await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'/downloads/ota-bundle-other-versions-desktop.png',fullPage:false});
+  await setQuery('key2');
+  const compare3='[name=compareBundleVersion][value="3"]';
+  const compare2='[name=compareBundleVersion][value="2"]';
+  const summary='[name=bundleComparisonStatus]';
+  const clickCompare=async sel=>{
+    await page.$eval(sel,e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+    await page.waitForFunction(selector=>{const e=document.querySelector(selector),r=e?.getBoundingClientRect();return r&&!e.disabled&&e.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));},{},sel);
+    await page.click(sel);
+  };
+  await clickCompare(compare3);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('50 unchanged'),{},summary);
+  check('comparison reads the exact other pin and counts all keys without replacing the filtered view',pickerReads.length===2&&pickerReads[1]===`/api${expectedLinks[0]}`&&await page.$eval(summary,e=>['From v1 to v3','1 added','0 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&!(await page.content()).includes('Main version 3 published separately'));
+  await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-retained-compare-desktop.png',fullPage:false});
+  await prisma.otaPublication.delete({where:{id:secondMain.id}});
+  await page.setViewport({width:390,height:844});await clickCompare(compare2);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v2.'),{},summary);
+  check('removed comparator never shows stale counts and preserves the open bundle on mobile',pickerReads.length===3&&pickerReads[2]===`/api${expectedLinks[1]}`&&await page.$eval(summary,e=>!e.querySelector('li')&&e.textContent.includes('The open bundle is unchanged.'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-retained-compare-mobile.png',fullPage:false});
+  await clickCompare('[name=clearBundleComparison]');await page.waitForFunction(sel=>!document.querySelector(sel),{},summary);check('clear comparison discards status locally without another request',pickerReads.length===3&&!(await page.$(summary)));
   await page.click(`[name=bundleVersionLinks] a[href="${expectedLinks[0]}"]`);await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Main version 3 published separately'));
-  check('opening another pin reads only that exact bundle and resets the picker',pickerReads.length===2&&pickerReads[1]===`/api${expectedLinks[0]}`&&!(await page.$('[name=bundleVersionLinks]'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id));page.off('request',trackPicker);
+  check('opening another pin reads only that exact bundle and resets the picker',pickerReads.length===4&&pickerReads[3]===`/api${expectedLinks[0]}`&&!(await page.$('[name=bundleVersionLinks]'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id));page.off('request',trackPicker);
   await navigateScope('en',new URLSearchParams({branch:'main',publicationId:pub.id}));await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Published 2'));
   const member=await call('/auth/signup',{email:'bundle-member@example.com',password:'pass1234',displayName:'Member'});await prisma.teamMember.create({data:{teamId:project.teamId,userId:member.user.id,role:'MEMBER'}});await page.evaluate(t=>localStorage.setItem('ol_token',t),member.accessToken);await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');check('ordinary project member can inspect existing publication',await page.$$eval('.bundle-row',r=>r.length===50));
   const outsider=await call('/auth/signup',{email:'bundle-outsider@example.com',password:'pass1234',displayName:'Outsider'});const denied=await fetch(`${API}${P}/ota/1/en?branch=main`,{headers:{Authorization:`Bearer ${outsider.accessToken}`}});check('live bundle API rejects unrelated account with404',denied.status===404);
