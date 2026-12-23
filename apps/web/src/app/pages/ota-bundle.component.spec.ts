@@ -36,6 +36,35 @@ describe('OTA bundle link scope',()=>{
      expect(api.getOtaBundle.mock.calls).toEqual([['p','main','1','he','valid-pin'],['p','main','1','he','fresh-pin']]);
      expect(c.rows()).toEqual([['fresh','value']]);expect(c.ambiguousLink()).toBe(false);c.ngOnDestroy();
    });
+ const source='00000000-0000-4000-8000-000000000001',target='00000000-0000-4000-8000-000000000002';
+ const meta=(id:string,version:number,branch='main',locales=['he'])=>({id,version,branch,locales,createdAt:'2026-11-05T12:00:00Z'});
+ it.each(['flat','flat-and-plural'])('checks live retained scope and reads the exact linked target only on request in %s mode',async mode=>{
+   const b=bundle(),plural={...b,pluralForms:{}};
+   const api={getOtaBundle:jest.fn().mockImplementation(async(_p,_b,v,_l,_id,forms)=>({...forms?plural:b,version:Number(v)})),listOtaPublications:jest.fn().mockResolvedValue([meta(source,1),meta(target,2)])};
+   const {c,query}=setupRoute(api);query.next(convertToParamMap({branch:'main',publicationId:source,compareTo:target,compareMode:mode}));await settle();
+   expect(api.getOtaBundle.mock.calls).toEqual([['p','main','1','he',source]]);expect(api.listOtaPublications).not.toHaveBeenCalled();
+   await c.runLinkedComparison();expect(c.comparison()).toMatchObject({status:'ready',fromPublicationId:source,toPublicationId:target});
+   expect(api.listOtaPublications).toHaveBeenCalledTimes(1);
+   expect(api.getOtaBundle.mock.calls.slice(1)).toEqual(mode==='flat'?[['p','main','2','he',target]]:[['p','main','1','he',source,true],['p','main','2','he',target,true]]);
+   expect(c.linkedComparisonPending()).toBe(false);c.ngOnDestroy();
+ });
+ it.each([meta(target,2,'feature'),meta(target,2,'main',['en']),meta('00000000-0000-4000-8000-000000000003',2)])('does not fall back to another branch, locale, or a replacement at the same version',async row=>{
+   const api={getOtaBundle:jest.fn().mockResolvedValue(bundle()),listOtaPublications:jest.fn().mockResolvedValue([meta(source,1),row])};
+   const {c,query}=setupRoute(api);query.next(convertToParamMap({branch:'main',publicationId:source,compareTo:target,compareMode:'flat'}));await settle();await c.runLinkedComparison();
+   expect(api.getOtaBundle).toHaveBeenCalledTimes(1);expect(c.linkedComparisonNotice()).toContain('No comparison was made');expect(c.comparison()).toBeNull();c.ngOnDestroy();
+ });
+ it.each([{compareTo:[target,target],compareMode:'flat'},{compareTo:target,compareMode:['flat','flat']},{compareTo:source,compareMode:'flat'},{compareTo:target,compareMode:'unknown'},{compareTo:target}])('ignores invalid linked comparison parameters while leaving base Inspect available: %p',async params=>{
+   const api={getOtaBundle:jest.fn().mockResolvedValue(bundle()),listOtaPublications:jest.fn()};const {c,query}=setupRoute(api);
+   query.next(convertToParamMap({branch:'main',publicationId:source,...params}));await settle();await c.runLinkedComparison();
+   expect(c.linkedComparison()).toBe('invalid');expect(c.bundle()).not.toBeNull();expect(api.getOtaBundle).toHaveBeenCalledTimes(1);expect(api.listOtaPublications).not.toHaveBeenCalled();c.ngOnDestroy();
+ });
+ it('does not carry a pending linked comparison into a newer route',async()=>{
+   const listing=deferred(),api={getOtaBundle:jest.fn().mockResolvedValue(bundle()),listOtaPublications:jest.fn().mockReturnValue(listing.promise)};
+   const {c,query}=setupRoute(api);query.next(convertToParamMap({branch:'main',publicationId:source,compareTo:target,compareMode:'flat'}));await settle();
+   const started=c.runLinkedComparison();await c.runLinkedComparison();expect(api.listOtaPublications).toHaveBeenCalledTimes(1);
+   query.next(convertToParamMap({branch:'main',publicationId:source}));await settle();listing.resolve([meta(source,1),meta(target,2)]);await started;
+   expect(c.linkedComparison()).toBeNull();expect(c.linkedComparisonPending()).toBe(false);expect(api.getOtaBundle).toHaveBeenCalledTimes(2);expect(c.comparison()).toBeNull();c.ngOnDestroy();
+ });
  it('uses route path and query scope from the same navigation',async()=>{
    const api={getOtaBundle:jest.fn().mockResolvedValue(bundle())};const {c,params,query}=setupRoute(api);await settle();
    query.next(convertToParamMap({branch:'feature',publicationId:'new-pin'}));

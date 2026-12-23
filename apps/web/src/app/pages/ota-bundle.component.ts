@@ -15,6 +15,7 @@ function isFieldsFilter(value:unknown):value is ChangedFields{return value==='fl
 type KeyChange = {key:string;kind:ChangeKind;changedFields?:ChangedFields};
 type ChangedFieldsCounts = Record<ChangedFields,number>;
 type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
+type ComparisonLink = {targetId:string;mode:'flat'|'flat-and-plural'};
 type Comparison = {status:'loading'|'error'|'no-plural';version:number}|{status:'ready';version:number;includePluralForms?:true;changedFieldsCounts?:ChangedFieldsCounts;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
 const comparisonPageSize=25;
 
@@ -65,8 +66,8 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
      <p class="bundle-scope">Branch: <code>{{branch}}</code>; version: {{version}}; locale: <code>{{locale}}</code></p>
      <p class="bundle-scope muted" name="bundleIdentity">{{publicationId===undefined?'Unpinned legacy link: branch recreation can select another publication. Open a fresh Inspect link from Settings to pin it.':'Pinned publication ID: '+publicationId}}</p>
      <p class="muted">Read-only retained publication, not live editor content. Empty values and unreviewed translations can be included. Publishing keeps up to 25 recent versions per branch; deleted or pruned bundles cannot be read here. This view does not publish or confirm client delivery.</p>
-     <label class="bundle-plural-control"><input type="checkbox" name="includeBundlePluralForms" [ngModel]="includePluralForms()" (ngModelChange)="setIncludePluralForms($event)" [disabled]="loading()"> Include published plural forms</label>
-     <button type="button" name="refreshBundle" (click)="refresh()" [disabled]="loading()" [attr.aria-busy]="loading()">Refresh bundle</button>
+     <label class="bundle-plural-control"><input type="checkbox" name="includeBundlePluralForms" [ngModel]="includePluralForms()" (ngModelChange)="setIncludePluralForms($event)" [disabled]="loading()||linkedComparisonPending()"> Include published plural forms</label>
+     <button type="button" name="refreshBundle" (click)="refresh()" [disabled]="loading()||linkedComparisonPending()" [attr.aria-busy]="loading()">Refresh bundle</button>
      <button type="button" name="downloadBundle" [disabled]="loading() || error() || !bundle()" (click)="download()">Download loaded locale bundle (.json)</button>
      <p class="muted" name="bundleDownloadScope">Downloads all loaded retained translation values in this locale, regardless of search, value filter or page. Includes private translation content and publication context, not live editor changes. An unpinned link remains unpinned in the file. Downloading does not share, publish or confirm client delivery.</p>
      <button type="button" name="resetBundleView" [disabled]="!hasLocalView()" aria-describedby="bundleLocalViewScope" (click)="resetLocalView()">Reset local view</button>
@@ -74,11 +75,22 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
      @if(downloadNotice()){<p role="status" name="bundleDownloadNotice">{{downloadNotice()}}</p>}
      @if(loading()){<p role="status" name="bundleLoading">Loading published bundle...</p>}
      @if(error()){<p role="alert" class="error">Bundle unavailable. Project membership and a retained publication are required. No translation values are shown. Try refreshing.</p>}
+     @let link = linkedComparison();
+     @if(link === 'invalid'){
+         <p role="status" class="muted" name="invalidBundleComparisonLink">This comparison link does not identify two exact publications and a comparison mode. The open bundle is unchanged.</p>
+     }@else if(link){
+         <section class="bundle-compare" aria-label="Pinned comparison link">
+           <p>Linked comparison: {{link.mode==='flat'?'flat text only':'flat text and plural forms'}} for <code>{{branch}}</code> / <code>{{locale}}</code>.</p>
+           <button type="button" name="runLinkedBundleComparison" aria-describedby="linkedBundleComparisonScope" [disabled]="!bundle()||loading()||error()||linkedComparisonPending()||versionListState()==='loading'||comparison()?.status==='loading'" (click)="runLinkedComparison()">{{linkedComparisonPending()?'Checking exact publications...':'Run linked comparison'}}</button>
+           <p class="muted" id="linkedBundleComparisonScope">Checks that both exact publications are still retained and compares them using your current project access.</p>
+           @if(linkedComparisonNotice()){<p role="status" name="linkedBundleComparisonNotice">{{linkedComparisonNotice()}}</p>}
+         </section>
+     }
      @if(bundle();as b){
        @if(publicationId !== undefined){
          <section class="bundle-versions" aria-label="Other retained versions">
-           <div class="bundle-versions-actions"><button type="button" name="loadBundleVersions" (click)="loadOtherVersions()" [disabled]="versionListState()==='loading'" aria-describedby="bundleVersionsScope">{{versionListState()==='idle'?'Find other retained versions':'Refresh retained version list'}}</button>
-           @if(versionListState()!=='idle'){<button type="button" name="hideBundleVersions" (click)="hideOtherVersions()">Hide version list</button>}</div>
+           <div class="bundle-versions-actions"><button type="button" name="loadBundleVersions" (click)="loadOtherVersions()" [disabled]="versionListState()==='loading'||linkedComparisonPending()" aria-describedby="bundleVersionsScope">{{versionListState()==='idle'?'Find other retained versions':'Refresh retained version list'}}</button>
+           @if(versionListState()!=='idle'){<button type="button" name="hideBundleVersions" [disabled]="linkedComparisonPending()" (click)="hideOtherVersions()">Hide version list</button>}</div>
            <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale. Translation values for another version are fetched only if you choose Inspect or Compare.</p>
            @if(versionListState()==='loading'){<p role="status" name="bundleVersionsLoading">Reading retained publication metadata...</p>}
            @if(versionListState()==='error'){<p role="status" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
@@ -87,14 +99,14 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
              @if(otherVersions().length){
                <p role="status" name="bundleVersionsCount">{{otherVersions().length}} other retained {{otherVersions().length===1?'version':'versions'}} for <code>{{branch}}</code> / <code>{{locale}}</code>.</p>
                @if(searchesPluralForms()){
-                 <label class="bundle-plural-control"><input type="checkbox" name="comparePublishedPluralForms" [ngModel]="comparePluralForms()" (ngModelChange)="setComparePluralForms($event)" [disabled]="comparison()?.status==='loading'"> Include plural forms in comparisons</label>
+                 <label class="bundle-plural-control"><input type="checkbox" name="comparePublishedPluralForms" [ngModel]="comparePluralForms()" (ngModelChange)="setComparePluralForms($event)" [disabled]="comparison()?.status==='loading'||linkedComparisonPending()"> Include plural forms in comparisons</label>
                  <p class="muted">Off by default. When on, Compare also checks stored plural categories and exact text. Both publications must have captured plural forms.</p>
                }
                <ul name="bundleVersionLinks">
                  @for(candidate of otherVersions();track candidate.id){
                    <li><a [routerLink]="['/projects',projectId,'ota',candidate.version,locale]" [queryParams]="{branch:branch,publicationId:candidate.id}">Inspect v{{candidate.version}}</a>
                    <span class="muted"> published <time [attr.datetime]="validPublishedTime(candidate.createdAt)?candidate.createdAt:null">{{timeLabel(candidate.createdAt)}}</time></span>
-                   <button type="button" name="compareBundleVersion" [value]="candidate.version" [disabled]="comparison()?.status==='loading'" (click)="compareWith(candidate.id)">Compare v{{candidate.version}}</button></li>
+                   <button type="button" name="compareBundleVersion" [value]="candidate.version" [disabled]="comparison()?.status==='loading'||linkedComparisonPending()" (click)="compareWith(candidate.id)">Compare v{{candidate.version}}</button></li>
                  }
                </ul>
                @if(comparison();as comparisonResult){
@@ -129,6 +141,10 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                      }
                    </div>
                    @if(comparisonResult.status==='ready'){
+                     @if(view){
+                       <a name="bundlePinnedComparisonLink" target="_blank" rel="noopener" [routerLink]="['/projects',projectId,'ota',view.from.version,locale]"
+                         [queryParams]="{branch:branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:comparisonResult.includePluralForms?'flat-and-plural':'flat'}">Open pinned comparison link in a new tab</a>
+                     }
                      <p class="muted" id="bundleComparisonDirectionScope">Reversing swaps which version is before and after without changing the open bundle.</p>
                      <div class="bundle-key-export bundle-compare-summary">
                        <button type="button" name="downloadBundleComparisonSummary" aria-describedby="bundleComparisonSummaryScope" (click)="downloadComparisonSummary()">Download comparison totals (.json)</button>
@@ -250,6 +266,33 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
  readonly otherVersions=signal<VersionLink[]>([]);
  readonly comparison=signal<Comparison|null>(null);
+ readonly linkedComparison=signal<ComparisonLink|'invalid'|null>(null);
+ readonly linkedComparisonPending=signal(false);
+ readonly linkedComparisonNotice=signal('');
+ async runLinkedComparison(){
+   const link=this.linkedComparison();
+   if(!link||link==='invalid'||this.destroyed||!this.bundle()||this.loading()||this.error()||this.ambiguousLink()||
+      this.linkedComparisonPending()||this.versionListState()==='loading'||this.comparison()?.status==='loading')return;
+   const current=()=>!this.destroyed&&this.linkedComparison()===link;
+   this.linkedComparisonPending.set(true);this.linkedComparisonNotice.set('');this.invalidateComparison();
+   try{
+     if(link.mode==='flat-and-plural'){
+       await this.setIncludePluralForms(true);
+       if(!current())return;
+       if(!this.searchesPluralForms()){
+         this.linkedComparisonNotice.set('The open publication could not supply captured plural forms. No comparison was made.');return;
+       }
+     }
+     await this.loadOtherVersions();
+     if(!current())return;
+     if(this.versionListState()!=='ready'||!this.otherVersions().some(row=>row.id===link.targetId)){
+       this.linkedComparisonNotice.set('Could not verify both exact retained publications for this branch and locale. No comparison was made.');return;
+     }
+     this.setComparePluralForms(link.mode==='flat-and-plural');
+     await this.compareWith(link.targetId);
+   }finally{if(current())this.linkedComparisonPending.set(false);}
+ }
+
  private readonly comparisonReversed=signal(false);
  readonly comparisonView=computed(()=>{
    const result=this.comparison(),b=this.bundle();
@@ -373,19 +416,25 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    this.sub=combineLatest([this.route.paramMap,this.route.queryParamMap]).pipe(auditTime(0,asapScheduler)).subscribe(([p,q])=>{
      const projectId=p.get('id')??'',branches=q.getAll('branch'),publications=q.getAll('publicationId');
      if(branches.length>1||publications.length>1){this.rejectAmbiguousLink(projectId);return;}
-     this.visit(projectId,branches[0]??'main',p.get('version')??'',p.get('locale')??'',publications[0]);
+     const targets=q.getAll('compareTo'),modes=q.getAll('compareMode');
+     const link:ComparisonLink|'invalid'|null=!targets.length&&!modes.length?null:
+       targets.length===1&&modes.length===1&&publicationUuid.test(publications[0]??'')&&publicationUuid.test(targets[0])&&
+       targets[0].toLowerCase()!==publications[0].toLowerCase()&&(modes[0]==='flat'||modes[0]==='flat-and-plural')?
+       {targetId:targets[0],mode:modes[0]}:'invalid';
+     this.visit(projectId,branches[0]??'main',p.get('version')??'',p.get('locale')??'',publications[0],link);
    });
  }
+ private setLinkedComparison(link:ComparisonLink|'invalid'|null){this.linkedComparison.set(link);this.linkedComparisonPending.set(false);this.linkedComparisonNotice.set('');}
  private clearLocalScope(){this.query.set('');this.valueFilter.set('');this.searchScope.set('all');this.includePluralForms.set(false);}
  private rejectAmbiguousLink(projectId:string){
    if(this.destroyed)return;
-   ++this.generation;this.projectId=projectId;this.clearLocalScope();this.clearLoadedBundle();
+   ++this.generation;this.projectId=projectId;this.setLinkedComparison(null);this.clearLocalScope();this.clearLoadedBundle();
    this.loading.set(false);this.error.set(false);this.ambiguousLink.set(true);
  }
- visit(projectId:string,branch:string,version:string,locale:string,publicationId?:string){
+ visit(projectId:string,branch:string,version:string,locale:string,publicationId?:string,link:ComparisonLink|'invalid'|null=null){
    if(this.destroyed)return;
    this.projectId=projectId;this.branch=branch;this.version=version;this.locale=locale;this.publicationId=publicationId;
-   this.ambiguousLink.set(false);this.clearLocalScope();void this.reload();
+   this.ambiguousLink.set(false);this.setLinkedComparison(link);this.clearLocalScope();void this.reload();
  }
  search(query:string){if(this.destroyed)return;this.query.set(query.slice(0,200));this.keyExportNotice.set('');this.page.set(0);}
  visibleRows(){return this.filteredRows().slice(this.page()*50,(this.page()+1)*50);}

@@ -192,6 +192,10 @@ try {
     isDeepStrictEqual(reverseTotals,{...reverseContext,scope:'retained-ota-comparison-totals',comparisonMode:'flat'})&&
     isDeepStrictEqual(reverseNames,{...reverseContext,changeType:'removed',keyNameSearch:true,matchCount:1,changes:[{key:'release.24',kind:'removed'}]})&&pickerReads.length===2);
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-65));await page.screenshot({path:'/downloads/ota-comparison-reverse-desktop.png',fullPage:false});
+  const reversedLink=await page.$eval('[name=bundlePinnedComparisonLink]',e=>({href:e.getAttribute('href'),target:e.target}));
+  const linkedParams=new URLSearchParams({branch:'main',publicationId:thirdMain.id,compareTo:pub.id,compareMode:'flat'});
+  check('generated comparison link follows the reversed exact pins without query or filter',
+    reversedLink.href===`${P}/ota/${thirdMain.version}/en?${linkedParams}`&&reversedLink.target==='_blank'&&pickerReads.length===2);
   await page.setViewport({width:390,height:844});await clickCompare(reverse);
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v1 to v3'),{},summary);
   await page.waitForSelector('[name=emptyBundleComparisonFilter]');
@@ -209,6 +213,27 @@ try {
   await page.click(`[name=bundleVersionLinks] a[href="${expectedLinks[0]}"]`);await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Main version 3 published separately'));
   check('opening another pin reads only that exact bundle and resets the picker',pickerReads.length===4&&pickerReads[3]===`/api${expectedLinks[0]}`&&!(await page.$('[name=bundleVersionLinks]'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id));page.off('request',trackPicker);
   await navigateScope('en',new URLSearchParams({branch:'main',publicationId:pub.id}));await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Published 2'));
+  pickerReads.length=0;page.on('request',trackPicker);await page.setViewport({width:1280,height:900});
+  await page.goto(`${WEB}${reversedLink.href}`,{waitUntil:'networkidle0'});
+  const runLinked='[name=runLinkedBundleComparison]';await page.waitForSelector(runLinked);
+  check('opening the pinned link reads only its exact open bundle and waits before target reads',
+    pickerReads.join()===`/api${expectedLinks[0]}`&&!(await page.$(summary)));
+  await clickCompare(runLinked);
+  await page.waitForFunction(s=>document.querySelector(s)?.textContent.includes('From v3 to v1'),{},summary);
+  check('running the linked comparison reads metadata and only the exact target, restoring reverse totals',
+    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`,`/api${P}/ota/1/en?branch=main&publicationId=${pub.id}`])&&
+    await page.$eval(summary,e=>['0 added','26 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&
+    !(await page.$('.bundle-comparison-key')));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-60));await page.screenshot({path:'/downloads/ota-linked-comparison-desktop.png',fullPage:false});
+  const badLink=new URL(reversedLink.href,WEB);badLink.searchParams.set('compareTo',secondMain.id);
+  await page.setViewport({width:390,height:844});pickerReads.length=0;await page.goto(badLink.href,{waitUntil:'networkidle0'});await page.waitForSelector(runLinked);await clickCompare(runLinked);
+  await page.waitForSelector('[name=linkedBundleComparisonNotice]');
+  check('linked comparison with a pruned exact target stops at metadata and keeps the open bundle',
+    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`])&&!(await page.$(`${summary},[name=downloadBundleComparisonSummary]`))&&
+    await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-linked-comparison-pruned-mobile.png',fullPage:false});
+  page.off('request',trackPicker);
+  await page.goto(`${WEB}${P}/ota/1/en?branch=main&publicationId=${pub.id}`,{waitUntil:'networkidle0'});
   const member=await call('/auth/signup',{email:'bundle-member@example.com',password:'pass1234',displayName:'Member'});await prisma.teamMember.create({data:{teamId:project.teamId,userId:member.user.id,role:'MEMBER'}});await page.evaluate(t=>localStorage.setItem('ol_token',t),member.accessToken);await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');check('ordinary project member can inspect existing publication',await page.$$eval('.bundle-row',r=>r.length===50));
   const outsider=await call('/auth/signup',{email:'bundle-outsider@example.com',password:'pass1234',displayName:'Outsider'});const denied=await fetch(`${API}${P}/ota/1/en?branch=main`,{headers:{Authorization:`Bearer ${outsider.accessToken}`}});check('live bundle API rejects unrelated account with404',denied.status===404);
   await prisma.otaPublication.delete({where:{id:pub.id}});

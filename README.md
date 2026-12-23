@@ -1239,7 +1239,11 @@ bundle or confirm delivery. **Reverse comparison direction** swaps before and
 after, including additions and removals, without switching the open bundle or
 reading either version again. The active filter and name search stay in place,
 and the key list returns to page one. Both comparison downloads follow the
-shown direction. **Download comparison totals** exports the full counts,
+shown direction. **Open pinned comparison link in a new tab** preserves both
+exact publication IDs and the mode without saving any key names, filters or
+search. On that page, choose **Run linked comparison** to verify the retained
+publications and compare them. The link grants no access and does not read the
+target until you run it. **Download comparison totals** exports the full counts,
 comparison mode, project, branch, locale, and both exact publication IDs without
 key names, translations, search terms or filters. It is available even when no
 keys changed. **Show changed keys** reveals
