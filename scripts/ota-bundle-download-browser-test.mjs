@@ -42,10 +42,9 @@ try {
   const specialEntries=[['__proto__','Prototype retained'],['constructor','Constructor retained'],['toString','String retained']];
   for(const [name,value] of specialEntries){const key=await call(`${P}/keys`,{name},token);await call(`${P}/keys/${key.id}/translations`,{locale:'en',value},token,'PUT');}
   const pub=await call(`${P}/ota/publish`,{},token);await call(`${P}/import/en`,{entries:{key2:'NEWER_LIVE'}},token);const expected=await call(`${P}/ota/1/en?branch=main&publicationId=${pub.id}`,undefined,token),bundlePath=`${P}/ota/1/en?branch=main&publicationId=${pub.id}`;
-  await page.goto(`${WEB}${bundlePath}`,{waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');const cdp=await page.createCDPSession();await cdp.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});const file=join(downloadDir,'ota-locale-bundle.json'),readDownload=async()=>{for(let n=0;n<100&&!existsSync(file);n++)await new Promise(r=>setTimeout(r,20));if(!existsSync(file))throw new Error('download not finished');return JSON.parse(readFileSync(file,'utf8'));};
+  await page.goto(`${WEB}${bundlePath}`,{waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');const cdp=await page.createCDPSession();await cdp.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});const file=join(downloadDir,'ota-locale-bundle.json'),readDownload=async(path=file)=>{for(let n=0;n<100&&!existsSync(path);n++)await new Promise(r=>setTimeout(r,20));if(!existsSync(path))throw new Error('download not finished');return JSON.parse(readFileSync(path,'utf8'));};
   // Put the control below the sticky header even after paging changes document height.
-  const clickDownload=async()=>{
-    const selector='[name=downloadBundle]';
+  const clickDownload=async(selector='[name=downloadBundle]')=>{
     await page.$eval(selector, e=>e.scrollIntoView({block:'center',behavior:'instant'}));
     await page.waitForFunction(sel=>{
       const e=document.querySelector(sel),r=e?.getBoundingClientRect();
@@ -62,6 +61,24 @@ try {
   await page.$eval('[name=bundleSearch]',e=>{e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));});await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===50);
   await page.click('[name=nextBundlePage]');await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===1);await clickDownload();const paged=await readDownload();check('actual file includes all51 retained translations despite current last page with exact pinned scope',isDeepStrictEqual(paged,{schemaVersion:1,projectId:project.id,publicationId:pub.id,scope:'all-loaded-retained-locale-values',bundle:expected})&&Object.keys(paged.bundle.translations).length===51&&paged.bundle.translations.key2==='Retained 2');rmSync(file);
   await page.type('[name=bundleSearch]','key0');await page.waitForFunction(()=>document.querySelector('[name=bundleMatches]')?.textContent.includes('1 of 51'));await clickDownload();const searched=await readDownload();check('local search does not trim downloaded values or issue reads/writes, literal and empty values preserved',isDeepStrictEqual(searched,paged)&&searched.bundle.translations.key0===''&&searched.bundle.translations.key1===entries.key1&&reads===0&&writes===0&&await page.$eval('[name=bundleDownloadNotice]',e=>e.textContent.includes('does not confirm')));await page.screenshot({path:'/downloads/ota-bundle-download-desktop.png',fullPage:true});await page.setViewport({width:390,height:844});await page.screenshot({path:'/downloads/ota-bundle-download-mobile.png',fullPage:true});check('narrow private-content scope/notice/button fit viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&await page.$eval('[name=bundleDownloadScope]',e=>e.textContent.includes('private translation content')));rmSync(file);
+  const keyFile=join(downloadDir,'ota-matching-keys.json');
+  const keyButton='[name=downloadBundleMatches]';
+  const searchKeys=async text=>page.$eval('[name=bundleSearch]',(el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},text);
+  await page.setViewport({width:1280,height:900});await searchKeys('');await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===50);
+  await page.$eval('[name=nextBundlePage]',e=>e.click());await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===1);
+  await clickDownload(keyButton);const keys=await readDownload(keyFile);
+  const expectedKeys={schemaVersion:1,scope:'matching-retained-locale-keys',projectId:project.id,publicationId:pub.id,branch:'main',locale:'en',version:1,matchCount:51,loadedKeyCount:51,keys:Object.keys(expected.translations)};
+  check('matching key download spans both pages, preserves literal names and omits value fields',isDeepStrictEqual(keys,expectedKeys)&&reads===0&&writes===0&&!existsSync(file)&&!(await page.$('[name=bundleDownloadNotice]')));rmSync(keyFile);
+  await page.$eval('.bundle-search-controls',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-matching-keys-desktop.png',fullPage:false});
+  await page.setViewport({width:390,height:844});await page.select('[name=bundleSearchScope]','values');await searchKeys('Retained 46');
+  await page.waitForFunction(()=>document.querySelector('[name=bundleMatches]')?.textContent.startsWith('1 of 51'));
+  await clickDownload(keyButton);const filteredKeys=await readDownload(keyFile);
+  check('values-only search exports one exact key but no searched value or query',isDeepStrictEqual(filteredKeys,{...expectedKeys,matchCount:1,keys:['key46']})&&reads===0&&writes===0&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));rmSync(keyFile);
+  await page.$eval('.bundle-key-export',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-matching-keys-mobile.png',fullPage:false});
+  await searchKeys('PRIVATE NOT FOUND');await page.waitForSelector('[name=bundleEmpty]');
+  await page.evaluate(()=>ng.getComponent(document.querySelector('ol-ota-bundle')).downloadMatchingKeys());
+  check('zero matches disable download and clear a prior request notice without a file',await page.$eval(keyButton,e=>e.disabled)&&!(await page.$('[name=bundleKeyExportNotice]'))&&readdirSync(downloadDir).length===0);
+  await page.select('[name=bundleSearchScope]','all');await searchKeys('key0');
   hold=true;await page.$eval('[name=refreshBundle]',e=>e.click());await page.waitForFunction(()=>document.querySelector('[name=downloadBundle]')?.disabled&&!document.querySelector('[name=bundleDownloadNotice]'));for(let n=0;n<100&&!held;n++)await new Promise(r=>setTimeout(r,20));await page.evaluate(()=>ng.getComponent(document.querySelector('ol-ota-bundle')).download());check('pending read rejects captured export without stale file or notice',reads===1&&readdirSync(downloadDir).length===0);hold=false;await held.continue();held=null;await page.waitForFunction(()=>!document.querySelector('[name=bundleLoading]'));
   fail=true;await page.$eval('[name=refreshBundle]',e=>e.click());await page.waitForSelector('[role=alert]');await page.evaluate(()=>ng.getComponent(document.querySelector('ol-ota-bundle')).download());check('failed read refuses export without raw details or previous content',reads===2&&readdirSync(downloadDir).length===0&&await page.$eval('[name=downloadBundle]',e=>e.disabled)&&!(await page.content()).includes('PRIVATE_API'));
   fail=false;mismatched=true;

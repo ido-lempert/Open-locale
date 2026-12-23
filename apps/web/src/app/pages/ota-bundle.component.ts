@@ -12,7 +12,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.35rem 0}.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.35rem 0}.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -68,6 +68,11 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
          <button type="button" name="clearBundleSearch" [disabled]="!query()" (click)="search('')">Clear search</button>
        </div>
        <p class="muted" role="status" name="bundleMatches">{{filteredRows().length}} of {{rows().length}} values match. Search matches equivalent Unicode spellings and ignores case, but keeps accent differences. It searches {{searchScopeDescription()}} for this locale only and combines with the value filter.</p>
+       <div class="bundle-key-export">
+         <button type="button" name="downloadBundleMatches" [disabled]="!filteredRows().length" aria-describedby="bundleKeyExportScope" (click)="downloadMatchingKeys()">Download matching keys (.json)</button>
+         <p class="muted" id="bundleKeyExportScope">All matching key names across pages, with publication context. No translation values, plural forms, or search text. Key names may still be private.</p>
+         @if(keyExportNotice()){<p role="status" name="bundleKeyExportNotice">{{keyExportNotice()}}</p>}
+       </div>
        <nav class="bundle-pages" aria-label="Bundle pages"><button type="button" name="previousBundlePage" [disabled]="page()===0" (click)="changePage(-1)">Previous</button><span>{{page()+1}} / {{pageCount()}}</span><button type="button" name="nextBundlePage" [disabled]="page()+1>=pageCount()" (click)="changePage(1)">Next</button></nav>
        <ul class="bundle-list" aria-live="polite">
          @for(row of visibleRows();track row[0]){
@@ -88,10 +93,11 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 export class OtaBundleComponent implements OnInit,OnDestroy{
  publicationId:string|undefined;projectId='';branch='main';version='';locale='';bundle=signal<OtaBundle|null>(null);rows=signal<[string,string][]>([]);page=signal(0);loading=signal(false);error=signal(false);
  hasLocalView(){return !!this.query()||!!this.valueFilter()||this.searchScope()!=='all'||this.page()!==0;}
- resetLocalView(){if(this.destroyed)return;this.query.set('');this.valueFilter.set('');this.searchScope.set('all');this.page.set(0);}
+ resetLocalView(){if(this.destroyed)return;this.query.set('');this.valueFilter.set('');this.searchScope.set('all');this.keyExportNotice.set('');this.page.set(0);}
  readonly ambiguousLink=signal(false);
  includePluralForms=signal(false);
  query=signal('');valueFilter=signal<''|'empty'|'nonempty'>('');downloadNotice=signal('');
+ readonly keyExportNotice=signal('');
  readonly searchScope=signal<SearchScope>('all');
  searchesPluralForms=computed(()=>this.includePluralForms() && !!this.bundle()?.pluralForms);
  searchScopeDescription=computed(()=>{
@@ -102,7 +108,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  });
  setSearchScope(value:unknown){
    if(this.destroyed||(value!=='all'&&value!=='keys'&&value!=='values')||value===this.searchScope())return;
-   this.searchScope.set(value);this.page.set(0);
+   this.searchScope.set(value);this.keyExportNotice.set('');this.page.set(0);
  }
  filteredRows=computed(()=>{
    const query=canonicalSearchText(this.query()),filter=this.valueFilter(),scope=this.searchScope();
@@ -117,7 +123,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      return !!forms&&Object.prototype.hasOwnProperty.call(forms,key)&&Object.values(forms[key]).some(text=>canonicalSearchText(text).includes(query));
    });
  });
- setValueFilter(value:string){if(this.destroyed||!['','empty','nonempty'].includes(value))return;this.valueFilter.set(value as ''|'empty'|'nonempty');this.page.set(0);}
+ setValueFilter(value:string){if(this.destroyed||!['','empty','nonempty'].includes(value))return;this.valueFilter.set(value as ''|'empty'|'nonempty');this.keyExportNotice.set('');this.page.set(0);}
  emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';if(!this.query())return 'No translation values in this published locale.';if(this.searchScope()==='keys')return 'No published keys match this search.';if(this.searchScope()==='values')return this.searchesPluralForms()?'No flat values or loaded plural forms match this search.':'No published values match this search.';return this.searchesPluralForms()?'No published keys, flat values, or plural forms match this search.':'No published keys or values match this search.';}
  readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
  readonly otherVersions=signal<VersionLink[]>([]);
@@ -171,7 +177,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    this.projectId=projectId;this.branch=branch;this.version=version;this.locale=locale;this.publicationId=publicationId;
    this.ambiguousLink.set(false);this.clearLocalScope();void this.reload();
  }
- search(query:string){if(this.destroyed)return;this.query.set(query.slice(0,200));this.page.set(0);}
+ search(query:string){if(this.destroyed)return;this.query.set(query.slice(0,200));this.keyExportNotice.set('');this.page.set(0);}
  visibleRows(){return this.filteredRows().slice(this.page()*50,(this.page()+1)*50);}
  pageCount(){return Math.max(1,Math.ceil(this.filteredRows().length/50));}
  changePage(delta:number){if(this.destroyed)return;this.page.set(Math.max(0,Math.min(this.pageCount()-1,this.page()+delta)));}
@@ -190,7 +196,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      Object.entries(forms).every(([key,entries])=>Object.prototype.hasOwnProperty.call(b.translations,key)&&!!entries&&typeof entries==='object'&&!Array.isArray(entries)&&
        Object.prototype.hasOwnProperty.call(entries,'other')&&Object.entries(entries).every(([category,value])=>['zero','one','two','few','many','other'].includes(category)&&typeof value==='string'));
  }
- private clearLoadedBundle(){this.clearVersionList();this.downloadNotice.set('');this.bundle.set(null);this.rows.set([]);this.page.set(0);}
+ private clearLoadedBundle(){this.clearVersionList();this.downloadNotice.set('');this.keyExportNotice.set('');this.bundle.set(null);this.rows.set([]);this.page.set(0);}
  async reload(){
    if(this.destroyed||this.ambiguousLink())return;
    const generation=++this.generation,{projectId,branch,version,locale,publicationId}=this,includePlural=this.includePluralForms(),current=()=>!this.destroyed&&generation===this.generation;
@@ -205,16 +211,31 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    catch{if(current())this.error.set(true);}
    finally{if(current())this.loading.set(false);}
  }
- download(){
-   const b=this.bundle();if(this.destroyed||this.loading()||this.error()||!b)return;
+ private saveLocalJson(content:unknown,filename:string){
    let url:string|undefined;
    try{
-     const content=JSON.stringify({schemaVersion:1,projectId:this.projectId,publicationId:this.publicationId??null,scope:'all-loaded-retained-locale-values',bundle:{project:b.project,branch:b.branch,locale:b.locale,version:b.version,publishedAt:b.publishedAt,translations:b.translations,...(this.includePluralForms()?{pluralForms:b.pluralForms}:{})}},null,2);
-     url=URL.createObjectURL(new Blob([content],{type:'application/json;charset=utf-8'}));
-     const anchor=document.createElement('a');anchor.href=url;anchor.download='ota-locale-bundle.json';anchor.click();
+     url=URL.createObjectURL(new Blob([JSON.stringify(content,null,2)],{type:'application/json;charset=utf-8'}));
+     const anchor=document.createElement('a');anchor.href=url;anchor.download=filename;anchor.click();
+   }finally{if(url)URL.revokeObjectURL(url);}
+ }
+ download(){
+   const b=this.bundle();if(this.destroyed||this.loading()||this.error()||!b)return;
+   this.keyExportNotice.set('');
+   try{
+     this.saveLocalJson({schemaVersion:1,projectId:this.projectId,publicationId:this.publicationId??null,scope:'all-loaded-retained-locale-values',bundle:{project:b.project,branch:b.branch,locale:b.locale,version:b.version,publishedAt:b.publishedAt,translations:b.translations,...(this.includePluralForms()?{pluralForms:b.pluralForms}:{})}},'ota-locale-bundle.json');
      this.downloadNotice.set('Download requested for the loaded retained locale bundle. This does not confirm the file was saved, shared or delivered to clients.');
    }catch{this.downloadNotice.set('Download could not be started. Try again from the current locale bundle.');}
-   finally{if(url)URL.revokeObjectURL(url);}
+ }
+ downloadMatchingKeys(){
+   const b=this.bundle();if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b)return;
+   const matches=this.filteredRows();if(!matches.length)return;
+   this.downloadNotice.set('');
+   try{
+     this.saveLocalJson({schemaVersion:1,scope:'matching-retained-locale-keys',projectId:this.projectId,
+       publicationId:this.publicationId??null,branch:b.branch,locale:b.locale,version:b.version,
+       matchCount:matches.length,loadedKeyCount:this.rows().length,keys:matches.map(([key])=>key)},'ota-matching-keys.json');
+     this.keyExportNotice.set(`Download requested for ${matches.length} matching ${matches.length===1?'key':'keys'}. This does not confirm the file was saved or shared.`);
+   }catch{this.keyExportNotice.set('Matching keys could not be downloaded. Try again from this view.');}
  }
  ngOnDestroy(){this.destroyed=true;++this.generation;this.clearVersionList();this.sub?.unsubscribe();}
 }
