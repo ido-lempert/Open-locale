@@ -1,4 +1,4 @@
-import { AndroidXmlExportKeyNameError, ApiService, ArbReservedKeyExportError, ExportRequestError } from './api.service';
+import { AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, ApiService, ArbReservedKeyExportError, ExportRequestError } from './api.service';
 
 describe('ARB export rejection identity', () => {
   const originalFetch = globalThis.fetch;
@@ -38,5 +38,21 @@ describe('Android XML export key name rejection', () => {
     else await expect(result).rejects.not.toBeInstanceOf(AndroidXmlExportKeyNameError);
     await expect(result).rejects.toBeInstanceOf(ExportRequestError);
     await expect(result).rejects.not.toThrow('private fixture name');
+  });
+});
+
+describe('Android XML positional export rejection', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    ['file','android',422,true], ['bundle','android',422,true],
+    ['file','android',400,false], ['bundle','arb',422,false],
+  ] as const)('requires matching %s %s status and code', async (kind,format,status,recognized) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>({code:'ANDROID_XML_EXPORT_POSITIONAL',message:'private fixture text'})});
+    const api = new ApiService();
+    const result = kind === 'file' ? api.exportText('p','en',format) : api.exportBundle('p',format);
+    if (recognized) await expect(result).rejects.toBeInstanceOf(AndroidXmlExportPositionalError);
+    else await expect(result).rejects.not.toBeInstanceOf(AndroidXmlExportPositionalError);
+    await expect(result).rejects.not.toThrow('private fixture text');
   });
 });

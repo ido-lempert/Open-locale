@@ -204,12 +204,17 @@ export class AndroidXmlExportKeyNameError extends ExportRequestError {
   constructor() { super(422); }
 }
 
+export class AndroidXmlExportPositionalError extends ExportRequestError {
+  constructor() { super(422); }
+}
+
 async function rejectExport(response: Response, format: string): Promise<never> {
   if ((format === 'arb' || format === 'android') && response.status === 422) {
     const body: unknown = await response.json().catch(() => null);
     if (typeof body === 'object' && body !== null && 'code' in body) {
       if (format === 'arb' && body.code === 'ARB_RESERVED_KEY') throw new ArbReservedKeyExportError();
       if (format === 'android' && body.code === 'ANDROID_XML_EXPORT_KEY_NAME') throw new AndroidXmlExportKeyNameError();
+      if (format === 'android' && body.code === 'ANDROID_XML_EXPORT_POSITIONAL') throw new AndroidXmlExportPositionalError();
     }
   }
   throw new ExportRequestError(response.status);

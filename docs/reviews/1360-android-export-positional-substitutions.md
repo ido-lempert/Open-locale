@@ -1,0 +1,9 @@
+# 1360: Block Android XML with ambiguous substitution positions
+
+- Developer: Check saved values that will be emitted as ordinary Android strings before building files or ZIPs. Retain Android's default exclusions for literal percent, newline and Time.format patterns. Actual plural groups do not run this check. No changes to saved translations, XML writer escaping or import behavior.
+- Product: A single Android file or all-locales ZIP is not offered when AAPT2's default positional check would reject a plain string. The error explains positional arguments and offers exact JSON recovery. Users review argument order themselves; no automatic rewriting or full runtime format guarantee.
+- Designer: Inspected the fresh desktop single-file and narrow ZIP error captures. Both show the specific positional hint and JSON alternative in the existing export area; the editor's unrelated unsaved draft remains visible.
+- Security: The error uses fixed type and message, without saved keys or values. The web editor only classifies a matching Android 422 code. Both failed exports return no file; neither modifies stored values. XML invalid-character checks remain in place.
+- QA/integration: Nine targeted rejection cases failed before the guard. Uncached API and Angular builds, 743 API tests (including 18 AAPT2 2.20 checks), 43 web export tests, 805 real HTTP/PostgreSQL format checks, 41 Chrome checks and five docs checks passed. Real AAPT2 compiles emitted positioned strings and plural items, but rejects the unpositioned plain-string fixtures. JSON preserves the exact original text.
+
+Sources: [AAPT2 resource parser](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/tools/aapt2/ResourceParser.cpp) and [format validation behavior](https://android.googlesource.com/platform/frameworks/base/+/55269f757e44b25706e26977ca3f69ce079490f5/tools/aapt2/util/Util.cpp).

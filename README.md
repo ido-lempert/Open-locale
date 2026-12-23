@@ -4984,6 +4984,12 @@ in valid decimal and hexadecimal XML character references, such as
 `&#000000000065;` for `A`. Escaped reference text stays literal, and the rules
 for invalid references do not change.
 
+Android XML export blocks an ordinary `<string>` if its substitutions fail
+AAPT2's default positional check. If the app supplies multiple arguments, use
+explicit positions such as `%1$s` and `%2$d` after checking their order. JSON
+export preserves the saved text exactly. This check does not apply to Android
+plural forms and is not a full runtime format check.
+
 Android XML export escapes literal `@` and `?` in plain strings and plural
 values using Android resource syntax. Import decodes those escaped markers
 back to literal text. This format does not resolve aliases or theme references.

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseAndroidXml, toAndroidXml } from './android-xml';
+import { hasAndroidNonPositionalSubstitutions, parseAndroidXml, toAndroidXml } from './android-xml';
 
 const compiler = process.env.AAPT2_BIN;
 const compilerSuite = compiler ? describe : describe.skip;
@@ -96,6 +96,29 @@ compilerSuite('Android export compiled with AAPT2', () => {
       expect(parseAndroidXml(xml)).toEqual({rows:[['label','A 😀']],plurals:[['count',{other:'Many'}]],rejected:0});
     } finally {
       rmSync(root, {recursive:true, force:true});
+    }
+  });
+  it('matches the default AAPT2 positional check on emitted strings, not plural items', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-positional-'));
+    try {
+      const values = join(root,'res','values'), out = join(root,'compiled');
+      mkdirSync(values,{recursive:true}); mkdirSync(out);
+      const file = join(values,'strings.xml');
+      const compile = (xml:string) => {
+        writeFileSync(file,xml);
+        execFileSync(compiler!,['compile',file,'-o',out],{timeout:10_000,stdio:'pipe'});
+      };
+      for (const value of ['%s %d','%1$s %d','%1$s %<s','%s %02d','%s %1$D']) {
+        expect(() => compile(toAndroidXml([['format_test',value]]))).toThrow(/multiple substitutions/);
+        expect(hasAndroidNonPositionalSubstitutions(value)).toBe(true);
+      }
+      for (const value of ['%1$s %2$-5d','%s %% %n','%Y/%m/%d','%s %<D','%1$s %02','😀 %s %% %']) {
+        expect(() => compile(toAndroidXml([['format_test',value]]))).not.toThrow();
+        expect(hasAndroidNonPositionalSubstitutions(value)).toBe(false);
+      }
+      expect(() => compile(toAndroidXml([], [['count',{other:'%s %d'}]]))).not.toThrow();
+    } finally {
+      rmSync(root,{recursive:true,force:true});
     }
   });
   it('matches AAPT2 whitespace handling in plain text and plurals', () => {

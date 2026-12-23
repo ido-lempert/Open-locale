@@ -15,6 +15,23 @@ import { readXmlDocumentEnvelope } from './xml-document-envelope';
 import { scanXmlRecords, trackXmlRecordBoundaries } from './xml-record-boundaries';
 import { decodeXmlElementText, decodeXmlEntities, escapeXmlAttribute, escapeXmlText, isXmlChar } from './xml-entities';
 
+// AAPT2's default check for plain translatable <string> values. This is
+// narrower than runtime formatter validation (and does not apply to plurals).
+export function hasAndroidNonPositionalSubstitutions(value: string): boolean {
+  // The compiler treats %% and %n as non-arguments. It recognizes indexed
+  // specifiers, width-only tokens ending at EOF, and some Time.format codes.
+  const directives = /%(?:[%n]|([0-9]+\$|[0-9]+(?![\s\S]))|(?:<\$?)?[-#+ ,(0-9]*([\s\S]|$))/g;
+  let count = 0, hasUnindexed = false;
+  for (const token of value.matchAll(directives)) {
+    if (token[0] === '%%' || token[0] === '%n' || token[0] === '%') continue;
+    const [,indexed,conversion] = token;
+    if (conversion && 'DFKMWZkmwyz'.includes(conversion)) return false;
+    count++;
+    if (!indexed) hasUnindexed = true;
+  }
+  return count > 1 && hasUnindexed;
+}
+
 // Canonical CLDR category order for deterministic output.
 const CLDR_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'];
 

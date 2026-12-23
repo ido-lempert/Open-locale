@@ -2370,6 +2370,28 @@ msgstr "Do not replace"` };
     (await unaffectedResx.text()).includes('Valid target') && stillStored.json?.['unsafe.source']===rawXmlInvalid &&
     JSON.stringify(beforeUnsafeExport.json)===JSON.stringify(afterUnsafeExport.json));
 
+  const positionalProject=await call('/projects',{token:at,method:'POST',body:{name:'Android positions',slug:'android-positions',locales:['en','he']}});
+  const positionalBase=`/projects/${positionalProject.json.id}`;
+  const invalidFormatValue='Customer %s has %d items';
+  await call(`${positionalBase}/import/en`,{token:at,method:'POST',body:{entries:{format_test:invalidFormatValue}}});
+  await call(`${positionalBase}/import/he`,{token:at,method:'POST',body:{xml:'<resources><plurals name="quantity_test"><item quantity="other">%s %d</item></plurals></resources>'}});
+  for (const path of ['/export/en/android','/export-bundle/android']) {
+    const r=await fetch(`${API}${positionalBase}${path}`,{headers:exportHeaders}),body=await r.json().catch(()=>null);
+    check(`Android positional rejection blocks ${path} without returning a file or saved text`,r.status===422&&
+      body?.code==='ANDROID_XML_EXPORT_POSITIONAL'&&!r.headers.has('content-disposition')&&!body?.message.includes(invalidFormatValue));
+  }
+  const untouchedFormat=await call(`${positionalBase}/export/en?flat=true`,{token:at});
+  const formatPlural=await fetch(`${API}${positionalBase}/export/he/android`,{headers:exportHeaders});
+  check('Android positional check leaves exact JSON text and permits plain plural items',untouchedFormat.json?.format_test===invalidFormatValue&&
+    formatPlural.ok&&(await formatPlural.text()).includes('<item quantity="other">%s %d</item>'));
+  const positioned='Customer %1$s has %2$d items';
+  await call(`${positionalBase}/import/en`,{token:at,method:'POST',body:{entries:{format_test:positioned}}});
+  const repairedAndroid=await fetch(`${API}${positionalBase}/export/en/android`,{headers:exportHeaders});
+  const repairedZip=await fetch(`${API}${positionalBase}/export-bundle/android`,{headers:exportHeaders});
+  check('reviewed positional arguments export unchanged in both Android file and ZIP',repairedAndroid.ok&&
+    (await repairedAndroid.text()).includes(`<string name="format_test">${positioned}</string>`)&&repairedZip.ok&&
+    readZip(Buffer.from(await repairedZip.arrayBuffer())).get('en.xml')?.toString('utf8').includes(positioned));
+
   const androidNamesProject = await call('/projects',{token:at,method:'POST',body:{name:'Android names',slug:'android-names',locales:['en','he']}});
   const androidNamesBase = `/projects/${androidNamesProject.json.id}`;
   const androidNames = {xml:'<resources><string name=" label ">Save</string><item type="string" name="&#9;caption&#13;"/>' +

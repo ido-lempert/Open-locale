@@ -248,6 +248,29 @@ try {
   await prisma.key.deleteMany({where:{projectId:project.id,name:'@fixture-note'}});
   const supportedAndroid=await fetch(`${API}${P}/export/en/android`,{headers:{Authorization:`Bearer ${token}`}});
   check('the Android fixture exports before the incompatible name is saved',supportedAndroid.ok && (await supportedAndroid.text()).includes('<string name="alpha">Saved server</string>'));
+  const literalFormat='Customer %s has %d items';
+  await call(`${P}/import/en`,{entries:{android_format_test:literalFormat}},token);
+  await page.select('[name=ioFormat]','android');const positionalDownloads=await page.evaluate(()=>window.__downloads.length);
+  for(const [control,size,width,height] of [['exportFile','desktop',1280,900],['exportBundle','mobile',390,844]]) {
+    await page.setViewport({width,height});await page.$eval(`[name=${control}]`,e=>e.scrollIntoView({block:'center'}));
+    const reply=page.waitForResponse(r=>r.url().includes(control==='exportFile'?'/export/en/android':'/export-bundle/android'));
+    await page.click(`[name=${control}]`);const r=await reply;await page.waitForSelector('[name=exportError]');
+    await page.$eval('[name=exportError]',e=>e.scrollIntoView({block:'center'}));
+    const hint=await page.$eval('[name=exportError]',e=>{
+      const b=e.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight&&
+        e.textContent.includes('Android requires positions')&&e.textContent.includes('%1$s and %2$d')&&
+        e.textContent.includes('No file was downloaded')&&!e.textContent.includes('Customer');
+    });
+    check(`Android ${control} shows a bounded positional error with no download on ${size}`,r.status()===422&&hint&&
+      await page.evaluate(n=>window.__downloads.length===n,positionalDownloads));
+    if(hint)await page.screenshot({path:`/downloads/editor-android-positional-export-${size}.png`});
+  }
+  await page.setViewport({width:1280,height:900});await page.select('[name=ioFormat]','json');await page.click('[name=exportFile]');
+  await page.waitForSelector('[name=exportNotice]');
+  check('JSON recovery keeps the original string and does not rewrite the placeholder order',await page.evaluate(async({n,text})=>
+    window.__downloads.length===n+1&&JSON.parse(await window.__downloads.at(-1).blob.text()).android_format_test===text,
+    {n:positionalDownloads,text:literalFormat}));
+  await prisma.key.deleteMany({where:{projectId:project.id,name:'android_format_test'}});
   const androidKey='9-android_legacy_key';
   await call(`${P}/import/en`,{entries:{[androidKey]:'Exact saved key and value'}},token);
   await page.select('[name=ioFormat]','android');

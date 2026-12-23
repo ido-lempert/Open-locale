@@ -14,7 +14,7 @@ import { TasksService } from '../tasks/tasks.service';
 import { flattenJson, parseBundleJson, unflattenJson } from './json-flatten';
 import type { ImportJsonDto } from './dto';
 import { parseCsv, toCsv } from './csv';
-import { isAndroidResourceName, parseAndroidXml, toAndroidXml } from './android-xml';
+import { hasAndroidNonPositionalSubstitutions, isAndroidResourceName, parseAndroidXml, toAndroidXml } from './android-xml';
 import { parseStringsdict, toStringsdict } from './stringsdict';
 import { importSlotCategories, parsePluralFormsHeader, parsePo, toPo, toPot } from './po';
 import { toTmx } from './tmx';
@@ -455,7 +455,13 @@ export class TranslationsService {
       // falls back to a plain <string> from value (documented, lossy for the
       // plural intent but valid Android).
       if (t.key.isPlural && forms && Object.keys(forms).length > 0) plurals.push([t.key.name, forms]);
-      else rows.push([t.key.name, t.value]);
+      else {
+        if (!hasForbiddenXmlChars(t.value) && hasAndroidNonPositionalSubstitutions(t.value)) {
+          throw new UnprocessableEntityException({statusCode:422,code:'ANDROID_XML_EXPORT_POSITIONAL',
+            message:'Some saved Android strings use multiple substitutions without explicit positions. Review the arguments or choose JSON to preserve the saved values.'});
+        }
+        rows.push([t.key.name, t.value]);
+      }
     }
     return this.checkedXmlExport(toAndroidXml(rows, plurals), 'Android XML', locale);
   }
