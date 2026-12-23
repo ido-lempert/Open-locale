@@ -1,4 +1,5 @@
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { ApiService } from '../api.service';
 import { OtaBundleComponent } from './ota-bundle.component';
 const make=(api:any)=>new OtaBundleComponent({} as ActivatedRoute,api as ApiService);
@@ -12,6 +13,36 @@ describe('retained OTA bundle inspection',()=>{
 });
 
 describe('publication identity pin',()=>{it('passes captured publication identity on query-only change and rejects late old identity result',async()=>{const old=deferred(),api={getOtaBundle:jest.fn().mockReturnValueOnce(old.promise).mockResolvedValueOnce(bundle({new:'new'}))},c=make(api);c.visit('p','main','1','he','old-id');c.visit('p','main','1','he','new-id');await Promise.resolve();old.resolve(bundle({old:'old'}));for(let n=0;n<4;n++)await Promise.resolve();expect(api.getOtaBundle.mock.calls).toEqual([['p','main','1','he','old-id'],['p','main','1','he','new-id']]);expect(c.rows()).toEqual([['new','new']]);expect(c.publicationId).toBe('new-id');});});
+
+describe('OTA bundle link scope',()=>{
+ const settle=async()=>{for(let n=0;n<6;n++)await Promise.resolve();};
+ const setupRoute=(api:any)=>{
+   const params=new BehaviorSubject(convertToParamMap({id:'p',version:'1',locale:'he'}));
+   const query=new BehaviorSubject(convertToParamMap({branch:'main',publicationId:'valid-pin'}));
+   const c=new OtaBundleComponent({paramMap:params,queryParamMap:query} as unknown as ActivatedRoute,api as ApiService);
+   c.ngOnInit();return {c,params,query};
+ };
+ it.each([{branch:['main','other'],publicationId:'valid-pin'},{branch:'main',publicationId:['valid-pin','valid-pin']}])(
+   'rejects repeated branch or pin without picking the first value: %p',async(ambiguous)=>{
+     const pending=deferred(),api={getOtaBundle:jest.fn().mockReturnValueOnce(pending.promise).mockResolvedValue(bundle({fresh:'value'}))};
+     const {c,query}=setupRoute(api);await settle();
+     expect(c.loading()).toBe(true);
+     query.next(convertToParamMap(ambiguous));await settle();
+     c.refresh();await c.setIncludePluralForms(true);
+     pending.resolve(bundle({stale:'private text'}));await settle();
+     expect(api.getOtaBundle).toHaveBeenCalledTimes(1);
+     expect(c.bundle()).toBeNull();expect(c.rows()).toEqual([]);expect(c.loading()).toBe(false);expect(c.ambiguousLink()).toBe(true);
+     query.next(convertToParamMap({branch:'main',publicationId:'fresh-pin'}));await settle();
+     expect(api.getOtaBundle.mock.calls).toEqual([['p','main','1','he','valid-pin'],['p','main','1','he','fresh-pin']]);
+     expect(c.rows()).toEqual([['fresh','value']]);expect(c.ambiguousLink()).toBe(false);c.ngOnDestroy();
+   });
+ it('uses route path and query scope from the same navigation',async()=>{
+   const api={getOtaBundle:jest.fn().mockResolvedValue(bundle())};const {c,params,query}=setupRoute(api);await settle();
+   query.next(convertToParamMap({branch:'feature',publicationId:'new-pin'}));
+   params.next(convertToParamMap({id:'p',version:'2',locale:'en'}));await settle();
+   expect(api.getOtaBundle.mock.calls).toEqual([['p','main','1','he','valid-pin'],['p','feature','2','en','new-pin']]);c.ngOnDestroy();
+ });
+});
 
 describe('local literal publication search',()=>{
  it('matches key or value ignoring case, preserving exact whitespace punctuation and HTML as text',()=>{const c=make({});c.rows.set([['Greeting','שלום'],['title','HELLO [world].*'],['empty',''],['markup','<img>']]);for(const [query,keys] of [['GREET',['Greeting']],['שלום',['Greeting']],['hello',['title']],['[world].*',['title']],['<img>',['markup']],[' HELLO',[]],['', ['Greeting','title','empty','markup']]] as [string,string[]][]){c.search(query);expect(c.filteredRows().map(r=>r[0])).toEqual(keys);}expect(c.rows()).toHaveLength(4);});
