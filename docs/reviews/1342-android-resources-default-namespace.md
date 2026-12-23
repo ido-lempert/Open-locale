@@ -1,0 +1,7 @@
+# 1342: Reject a default namespace on Android resources
+
+- Developer: After validating the XML envelope, check the decoded default namespace on `<resources>`. A nonempty value qualifies the root and is not an Android resource document. Explicit empty namespaces and unused prefixed declarations remain compatible.
+- Product: A foreign XML file with Android-looking tag names cannot overwrite translations. For a confirmed rejection, the editor points to the unqualified Android root and explains that prefixed declarations can stay. Correcting the file does not require a reload.
+- Designer: Inspected Chrome desktop preview and mobile import. Both show the scoped correction, preserve readable content within the viewport and leave the saved value in place.
+- Security: Validate envelope and namespace locally without resolving or echoing the URI. The no-change message is only for HTTP 400 with the exact typed code and an XML payload from an Android import request. API and browser tests check that keys, import runs and snapshots are unchanged.
+- QA/integration: The new targeted regression failed before the fix. AAPT2 2.20-16666295 rejected the namespaced root and compiled the empty-default case. Uncached API and production web builds, 694 API tests (all ten AAPT2 cases), 175 focused web tests, 774 format checks, 139 Chrome/API/PostgreSQL checks and five docs checks passed. No APK linking or Compose claim.

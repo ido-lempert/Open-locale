@@ -1000,6 +1000,33 @@ try {
       await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===androidTypedPluralBefore);
     if(fixed)await page.screenshot({path:`/downloads/editor-android-typed-plural-${size}.png`});
   }
+  const androidNamespaceBefore=await yamlState();
+  for(const [picker,uri,width,size] of [
+    ['previewFile','urn:private-namespace',1280,'desktop'],['importFile','urn&#58;private-namespace',390,'mobile'],
+  ]){
+    await page.setViewport({width,height:900});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+    await pickEncodedXml(picker,true,'strings.xml',`<resources xmlns="${uri}"><string name="alpha">Never written</string></resources>`);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'});const box=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('default namespace')&&e.textContent.includes('xmlns:tools')&&
+        !e.textContent.includes('private-namespace')&&!e.textContent.includes('Never written')&&box.left>=0&&box.right<=innerWidth;
+    }).catch(()=>false);
+    check(`Android ${picker} explains an unsupported default namespace without writes (${size})`,response.status()===400&&
+      (await response.json()).code==='ANDROID_XML_NAMESPACE_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===androidNamespaceBefore);
+    if(fixed)await page.screenshot({path:`/downloads/editor-android-namespace-${size}.png`});
+  }
+  const androidNamespaceRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
+  if(androidNamespaceRetry){
+    await pickEncodedXml('previewFile',true,'strings.xml','<resources xmlns="" xmlns:tools="http://schemas.android.com/tools">' +
+      '<string name="alpha" tools:ignore="MissingTranslation">Original</string></resources>');
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  }
+  check('corrected Android namespace can be previewed without reloading or changing state',androidNamespaceRetry&&!await page.$('.error')&&
+    await page.$eval('.notice',e=>e.textContent.includes('update 0 translations, 1 unchanged')&&e.textContent.includes('nothing imported'))&&await yamlState()===androidNamespaceBefore);
   const beforeAndroidCatalog=await yamlState();
   for(const [picker,text,width,size] of [
     ['previewFile','<resources><string name="alpha">Private XML fixture</string>',1280,'desktop'],

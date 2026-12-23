@@ -321,6 +321,17 @@ describe('Android resource document boundaries', () => {
       .toEqual({ rows: [['kept', 'Text']], plurals: [], rejected: 0 });
   });
 
+  it('reads only an unqualified Android resources envelope', () => {
+    for (const ns of ['urn:other', 'urn&#58;other', 'http://schemas.android.com/tools']) {
+      expect(parseAndroidXml(`<resources xmlns="${ns}"><string name="text">Not Android</string>` +
+        '<item type="string" name="typed">Also not Android</item></resources>'))
+        .toEqual({rows:[],plurals:[],rejected:1,rejectedNamespace:true});
+    }
+    expect(parseAndroidXml('<resources xmlns="urn:other"/>')).toEqual({rows:[],plurals:[],rejected:1,rejectedNamespace:true});
+    expect(parseAndroidXml('<resources xmlns="" xmlns:ext="urn:other"><string name="text">Android</string>' +
+      '<ext:string name="ignored">Not Android</ext:string></resources>'))
+      .toEqual({rows:[['text','Android']],plurals:[],rejected:0});
+  });
   it('requires a complete resources element before extracting strings or plurals', () => {
     const item = '<string name="label">text</string>';
     for (const xml of [`<resources>${item}`, `<other><resources>${item}</resources></other>`,

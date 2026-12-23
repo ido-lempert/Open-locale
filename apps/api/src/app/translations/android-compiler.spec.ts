@@ -203,6 +203,31 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, { recursive:true, force:true });
     }
   });
+  it('agrees with AAPT2 on Android resources roots and default namespaces', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-namespace-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled');
+      mkdirSync(values, { recursive:true }); mkdirSync(out);
+      const file = join(values, 'strings.xml');
+      const compile = (xml: string) => {
+        writeFileSync(file, xml);
+        execFileSync(compiler!, ['compile', file, '-o', out], { timeout:10_000, stdio:'pipe' });
+      };
+      const accepted = '<resources xmlns="" xmlns:ext="urn:other"><string name="title">Ready</string>' +
+        '<ext:string name="ignored">Not Android</ext:string></resources>';
+      compile(accepted);
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
+        { encoding:'utf8', timeout:10_000 });
+      expect(table).toMatch(/string\/title\s+\(\) "Ready" src=/);
+      expect(table).not.toContain('string/ignored');
+      expect(parseAndroidXml(accepted)).toEqual({rows:[['title','Ready']],plurals:[],rejected:0});
+      const foreign = '<resources xmlns="urn:other"><string name="title">Not Android</string></resources>';
+      expect(() => compile(foreign)).toThrow(/root element must be <resources>/);
+      expect(parseAndroidXml(foreign)).toEqual({rows:[],plurals:[],rejected:1,rejectedNamespace:true});
+    } finally {
+      rmSync(root, { recursive:true, force:true });
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

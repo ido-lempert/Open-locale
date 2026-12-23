@@ -149,7 +149,7 @@ const unescapeValue = (decoded: string): string | null | typeof UNESCAPED_APOSTR
 
 export function parseAndroidXml(text: string): {
   rows: [string, string][]; plurals: [string, Record<string, string>][]; rejected: number;
-  nonTranslatableKeys?: string[]; rejectedReferences?: number; rejectedApostrophes?: number;
+  nonTranslatableKeys?: string[]; rejectedReferences?: number; rejectedApostrophes?: number; rejectedNamespace?: true;
 } {
   const rows: [string, string][] = [];
   const plurals: [string, Record<string, string>][] = [];
@@ -174,6 +174,11 @@ export function parseAndroidXml(text: string): {
   if (rejected || /<!DOCTYPE|<!ENTITY/i.test(text)) return { rows, plurals, rejected: rejected || 1 };
   const document = readXmlDocumentEnvelope(text, 'resources', true);
   if (!document) return { rows, plurals, rejected: 1 };
+  // An inherited default namespace would qualify the root and all of its
+  // unprefixed resource tags. AAPT2 requires an unqualified <resources> root.
+  if (xmlUnescape(document.attributes.get('xmlns') ?? '') !== '') {
+    return { rows, plurals, rejected: 1, rejectedNamespace: true };
+  }
   const annotations = new Set<string>();
   for (const [name, uri] of document.attributes) {
     const prefix = /^xmlns:([A-Za-z][A-Za-z0-9-]*)$/.exec(name)?.[1];

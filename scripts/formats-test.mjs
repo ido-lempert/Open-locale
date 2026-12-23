@@ -475,6 +475,22 @@ try {
     typedPluralRejected.every(r=>r.status===400 && r.json?.code==='ANDROID_XML_CATALOG_REJECTED' &&
       r.json?.message.includes('<item type="plurals">') && !r.json?.message.includes('Never written')) &&
       JSON.stringify(typedPluralAfter.map(r=>r.json))===JSON.stringify(typedPluralBefore.map(r=>r.json)));
+  const namespaceState = () => Promise.all(['keys','imports','snapshots'].map(path=>call(`${P}/${path}`,{token:at})));
+  const foreignBefore = await namespaceState();
+  const foreignBody = {xml:'<resources xmlns="urn&#58;foreign-fixture"><string name="android.typed">Never written</string>' +
+    '<item type="string" name="android.foreign_new">Not a translation</item></resources>'};
+  const foreignPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:foreignBody});
+  const foreignImport = await call(`${P}/import/he`,{token:at,method:'POST',body:foreignBody});
+  const foreignAfter = await namespaceState();
+  check('Android rejects a nonempty default namespace before changing keys, runs or snapshots',
+    [foreignPreview,foreignImport].every(r=>r.status===400 && r.json?.code==='ANDROID_XML_NAMESPACE_REJECTED' &&
+      !r.json?.message.includes('foreign-fixture') && !r.json?.message.includes('Never written')) &&
+    JSON.stringify(foreignAfter.map(r=>r.json))===JSON.stringify(foreignBefore.map(r=>r.json)));
+  const namespaceCorrected = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:{
+    xml:'<resources xmlns="" xmlns:tools="http://schemas.android.com/tools"><string name="android.typed" tools:ignore="MissingTranslation">Ready</string></resources>'
+  }});
+  check('Android still accepts an empty default namespace alongside an ordinary tools prefix',
+    namespaceCorrected.status===201 && namespaceCorrected.json?.unchangedSkipped===1 && namespaceCorrected.json?.translationsUpserted===0);
   const multilineAndroid = (text, plural) => '<resources>' +
     `<string name="android.eol">"${text}"</string>` +
     `<plurals name="android.eol_plural"><item quantity="other">"${plural}"</item></plurals></resources>`;

@@ -839,7 +839,11 @@ export class TranslationsService {
     }
     if (dto.xml != null) {
       this.assertXmlImportCharacters(dto.xml);
-      const { rows, plurals, rejected, rejectedReferences, rejectedApostrophes, nonTranslatableKeys = [] } = parseAndroidXml(dto.xml);
+      const { rows, plurals, rejected, rejectedReferences, rejectedApostrophes, rejectedNamespace, nonTranslatableKeys = [] } = parseAndroidXml(dto.xml);
+      if (rejectedNamespace) {
+        throw new BadRequestException({ statusCode: 400, code: 'ANDROID_XML_NAMESPACE_REJECTED',
+          message: 'The Android <resources> root must not have a nonempty default namespace. Use an unqualified <resources> root and keep relevant prefixed declarations.' });
+      }
       if (rejectedReferences) {
         throw new BadRequestException({ statusCode: 400, code: 'ANDROID_XML_REFERENCE_REJECTED',
           message: 'Android XML contains a resource or theme reference in translatable text. Replace references with saved text or escape a literal marker.' });

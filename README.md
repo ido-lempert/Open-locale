@@ -4924,7 +4924,9 @@ The CLI and SDK require the server to confirm this mode. It is not available
 for ZIP exports. Regular XLIFF and ZIP downloads keep their default behavior.
 
 Android imports read `<string>`, `<item type="string">` and `<plurals>` only as
-direct children of `<resources>`. The typed item form imports as an ordinary
+direct children of `<resources>`, which must not have a nonempty default
+namespace. Prefixed declarations such as `xmlns:tools` are still accepted.
+The typed item form imports as an ordinary
 string and exports as `<string>`. Other typed items such as color resources
 are not imported as translations. A typed plural (`<item type="plurals">`)
 rejects the file rather than silently skipping a plural alias or styled text.
