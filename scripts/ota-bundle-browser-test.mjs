@@ -83,9 +83,27 @@ try {
   await navigateScope('he',new URLSearchParams({branch:'main',publicationId:pub.id}));await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('שלום'));
   check('one navigation changing path and pin reads only the final complete scope',scopedReads.length===1&&scopedReads[0]===`/api${P}/ota/1/he?branch=main&publicationId=${pub.id}`);
   await navigateScope('en',new URLSearchParams({branch:'main',publicationId:pub.id}));await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===50);page.off('request',captureScope);
+  await call(`${P}/import/en`,{entries:{key2:'Main version 2 published separately'}},token);
+  const secondMain=await call(`${P}/ota/publish`,{},token);
+  await call(`${P}/import/en`,{entries:{key2:'Main version 3 published separately'}},token);
+  const thirdMain=await call(`${P}/ota/publish`,{},token);
+  const pickerReads=[];const trackPicker=req=>{const {pathname,search}=new URL(req.url());if(pathname.startsWith(`/api${P}/ota`))pickerReads.push(pathname+search);};page.on('request',trackPicker);
+  await page.setViewport({width:1280,height:900});
+  await page.click('[name=loadBundleVersions]');await page.waitForSelector('[name=bundleVersionLinks]');
+  const candidateLinks=await page.$$eval('[name=bundleVersionLinks] a',els=>els.map(e=>e.getAttribute('href')));
+  const expectedLinks=[thirdMain,secondMain].map(p=>`${P}/ota/${p.version}/en?branch=main&publicationId=${p.id}`);
+  check('version list reads metadata only and offers exact same-locale pins newest version first',JSON.stringify(candidateLinks)===JSON.stringify(expectedLinks)&&pickerReads.join()===`/api${P}/ota`&&await page.$eval('[name=bundleVersionsCount]',e=>e.textContent.includes('2 other retained versions'))&&await page.$eval('.bundle-list',e=>e.textContent.includes('Published 2')&&!e.textContent.includes('Main version 3 published separately')));
+  await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'/downloads/ota-bundle-other-versions-desktop.png',fullPage:false});
+  await page.click(`[name=bundleVersionLinks] a[href="${expectedLinks[0]}"]`);await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Main version 3 published separately'));
+  check('opening another pin reads only that exact bundle and resets the picker',pickerReads.length===2&&pickerReads[1]===`/api${expectedLinks[0]}`&&!(await page.$('[name=bundleVersionLinks]'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id));page.off('request',trackPicker);
+  await navigateScope('en',new URLSearchParams({branch:'main',publicationId:pub.id}));await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Published 2'));
   const member=await call('/auth/signup',{email:'bundle-member@example.com',password:'pass1234',displayName:'Member'});await prisma.teamMember.create({data:{teamId:project.teamId,userId:member.user.id,role:'MEMBER'}});await page.evaluate(t=>localStorage.setItem('ol_token',t),member.accessToken);await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');check('ordinary project member can inspect existing publication',await page.$$eval('.bundle-row',r=>r.length===50));
   const outsider=await call('/auth/signup',{email:'bundle-outsider@example.com',password:'pass1234',displayName:'Outsider'});const denied=await fetch(`${API}${P}/ota/1/en?branch=main`,{headers:{Authorization:`Bearer ${outsider.accessToken}`}});check('live bundle API rejects unrelated account with404',denied.status===404);
-  await prisma.otaPublication.delete({where:{id:pub.id}});await page.click('[name=refreshBundle]');await page.waitForSelector('[role=alert]');check('pruned or deleted version clears previous bytes on404',!(await page.$('.bundle-row')));
+  await prisma.otaPublication.delete({where:{id:pub.id}});
+  await page.setViewport({width:390,height:844});await page.click('[name=loadBundleVersions]');await page.waitForSelector('[name=bundleVersionsMissing]');
+  check('pruned current pin does not offer alternate URLs or replace already-loaded data',!(await page.$('[name=bundleVersionLinks]'))&&await page.$eval('.bundle-list',e=>e.textContent.includes('Published 2'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('.bundle-versions',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-bundle-other-versions-mobile.png',fullPage:false});
+  await page.click('[name=refreshBundle]');await page.waitForSelector('[role=alert]');check('pruned or deleted version clears previous bytes on404',!(await page.$('.bundle-row')));
   check('bundle navigation refresh paging retry and denial cause no mutations',mutations.length===0);check('no bundle page runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));
   console.log(failures?'OTA BUNDLE BROWSER CHECKS FAILED':'ALL OTA BUNDLE BROWSER CHECKS PASSED');completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}

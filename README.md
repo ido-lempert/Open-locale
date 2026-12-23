@@ -1223,6 +1223,12 @@ a time, but the full bundle is downloaded. Refresh reads again without publishin
 Up to 25 versions are kept per branch. New Inspect links pin the publication UUID and fail if that retained publication
 is gone, even if branch recreation reuses the version. Legacy unpinned links keep
 branch-name/version lookup and show a warning; use a fresh Inspect link to pin it.
+From a successfully loaded pinned bundle, **Find other retained versions**
+reads metadata for the current branch and locale without fetching any other
+translation values. Only matching pinned Inspect links are shown. If the current
+pin is no longer in the list, no alternative links are shown from that view.
+Using a link opens that immutable publication, not a comparison or availability
+check. Hiding the list or changing bundle scope discards a pending result.
 Pins do not extend retention or provide permanent archival storage. This view does
 not verify a client received the bundle, check its integrity digest, or add CDN or
 native mobile delivery.

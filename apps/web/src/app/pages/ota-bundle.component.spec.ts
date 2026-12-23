@@ -98,3 +98,41 @@ describe('opt-in retained plural forms',()=>{
    expect(c.bundle()).toBeNull();expect(c.rows()).toEqual([]);expect(c.error()).toBe(true);
  });
 });
+
+
+describe('other retained versions from a loaded pinned bundle',()=>{
+ const pin=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+ const pub=(id:number,version=id,branch='main',locales=['he'])=>({id:pin(id),version,branch,locales,translations:1,createdAt:'2026-11-05T12:00:00Z'});
+ const loaded=async(api:any,pinId:string|undefined=pin(1))=>{
+   api.getOtaBundle=jest.fn().mockResolvedValue(bundle());const c=make(api);
+   c.visit('project','main','1','he',pinId);await Promise.resolve();return c;
+ };
+ it('only reads on request and projects exact branch and locale pins in descending version order',async()=>{
+   const api={listOtaPublications:jest.fn().mockResolvedValue([pub(2),pub(1),pub(3,3,'other'),pub(4,4,'main',['en']),{...pub(5),payload:'PRIVATE'}])};
+   const c=await loaded(api);expect(api.listOtaPublications).not.toHaveBeenCalled();
+   c.search('key');await c.loadOtherVersions();expect(c.versionListState()).toBe('ready');
+   expect(c.otherVersions()).toEqual([pub(5),pub(2)].map(({id,version,createdAt})=>({id,version,createdAt})));
+   expect(c.query()).toBe('key');expect(c.rows()).toEqual([['key','value']]);expect(api.listOtaPublications).toHaveBeenCalledWith('project');
+   expect((api as any).getOtaBundle).toHaveBeenCalledTimes(1);
+ });
+ it('does not substitute a recreated branch or same version with a different pin',async()=>{
+   const api={listOtaPublications:jest.fn().mockResolvedValue([pub(2,1),pub(3,2)])},c=await loaded(api);
+   await c.loadOtherVersions();expect(c.versionListState()).toBe('missing');expect(c.otherVersions()).toEqual([]);expect(c.rows()).toEqual([['key','value']]);
+ });
+ it('rejects invalid or ambiguous candidate identity and can retry to a legitimate empty state',async()=>{
+   const api={listOtaPublications:jest.fn().mockResolvedValueOnce([pub(1),{...pub(2),id:'malformed'}]).mockResolvedValueOnce([pub(1),pub(2),pub(3,2)]).mockResolvedValueOnce([pub(1)])},c=await loaded(api);
+   for(let i=0;i<2;i++){await c.loadOtherVersions();expect(c.versionListState()).toBe('error');expect(c.otherVersions()).toEqual([]);}
+   await c.loadOtherVersions();expect(c.versionListState()).toBe('ready');expect(c.otherVersions()).toEqual([]);
+ });
+ it('ignores duplicate reads, discards a hidden response and does not open for unpinned views',async()=>{
+   const wait=deferred(),api={listOtaPublications:jest.fn().mockReturnValueOnce(wait.promise)},c=await loaded(api);
+   const pending=c.loadOtherVersions();await c.loadOtherVersions();expect(api.listOtaPublications).toHaveBeenCalledTimes(1);
+   c.hideOtherVersions();wait.resolve([pub(1),pub(2)]);await pending;expect(c.versionListState()).toBe('idle');expect(c.otherVersions()).toEqual([]);
+   c.visit('project','main','1','he');await Promise.resolve();await c.loadOtherVersions();expect(api.listOtaPublications).toHaveBeenCalledTimes(1);
+ });
+ it.each(['reload','navigate','depart'])('fences old metadata failure on %s',async action=>{
+   const wait=deferred(),api={listOtaPublications:jest.fn().mockReturnValueOnce(wait.promise)},c=await loaded(api);
+   const pending=c.loadOtherVersions();if(action==='reload')await c.reload();else if(action==='navigate')c.visit('other','main','1','he',pin(1));else c.ngOnDestroy();
+   wait.reject(new Error('PRIVATE'));await pending;expect(c.versionListState()).toBe('idle');expect(c.otherVersions()).toEqual([]);
+ });
+});

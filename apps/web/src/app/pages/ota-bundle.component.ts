@@ -3,12 +3,15 @@ import { Component, Inject, LOCALE_ID, OnDestroy, OnInit, computed, signal } fro
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { asapScheduler, auditTime, combineLatest, Subscription } from 'rxjs';
-import { ApiService, OtaBundle } from '../api.service';
+import { ApiService, OtaBundle, OtaPublicationInfo } from '../api.service';
 import { canonicalSearchText } from '../canonical-search-text';
+
+type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
+const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.35rem 0}.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -28,6 +31,27 @@ import { canonicalSearchText } from '../canonical-search-text';
      @if(loading()){<p role="status" name="bundleLoading">Loading published bundle...</p>}
      @if(error()){<p role="alert" class="error">Bundle unavailable. Project membership and a retained publication are required. No translation values are shown. Try refreshing.</p>}
      @if(bundle();as b){
+       @if(publicationId !== undefined){
+         <section class="bundle-versions" aria-label="Other retained versions">
+           <div class="bundle-versions-actions"><button type="button" name="loadBundleVersions" (click)="loadOtherVersions()" [disabled]="versionListState()==='loading'" aria-describedby="bundleVersionsScope">{{versionListState()==='idle'?'Find other retained versions':'Refresh retained version list'}}</button>
+           @if(versionListState()!=='idle'){<button type="button" name="hideBundleVersions" (click)="hideOtherVersions()">Hide version list</button>}</div>
+           <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale. No other translation values are fetched until you open an Inspect link.</p>
+           @if(versionListState()==='loading'){<p role="status" name="bundleVersionsLoading">Reading retained publication metadata...</p>}
+           @if(versionListState()==='error'){<p role="status" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
+           @if(versionListState()==='missing'){<p role="status" name="bundleVersionsMissing">This exact publication is no longer in the retained list for this branch and locale. No alternate links are shown. Open Settings to find a fresh publication.</p>}
+           @if(versionListState()==='ready'){
+             @if(otherVersions().length){
+               <p role="status" name="bundleVersionsCount">{{otherVersions().length}} other retained {{otherVersions().length===1?'version':'versions'}} for <code>{{branch}}</code> / <code>{{locale}}</code>.</p>
+               <ul name="bundleVersionLinks">
+                 @for(candidate of otherVersions();track candidate.id){
+                   <li><a [routerLink]="['/projects',projectId,'ota',candidate.version,locale]" [queryParams]="{branch:branch,publicationId:candidate.id}">Inspect v{{candidate.version}}</a>
+                   <span class="muted"> published <time [attr.datetime]="validPublishedTime(candidate.createdAt)?candidate.createdAt:null">{{timeLabel(candidate.createdAt)}}</time></span></li>
+                 }
+               </ul>
+             }@else{<p role="status" name="bundleVersionsEmpty">No other retained versions for this branch and locale.</p>}
+           }
+         </section>
+       }
        @if(includePluralForms()){
          <p class="muted" name="bundlePluralScope">{{b.pluralForms===null?'This publication did not capture plural forms. The flat translations are still available.':'Showing published plural forms where available. Search includes these forms. The value filter still uses flat values only. The download includes all loaded forms.'}}</p>
        }
@@ -75,6 +99,34 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  });
  setValueFilter(value:string){if(this.destroyed||!['','empty','nonempty'].includes(value))return;this.valueFilter.set(value as ''|'empty'|'nonempty');this.page.set(0);}
  emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';return this.query()?(this.searchesPluralForms()?'No published keys, flat values, or plural forms match this search.':'No published keys or values match this search.'):'No translation values in this published locale.';}
+ readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
+ readonly otherVersions=signal<VersionLink[]>([]);
+ private versionListEpoch=0;
+ hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}
+ private clearVersionList(){++this.versionListEpoch;this.otherVersions.set([]);this.versionListState.set('idle');}
+ async loadOtherVersions(){
+   const {projectId,branch,locale,publicationId}=this, loaded=this.bundle();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!loaded||!publicationId||
+     !publicationUuid.test(publicationId)||loaded.branch!==branch||loaded.locale!==locale||loaded.version!==Number(this.version)||
+     this.versionListState()==='loading')return;
+   const epoch=++this.versionListEpoch,version=loaded.version,current=()=>!this.destroyed&&epoch===this.versionListEpoch;
+   this.otherVersions.set([]);this.versionListState.set('loading');
+   try{
+     const publications=await this.api.listOtaPublications(projectId);
+     if(!current())return;
+     const candidates=publications.filter(row=>row.branch===branch&&Array.isArray(row.locales)&&row.locales.includes(locale));
+     // Do not offer a recreated branch's versions if the current pin vanished.
+     const exact=candidates.filter(row=>row.id===publicationId&&row.version===version);
+     if(exact.length!==1){this.versionListState.set('missing');return;}
+     if(candidates.some(row=>typeof row.id!=='string'||!publicationUuid.test(row.id)||!Number.isSafeInteger(row.version)||row.version<1||row.version>2147483647)||
+       new Set(candidates.map(row=>row.id)).size!==candidates.length||new Set(candidates.map(row=>row.version)).size!==candidates.length){
+       this.versionListState.set('error');return;
+     }
+     this.otherVersions.set(candidates.filter(row=>row.id!==publicationId)
+       .map(({id,version,createdAt})=>({id,version,createdAt})).sort((a,b)=>b.version-a.version));
+     this.versionListState.set('ready');
+   }catch{if(current())this.versionListState.set('error');}
+ }
  private generation=0;private destroyed=false;private sub?:Subscription;
  constructor(private readonly route:ActivatedRoute,private readonly api:ApiService,@Inject(LOCALE_ID) private readonly displayLocale='en-US'){}
  validPublishedTime(value:unknown):value is string{return typeof value==='string'&&!!value.trim()&&Number.isFinite(Date.parse(value));}
@@ -118,7 +170,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      Object.entries(forms).every(([key,entries])=>Object.prototype.hasOwnProperty.call(b.translations,key)&&!!entries&&typeof entries==='object'&&!Array.isArray(entries)&&
        Object.prototype.hasOwnProperty.call(entries,'other')&&Object.entries(entries).every(([category,value])=>['zero','one','two','few','many','other'].includes(category)&&typeof value==='string'));
  }
- private clearLoadedBundle(){this.downloadNotice.set('');this.bundle.set(null);this.rows.set([]);this.page.set(0);}
+ private clearLoadedBundle(){this.clearVersionList();this.downloadNotice.set('');this.bundle.set(null);this.rows.set([]);this.page.set(0);}
  async reload(){
    if(this.destroyed||this.ambiguousLink())return;
    const generation=++this.generation,{projectId,branch,version,locale,publicationId}=this,includePlural=this.includePluralForms(),current=()=>!this.destroyed&&generation===this.generation;
@@ -144,5 +196,5 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    }catch{this.downloadNotice.set('Download could not be started. Try again from the current locale bundle.');}
    finally{if(url)URL.revokeObjectURL(url);}
  }
- ngOnDestroy(){this.destroyed=true;++this.generation;this.sub?.unsubscribe();}
+ ngOnDestroy(){this.destroyed=true;++this.generation;this.clearVersionList();this.sub?.unsubscribe();}
 }

@@ -530,7 +530,7 @@ export class ApiService {
     return bundle;
   }
   listOtaPublications(projectId: string) {
-    return this.request<OtaPublicationInfo[]>(`/projects/${projectId}/ota`);
+    return this.request<OtaPublicationInfo[]>(`/projects/${encodeURIComponent(projectId)}/ota`);
   }
   publishOta(projectId: string, branch?: string) {
     return this.request<OtaPublicationInfo>(`/projects/${projectId}/ota/publish`, { method: 'POST', body: JSON.stringify(branch ? { branch } : {}) });
