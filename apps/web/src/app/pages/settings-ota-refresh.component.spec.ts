@@ -39,3 +39,26 @@ describe('loaded OTA publication pages',()=>{
    expect(c.otaPublicationPage()).toBe(0);expect(c.visibleOtaPublications()[0].id).toBe('pin-12');
  });
 });
+
+describe('loaded OTA publication branch filter',()=>{
+ const on=(branch:string,id:string)=>({...row(id),branch});
+ it('filters by exact loaded branch without touching the publish branch, receipt or requests',()=>{
+   const api={listOtaPublications:jest.fn(),publishOta:jest.fn(),getOtaBundle:jest.fn()},c=make(api);
+   const main=Array.from({length:11},(_,i)=>on('main',`main-${i}`)),feature=on('feature','pinned-feature'),other=on('feature-qa','pinned-qa');
+   c.otaPubs.set([feature,other,...main]);c.otaBranch.set('draft-branch');c.otaNotice.set('Prior receipt');c.moveOtaPublicationPage(1);
+   expect(c.otaPublicationFilterBranches()).toEqual(['feature','feature-qa','main']);
+   c.setOtaPublicationFilter('feature');expect(c.otaPublicationPage()).toBe(0);expect(c.visibleOtaPublications()).toEqual([feature]);
+   c.setOtaPublicationFilter('unknown');expect(c.otaPublicationFilter()).toBe('feature');
+   c.setOtaPublicationFilter('');expect(c.visibleOtaPublications()).toEqual([feature,other,...main].slice(0,10));
+   expect([c.otaBranch(),c.otaNotice()]).toEqual(['draft-branch','Prior receipt']);
+   for(const method of Object.values(api))expect(method).not.toHaveBeenCalled();
+ });
+ it('keeps a filter when its last publication disappears and waits for an explicit clear',async()=>{
+   const api={listOtaPublications:jest.fn().mockResolvedValue([row()])},c=make(api);
+   c.otaPubs.set([on('feature','f'),row()]);c.setOtaPublicationFilter('feature');await c.refreshOtaList();
+   expect(c.otaPublicationFilter()).toBe('feature');expect(c.otaPublicationFilterMissing()).toBe(true);
+   expect(c.visibleOtaPublications()).toEqual([]);expect(c.otaPublicationPageCount()).toBe(1);
+   c.setOtaPublicationFilter('');expect(c.visibleOtaPublications()).toEqual([row()]);
+   expect(api.listOtaPublications).toHaveBeenCalledTimes(1);c.ngOnDestroy();c.setOtaPublicationFilter('main');expect(c.otaPublicationFilter()).toBe('');
+ });
+});

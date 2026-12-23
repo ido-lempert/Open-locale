@@ -1,0 +1,7 @@
+# 1356: Filter the loaded OTA publication list by branch
+
+- Developer: The filter choices are the distinct branch names in loaded metadata. Exact matches retain API order and original link data. An explicit filter change resets the local page; metadata refresh never widens an active filter when its branch is absent.
+- Product: The list filter is separate from Publish branch. Clearing it restores all loaded publications, not unretained history. Neither result checks bundle availability. Earlier publication receipts and unrelated drafts stay.
+- Designer: Fixed filter control alignment and kept the no-results explanation in one text block after the first visual pass. Inspected fresh desktop active and mobile missing-state captures, supported by width checks in both states and both viewports. The active view shows one of ten loaded publications and both Inspect links; the missing state explains how to clear the kept selection.
+- Security: Filtering and clearing cause no reads or writes, open no bundles, and preserve exact pin, locale, version and branch in Inspect links. The list still contains only loaded metadata. No API or authorization change.
+- QA/integration: Both new filter tests failed against the previous implementation. Uncached Angular production and API builds, 1,100 Settings unit tests, 28 real Chrome/HTTP/PostgreSQL checks and five docs checks passed. The browser fixture distinguishes campaign from campaign-qa and deletes the chosen fixture branch to verify the kept filter and explicit clear.

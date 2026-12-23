@@ -2447,6 +2447,10 @@ Settings shows the loaded publications ten at a time. Page controls make no
 request and keep the exact branch, locale and pin on each Inspect link. A
 metadata refresh keeps the current page if it still exists, or moves to the
 last available page. Publishing and loading its updated list returns to page one.
+The separate branch filter matches exact branch names in the loaded publication
+list; it does not change the branch selected for publishing. Refresh keeps the
+filter even if that branch no longer has retained publications. Clear it to see
+all loaded branches again.
 
 ### Read-only OTA publish branch choices Refresh
 Refresh publish branches reads choices without changing selected branch, earlier

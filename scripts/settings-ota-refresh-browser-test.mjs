@@ -98,6 +98,44 @@ try {
   check('shrinking the real retained list clamps to the last valid page without changing the prior receipt or drafts',
     (await renderedPublications()).length===8&&!await page.$('[name=otaPublicationPageStatus]')&&
     await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPublicationPage()===0&&c.otaBranch()==='main'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft';}));
+  const filterBranch=await call(P+'/branches',{name:'campaign'},token);
+  await call(P+'/branches',{name:'campaign-qa'},token);
+  await call(P+'/import/en?branch=campaign',{entries:{campaign_title:'English campaign'}},token);
+  await call(P+'/import/he?branch=campaign',{entries:{campaign_title:'כותרת הקמפיין'}},token);
+  await call(P+'/ota/publish',{branch:'campaign'},token);
+  await call(P+'/ota/publish',{branch:'campaign-qa'},token);
+  const allBranches=await call(P+'/ota',null,token);
+  await start();await answer(allBranches);
+  const filterRequests=[reads,writes,bundleReads];
+  await page.$eval('[name=otaPublicationFilter]',e=>e.scrollIntoView({block:'center'}));
+  await page.select('[name=otaPublicationFilter]','campaign');await settle();
+  check('OTA publication filtering is exact and keeps the publish branch and receipt without network activity',
+    allBranches.find(pub=>pub.branch==='campaign')?.locales.join(',')==='en,he'&&
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(allBranches.filter(pub=>pub.branch==='campaign')))&&
+    await page.$eval('[name=otaPublicationFilterCount]',e=>e.textContent.includes('1 of 10 loaded publications on campaign'))&&
+    await page.$eval('[name=otaBranch]',e=>e.value==='main')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(filterRequests));
+  const captureFilter=async label=>{
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('[name=otaPublicationFilter]',e=>e.scrollIntoView({block:'center'}));await settle();
+      check(`${label} OTA branch filter fits ${size}`,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&
+        await page.$eval('[name=otaPublicationFilter]',e=>e.getBoundingClientRect().right<=innerWidth));
+      await page.screenshot({path:`/downloads/settings-ota-branch-filter-${label}-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  };
+  await captureFilter('active');
+  await call(P+'/branches/'+filterBranch.id,null,token,'DELETE');
+  await start();await answer(await call(P+'/ota',null,token));
+  check('removing the filtered branch keeps the selected filter with no results rather than widening it',
+    await page.$eval('[name=otaPublicationFilter]',e=>e.value==='campaign'&&e.selectedOptions[0].textContent.includes('no loaded publications'))&&
+    await page.$eval('[name=otaPublicationFilterEmpty]',e=>e.textContent.includes('No loaded publications on campaign'))&&
+    !await page.$('[name=otaPublicationRows] a'));
+  await captureFilter('missing');
+  const clearRequests=[reads,writes,bundleReads];await click('clearOtaPublicationFilter');
+  check('clearing the OTA branch filter restores all nine exact pin rows locally without changing prior drafts',
+    JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(allBranches.filter(pub=>pub.branch!=='campaign')))&&
+    JSON.stringify([reads,writes,bundleReads])===JSON.stringify(clearRequests)&&
+    await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaBranch()==='main'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft';}));
   await prisma.otaPublication.deleteMany({where:{projectId:project.id}});await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).otaBranch.set('missing-retained-choice'));await start();await answer(await call(P+'/ota',null,token));check('empty retained snapshot preserves missing selection earlier receipt and literal limits',await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPubs().length===0&&c.otaBranch()==='missing-retained-choice'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft'&&c.newRuleName()==='Unsent rule';})&&await page.$eval('#settingsOtaListRefreshScope',e=>e.textContent.includes('not a complete release history')&&e.textContent.includes('no longer retained')));
   await start();await page.evaluate(()=>window.departedSettings=ng.getComponent(document.querySelector('ol-settings')));const departureRead=held;held=null;await page.click('a.back');await page.waitForSelector('ol-editor');await departureRead.respond({status:200,contentType:'application/json',body:'[]'}).catch(()=>{});await settle();check('actual route departure suppresses pending metadata feedback',await page.evaluate(()=>window.departedSettings.otaListRefreshNotice()===''&&!window.departedSettings.otaListRefreshing())&&!await page.$('[name=settingsOtaListRefreshNotice]'));
   check('no bundles fetched or effects providers tokens tasks webhooks deliveries rules remain',bundleReads===0&&await prisma.mtProvider.count()===0&&await prisma.apiToken.count()===0&&await prisma.task.count()===0&&await prisma.webhook.count()===0&&await prisma.webhookDelivery.count()===0&&await prisma.automationRule.count()===0&&await prisma.otaPublication.count()===0);check('no metadata runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
