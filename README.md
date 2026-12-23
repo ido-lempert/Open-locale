@@ -2511,6 +2511,11 @@ Publication order starts in the server's loaded order. Choose newest or oldest
 published first to sort filtered rows by their saved publish time across
 branches, before paging. Equal times keep their loaded order and unavailable
 times appear last. Changing order returns to page one, not a server refresh.
+**Compare with an earlier retained version** lists the nearest lower version
+in the loaded list for each matching locale on the same branch, even if a
+filter hides it. It opens an exact pinned comparison in a new tab. On that
+page, **Run linked comparison** checks current retention and access before
+reading the target. This starts in flat-text mode.
 A confirmed Publish receipt has its own pinned Inspect links, even if a list
 filter hides the new row or the metadata read fails. The receipt is evidence of
 that publish, not proof that its bundle is still retained or delivered.

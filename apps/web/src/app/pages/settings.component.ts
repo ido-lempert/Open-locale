@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, AutomationRuleInfo, BranchInfo, MtProviderInfo, OtaPublicationInfo, ApiTokenInfo, GroupInfo, MemberInfo, Project, WebhookInfo } from '../api.service';
 
+const otaPublicationUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // API timestamps identify an instant. Never interpret an unzoned value as local time.
 function publicationTimestamp(value: unknown): number | null {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
@@ -778,7 +780,19 @@ function publicationTimestamp(value: unknown): number | null {
               <li>
                 <span>{{ o.branch }} <span class="muted">v{{ o.version }}</span></span>
                 <span class="muted">{{ o.locales.join(', ') }} - {{ o.translations }} translations - <span name="settingsOtaCreatedTime">{{otaPublicationTimeLabel(o.createdAt)}}</span></span>
-                @for (locale of o.locales; track locale) { <a [routerLink]="['/projects',projectId,'ota',o.version,locale]" [queryParams]="{branch:o.branch,publicationId:o.id}">Inspect {{locale}}</a> }
+                @for (locale of o.locales; track locale) { <a name="inspectOtaPublication" [routerLink]="['/projects',projectId,'ota',o.version,locale]" [queryParams]="{branch:o.branch,publicationId:o.id}">Inspect {{locale}}</a> }
+                @if(otaPredecessorLinks().get(o);as comparisons){
+                  <details class="ota-predecessor" name="otaPredecessorComparisons">
+                    <summary>Compare with an earlier retained version</summary>
+                    <p class="muted">Uses the nearest earlier version in the loaded list for each matching locale. Opens Inspect in a new tab to run a flat-text comparison.</p>
+                    <div class="ota-predecessor-links">
+                    @for (compare of comparisons;track compare.locale){
+                      <a name="compareEarlierOtaPublication" target="_blank" rel="noopener" [routerLink]="['/projects',projectId,'ota',compare.before.version,compare.locale]"
+                        [queryParams]="{branch:o.branch,publicationId:compare.before.id,compareTo:o.id,compareMode:'flat'}">Compare {{compare.locale}}: v{{compare.before.version}} to v{{o.version}}</a>
+                    }
+                    </div>
+                  </details>
+                }
               </li>
             }
             @if (otaPublicationFilterMissing()) {
@@ -852,7 +866,7 @@ function publicationTimestamp(value: unknown): number | null {
       }
     </main>
   `,
-  styles: [`.ota-publish-receipt {border-left:2px solid #cbd5e1;padding-left:.65rem} .ota-publish-receipt .locale-list {display:flex;flex-wrap:wrap;gap:.75rem} .ota-publish-receipt a {overflow-wrap:anywhere} .ota-publication-filter {display:flex;align-items:end;flex-wrap:wrap;gap:.5rem;margin:.5rem 0} .ota-publication-filter label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%;margin-bottom:0} .ota-publication-filter select {min-width:0;max-width:100%} [name=otaPublicationFilterCount],[name=otaPublicationFilterEmpty],[name=otaPublicationLocaleFilterEmpty],[name=otaPublicationCombinedFilterEmpty],[name=otaPublicationVersionFilterEmpty],[name=otaPublicationVersionCombinationEmpty]{overflow-wrap:anywhere} .ota-publication-pages {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.6rem 0} .ota-publication-pages [role=status] {flex-basis:100%} .loaded-project-locale {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-group-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-member-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-provider-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-token-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-hook-events {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-remove-dependencies {width:100%;box-sizing:border-box;margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .locale-remove-dependencies h3 {margin-top:0} .locale-remove-dependencies li {display:list-item;padding:0;list-style:decimal} .locale-reference-state {display:block;margin-top:.25rem} .loaded-rule-label {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-reference-name {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .origin-choice-list code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-choice-list .badge {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-remove-preview,.origin-remove-preview {width:100%;box-sizing:border-box} .status-remove-preview li,.origin-remove-preview li {display:list-item;padding:0;list-style:decimal} .status-add-preview,.origin-add-preview,.status-remove-preview,.origin-remove-preview {margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .status-add-preview h3,.origin-add-preview h3,.status-remove-preview h3,.origin-remove-preview h3 {margin-top:0} .status-add-preview code,.origin-add-preview code,.status-remove-preview code,.origin-remove-preview code {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .status-add-preview li,.origin-add-preview li,.status-remove-preview li,.origin-remove-preview li {min-width:0} .new-member-form label,.new-group-form label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%} .saml-display code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .loaded-general {margin:1rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .loaded-general h3 {margin-top:0} .loaded-general dt {font-weight:600} .loaded-general dd {margin:.25rem 0 .75rem;min-width:0} .loaded-general-value {white-space:pre-wrap;overflow-wrap:anywhere} .missing-rule-locale {display:inline-flex;align-items:center;gap:.4rem;overflow-wrap:anywhere;max-width:100%} .missing-rule-locale input {width:auto;flex:none}`],
+  styles: [`.ota-predecessor{flex-basis:100%;min-width:0;overflow-wrap:anywhere}.ota-predecessor summary{cursor:pointer;width:fit-content}.ota-predecessor p{margin:.4rem 0}.ota-predecessor-links{display:flex;flex-wrap:wrap;gap:.35rem .85rem} .ota-publish-receipt {border-left:2px solid #cbd5e1;padding-left:.65rem} .ota-publish-receipt .locale-list {display:flex;flex-wrap:wrap;gap:.75rem} .ota-publish-receipt a {overflow-wrap:anywhere} .ota-publication-filter {display:flex;align-items:end;flex-wrap:wrap;gap:.5rem;margin:.5rem 0} .ota-publication-filter label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%;margin-bottom:0} .ota-publication-filter select {min-width:0;max-width:100%} [name=otaPublicationFilterCount],[name=otaPublicationFilterEmpty],[name=otaPublicationLocaleFilterEmpty],[name=otaPublicationCombinedFilterEmpty],[name=otaPublicationVersionFilterEmpty],[name=otaPublicationVersionCombinationEmpty]{overflow-wrap:anywhere} .ota-publication-pages {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.6rem 0} .ota-publication-pages [role=status] {flex-basis:100%} .loaded-project-locale {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-group-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-member-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-provider-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-token-text {min-width:0;overflow-wrap:anywhere;word-break:break-word} .loaded-hook-events {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-remove-dependencies {width:100%;box-sizing:border-box;margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .locale-remove-dependencies h3 {margin-top:0} .locale-remove-dependencies li {display:list-item;padding:0;list-style:decimal} .locale-reference-state {display:block;margin-top:.25rem} .loaded-rule-label {min-width:0;overflow-wrap:anywhere;word-break:break-word} .locale-reference-name {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .origin-choice-list code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-choice-list .badge {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .status-remove-preview,.origin-remove-preview {width:100%;box-sizing:border-box} .status-remove-preview li,.origin-remove-preview li {display:list-item;padding:0;list-style:decimal} .status-add-preview,.origin-add-preview,.status-remove-preview,.origin-remove-preview {margin:.75rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .status-add-preview h3,.origin-add-preview h3,.status-remove-preview h3,.origin-remove-preview h3 {margin-top:0} .status-add-preview code,.origin-add-preview code,.status-remove-preview code,.origin-remove-preview code {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word} .status-add-preview li,.origin-add-preview li,.status-remove-preview li,.origin-remove-preview li {min-width:0} .new-member-form label,.new-group-form label {display:flex;flex-direction:column;gap:.25rem;min-width:0;max-width:100%} .saml-display code {overflow-wrap:anywhere;word-break:break-word;min-width:0;max-width:100%} .loaded-general {margin:1rem 0;padding:.75rem;border:1px solid #cbd5e1;border-radius:.5rem;min-width:0} .loaded-general h3 {margin-top:0} .loaded-general dt {font-weight:600} .loaded-general dd {margin:.25rem 0 .75rem;min-width:0} .loaded-general-value {white-space:pre-wrap;overflow-wrap:anywhere} .missing-rule-locale {display:inline-flex;align-items:center;gap:.4rem;overflow-wrap:anywhere;max-width:100%} .missing-rule-locale input {width:auto;flex:none}`],
 })
 export class SettingsComponent implements OnInit, OnDestroy {
   project = signal<Project | null>(null);
@@ -872,6 +886,30 @@ export class SettingsComponent implements OnInit, OnDestroy {
   groupName = signal(''); groupRole = signal('MEMBER'); groupLocales = signal('');
   groupPick = signal<Record<string, string>>({});
   otaPubs = signal<OtaPublicationInfo[]>([]);
+  readonly otaPredecessorLinks = computed(()=>{
+    const links=new Map<OtaPublicationInfo,{locale:string;before:OtaPublicationInfo}[]>();
+    const byBranch=new Map<string,OtaPublicationInfo[]>();
+    for(const publication of this.otaPubs()){
+      const branch=byBranch.get(publication.branch);
+      if(branch)branch.push(publication);else byBranch.set(publication.branch,[publication]);
+    }
+    for(const branch of byBranch.values()){
+      if(branch.some(p=>typeof p.id!=='string'||!otaPublicationUuid.test(p.id)||!Number.isSafeInteger(p.version)||p.version<1||p.version>2147483647)||
+         new Set(branch.map(p=>p.id.toLowerCase())).size!==branch.length||new Set(branch.map(p=>p.version)).size!==branch.length)continue;
+      const lastByLocale=new Map<string,OtaPublicationInfo>();
+      for(const publication of branch.sort((a,b)=>a.version-b.version)){
+        const comparisons:{locale:string;before:OtaPublicationInfo}[]=[];
+        for(const locale of new Set(publication.locales)){
+          if(typeof locale!=='string'||!locale)continue;
+          const before=lastByLocale.get(locale);
+          if(before)comparisons.push({locale,before});
+          lastByLocale.set(locale,publication);
+        }
+        if(comparisons.length)links.set(publication,comparisons);
+      }
+    }
+    return links;
+  });
   private readonly otaPublicationsPerPage = 10;
   readonly otaPublicationFilter = signal('');
   readonly otaPublicationFilterBranches = computed(() => [...new Set(this.otaPubs().map(pub => pub.branch))]);

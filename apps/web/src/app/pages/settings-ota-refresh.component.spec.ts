@@ -143,3 +143,23 @@ describe('loaded OTA publication order',()=>{
    c.setOtaPublicationOrder('loaded');expect(c.otaPublicationOrder()).toBe('oldest');
  });
 });
+
+
+describe('links to an earlier retained OTA release',()=>{
+ const valid=(id:number,version:number,branch:string,locales:string[])=>({...row(`00000000-0000-4000-8000-${String(id).padStart(12,'0')}`),version,branch,locales});
+ it('uses the nearest lower version for each exact locale and branch even if the earlier rows are filtered out',()=>{
+   const c=make(),earliest=valid(1,2,'main',['en','he']),he=valid(2,4,'main',['he']),other=valid(3,5,'other',['en','fr']),current=valid(4,6,'main',['en','he','fr']);
+   const loaded=[he,other,current,earliest];c.otaPubs.set(loaded);c.setOtaPublicationVersionFilter('6');c.setOtaPublicationLocaleFilter('fr');
+   expect(c.visibleOtaPublications()).toEqual([current]);
+   expect(c.otaPredecessorLinks().get(current)).toEqual([{locale:'en',before:earliest},{locale:'he',before:he}]);
+   expect(c.otaPredecessorLinks().get(other)).toBeUndefined();expect(c.otaPubs()).toEqual(loaded);
+   c.otaPubs.set([other,current,earliest]);expect(c.otaPredecessorLinks().get(current)).toEqual([{locale:'en',before:earliest},{locale:'he',before:earliest}]);
+ });
+ it('does not create comparison links for ambiguous or malformed branch metadata',()=>{
+   const c=make(),first=valid(1,1,'main',['en']),second=valid(2,2,'main',['en']),other=valid(3,1,'other',['en']),other2=valid(4,2,'other',['en']);
+   for(const suspect of [valid(5,2,'main',['en']),{...valid(5,3,'main',['en']),id:second.id},{...valid(5,3,'main',['en']),id:'invalid'},valid(5,2.5,'main',['en'])]){
+     c.otaPubs.set([first,second,suspect,other,other2]);expect(c.otaPredecessorLinks().get(second)).toBeUndefined();
+     expect(c.otaPredecessorLinks().get(other2)).toEqual([{locale:'en',before:other}]);
+   }
+ });
+});

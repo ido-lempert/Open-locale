@@ -70,7 +70,7 @@ try {
   for(let n=0;n<7;n++)await call(P+'/ota/publish',{branch:'main'},token);
   const pageMetadata=await call(P+'/ota',null,token);
   await start();await answer(pageMetadata);
-  const renderedPublications=()=>page.$$eval('[name=otaPublicationRows] li',rows=>rows.map(row=>Array.from(row.querySelectorAll('a'),a=>a.getAttribute('href'))));
+  const renderedPublications=()=>page.$$eval('[name=otaPublicationRows] li',rows=>rows.map(row=>Array.from(row.querySelectorAll('a[name=inspectOtaPublication]'),a=>a.getAttribute('href'))));
   const expectedLinks=(items)=>items.map(item=>item.locales.map(locale=>`${P}/ota/${item.version}/${locale}?branch=${item.branch}&publicationId=${item.id}`));
   check('first OTA page renders ten publications in loaded order with exact branch locale and pin links',pageMetadata.length===11&&
     JSON.stringify(await renderedPublications())===JSON.stringify(expectedLinks(pageMetadata.slice(0,10)))&&
@@ -129,6 +129,35 @@ try {
   check('shrinking the real retained list clamps to the last valid page without changing the prior receipt or drafts',
     (await renderedPublications()).length===8&&!await page.$('[name=otaPublicationPageStatus]')&&
     await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPublicationPage()===0&&c.otaBranch()==='main'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft';}));
+  const beforeLinks=[reads,writes,bundleReads];const afterCandidate=pageMetadata.find(pub=>pub.branch==='main'&&pub.version===2);
+  const previousHrefs=['en','he'].map(locale=>`${P}/ota/1/${locale}?branch=main&publicationId=${first.id}&compareTo=${afterCandidate.id}&compareMode=flat`);
+  await page.select('[name=otaPublicationVersionFilter]','2');await settle();
+  const disclosure='[name=otaPredecessorComparisons] summary';
+  await page.$eval(disclosure,e=>e.scrollIntoView({block:'center'}));await settle();await page.click(disclosure);await settle();
+  check('Settings offers exact earlier pins for both locales even while the earlier publication is filtered out',
+    await page.$$eval('[name=compareEarlierOtaPublication]',es=>es.map(e=>e.getAttribute('href')).join())===previousHrefs.join()&&
+    (await renderedPublications()).length===1&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(beforeLinks)&&
+    await page.$eval('[name=otaBranch]',e=>e.value==='main'));
+  await page.$eval('[name=otaPublicationRows]',e=>e.scrollIntoView({block:'center'}));await page.evaluate(()=>scrollBy(0,-78));await settle();
+  await page.screenshot({path:'/downloads/settings-ota-compare-earlier-desktop.png',fullPage:false});
+  const openHref=`${WEB}${previousHrefs[1]}`;
+  const resultTarget=browser.waitForTarget(t=>t.type()==='page'&&t.url()===openHref);
+  await page.click(`[name=compareEarlierOtaPublication][href="${previousHrefs[1]}"]`);
+  const comparePage=await (await resultTarget).page();await comparePage.setViewport({width:390,height:844});
+  await comparePage.waitForSelector('[name=runLinkedBundleComparison]:enabled');
+  check('earlier comparison opens in a second tab and leaves the Settings filter and draft intact',
+    !await comparePage.$('[name=bundleComparisonStatus]')&&await page.$eval('[name=otaPublicationVersionFilter]',e=>e.value==='2')&&
+    await page.$eval('[name=name]',e=>e.value==='Other draft')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(beforeLinks));
+  const compareReads=[];comparePage.on('request',req=>{const url=new URL(req.url());if(url.pathname.startsWith(`/api${P}/ota`))compareReads.push(url.pathname+url.search);});
+  await comparePage.$eval('[name=runLinkedBundleComparison]',e=>e.scrollIntoView({block:'center'}));await comparePage.click('[name=runLinkedBundleComparison]');
+  await comparePage.waitForFunction(()=>document.querySelector('[name=bundleComparisonStatus]')?.textContent.includes('From v1 to v2'));
+  check('real linked Hebrew comparison checks metadata and the pinned target before showing full totals',
+    JSON.stringify(compareReads)===JSON.stringify([`/api${P}/ota`,`/api${P}/ota/2/he?branch=main&publicationId=${afterCandidate.id}`])&&
+    await comparePage.$eval('[name=bundleComparisonStatus]',e=>['0 added','0 removed','0 changed','2 unchanged','he'].every(t=>e.textContent.includes(t)))&&
+    await comparePage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await comparePage.$eval('[name=bundleComparisonStatus]',e=>e.scrollIntoView({block:'start'}));await comparePage.evaluate(()=>scrollBy(0,-72));
+  await comparePage.screenshot({path:'/downloads/settings-ota-compare-earlier-mobile.png',fullPage:false});
+  await comparePage.close();await page.bringToFront();await click('clearOtaPublicationVersionFilter');
   const filterBranch=await call(P+'/branches',{name:'campaign'},token);
   await call(P+'/branches',{name:'campaign-qa'},token);
   await call(P+'/import/en?branch=campaign',{entries:{campaign_title:'English campaign'}},token);
