@@ -164,13 +164,15 @@ compilerSuite('Android export compiled with AAPT2', () => {
       const file = join(values, 'strings.xml');
       const xml = '<resources><item type="string" name="title">Ready</item><item name="blank" type="string"/>' +
         '<item name="held" type="string" translatable="false">Internal</item>' +
-        '<item type="string" name="example"><![CDATA[a < b]]></item><item type="color" name="accent">#000000</item></resources>';
+        '<item type="string" name="example"><![CDATA[a < b]]></item>' +
+        '<item type=" &#9;str&#105;ng&#13; " name="padded"><![CDATA[Save &amp; close]]></item>' +
+        '<item type="color" name="accent">#000000</item></resources>';
       writeFileSync(file, xml);
       execFileSync(compiler!, ['compile', file, '-o', out], { timeout:10_000 });
       const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')],
         { encoding:'utf8', timeout:10_000 });
       const parsed = parseAndroidXml(xml);
-      expect(parsed).toEqual({rows:[['title','Ready'],['blank',''],['example','a < b']],plurals:[],rejected:0,nonTranslatableKeys:['held']});
+      expect(parsed).toEqual({rows:[['title','Ready'],['blank',''],['example','a < b'],['padded','Save &amp; close']],plurals:[],rejected:0,nonTranslatableKeys:['held']});
       for (const [name, value] of parsed.rows) {
         expect(table.split(`string/${name}\n`)[1]?.trimStart().startsWith(`() "${value}" src=`)).toBe(true);
       }
@@ -186,7 +188,7 @@ compilerSuite('Android export compiled with AAPT2', () => {
       mkdirSync(values, { recursive:true }); mkdirSync(out);
       const file = join(values, 'strings.xml');
       const ordinary = '<plurals name="ordinary"><item quantity="other">Many</item></plurals>';
-      const alias = '<item name="alias" type="plurals">@plurals/ordinary</item>';
+      const alias = '<item name="alias" type=" &#9;plur&#97;ls&#13; ">@plurals/ordinary</item>';
       const styled = '<item name="styled" type="plurals"><item quantity="other">Many</item></item>';
       writeFileSync(file, `<resources>${ordinary}${alias}${styled}</resources>`);
       execFileSync(compiler!, ['compile', file, '-o', out], { timeout:10_000 });

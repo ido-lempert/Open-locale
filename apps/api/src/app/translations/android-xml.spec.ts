@@ -118,6 +118,14 @@ describe('Android plain string syntax', () => {
       plurals:[], rejected:0, nonTranslatableKeys:['held']});
     expect(parseAndroidXml(toAndroidXml(parsed.rows)).rows).toEqual(parsed.rows);
   });
+  it('imports whitespace-padded typed strings including protected, empty and CDATA items', () => {
+    const xml = '<resources><item type=" string " name="label">Save</item>' +
+      '<item type=" &#9;str&#105;ng&#13; " name="snippet"><![CDATA[Save &amp; close]]></item>' +
+      '<item type="string\t" name="empty"/><item type=" string " name="held" translatable="false">Internal</item>' +
+      '<item type="&#9;color " name="accent">#000000</item></resources>';
+    expect(parseAndroidXml(xml)).toEqual({rows:[['label','Save'],['snippet','Save &amp; close'],['empty','']],plurals:[],
+      rejected:0,nonTranslatableKeys:['held']});
+  });
   it('rejects nested typed strings, ambiguous types and active references', () => {
     for (const row of ['<extension><item type="string" name="x">Not direct</item></extension>',
       '<item type="color" type="string" name="x">Ambiguous</item>', '<item type="string">Nameless</item>',
@@ -132,6 +140,7 @@ describe('Android plain string syntax', () => {
     for (const typed of ['<item type="plurals" name="p">@plurals/existing</item>',
       '<item type="plurals" name="p"><item quantity="other">Many</item></item>',
       '<item type="pl&#117;rals" name="p"/>',
+      '<item type=" &#9;plur&#97;ls&#13; " name="p">@plurals/existing</item>',
       '<item name="p" translatable="false" type="plurals">@plurals/existing</item>']) {
       expect(parseAndroidXml(`${root}${typed}</resources>`)).toEqual({rows:[],plurals:[],rejected:1});
     }

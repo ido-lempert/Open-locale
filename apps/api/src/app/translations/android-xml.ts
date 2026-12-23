@@ -42,6 +42,10 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
 }
 
 const xmlUnescape = decodeXmlEntities;
+// AAPT2 reads token-valued type and quantity attributes after XML decoding,
+// then strips enclosing XML whitespace. Keep other characters significant.
+const decodeAndroidToken = (value: string | undefined): string =>
+  xmlUnescape(value ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
 const TOOLS_NAMESPACE = 'http://schemas.android.com/tools';
 const STRING_ATTRIBUTES = new Set(['name', 'translatable', 'formatted']);
 const TYPED_STRING_ATTRIBUTES = new Set([...STRING_ATTRIBUTES, 'type']);
@@ -159,7 +163,7 @@ export function parseAndroidXml(text: string): {
   const nonTranslatableKeys: string[] = [];
   const withEscapedCdata = escapeXmlCdata(text, (path, tail) => path[0] === 'resources' &&
     ((path.length === 2 && (path[1] === 'string' ||
-      (path[1] === 'item' && xmlUnescape(readXmlAttributes(tail)?.get('type') ?? '') === 'string'))) ||
+      (path[1] === 'item' && decodeAndroidToken(readXmlAttributes(tail)?.get('type')) === 'string'))) ||
       (path.length === 3 && path[1] === 'plurals' && path[2] === 'item')));
   if (withEscapedCdata === null) return { rows, plurals, rejected: 1 };
   text = withEscapedCdata;
@@ -197,7 +201,7 @@ export function parseAndroidXml(text: string): {
       strings.push({ resource: readResource(tail, STRING_ATTRIBUTES, annotations), value: text.slice(valueStart, valueEnd) });
     } else if (tag === 'item') {
       const attrs = readXmlAttributes(tail);
-      const type = xmlUnescape(attrs?.get('type') ?? '');
+      const type = decodeAndroidToken(attrs?.get('type'));
       if (type === 'plurals' || (depth === 0 && !type)) return false;
       if (type === 'string') {
         if (depth !== 0) return false;
@@ -238,9 +242,8 @@ export function parseAndroidXml(text: string): {
     let im: RegExpExecArray | null;
     while ((im = ire.exec(body)) !== null) {
       const rawQuantity = readResourceAttributes(im[1], ITEM_ATTRIBUTES, annotations)?.get('quantity');
-      // Match AAPT2: decode XML entities once, then trim only XML whitespace.
       // Validate and detect duplicates using the canonical category.
-      const quantity = xmlUnescape(rawQuantity ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+      const quantity = decodeAndroidToken(rawQuantity);
       const value = im[2] ?? '';
       if (!onlyXmlWhitespace.test(body.slice(end, im.index)) || !quantity || !CLDR_ORDER.includes(quantity) ||
           Object.prototype.hasOwnProperty.call(forms, quantity) || /<[a-zA-Z/]/.test(value)) { ok = false; break; }

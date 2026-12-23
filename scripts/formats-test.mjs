@@ -461,11 +461,22 @@ try {
   check('Android treats regular strings and typed items as the same namespace for atomic duplicate checks',
     typedDuplicate.status===400 && typedDuplicate.json?.code==='ANDROID_XML_CATALOG_REJECTED' &&
     JSON.stringify(typedUnchanged.json)===JSON.stringify(typedValues.json));
+  const paddedTyped = {xml:'<resources><item type=" &#9;str&#105;ng&#13; " name="android.typed_padded"><![CDATA[Save & close]]></item>' +
+    '<item type=" string " name="android.typed_padded_empty"/><item type=" string " name="android.typed_padded_protected" translatable="false">Internal</item></resources>'};
+  const paddedTypedPreview = await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:paddedTyped});
+  const paddedTypedBefore = await call(`${P}/export/he?flat=true`,{token:at});
+  const paddedTypedWrite = await call(`${P}/import/he`,{token:at,method:'POST',body:paddedTyped});
+  const paddedTypedAfter = await call(`${P}/export/he?flat=true`,{token:at});
+  check('Android padded typed strings preserve CDATA, empty values and protected skips',
+    [paddedTypedPreview,paddedTypedWrite].every(r=>r.status===201&&r.json?.keysCreated===2&&r.json?.translationsUpserted===2&&r.json?.nonTranslatableSkipped===1) &&
+    !Object.hasOwn(paddedTypedBefore.json,'android.typed_padded') && paddedTypedAfter.json?.['android.typed_padded']==='Save & close' &&
+    paddedTypedAfter.json?.['android.typed_padded_empty']==='' && !Object.hasOwn(paddedTypedAfter.json,'android.typed_padded_protected'));
   const typedPluralState = () => Promise.all(['keys','imports','snapshots'].map(path=>call(`${P}/${path}`,{token:at})));
   const typedPluralBefore = await typedPluralState();
   const typedPluralRejected = [];
   for (const [query,resource] of [['?dryRun=true','<item type="plurals" name="android.alias">@plurals/cart.items</item>'],
-    ['', '<item type="plurals" name="android.styled"><item quantity="other">Many</item></item>']]) {
+    ['', '<item type="plurals" name="android.styled"><item quantity="other">Many</item></item>'],
+    ...['?dryRun=true',''].map(query=>[query,'<item type=" &#9;plur&#97;ls&#13; " name="android.padded_alias">@plurals/cart.items</item>'])]) {
     typedPluralRejected.push(await call(`${P}/import/he${query}`,{token:at,method:'POST',body:{
       xml:`<resources><string name="android.typed_plural_sibling">Never written</string>${resource}</resources>`
     }}));

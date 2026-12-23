@@ -480,6 +480,26 @@ try {
     }
     await page.setViewport({width:1280,height:900});
   }
+  const paddedTypesBefore=JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const paddedTypesResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname===`/api${P}/import/he` && new URL(r.url()).searchParams.get('dryRun')==='true');
+  await pickEncodedXml('previewFile',true,'strings.xml','<resources>' +
+    '<item type=" &#9;str&#105;ng&#13; " name="android_padded_type"><![CDATA[Open & edit]]></item>' +
+    '<item type=" string " name="android_padded_empty"/><item type=" string " name="android_padded_label">Ready</item>' +
+    '<item type=" string " translatable="false" name="android_padded_internal">Internal</item></resources>');
+  const paddedTypesReceipt=await paddedTypesResponse;
+  await page.waitForFunction(()=>document.querySelector('.error') || document.querySelector('.notice')?.textContent.includes('would create 3 keys, update 3 translations'));
+  const paddedTypesNotice=paddedTypesReceipt.status()===201 &&
+    await page.$eval('.notice',e=>e.textContent.includes('nothing imported')&&e.textContent.includes('would create 3 keys, update 3 translations')&&
+      e.textContent.includes('1 unit marked do not translate would be skipped')).catch(()=>false);
+  check('Android padded item types preview three new strings and one protected skip without writes',paddedTypesNotice &&
+    JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))))===paddedTypesBefore);
+  if(paddedTypesNotice){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-android-padded-type-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
   const androidProtectedText='<resources><string name="android_utf16" translatable="false">Do not replace</string>' +
     '<plurals name="android_private_count" translatable="false"><item quantity="other">Not translated</item></plurals>' +
     '<string name="android_new_sibling">Applied</string></resources>';
