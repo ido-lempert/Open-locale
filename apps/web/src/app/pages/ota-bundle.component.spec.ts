@@ -197,6 +197,18 @@ describe('read-only retained publication comparison',()=>{
    c.setComparisonFilter('wrong');expect(c.comparisonFilter()).toBe('changed');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
    c.clearComparison();expect(c.comparisonDetails()).toBe(false);expect(c.comparisonFilter()).toBe('all');expect(c.visibleComparisonKeys()).toEqual([]);
  });
+ it('searches only literal key names, combines the type filter and resets result paging',async()=>{
+   const after=Object.fromEntries([...Array.from({length:26},(_,i)=>[`name-${String(i).padStart(2,'0')}`,'Café']),['Cafe\u0301 [note]','secret']]);
+   const {c,api}=await setup(Promise.resolve({...bundle(after),version:2}));
+   await c.compareWith(pin(2));c.search('open bundle term');c.searchComparisonKeys('hidden query');expect(c.comparisonQuery()).toBe('');
+   c.toggleComparisonDetails();c.moveComparisonPage(1);expect(c.comparisonPage()).toBe(1);
+   c.searchComparisonKeys('CAFÉ [NOTE]');expect(c.comparisonPage()).toBe(0);expect(c.visibleComparisonKeys()).toEqual([{key:'Cafe\u0301 [note]',kind:'added'}]);
+   c.searchComparisonKeys('CAFÉ');expect(c.filteredComparisonKeys()).toHaveLength(1);
+   c.setComparisonFilter('removed');expect(c.filteredComparisonKeys()).toEqual([]);c.searchComparisonKeys('');expect(c.filteredComparisonKeys()).toHaveLength(4);
+   c.setComparisonFilter('added');c.searchComparisonKeys('CAFE');expect(c.filteredComparisonKeys()).toEqual([]);c.searchComparisonKeys('name');expect(c.filteredComparisonKeys()).toHaveLength(26);
+   c.searchComparisonKeys('x'.repeat(201));expect(c.comparisonQuery()).toHaveLength(200);expect(c.query()).toBe('open bundle term');
+   c.clearComparison();expect(c.comparisonQuery()).toBe('');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+ });
  it('compares stored plural categories and exact text only with explicit opt-in',async()=>{
    const before=bundle({same:'S',plural:'P',addedForm:'A',removedForm:'R'}),beforeForms={same:{one:'one',other:'same'},plural:{other:'Café'},removedForm:{other:''}};
    const after={...before,version:2,pluralForms:{same:{other:'same',one:'one'},plural:{other:'Cafe\u0301'},addedForm:{other:''}}};

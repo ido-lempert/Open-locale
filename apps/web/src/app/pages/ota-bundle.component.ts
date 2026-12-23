@@ -98,7 +98,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                      }@else if(comparisonResult.status==='ready'){
                        <p><strong>From v{{b.version}} to v{{comparisonResult.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
                        <ul><li>{{comparisonResult.counts.added}} added</li><li>{{comparisonResult.counts.removed}} removed</li><li>{{comparisonResult.counts.changed}} changed</li><li>{{comparisonResult.counts.unchanged}} unchanged</li></ul>
-                       <p class="muted">{{comparisonResult.includePluralForms?'Counts all keys, exact flat text, and stored plural categories and text.':'Counts all keys and exact flat text only. Plural forms are not compared.'}} Search and value filters do not affect this comparison.</p>
+                       <p class="muted">{{comparisonResult.includePluralForms?'Counts all keys, exact flat text, and stored plural categories and text.':'Counts all keys and exact flat text only. Plural forms are not compared.'}} Search and filters do not change these totals.</p>
                      }
                    </div>
                    <div class="bundle-compare-actions">
@@ -110,10 +110,14 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                    @if(comparisonResult.status==='ready'&&comparisonDetails()){
                      <section class="bundle-compare-details" id="bundleCompareDetails" aria-label="Keys changed between retained publications">
                        <p class="muted">Key names and change types only. No translation text from the comparison version is shown here.</p>
-                       <label>Change type <select name="bundleComparisonFilter" [ngModel]="comparisonFilter()" (ngModelChange)="setComparisonFilter($event)">
-                         <option value="all">All changes</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">{{comparisonResult.includePluralForms?'Changed':'Changed text'}}</option>
-                       </select></label>
-                       <p role="status" name="bundleComparisonKeyCount">{{filteredComparisonKeys().length}} of {{comparisonResult.changes.length}} keys with changes match this filter.</p>
+                       <div class="bundle-search-controls">
+                         <label>Change type <select name="bundleComparisonFilter" [ngModel]="comparisonFilter()" (ngModelChange)="setComparisonFilter($event)">
+                           <option value="all">All changes</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">{{comparisonResult.includePluralForms?'Changed':'Changed text'}}</option>
+                         </select></label>
+                         <label>Find a comparison key <input type="search" maxlength="200" name="bundleComparisonQuery" [ngModel]="comparisonQuery()" (ngModelChange)="searchComparisonKeys($event)"></label>
+                         <button type="button" name="clearBundleComparisonQuery" [disabled]="!comparisonQuery()" (click)="searchComparisonKeys('')">Clear key search</button>
+                       </div>
+                       <p role="status" name="bundleComparisonKeyCount">{{filteredComparisonKeys().length}} of {{comparisonResult.changes.length}} keys with changes match. Key search ignores case and keeps accent differences.</p>
                        <button type="button" name="downloadBundleComparisonKeys" [disabled]="!filteredComparisonKeys().length" aria-describedby="bundleComparisonExportScope" (click)="downloadComparisonKeys()">Download comparison keys (.json)</button>
                        <p class="muted" id="bundleComparisonExportScope">Includes both publication IDs and matching keys and change types across all pages. No translation text. Key names may be private.</p>
                        @if(comparisonExportNotice()){<p role="status" name="bundleComparisonExportNotice">{{comparisonExportNotice()}}</p>}
@@ -128,7 +132,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                              <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{change.kind==='changed'?(comparisonResult.includePluralForms?'Changed':'Changed text'):change.kind==='added'?'Added':'Removed'}}</span></li>
                            }
                          </ol>
-                       }@else{<p name="emptyBundleComparisonFilter">No keys have this change type.</p>}
+                       }@else{<p name="emptyBundleComparisonFilter">{{comparisonQuery()?'No key names match this search and change type. Clear key search or choose another change type.':'No keys have this change type.'}}</p>}
                      </section>
                    }
                  </div>
@@ -220,10 +224,13 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  readonly comparisonExportNotice=signal('');
  readonly comparisonFilter=signal<ChangeKind|'all'>('all');
+ readonly comparisonQuery=signal('');
  readonly comparisonPage=signal(0);
  readonly filteredComparisonKeys=computed(()=>{
-   const result=this.comparison(),filter=this.comparisonFilter();
-   return result?.status==='ready'?(filter==='all'?result.changes:result.changes.filter(row=>row.kind===filter)):[];
+   const result=this.comparison(),filter=this.comparisonFilter(),query=canonicalSearchText(this.comparisonQuery());
+   if(result?.status!=='ready')return [];
+   if(filter==='all'&&!query)return result.changes;
+   return result.changes.filter(row=>(filter==='all'||row.kind===filter)&&(!query||canonicalSearchText(row.key).includes(query)));
  });
  readonly comparisonPageCount=computed(()=>Math.max(1,Math.ceil(this.filteredComparisonKeys().length/comparisonPageSize)));
  readonly visibleComparisonKeys=computed(()=>this.filteredComparisonKeys().slice(this.comparisonPage()*comparisonPageSize,(this.comparisonPage()+1)*comparisonPageSize));
@@ -235,11 +242,16 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(value!=='all'&&value!=='added'&&value!=='removed'&&value!=='changed')||value===this.comparisonFilter())return;
    this.comparisonFilter.set(value);this.comparisonPage.set(0);this.comparisonExportNotice.set('');
  }
+ searchComparisonKeys(value:unknown){
+   if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||typeof value!=='string')return;
+   const query=value.slice(0,200);if(query===this.comparisonQuery())return;
+   this.comparisonQuery.set(query);this.comparisonPage.set(0);this.comparisonExportNotice.set('');
+ }
  moveComparisonPage(delta:-1|1){
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
    this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
  }
- private resetComparisonDetails(){this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonPage.set(0);}
+ private resetComparisonDetails(){this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  clearComparison(){if(!this.destroyed)this.invalidateComparison();}
  private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparison.set(null);}
@@ -384,7 +396,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.saveLocalJson({schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:this.projectId,
        branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},
        to:{version:result.version,publicationId:result.toPublicationId},...(result.includePluralForms?{comparisonMode:'flat-and-plural'}:{}),changeType:this.comparisonFilter(),
-       totalCounts:result.counts,matchCount:changes.length,changes:changes.map(({key,kind})=>({key,kind}))},'ota-comparison-keys.json');
+       ...(this.comparisonQuery()?{keyNameSearch:true}:{}),totalCounts:result.counts,matchCount:changes.length,changes:changes.map(({key,kind})=>({key,kind}))},'ota-comparison-keys.json');
      this.comparisonExportNotice.set(`Download requested for ${changes.length} ${changes.length===1?'key':'keys'} with changes. This does not confirm the file was saved or shared.`);
    }catch{this.comparisonExportNotice.set('Comparison keys could not be downloaded. Try again from this view.');}
  }

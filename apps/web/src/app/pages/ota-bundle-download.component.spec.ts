@@ -54,6 +54,13 @@ describe('loaded retained OTA bundle download',()=>{
    expect(text).not.toContain('PRIVATE');expect(c.comparisonExportNotice()).toContain('26 keys with changes');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
    c.setComparisonFilter('changed');expect(c.comparisonExportNotice()).toBe('');c.downloadComparisonKeys();expect(click).toHaveBeenCalledTimes(1);
  });
+ it('exports only names matching the key query and marks the search without saving the query',async()=>{
+   const {c}=await compareSetup();c.toggleComparisonDetails();c.searchComparisonKeys('NAME-25');c.downloadComparisonKeys();
+   const text=await new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
+   expect(JSON.parse(text)).toMatchObject({changeType:'all',keyNameSearch:true,matchCount:1,changes:[{key:'name-25',kind:'added'}]});
+   expect(text).not.toContain('NAME-25');expect(c.comparisonExportNotice()).toContain('1 key');
+   c.searchComparisonKeys('PRIVATE NEW');expect(c.comparisonExportNotice()).toBe('');c.downloadComparisonKeys();expect(click).toHaveBeenCalledTimes(1);
+ });
  it('rejects comparison output after scope replacement and suppresses raw export errors',async()=>{
    const {c}=await compareSetup();c.toggleComparisonDetails();click.mockImplementation(()=>{throw new Error('PRIVATE');});c.downloadComparisonKeys();
    expect(c.comparisonExportNotice()).toBe('Comparison keys could not be downloaded. Try again from this view.');
