@@ -245,6 +245,33 @@ try {
   check('the JSON alternative exports the saved ARB-incompatible key unchanged', !await page.$('[name=exportError]') &&
     await page.evaluate(async count=>window.__downloads.length===count+1 &&
       JSON.parse(await window.__downloads.at(-1).blob.text())['@fixture-note']==='Fixture text',arbDownloadCount));
+  const androidKey=' android_legacy_key ';
+  await call(`${P}/import/en`,{entries:{[androidKey]:'Exact saved key and value'}},token);
+  await page.select('[name=ioFormat]','android');
+  const androidCount=await page.evaluate(()=>window.__downloads.length);
+  for(const [control,size,width,height] of [['exportFile','desktop',1280,900],['exportBundle','mobile',390,844]]){
+    await page.setViewport({width,height});
+    const reply=page.waitForResponse(r=>r.url().includes(control==='exportFile'?'/export/en/android':'/export-bundle/android'));
+    await page.click(`[name=${control}]`);
+    const response=await reply;
+    await page.waitForSelector('[name=exportError]');
+    const correctHint=await page.$eval('[name=exportError]',el=>{
+      el.scrollIntoView({block:'center'});
+      const bounds=el.getBoundingClientRect();
+      return el.textContent.includes('Android XML cannot keep empty key names') && el.textContent.includes('Choose JSON') &&
+        el.textContent.includes('No file was downloaded') && !el.textContent.includes('android_legacy_key') &&
+        bounds.left>=0 && bounds.right<=innerWidth && bounds.top>=0 && bounds.bottom<=innerHeight;
+    });
+    check(`Android ${control} explains name trimming without a download (${size})`,response.status()===422 && correctHint &&
+      await page.evaluate(count=>window.__downloads.length===count,androidCount));
+    if(correctHint)await page.screenshot({path:`/downloads/editor-android-export-key-name-${size}.png`});
+  }
+  await page.select('[name=ioFormat]','json');
+  await page.click('[name=exportFile]');
+  await page.waitForSelector('[name=exportNotice]');
+  check('JSON recovery preserves the Android-incompatible key literally',!await page.$('[name=exportError]') &&
+    await page.evaluate(async (count,key)=>window.__downloads.length===count+1 &&
+      JSON.parse(await window.__downloads.at(-1).blob.text())[key]==='Exact saved key and value',androidCount,androidKey));
   check('no export continuation runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}
 finally {

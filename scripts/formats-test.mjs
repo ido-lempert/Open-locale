@@ -2330,6 +2330,49 @@ msgstr "Do not replace"` };
     (await unaffectedResx.text()).includes('Valid target') && stillStored.json?.['unsafe.source']===rawXmlInvalid &&
     JSON.stringify(beforeUnsafeExport.json)===JSON.stringify(afterUnsafeExport.json));
 
+  const androidNamesProject = await call('/projects',{token:at,method:'POST',body:{name:'Android names',slug:'android-names',locales:['en','he']}});
+  const androidNamesBase = `/projects/${androidNamesProject.json.id}`;
+  const androidNames = {xml:'<resources><string name=" label ">Save</string><item type="string" name="&#9;caption&#13;"/>' +
+    '<plurals name=" &#x63;ount "><item quantity="other">Many</item></plurals></resources>'};
+  const androidNamesState = async () => JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async part=>
+    (await call(`${androidNamesBase}/${part}`,{token:at})).json)));
+  const androidNamesBefore = await androidNamesState();
+  const namesPreview = await call(`${androidNamesBase}/import/en?dryRun=true`,{token:at,method:'POST',body:androidNames});
+  const namesPreviewUnchanged = await androidNamesState()===androidNamesBefore;
+  const namesWrite = await call(`${androidNamesBase}/import/en`,{token:at,method:'POST',body:androidNames});
+  const namesValues = await call(`${androidNamesBase}/export/en?flat=true`,{token:at});
+  check('Android preview and import use the same canonical string and plural resource names',namesPreviewUnchanged &&
+    [namesPreview,namesWrite].every(r=>r.status===201&&r.json?.keysCreated===3&&r.json?.translationsUpserted===3) &&
+    namesValues.json?.label==='Save'&&namesValues.json?.caption===''&&namesValues.json?.count==='Many' && Object.keys(namesValues.json).length===3);
+  const namesBeforeDuplicate = await androidNamesState();
+  for (const [query,type] of [['?dryRun=true','preview'],['','write']]) {
+    const duplicate = await call(`${androidNamesBase}/import/en${query}`,{token:at,method:'POST',body:{xml:
+      '<resources><string name="sibling">Never written</string><string name="label">Replacement</string>' +
+      '<item name=" &#108;abel&#13; " type="string" translatable="false">Protected</item></resources>'}});
+    check(`Android ${type} rejects a duplicate decoded and trimmed name before any changes`,duplicate.status===400 &&
+      duplicate.json?.code==='ANDROID_XML_CATALOG_REJECTED' && duplicate.json?.message==='Duplicate Android resource key' &&
+      await androidNamesState()===namesBeforeDuplicate);
+  }
+  const oldPaddedName=' label ';
+  const legacyName = await call(`${androidNamesBase}/import/en`,{token:at,method:'POST',body:{entries:{[oldPaddedName]:'Legacy exact'}}});
+  await call(`${androidNamesBase}/import/he`,{token:at,method:'POST',body:{entries:{label:'Other locale'}}});
+  const exportNamesState = await androidNamesState();
+  for (const [label,path] of [['single file','/export/en/android'],['all locales ZIP','/export-bundle/android']]) {
+    const res = await fetch(`${API}${androidNamesBase}${path}`,{headers:exportHeaders});
+    const body = await res.json().catch(()=>null);
+    check(`Android ${label} blocks saved names AAPT2 would trim`,legacyName.status===201&&res.status===422 &&
+      body?.code==='ANDROID_XML_EXPORT_KEY_NAME' && !res.headers.has('content-disposition') && !body?.message.includes('Legacy exact'));
+  }
+  const validNamesExport = await fetch(`${API}${androidNamesBase}/export/he/android`,{headers:exportHeaders});
+  const legacyJson = await call(`${androidNamesBase}/export/en?flat=true`,{token:at});
+  check('Blocked Android export leaves another locale and exact JSON keys unchanged',validNamesExport.status===200 &&
+    (await validNamesExport.text()).includes('<string name="label">Other locale</string>') && legacyJson.json?.label==='Save' &&
+    legacyJson.json?.[oldPaddedName]==='Legacy exact' && await androidNamesState()===exportNamesState);
+  const blankLegacy = await call(`${androidNamesBase}/import/he`,{token:at,method:'POST',body:{entries:{'':'Empty key literal'}}});
+  const blankExport = await fetch(`${API}${androidNamesBase}/export/he/android`,{headers:exportHeaders});
+  check('Android export rejects an empty saved key name',blankLegacy.status===201&&blankLegacy.json?.translationsUpserted===1&&
+    blankExport.status===422 && (await blankExport.json())?.code==='ANDROID_XML_EXPORT_KEY_NAME');
+
   const paddedKey = 'padded.close';
   const paddedValue = '  saved & exact  ';
   for (const [format, text] of [

@@ -117,6 +117,19 @@ describe('Android plain string syntax', () => {
     const text = `<resources><string name='blank' /><string name = "quoted&#46;name">"  exact  "</string \t></resources>`;
     expect(parseAndroidXml(text)).toEqual({rows:[['blank', ''], ['quoted.name', '  exact  ']], plurals:[], rejected:0});
   });
+  it('reads canonical Android resource names after decoding and trimming XML whitespace', () => {
+    const xml = '<resources><string name="   settings.label  ">Ready</string>' +
+      '<item type="string" name="&#9;label&#46;empty&#13;"/>' +
+      '<item type="string" name=" &#9;label&#46;held " translatable="false">Internal</item>' +
+      '<plurals name=" &#x63;ount "><item quantity="other">Many</item></plurals></resources>';
+    const parsed = parseAndroidXml(xml);
+    expect(parsed).toEqual({rows:[['settings.label','Ready'],['label.empty','']],plurals:[['count',{other:'Many'}]],
+      rejected:0,nonTranslatableKeys:['label.held']});
+    for (const bad of [' ', '&#9;&#13;']) {
+      expect(parseAndroidXml(`<resources><string name="${bad}">No key</string></resources>`))
+        .toEqual({rows:[],plurals:[],rejected:1});
+    }
+  });
   it('imports root item type=string shorthand as plain Android resources', () => {
     const xml = '<resources xmlns:lint="http://schemas.android.com/tools">' +
       '<item type="string" name="title" lint:ignore="Typography">Ready</item>' +

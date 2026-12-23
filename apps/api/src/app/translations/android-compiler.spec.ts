@@ -295,6 +295,27 @@ compilerSuite('Android export compiled with AAPT2', () => {
       rmSync(root, {recursive:true,force:true});
     }
   });
+  it('uses the canonical names written by AAPT2 for padded resource attributes', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ol-android-resource-names-'));
+    try {
+      const values = join(root, 'res', 'values'), out = join(root, 'compiled'), file = join(values, 'strings.xml');
+      mkdirSync(values, {recursive:true}); mkdirSync(out);
+      const xml = '<resources><string name=" label ">Save</string>' +
+        '<item name="&#9;capt&#105;on&#13;" type="string">Text</item>' +
+        '<plurals name=" &#x63;ount "><item quantity="other">Many</item></plurals></resources>';
+      writeFileSync(file, xml);
+      execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000});
+      const table = execFileSync(compiler!, ['dump', 'apc', join(out, 'values_strings.arsc.flat')], {encoding:'utf8',timeout:10_000});
+      for (const entry of ['string/label','string/caption','plurals/count']) expect(table).toContain(entry);
+      expect(parseAndroidXml(xml)).toEqual({rows:[['label','Save'],['caption','Text']],plurals:[['count',{other:'Many'}]],rejected:0});
+      for (const invalid of ['<string name=" label ">A</string><string name="label">B</string>', '<string name="&#9; ">Missing name</string>']) {
+        writeFileSync(file, `<resources>${invalid}</resources>`);
+        expect(() => execFileSync(compiler!, ['compile', file, '-o', out], {timeout:10_000,stdio:'pipe'})).toThrow();
+      }
+    } finally {
+      rmSync(root, {recursive:true,force:true});
+    }
+  });
   it('keeps reference markers literal and preserves spaces in compiled text', () => {
     const root = mkdtempSync(join(tmpdir(), 'ol-android-compiler-'));
     try {

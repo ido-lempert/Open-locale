@@ -44,8 +44,11 @@ export function toAndroidXml(rows: [string, string][], plurals: [string, Record<
 const xmlUnescape = decodeXmlEntities;
 // AAPT2 reads tokens such as item types and quantities after XML decoding,
 // then strips enclosing XML whitespace. Keep other characters significant.
-const decodeAndroidToken = (value: string | undefined): string =>
-  xmlUnescape(value ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+const trimXmlEdges = (value: string): string => value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+const decodeAndroidToken = (value: string | undefined): string => trimXmlEdges(xmlUnescape(value ?? ''));
+
+/** AAPT2 trims enclosing XML whitespace from names and rejects empty names. */
+export const isAndroidNameStable = (name: string): boolean => name.length > 0 && trimXmlEdges(name) === name;
 // AAPT2 accepts lower case, upper case and initial capitals, not arbitrary
 // mixed case. A missing attribute defaults to true; a present blank is invalid.
 function readAndroidBoolean(value: string | undefined): boolean | undefined {
@@ -80,12 +83,12 @@ function readResourceAttributes(tail: string, allowed: ReadonlySet<string>, anno
 // formatted=false remains out of scope because the store cannot preserve it.
 function readResource(tail: string, allowed: ReadonlySet<string>, annotations: ReadonlySet<string>) {
   const attrs = readResourceAttributes(tail, allowed, annotations);
-  const name = attrs?.get('name');
+  const name = decodeAndroidToken(attrs?.get('name'));
   if (!name) return undefined;
   const translatable = readAndroidBoolean(attrs?.get('translatable'));
   const formatted = readAndroidBoolean(attrs?.get('formatted'));
   if (translatable === undefined || formatted !== true) return undefined;
-  return { name: xmlUnescape(name), translatable };
+  return { name, translatable };
 }
 
 // AAPT2 checks references on XML-decoded, edge-trimmed text before Android

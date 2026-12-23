@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlExportKeyNameError, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffTargetLocaleMismatch, XmlImportCharacterRejection, YamlCatalogRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1629,6 +1629,8 @@ export class EditorComponent implements OnInit, OnDestroy {
         const xml = kind === 'tmx' || fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict';
         const message = fmt === 'arb' && (kind === 'file' || kind === 'bundle') && error instanceof ArbReservedKeyExportError
           ? 'ARB reserves keys starting with @ for metadata. Rename those keys or choose JSON to keep their names. No file was downloaded.'
+          : fmt === 'android' && (kind === 'file' || kind === 'bundle') && error instanceof AndroidXmlExportKeyNameError
+          ? 'Android XML cannot keep empty key names or spaces, tabs or line breaks at the start or end of key names. Choose JSON to keep the saved names. No file was downloaded.'
           : xml && error instanceof ExportRequestError && error.status === 422
           ? kind === 'tmx'
             ? 'TMX export unavailable. Translation memory contains text XML 1.0 cannot represent. No file was downloaded.'

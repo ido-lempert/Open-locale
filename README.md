@@ -5081,6 +5081,11 @@ redundant flags. Android boolean flags may use lower case, upper case or an
 initial capital, with optional surrounding XML whitespace. Import skips
 `translatable="false"` resources and rejects
 other unsupported flag values.
+Import matches AAPT2 by trimming XML whitespace around Android resource
+names after decoding XML references. Equivalent names in one file are still
+duplicates. The Android XML file and ZIP exports reject empty saved key names
+and names with leading or trailing XML whitespace rather than returning a
+file that Android would read differently. JSON retains the exact saved names.
 `<resources/>` is accepted as an empty file.
 String and plural text normalize literal CRLF and CR to LF before decoding
 XML references and Android escapes. Written `&#13;` still keeps a carriage

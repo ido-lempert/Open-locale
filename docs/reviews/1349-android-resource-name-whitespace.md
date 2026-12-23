@@ -1,0 +1,7 @@
+# 1349: Match Android resource name trimming without changing saved keys on export
+
+- Developer: Decode Android resource names once, then trim only enclosing XML whitespace for strings, typed strings and plurals. Share the whitespace rule with the Android export guard. The guard checks saved names as-is, without decoding or rewriting them.
+- Product: Preview and import agree with the names Android compiles. A saved key from another format that Android would trim or read as empty blocks both the file and ZIP, rather than yielding a misleading download. JSON still preserves the exact key.
+- Designer: Inspected new 1278-pixel single-file and 390-pixel ZIP screens. The Android-specific error explains the key-name problem, offers JSON, confirms no download and does not interrupt the active unsaved draft. The message wraps on mobile.
+- Security: Duplicate checks compare canonical names, including protected resources. The format-specific export error is acted on only for Android, HTTP 422 and the matching code. It does not reveal the key or translation bytes. Preview, import rejection and export rejection leave unrelated state intact.
+- QA/integration: Two parser and AAPT2 tests failed before the fix. Uncached API and production web builds, 706 API tests (14 with AAPT2), 39 related web tests, 788 format checks, 37 Chrome export-scope checks and five docs checks passed. This is not full Android name validation.

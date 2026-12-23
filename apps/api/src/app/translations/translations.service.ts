@@ -14,7 +14,7 @@ import { TasksService } from '../tasks/tasks.service';
 import { flattenJson, parseBundleJson, unflattenJson } from './json-flatten';
 import type { ImportJsonDto } from './dto';
 import { parseCsv, toCsv } from './csv';
-import { parseAndroidXml, toAndroidXml } from './android-xml';
+import { isAndroidNameStable, parseAndroidXml, toAndroidXml } from './android-xml';
 import { parseStringsdict, toStringsdict } from './stringsdict';
 import { importSlotCategories, parsePluralFormsHeader, parsePo, toPo, toPot } from './po';
 import { toTmx } from './tmx';
@@ -444,6 +444,12 @@ export class TranslationsService {
     const rows: [string, string][] = [];
     const plurals: [string, Record<string, string>][] = [];
     for (const t of translations) {
+      // Do not emit a resource AAPT2 would rename or read as nameless. Other
+      // formats still expose the exact saved name; the export changes no data.
+      if (!isAndroidNameStable(t.key.name)) {
+        throw new UnprocessableEntityException({ statusCode: 422, code: 'ANDROID_XML_EXPORT_KEY_NAME',
+          message: 'Android XML cannot preserve empty key names or key names with leading or trailing XML whitespace. Choose JSON to preserve the saved names.' });
+      }
       const forms = t.pluralForms as Record<string, string> | null;
       // Plural key with stored forms -> <plurals>. A plural key without forms
       // falls back to a plain <string> from value (documented, lossy for the
