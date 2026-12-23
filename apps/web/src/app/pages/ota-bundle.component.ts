@@ -9,7 +9,8 @@ import { canonicalSearchText } from '../canonical-search-text';
 type SearchScope = 'all'|'keys'|'values';
 type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
 type ChangeKind = 'added'|'removed'|'changed';
-type KeyChange = {key:string;kind:ChangeKind};
+type ChangedFields = 'flat'|'plural'|'both';
+type KeyChange = {key:string;kind:ChangeKind;changedFields?:ChangedFields};
 type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
 type Comparison = {status:'loading'|'error'|'no-plural';version:number}|{status:'ready';version:number;includePluralForms?:true;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
 const comparisonPageSize=25;
@@ -24,12 +25,17 @@ function equalForms(before:Record<string,string>|undefined,after:Record<string,s
 
 function compareValues(before:Record<string,string>,after:Record<string,string>,beforeForms?:PluralMap,afterForms?:PluralMap){
   const counts:DifferenceCounts={added:0,removed:0,changed:0,unchanged:0},changes:KeyChange[]=[];
-  const record=(key:string,kind:ChangeKind)=>{counts[kind]++;changes.push({key,kind});};
+  const record=(key:string,kind:ChangeKind,changedFields?:ChangedFields)=>{
+    counts[kind]++;changes.push({key,kind,...(changedFields?{changedFields}:{})});
+  };
   for(const [key,value] of Object.entries(after)){
     if(typeof value!=='string')throw new Error('Non-text retained value');
     if(!Object.prototype.hasOwnProperty.call(before,key))record(key,'added');
-    else if(before[key]===value&&equalForms(keyForms(beforeForms,key),keyForms(afterForms,key)))counts.unchanged++;
-    else record(key,'changed');
+    else{
+      const flatChanged=before[key]!==value,pluralChanged=!equalForms(keyForms(beforeForms,key),keyForms(afterForms,key));
+      if(!flatChanged&&!pluralChanged)counts.unchanged++;
+      else record(key,'changed',beforeForms&&afterForms?(flatChanged?(pluralChanged?'both':'flat'):'plural'):undefined);
+    }
   }
   for(const [key,value] of Object.entries(before)){
     if(typeof value!=='string')throw new Error('Non-text retained value');
@@ -129,7 +135,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                          </nav>
                          <ol>
                            @for(change of visibleComparisonKeys();track change.key){
-                             <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{change.kind==='changed'?(comparisonResult.includePluralForms?'Changed':'Changed text'):change.kind==='added'?'Added':'Removed'}}</span></li>
+                             <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{comparisonKeyLabel(change)}}</span></li>
                            }
                          </ol>
                        }@else{<p name="emptyBundleComparisonFilter">{{comparisonQuery()?'No key names match this search and change type. Clear key search or choose another change type.':'No keys have this change type.'}}</p>}
@@ -246,6 +252,14 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||typeof value!=='string')return;
    const query=value.slice(0,200);if(query===this.comparisonQuery())return;
    this.comparisonQuery.set(query);this.comparisonPage.set(0);this.comparisonExportNotice.set('');
+ }
+ comparisonKeyLabel(change:KeyChange):string{
+   if(change.kind==='added')return 'Added';
+   if(change.kind==='removed')return 'Removed';
+   if(change.changedFields==='both')return 'Flat text and plural forms changed';
+   if(change.changedFields==='plural')return 'Only plural forms changed';
+   if(change.changedFields==='flat')return 'Only flat text changed';
+   return 'Changed text';
  }
  moveComparisonPage(delta:-1|1){
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
@@ -396,7 +410,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.saveLocalJson({schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:this.projectId,
        branch:b.branch,locale:b.locale,from:{version:b.version,publicationId:result.fromPublicationId},
        to:{version:result.version,publicationId:result.toPublicationId},...(result.includePluralForms?{comparisonMode:'flat-and-plural'}:{}),changeType:this.comparisonFilter(),
-       ...(this.comparisonQuery()?{keyNameSearch:true}:{}),totalCounts:result.counts,matchCount:changes.length,changes:changes.map(({key,kind})=>({key,kind}))},'ota-comparison-keys.json');
+       ...(this.comparisonQuery()?{keyNameSearch:true}:{}),totalCounts:result.counts,matchCount:changes.length,changes:changes.map(({key,kind,changedFields})=>({key,kind,...(changedFields?{changedFields}:{})}))},'ota-comparison-keys.json');
      this.comparisonExportNotice.set(`Download requested for ${changes.length} ${changes.length===1?'key':'keys'} with changes. This does not confirm the file was saved or shared.`);
    }catch{this.comparisonExportNotice.set('Comparison keys could not be downloaded. Try again from this view.');}
  }

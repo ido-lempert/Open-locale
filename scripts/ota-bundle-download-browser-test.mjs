@@ -190,7 +190,7 @@ try {
     check('plural-only change counts once using the exact scoped opt-in read',targetReads.length===2&&targetReads[1]===compare2Path+'&includePluralForms=true'&&await page.$eval(comparison,e=>e.textContent.includes('0 unchanged'))&&await page.$eval('[name=bundlePluralForms]',(e,v)=>e.textContent.includes(v),publishedPluralText)&&!(await page.content()).includes(newPluralText));
     await clickDownload('[name=toggleBundleComparisonKeys]');await page.waitForSelector('.bundle-comparison-key');
     await clickDownload('[name=downloadBundleComparisonKeys]');const compareFile=join(downloadDir,'ota-comparison-keys.json');const report=await readDownload(compareFile);rmSync(compareFile);
-    check('actual comparison JSON records plural scope without either translation value',report.comparisonMode==='flat-and-plural'&&isDeepStrictEqual(report.changes,[{key:'cart.items',kind:'changed'}])&&report.from.publicationId===pluralPub.id&&report.to.publicationId===pluralSecond.id&&!JSON.stringify(report).includes(newPluralText)&&!JSON.stringify(report).includes(publishedPluralText)&&targetReads.length===2);
+    check('actual comparison JSON records plural scope without either translation value',report.comparisonMode==='flat-and-plural'&&isDeepStrictEqual(report.changes,[{key:'cart.items',kind:'changed',changedFields:'plural'}])&&report.from.publicationId===pluralPub.id&&report.to.publicationId===pluralSecond.id&&!JSON.stringify(report).includes(newPluralText)&&!JSON.stringify(report).includes(publishedPluralText)&&targetReads.length===2);
     await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.evaluate(()=>scrollBy(0,-100));await page.screenshot({path:'/downloads/ota-compare-plural-desktop.png',fullPage:false});
     await page.setViewport({width:390,height:844});await clickDownload(cmp3);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('v3 did not capture plural forms'),{},comparison);
     check('legacy target does not silently fall back to flat counts or export',targetReads.length===3&&targetReads[2]===`/api${pluralBase}/ota/3/en?branch=main&publicationId=${legacyPlural.id}&includePluralForms=true`&&!(await page.$('[name=toggleBundleComparisonKeys],[name=downloadBundleComparisonKeys]'))&&await page.$eval(comparison,e=>!e.querySelector('ul'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -205,6 +205,37 @@ try {
     check('legacy publication explains that plural forms were not captured', !(await page.$('[name=bundlePluralForms]')) &&
       await page.$eval('.bundle-value', e => e.textContent.trim() === 'Items'));
   }
+  const reasonProject=await call('/projects',{name:'Comparison change reasons',slug:'ota-comparison-reasons',locales:['en','he']},token);
+  const R=`/projects/${reasonProject.id}`;
+  const changes=[['text.both','New flat both','New plural both'],['text.flat','New flat only','Old plural'],['text.plural','Old flat','New plural only']];
+  const keyIds=new Map();
+  for(const [name] of changes){
+    const key=await call(`${R}/keys`,{name,isPlural:true},token);keyIds.set(name,key.id);
+    await call(`${R}/keys/${key.id}/translations`,{locale:'en',value:'Old flat',pluralForms:{other:'Old plural'}},token,'PUT');
+  }
+  const beforeReasons=await call(`${R}/ota/publish`,{},token);
+  for(const [name,value,other] of changes)await call(`${R}/keys/${keyIds.get(name)}/translations`,{locale:'en',value,pluralForms:{other}},token,'PUT');
+  const afterReasons=await call(`${R}/ota/publish`,{},token);
+  await page.setViewport({width:1280,height:900});
+  await page.goto(`${WEB}${R}/ota/1/en?branch=main&publicationId=${beforeReasons.id}`,{waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');
+  await clickDownload('[name=includeBundlePluralForms]');await page.waitForSelector('[name=bundlePluralForms]');
+  await clickDownload('[name=loadBundleVersions]');await page.waitForSelector('[name=comparePublishedPluralForms]');
+  const compareSelector='[name=compareBundleVersion]';const opt='[name=comparePublishedPluralForms]';
+  const optsBefore=reads;await clickDownload(opt);await clickDownload(compareSelector);
+  await page.waitForFunction(()=>document.querySelector('[name=bundleComparisonStatus]')?.textContent.includes('3 changed'));
+  await clickDownload('[name=toggleBundleComparisonKeys]');await page.waitForFunction(()=>document.querySelectorAll('.bundle-comparison-key').length===3);
+  const capturedReasons=await page.$$eval('.bundle-comparison-key',els=>els.map(e=>[e.querySelector('code').textContent,e.querySelector('span').textContent]));
+  check('plural comparison distinguishes flat, plural, and both per key without extra reads',isDeepStrictEqual(capturedReasons,[['text.both','Flat text and plural forms changed'],['text.flat','Only flat text changed'],['text.plural','Only plural forms changed']])&&reads===optsBefore+1);
+  const reasonFile=join(downloadDir,'ota-comparison-keys.json');await clickDownload('[name=downloadBundleComparisonKeys]');
+  const reasonReport=await readDownload(reasonFile);rmSync(reasonFile);
+  check('real reason export contains all three reason codes without values',reasonReport.comparisonMode==='flat-and-plural'&&reasonReport.from.publicationId===beforeReasons.id&&reasonReport.to.publicationId===afterReasons.id&&isDeepStrictEqual(reasonReport.changes,[{key:'text.both',kind:'changed',changedFields:'both'},{key:'text.flat',kind:'changed',changedFields:'flat'},{key:'text.plural',kind:'changed',changedFields:'plural'}])&&!JSON.stringify(reasonReport).includes('New plural')&&reads===optsBefore+1);
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-reasons-desktop.png',fullPage:false});
+  await page.setViewport({width:390,height:844});await clickDownload(opt);
+  await page.waitForFunction(()=>!document.querySelector('[name=bundleComparisonStatus]'));
+  await clickDownload(compareSelector);await page.waitForFunction(()=>document.querySelector('[name=bundleComparisonStatus]')?.textContent.includes('2 changed'));
+  await clickDownload('[name=toggleBundleComparisonKeys]');await page.waitForFunction(()=>document.querySelectorAll('.bundle-comparison-key').length===2);
+  check('flat comparison leaves the plural-only change out and keeps legacy labels',reads===optsBefore+2&&await page.$$eval('.bundle-comparison-key',es=>es.every(e=>e.querySelector('span').textContent==='Changed text'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-reasons-flat-mobile.png',fullPage:false});
   check('no OTA download runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??e}`);process.exitCode=1;}
 finally {

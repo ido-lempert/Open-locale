@@ -210,13 +210,20 @@ describe('read-only retained publication comparison',()=>{
    c.clearComparison();expect(c.comparisonQuery()).toBe('');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
  });
  it('compares stored plural categories and exact text only with explicit opt-in',async()=>{
-   const before=bundle({same:'S',plural:'P',addedForm:'A',removedForm:'R'}),beforeForms={same:{one:'one',other:'same'},plural:{other:'Café'},removedForm:{other:''}};
-   const after={...before,version:2,pluralForms:{same:{other:'same',one:'one'},plural:{other:'Cafe\u0301'},addedForm:{other:''}}};
+   const before=bundle({same:'S',plural:'P',addedForm:'A',removedForm:'R',flat:'F',both:'B',gone:'G'});
+   const beforeForms={same:{one:'one',other:'same'},plural:{other:'Café'},removedForm:{other:''},both:{other:'old'},gone:{other:'gone'}};
+   const after={...before,version:2,translations:{same:'S',plural:'P',addedForm:'A',removedForm:'R',flat:'F2',both:'B2',new:'N'},
+     pluralForms:{same:{other:'same',one:'one'},plural:{other:'Cafe\u0301'},addedForm:{other:''},both:{other:'new'},new:{other:'new'}}};
    const {c,api}=await setup(Promise.resolve(after));c.bundle.set({...before,pluralForms:beforeForms});c.includePluralForms.set(true);
-   await c.compareWith(pin(2));expect(c.filteredComparisonKeys()).toEqual([]);expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2));
+   await c.compareWith(pin(2));expect(c.filteredComparisonKeys()).toEqual([{key:'both',kind:'changed'},{key:'flat',kind:'changed'},{key:'gone',kind:'removed'},{key:'new',kind:'added'}]);
+   expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2));
    c.setComparePluralForms(true);expect(c.comparison()).toBeNull();api.getOtaBundle.mockResolvedValueOnce(after);
-   await c.compareWith(pin(2));expect(c.comparison()).toMatchObject({status:'ready',includePluralForms:true,counts:{changed:3,unchanged:1}});
-   expect(c.filteredComparisonKeys()).toEqual(['addedForm','plural','removedForm'].map(key=>({key,kind:'changed'})));
+   await c.compareWith(pin(2));expect(c.comparison()).toMatchObject({status:'ready',includePluralForms:true,counts:{added:1,removed:1,changed:5,unchanged:1}});
+   expect(c.filteredComparisonKeys()).toEqual([
+     {key:'addedForm',kind:'changed',changedFields:'plural'},{key:'both',kind:'changed',changedFields:'both'},
+     {key:'flat',kind:'changed',changedFields:'flat'},{key:'gone',kind:'removed'},{key:'new',kind:'added'},
+     {key:'plural',kind:'changed',changedFields:'plural'},{key:'removedForm',kind:'changed',changedFields:'plural'},
+   ]);
    expect(api.getOtaBundle).toHaveBeenLastCalledWith('project','main','2','he',pin(2),true);
    c.hideOtherVersions();expect(c.comparePluralForms()).toBe(false);
  });
