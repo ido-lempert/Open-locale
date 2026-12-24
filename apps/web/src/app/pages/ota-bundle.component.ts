@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, Inject, LOCALE_ID, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -55,7 +55,7 @@ function compareValues(before:Record<string,string>,after:Record<string,string>,
 const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Component({
- selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
+ selector:'ol-ota-bundle',imports:[RouterLink,FormsModule,NgTemplateOutlet],
  styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-summary{margin-top:.65rem}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
@@ -86,6 +86,93 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            @if(linkedComparisonNotice()){<p role="status" name="linkedBundleComparisonNotice">{{linkedComparisonNotice()}}</p>}
          </section>
      }
+     <ng-template #comparisonPanel>
+      @if(comparison();as comparisonResult){
+        @let view = comparisonView();
+        <div class="bundle-compare">
+          <div role="status" name="bundleComparisonStatus">
+            @if(comparisonResult.status==='loading'){
+              <p>Reading v{{comparisonResult.version}} for comparison with v{{bundle()?.version}}...</p>
+            }@else if(comparisonResult.status==='error'){
+              <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
+            }@else if(comparisonResult.status==='no-plural'){
+              <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
+            }@else if(comparisonResult.status==='ready'&&view){
+              <p><strong>From v{{view.from.version}} to v{{view.to.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
+              <ul><li>{{view.counts.added}} added</li><li>{{view.counts.removed}} removed</li><li>{{view.counts.changed}} changed</li><li>{{view.counts.unchanged}} unchanged</li></ul>
+              @if(comparisonResult.changedFieldsCounts;as fields){
+                <p class="bundle-field-heading"><strong>Breakdown of changed keys</strong></p>
+                <ul name="bundleComparisonFieldCounts" aria-label="Breakdown of changed keys">
+                  <li>{{fields.flat}} flat text only</li><li>{{fields.plural}} plural forms only</li><li>{{fields.both}} flat text and plural forms</li>
+                </ul>
+              }
+              <p class="muted">{{comparisonResult.includePluralForms?'Counts all keys, exact flat text, and stored plural categories and text.':'Counts all keys and exact flat text only. Plural forms are not compared.'}} Search and filters do not change these totals.</p>
+            }
+          </div>
+          <div class="bundle-compare-actions">
+            <button type="button" name="clearBundleComparison" (click)="clearComparison()">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
+            @if(comparisonResult.status==='ready'){
+              <button type="button" name="reverseBundleComparison" aria-describedby="bundleComparisonDirectionScope" (click)="reverseComparison()">Reverse comparison direction</button>
+            }
+            @if(comparisonResult.status==='ready'&&comparisonResult.changes.length){
+              <button type="button" name="toggleBundleComparisonKeys" aria-controls="bundleCompareDetails" [attr.aria-expanded]="comparisonDetails()" (click)="toggleComparisonDetails()">{{comparisonDetails()?'Hide changed keys':'Show changed keys'}}</button>
+            }
+          </div>
+          @if(comparisonResult.status==='ready'){
+            @if(view){
+              <div class="bundle-compare-link">
+                <button type="button" name="copyBundlePinnedComparisonLink" [disabled]="comparisonLinkCopyPending()" aria-describedby="bundleComparisonLinkScope" (click)="copyComparisonLink(comparisonAnchor.href)">{{comparisonLinkCopyPending()?'Copying link...':'Copy pinned comparison link'}}</button>
+                <a #comparisonAnchor name="bundlePinnedComparisonLink" target="_blank" rel="noopener" [routerLink]="['/projects',projectId,'ota',view.from.version,locale]"
+                  [queryParams]="{branch:branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:comparisonResult.includePluralForms?'flat-and-plural':'flat'}">Open pinned comparison link in a new tab</a>
+              </div>
+              <p class="muted" id="bundleComparisonLinkScope">The link preserves the exact publications and mode. It does not grant access or send the link to anyone.</p>
+              @if(comparisonLinkCopyNotice()){<p role="status" name="bundleComparisonLinkCopyNotice">{{comparisonLinkCopyNotice()}}</p>}
+
+            }
+            <p class="muted" id="bundleComparisonDirectionScope">Reversing swaps which version is before and after without changing the open bundle.</p>
+            <div class="bundle-key-export bundle-compare-summary">
+              <button type="button" name="downloadBundleComparisonSummary" aria-describedby="bundleComparisonSummaryScope" (click)="downloadComparisonSummary()">Download comparison totals (.json)</button>
+              <p class="muted" id="bundleComparisonSummaryScope">Includes branch, locale, both publication IDs and full totals. No key names or translation text.</p>
+              @if(comparisonSummaryNotice()){<p role="status" name="bundleComparisonSummaryNotice">{{comparisonSummaryNotice()}}</p>}
+            </div>
+          }
+          @if(comparisonResult.status==='ready'&&comparisonDetails()){
+            <section class="bundle-compare-details" id="bundleCompareDetails" aria-label="Keys changed between retained publications">
+              <p class="muted">Key names and change types only. No translation text from the comparison version is shown here.</p>
+              <div class="bundle-search-controls">
+                <label>Change type <select name="bundleComparisonFilter" [ngModel]="comparisonFilter()" (ngModelChange)="setComparisonFilter($event)">
+                  <option value="all">All changes</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">{{comparisonResult.includePluralForms?'Changed':'Changed text'}}</option>
+                  @if(comparisonResult.includePluralForms){
+                    <optgroup label="Changed fields">
+                      <option value="flat">Only flat text changed</option><option value="plural">Only plural forms changed</option><option value="both">Flat text and plural forms changed</option>
+                    </optgroup>
+                  }
+                </select></label>
+                <label>Find a comparison key <input type="search" maxlength="200" name="bundleComparisonQuery" [ngModel]="comparisonQuery()" (ngModelChange)="searchComparisonKeys($event)"></label>
+                <button type="button" name="clearBundleComparisonQuery" [disabled]="!comparisonQuery()" (click)="searchComparisonKeys('')">Clear key search</button>
+              </div>
+              <p role="status" name="bundleComparisonKeyCount">{{filteredComparisonKeys().length}} of {{comparisonResult.changes.length}} keys with changes match. Key search ignores case and keeps accent differences.</p>
+              <button type="button" name="downloadBundleComparisonKeys" [disabled]="!filteredComparisonKeys().length" aria-describedby="bundleComparisonExportScope" (click)="downloadComparisonKeys()">Download comparison keys (.json)</button>
+              <p class="muted" id="bundleComparisonExportScope">Includes both publication IDs and matching keys and change types across all pages. No translation text. Key names may be private.</p>
+              @if(comparisonExportNotice()){<p role="status" name="bundleComparisonExportNotice">{{comparisonExportNotice()}}</p>}
+              @if(filteredComparisonKeys().length){
+                <nav class="bundle-pages" aria-label="Comparison change pages">
+                  <button type="button" name="previousBundleComparisonPage" [disabled]="comparisonPage()===0" (click)="moveComparisonPage(-1)">Previous</button>
+                  <span>{{comparisonPage()+1}} / {{comparisonPageCount()}}</span>
+                  <button type="button" name="nextBundleComparisonPage" [disabled]="comparisonPage()+1>=comparisonPageCount()" (click)="moveComparisonPage(1)">Next</button>
+                </nav>
+                <ol>
+                  @for(change of visibleComparisonKeys();track change.key){
+                    <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{comparisonKeyLabel(change)}}</span></li>
+                  }
+                </ol>
+              }@else{<p name="emptyBundleComparisonFilter">{{comparisonQuery()?'No key names match this search and change type. Clear key search or choose another change type.':'No keys have this change type.'}}</p>}
+            </section>
+          }
+        </div>
+      }
+     </ng-template>
+     @if(comparisonFromLink()){<ng-container *ngTemplateOutlet="comparisonPanel" />}
      @if(bundle();as b){
        @if(publicationId !== undefined){
          <section class="bundle-versions" aria-label="Other retained versions">
@@ -127,90 +214,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                  }
                </ul>
                }
-               @if(comparison();as comparisonResult){
-                 @let view = comparisonView();
-                 <div class="bundle-compare">
-                   <div role="status" name="bundleComparisonStatus">
-                     @if(comparisonResult.status==='loading'){
-                       <p>Reading v{{comparisonResult.version}} for comparison with v{{b.version}}...</p>
-                     }@else if(comparisonResult.status==='error'){
-                       <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
-                     }@else if(comparisonResult.status==='no-plural'){
-                       <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
-                     }@else if(comparisonResult.status==='ready'&&view){
-                       <p><strong>From v{{view.from.version}} to v{{view.to.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
-                       <ul><li>{{view.counts.added}} added</li><li>{{view.counts.removed}} removed</li><li>{{view.counts.changed}} changed</li><li>{{view.counts.unchanged}} unchanged</li></ul>
-                       @if(comparisonResult.changedFieldsCounts;as fields){
-                         <p class="bundle-field-heading"><strong>Breakdown of changed keys</strong></p>
-                         <ul name="bundleComparisonFieldCounts" aria-label="Breakdown of changed keys">
-                           <li>{{fields.flat}} flat text only</li><li>{{fields.plural}} plural forms only</li><li>{{fields.both}} flat text and plural forms</li>
-                         </ul>
-                       }
-                       <p class="muted">{{comparisonResult.includePluralForms?'Counts all keys, exact flat text, and stored plural categories and text.':'Counts all keys and exact flat text only. Plural forms are not compared.'}} Search and filters do not change these totals.</p>
-                     }
-                   </div>
-                   <div class="bundle-compare-actions">
-                     <button type="button" name="clearBundleComparison" (click)="clearComparison()">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
-                     @if(comparisonResult.status==='ready'){
-                       <button type="button" name="reverseBundleComparison" aria-describedby="bundleComparisonDirectionScope" (click)="reverseComparison()">Reverse comparison direction</button>
-                     }
-                     @if(comparisonResult.status==='ready'&&comparisonResult.changes.length){
-                       <button type="button" name="toggleBundleComparisonKeys" aria-controls="bundleCompareDetails" [attr.aria-expanded]="comparisonDetails()" (click)="toggleComparisonDetails()">{{comparisonDetails()?'Hide changed keys':'Show changed keys'}}</button>
-                     }
-                   </div>
-                   @if(comparisonResult.status==='ready'){
-                     @if(view){
-                       <div class="bundle-compare-link">
-                         <button type="button" name="copyBundlePinnedComparisonLink" [disabled]="comparisonLinkCopyPending()" aria-describedby="bundleComparisonLinkScope" (click)="copyComparisonLink(comparisonAnchor.href)">{{comparisonLinkCopyPending()?'Copying link...':'Copy pinned comparison link'}}</button>
-                         <a #comparisonAnchor name="bundlePinnedComparisonLink" target="_blank" rel="noopener" [routerLink]="['/projects',projectId,'ota',view.from.version,locale]"
-                           [queryParams]="{branch:branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:comparisonResult.includePluralForms?'flat-and-plural':'flat'}">Open pinned comparison link in a new tab</a>
-                       </div>
-                       <p class="muted" id="bundleComparisonLinkScope">The link preserves the exact publications and mode. It does not grant access or send the link to anyone.</p>
-                       @if(comparisonLinkCopyNotice()){<p role="status" name="bundleComparisonLinkCopyNotice">{{comparisonLinkCopyNotice()}}</p>}
-
-                     }
-                     <p class="muted" id="bundleComparisonDirectionScope">Reversing swaps which version is before and after without changing the open bundle.</p>
-                     <div class="bundle-key-export bundle-compare-summary">
-                       <button type="button" name="downloadBundleComparisonSummary" aria-describedby="bundleComparisonSummaryScope" (click)="downloadComparisonSummary()">Download comparison totals (.json)</button>
-                       <p class="muted" id="bundleComparisonSummaryScope">Includes branch, locale, both publication IDs and full totals. No key names or translation text.</p>
-                       @if(comparisonSummaryNotice()){<p role="status" name="bundleComparisonSummaryNotice">{{comparisonSummaryNotice()}}</p>}
-                     </div>
-                   }
-                   @if(comparisonResult.status==='ready'&&comparisonDetails()){
-                     <section class="bundle-compare-details" id="bundleCompareDetails" aria-label="Keys changed between retained publications">
-                       <p class="muted">Key names and change types only. No translation text from the comparison version is shown here.</p>
-                       <div class="bundle-search-controls">
-                         <label>Change type <select name="bundleComparisonFilter" [ngModel]="comparisonFilter()" (ngModelChange)="setComparisonFilter($event)">
-                           <option value="all">All changes</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">{{comparisonResult.includePluralForms?'Changed':'Changed text'}}</option>
-                           @if(comparisonResult.includePluralForms){
-                             <optgroup label="Changed fields">
-                               <option value="flat">Only flat text changed</option><option value="plural">Only plural forms changed</option><option value="both">Flat text and plural forms changed</option>
-                             </optgroup>
-                           }
-                         </select></label>
-                         <label>Find a comparison key <input type="search" maxlength="200" name="bundleComparisonQuery" [ngModel]="comparisonQuery()" (ngModelChange)="searchComparisonKeys($event)"></label>
-                         <button type="button" name="clearBundleComparisonQuery" [disabled]="!comparisonQuery()" (click)="searchComparisonKeys('')">Clear key search</button>
-                       </div>
-                       <p role="status" name="bundleComparisonKeyCount">{{filteredComparisonKeys().length}} of {{comparisonResult.changes.length}} keys with changes match. Key search ignores case and keeps accent differences.</p>
-                       <button type="button" name="downloadBundleComparisonKeys" [disabled]="!filteredComparisonKeys().length" aria-describedby="bundleComparisonExportScope" (click)="downloadComparisonKeys()">Download comparison keys (.json)</button>
-                       <p class="muted" id="bundleComparisonExportScope">Includes both publication IDs and matching keys and change types across all pages. No translation text. Key names may be private.</p>
-                       @if(comparisonExportNotice()){<p role="status" name="bundleComparisonExportNotice">{{comparisonExportNotice()}}</p>}
-                       @if(filteredComparisonKeys().length){
-                         <nav class="bundle-pages" aria-label="Comparison change pages">
-                           <button type="button" name="previousBundleComparisonPage" [disabled]="comparisonPage()===0" (click)="moveComparisonPage(-1)">Previous</button>
-                           <span>{{comparisonPage()+1}} / {{comparisonPageCount()}}</span>
-                           <button type="button" name="nextBundleComparisonPage" [disabled]="comparisonPage()+1>=comparisonPageCount()" (click)="moveComparisonPage(1)">Next</button>
-                         </nav>
-                         <ol>
-                           @for(change of visibleComparisonKeys();track change.key){
-                             <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{comparisonKeyLabel(change)}}</span></li>
-                           }
-                         </ol>
-                       }@else{<p name="emptyBundleComparisonFilter">{{comparisonQuery()?'No key names match this search and change type. Clear key search or choose another change type.':'No keys have this change type.'}}</p>}
-                     </section>
-                   }
-                 </div>
-               }
+               @if(!comparisonFromLink()){<ng-container *ngTemplateOutlet="comparisonPanel" />}
              }@else{<p role="status" name="bundleVersionsEmpty">No other retained versions for this branch and locale.</p>}
            }
          </section>
@@ -304,6 +308,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
 
  readonly comparison=signal<Comparison|null>(null);
+ readonly comparisonFromLink=signal(false);
  readonly linkedComparison=signal<ComparisonLink|'invalid'|null>(null);
  readonly linkedComparisonPending=signal(false);
  readonly linkedComparisonNotice=signal('');
@@ -327,7 +332,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
        this.linkedComparisonNotice.set('Could not verify both exact retained publications for this branch and locale. No comparison was made.');return;
      }
      this.setComparePluralForms(link.mode==='flat-and-plural');
-     await this.compareWith(link.targetId);
+     await this.compareWith(link.targetId,true);
    }finally{if(current())this.linkedComparisonPending.set(false);}
  }
 
@@ -423,8 +428,8 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  clearComparison(){if(!this.destroyed)this.invalidateComparison();}
- private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparison.set(null);}
- async compareWith(id:string){
+ private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparisonFromLink.set(false);this.comparison.set(null);}
+ async compareWith(id:string,fromLink=false){
    const {projectId,branch,locale,publicationId}=this,before=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!before||!publicationId||
      this.versionListState()!=='ready'||this.comparison()?.status==='loading')return;
@@ -433,7 +438,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    const withPlurals=this.comparePluralForms(),beforeForms=before.pluralForms;
    if(withPlurals&&(!beforeForms||!this.searchesPluralForms()||!this.validPluralBundle(before)))return;
    const epoch=++this.comparisonEpoch,current=()=>!this.destroyed&&epoch===this.comparisonEpoch;
-   this.resetComparisonDetails();this.comparison.set({status:'loading',version:candidate.version});
+   this.resetComparisonDetails();this.comparisonFromLink.set(fromLink);this.comparison.set({status:'loading',version:candidate.version});
    try{
      const args=[projectId,branch,String(candidate.version),locale,candidate.id] as const;
      const other=await (withPlurals?this.api.getOtaBundle(...args,true):this.api.getOtaBundle(...args));

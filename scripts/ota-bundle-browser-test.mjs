@@ -125,6 +125,12 @@ try {
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('50 unchanged'),{},summary);
   check('comparison reads the exact other pin and counts all keys without replacing the filtered view',pickerReads.length===2&&pickerReads[1]===`/api${expectedLinks[0]}`&&await page.$eval(summary,e=>['From v1 to v3','26 added','0 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&!(await page.content()).includes('Main version 3 published separately'));
   await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-retained-compare-desktop.png',fullPage:false});
+  check('manual comparison result stays after the retained choices where it was started',await page.evaluate(()=>{
+    const rows=document.querySelector('[name=bundleVersionLinks]'),result=document.querySelector('[name=bundleComparisonStatus]');
+    return document.querySelectorAll('[name=bundleComparisonStatus]').length===1&&!!(rows.compareDocumentPosition(result)&Node.DOCUMENT_POSITION_FOLLOWING);
+  }));
+  await page.$eval('[name=bundleVersionLinks]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-62));
+  await page.screenshot({path:'/downloads/ota-manual-comparison-position-desktop.png',fullPage:false});
   const versionFilter='[name=bundleOtherVersionFilter]',clearVersion='[name=clearBundleOtherVersionFilter]';
   await page.select(versionFilter,`${secondMain.id}:2`);await page.waitForSelector('[name=bundleOtherVersionMatch]');
   check('picker filter shows the selected exact pin and leaves the active v3 comparison and reads unchanged',
@@ -260,6 +266,15 @@ try {
     await page.$eval(summary,e=>['0 added','26 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&
     !(await page.$('.bundle-comparison-key')));
   await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-60));await page.screenshot({path:'/downloads/ota-linked-comparison-desktop.png',fullPage:false});
+  await page.setViewport({width:390,height:844});
+  check('linked result is shown once above other retained options and below the Run button on mobile',await page.evaluate(()=>{
+    const run=document.querySelector('[name=runLinkedBundleComparison]'),result=document.querySelector('[name=bundleComparisonStatus]'),rows=document.querySelector('[name=bundleVersionLinks]');
+    return document.querySelectorAll('[name=bundleComparisonStatus]').length===1&&!!(run.compareDocumentPosition(result)&Node.DOCUMENT_POSITION_FOLLOWING)&&
+      !!(result.compareDocumentPosition(rows)&Node.DOCUMENT_POSITION_FOLLOWING)&&document.documentElement.scrollWidth<=innerWidth;
+  }));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-comparison-position-mobile.png',fullPage:false});
+
   const badLink=new URL(reversedLink.href,WEB);badLink.searchParams.set('compareTo',secondMain.id);
   await page.setViewport({width:390,height:844});pickerReads.length=0;await page.goto(badLink.href,{waitUntil:'networkidle0'});await page.waitForSelector(runLinked);await clickCompare(runLinked);
   await page.waitForSelector('[name=linkedBundleComparisonNotice]');

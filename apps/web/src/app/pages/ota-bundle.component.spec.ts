@@ -46,7 +46,8 @@ describe('OTA bundle link scope',()=>{
    await c.runLinkedComparison();expect(c.comparison()).toMatchObject({status:'ready',fromPublicationId:source,toPublicationId:target});
    expect(api.listOtaPublications).toHaveBeenCalledTimes(1);
    expect(api.getOtaBundle.mock.calls.slice(1)).toEqual(mode==='flat'?[['p','main','2','he',target]]:[['p','main','1','he',source,true],['p','main','2','he',target,true]]);
-   expect(c.linkedComparisonPending()).toBe(false);c.ngOnDestroy();
+   expect(c.linkedComparisonPending()).toBe(false);expect(c.comparisonFromLink()).toBe(true);
+   await c.compareWith(target);expect(c.comparisonFromLink()).toBe(false);c.clearComparison();expect(c.comparisonFromLink()).toBe(false);c.ngOnDestroy();
  });
  it.each([meta(target,2,'feature'),meta(target,2,'main',['en']),meta('00000000-0000-4000-8000-000000000003',2)])('does not fall back to another branch, locale, or a replacement at the same version',async row=>{
    const api={getOtaBundle:jest.fn().mockResolvedValue(bundle()),listOtaPublications:jest.fn().mockResolvedValue([meta(source,1),row])};

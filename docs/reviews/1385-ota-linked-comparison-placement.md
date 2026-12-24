@@ -1,0 +1,7 @@
+# 1385: Put linked OTA results beside the action that ran them
+
+- Developer: Render one comparison template in one place at a time. When started from Run linked comparison, show it before the candidate list; when started with a candidate's Compare button, show it after the candidates as before. Clearing or replacing the comparison resets the placement.
+- Product: A reviewer opening a pinned link sees the result as soon as they run it, even when there are many retained versions. The picker stays available for a different comparison. Totals, downloads and explicit target-read behavior stay unchanged.
+- Designer: Inspected the desktop manual result below its two candidates and the 390px linked result directly below Run. Browser checks verified document order, one result panel, and no sideways overflow. The mobile scope note under the download is partly below the screenshot fold; direction, totals and controls are visible.
+- Security: Layout only. The existing same-project, branch, locale and exact-pin validation runs before the target read. No new data, permissions, requests, shares or writes. Status, controls and exports use the same template in either position.
+- QA/integration: Forcing manual placement for linked results failed both intended unit cases (66 others passed); reverted. Uncached production Angular/API builds, 245 focused web tests, 172 Chrome/API/PostgreSQL checks, and five docs checks passed. Chrome verified both result positions and the linked flow opened from Settings. Existing size warning and coverage totals unchanged.

@@ -1247,7 +1247,8 @@ current comparison URL without opening a tab or sending it. Its regular link
 remains available if the browser blocks clipboard access. Both forms preserve
 exact publication IDs and the mode without saving any key names, filters or
 search. On that page, choose **Run linked comparison** to verify the retained
-publications and compare them. The link grants no access and does not read the
+publications and compare them. The linked result appears just below its Run
+button, above the list of other retained version choices. The link grants no access and does not read the
 target until you run it. **Download comparison totals** exports the full counts,
 comparison mode, project, branch, locale, and both exact publication IDs without
 key names, translations, search terms or filters. It is available even when no
