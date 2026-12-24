@@ -861,6 +861,7 @@ try {
     const checkedTime='[name=bundleKeyCoverageCheckedTime]';
     const initialCheckTime=await page.$(checkedTime)?await page.$eval(checkedTime,e=>e.getAttribute('datetime')):null;
     const initialCheckEnd=await page.evaluate(()=>Date.now());
+    let extraCoverageReads=0;
     check('branch coverage labels the browser receipt time separately from publication time',!!initialCheckTime&&
       Date.parse(initialCheckTime)>=initialCheckStart&&Date.parse(initialCheckTime)<=initialCheckEnd&&
       await page.$eval(checkedTime,e=>e.textContent.includes('GMT')));
@@ -950,16 +951,43 @@ try {
       const holdNames=async r=>{if(new URL(r.url()).pathname===`/api${CP}/keys/names`)await heldRecheck;return r.continue();};
       page.on('request',holdNames);await clickCompare(coverageButton);
       await page.waitForSelector('[name=bundleKeyCoverageLoading]');
+      const cancelCoverage='[name=cancelBundleKeyCoverage]';
+      const canCancelCoverage=!!await page.$(cancelCoverage);
+      check('a pending branch coverage check offers a cancel action',canCancelCoverage);
       check('rechecking hides the prior timestamp and stale download until new names arrive',!(await page.$(checkedTime))&&!(await page.$(coverageDownload))&&await page.$eval(coverageButton,e=>e.getAttribute('aria-disabled')==='true'));
       finishRecheck();await page.waitForSelector(checkedTime);page.off('request',holdNames);await page.setRequestInterception(false);
       const newTime=await page.$eval(checkedTime,e=>e.getAttribute('datetime'));
       check('successful recheck updates the displayed time without rereading the retained bundle',Date.parse(newTime)>Date.parse(initialCheckTime)&&coverageReads.filter(r=>r.includes('/keys')).length===2&&coverageReads.filter(r=>r.includes('/ota/')).length===1);
       await page.$eval(checkedTime,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-rechecked-mobile.png'});
+      if(canCancelCoverage){
+        await page.setViewport({width:1280,height:900});
+        await page.setRequestInterception(true);
+        const keyNamesPath=`/api${CP}/keys/names`;
+        const holdUntilCancel=req=>{if(new URL(req.url()).pathname!==keyNamesPath)return req.continue();};
+        page.on('request',holdUntilCancel);
+        const requested=page.waitForRequest(r=>new URL(r.url()).pathname===keyNamesPath);
+        await clickCompare(coverageButton);await requested;extraCoverageReads++;
+        await page.waitForSelector(cancelCoverage);
+        await page.$eval(cancelCoverage,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-cancel-pending-desktop.png'});
+        const aborted=page.waitForNetworkIdle({idleTime:100,timeout:5000});
+        const failure=new Promise(resolve=>page.once('requestfailed',resolve));
+        await page.setViewport({width:390,height:844});await clickCompare(cancelCoverage);
+        const failedRead=await failure;await aborted;await page.waitForSelector('[name=bundleKeyCoverageCanceled]');
+        check('cancel aborts the browser name request, restores focus, and preserves the retained bundle',
+          new URL(failedRead.url()).pathname===keyNamesPath&&failedRead.failure()?.errorText==='net::ERR_ABORTED'&&
+          await page.$eval(coverageButton,e=>e===document.activeElement&&e.getAttribute('aria-disabled')!=='true')&&
+          !(await page.$(checkedTime))&&!(await page.$(coverageDownload))&&await page.$$eval('.bundle-row',els=>els.length===1));
+        await page.$eval(coverageButton,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-canceled-mobile.png'});
+        page.off('request',holdUntilCancel);await page.setRequestInterception(false);
+        await clickCompare(coverageButton);extraCoverageReads++;await page.waitForSelector(checkedTime);
+        check('coverage can run again after cancel without reloading the retained bundle',!(await page.$('[name=bundleKeyCoverageCanceled]'))&&coverageReads.filter(r=>r.includes('/ota/')).length===1);
+      }
+
     }
     const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname===`/api${CP}/ota/${coveragePin.version}/en`);
     await page.click('[name=refreshBundle]');await refreshed;
     await page.waitForFunction(()=>!!document.querySelector('.bundle-row')&&!document.querySelector('[name=bundleKeyCoverageCounts]'));
-    check('a pinned reread clears coverage without repeating the key-name read',!(await page.$(coverageCounts))&&!(await page.$(coverageDownload))&&!(await page.$(checkedTime))&&coverageReads.filter(r=>r.includes('/keys')).length===(initialCheckTime?2:1));
+    check('a pinned reread clears coverage without repeating the key-name read',!(await page.$(coverageCounts))&&!(await page.$(coverageDownload))&&!(await page.$(checkedTime))&&coverageReads.filter(r=>r.includes('/keys')).length===(initialCheckTime?2:1)+extraCoverageReads);
   }
   page.off('request',watchCoverage);
   const namesDenied=await fetch(`${API}${CP}/keys/names?branch=release`,{headers:{Authorization:`Bearer ${outsider.accessToken}`}});

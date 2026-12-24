@@ -1331,7 +1331,8 @@ without changing the coverage totals or download. Searching, paging and
 switching lists do not make another request. The check
 compares literal names, not key identity, translation quality, or client delivery.
 The result shows when the browser received the current key names, separate
-from publication time. Recheck for a newer result. **Download key coverage**
+from publication time. Recheck for a newer result. Cancel a pending check to
+stop waiting for the name read without changing the retained locale. **Download key coverage**
 saves the publication context, that browser timestamp, full counts and both
 difference lists from the check. **Copy matching coverage names** copies only
 the selected list's matching names across pages, with no publication context.

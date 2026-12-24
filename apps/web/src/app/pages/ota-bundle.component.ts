@@ -355,10 +355,14 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
        }
        <p class="bundle-scope muted">Project: {{b.project}}; published <time name="bundlePublishedTime" [attr.datetime]="validPublishedTime(b.publishedAt)?b.publishedAt:null">{{timeLabel(b.publishedAt)}}</time>. {{rows().length}} translation values. Showing {{visibleRows().length}} on page {{page()+1}} of {{pageCount()}}.</p>
        <section class="bundle-key-coverage" aria-label="Current branch key coverage">
-         <button type="button" name="checkBundleKeyCoverage" [attr.aria-disabled]="keyCoverageState()==='loading'?'true':null" aria-describedby="bundleKeyCoverageScope" (click)="checkKeyCoverage()">{{keyCoverageState()==='loading'?'Checking current key names...':keyCoverageState()==='ready'?'Recheck current key coverage':'Check current key coverage'}}</button>
+         <div class="bundle-compare-actions">
+         <button #checkCoverageButton type="button" name="checkBundleKeyCoverage" [attr.aria-disabled]="keyCoverageState()==='loading'?'true':null" aria-describedby="bundleKeyCoverageScope" (click)="checkKeyCoverage()">{{keyCoverageState()==='loading'?'Checking current key names...':keyCoverageState()==='ready'?'Recheck current key coverage':'Check current key coverage'}}</button>
+           @if(keyCoverageState()==='loading'){<button type="button" name="cancelBundleKeyCoverage" (click)="cancelKeyCoverage(checkCoverageButton)">Cancel check</button>}
+         </div>
          <p class="muted" id="bundleKeyCoverageScope">Checks which current branch key names appear in this retained locale, independent of search and filters. Empty values count as present. No live translation values are read and nothing changes.</p>
          <div role="status" aria-atomic="true" name="bundleKeyCoverageStatus">
            @if(keyCoverageState()==='loading'){<p name="bundleKeyCoverageLoading">Reading current key names...</p>}
+           @if(keyCoverageState()==='canceled'){<p name="bundleKeyCoverageCanceled">Key coverage check canceled. The retained locale is unchanged.</p>}
            @if(keyCoverageState()==='error'){<p name="bundleKeyCoverageError">Current key names could not be read. Nothing changed. Try again.</p>}
            @if(keyCoverage();as coverage){
              <p name="bundleKeyCoverageCounts">{{coverage.covered}} of {{coverage.current}} current keys appear in this retained locale. {{coverage.missing.length}} {{coverage.missing.length===1?'key is':'keys are'}} not listed here.</p>
@@ -472,7 +476,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
        'The browser did not confirm copying. Try downloading the matching keys instead.');
    }
  }
- readonly keyCoverageState=signal<'idle'|'loading'|'ready'|'error'>('idle');
+ readonly keyCoverageState=signal<'idle'|'loading'|'ready'|'error'|'canceled'>('idle');
  readonly keyCoverage=signal<{current:number;covered:number;missing:string[];retired:string[];browserCheckedAt:string}|null>(null);
  readonly keyCoverageSide=signal<KeyCoverageSide>('missing');
  readonly keyCoveragePage=signal(0);
@@ -510,16 +514,22 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    const page=this.keyCoveragePage()+delta;
    if(page>=0&&page<this.keyCoveragePageCount())this.keyCoveragePage.set(page);
  }
- private keyCoverageEpoch=0;
+ private keyCoverageRead:AbortController|null=null;
+ private stopKeyCoverageRead(){const read=this.keyCoverageRead;this.keyCoverageRead=null;read?.abort();}
  private clearKeyCoverageResult(){this.keyCoverage.set(null);this.keyCoverageSide.set('missing');this.keyCoveragePage.set(0);this.keyCoverageQuery.set('');this.keyCoverageDownloadNotice.set('');this.resetKeyCoverageCopy();}
- private resetKeyCoverage(){++this.keyCoverageEpoch;this.keyCoverageState.set('idle');this.clearKeyCoverageResult();}
+ private resetKeyCoverage(){this.stopKeyCoverageRead();this.keyCoverageState.set('idle');this.clearKeyCoverageResult();}
+ cancelKeyCoverage(button:HTMLButtonElement){
+   if(this.destroyed||!this.keyCoverageRead||this.keyCoverageState()!=='loading')return;
+   this.stopKeyCoverageRead();this.clearKeyCoverageResult();this.keyCoverageState.set('canceled');button.focus();
+ }
  async checkKeyCoverage(){
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||this.keyCoverageState()==='loading')return;
-   const epoch=++this.keyCoverageEpoch;
+   const read=new AbortController();this.keyCoverageRead=read;
+   const currentRead=()=>!this.destroyed&&this.keyCoverageRead===read;
    this.keyCoverageState.set('loading');this.clearKeyCoverageResult();
    try{
-     const keys=await this.api.listKeyNames(this.projectId,this.branch);
-     if(this.destroyed||epoch!==this.keyCoverageEpoch)return;
+     const keys=await this.api.listKeyNames(this.projectId,this.branch,read.signal);
+     if(!currentRead())return;
      const browserCheckedAt=new Date().toISOString();
      const published=new Set(this.rows().map(([key])=>key));
      if(!Array.isArray(keys)||keys.some(key=>typeof key!=='string'))throw new Error('Invalid key names');
@@ -531,8 +541,8 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.keyCoverage.set({current:current.length,covered:current.length-missing.length,missing,retired,browserCheckedAt});
      this.keyCoverageState.set('ready');
    }catch{
-     if(!this.destroyed&&epoch===this.keyCoverageEpoch)this.keyCoverageState.set('error');
-   }
+     if(currentRead())this.keyCoverageState.set('error');
+   }finally{if(currentRead())this.keyCoverageRead=null;}
  }
  readonly keyExportNotice=signal('');
  readonly searchScope=signal<SearchScope>('all');
@@ -1058,5 +1068,5 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.comparisonExportNotice.set(`Download requested for ${changes.length} ${changes.length===1?'key':'keys'} with changes. This does not confirm the file was saved or shared.`);
    }catch{this.comparisonExportNotice.set('Comparison keys could not be downloaded. Try again from this view.');}
  }
- ngOnDestroy(){this.destroyed=true;++this.generation;this.clearVersionList();this.sub?.unsubscribe();}
+ ngOnDestroy(){this.destroyed=true;++this.generation;this.stopKeyCoverageRead();this.clearVersionList();this.sub?.unsubscribe();}
 }
