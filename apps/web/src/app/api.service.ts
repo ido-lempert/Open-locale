@@ -483,6 +483,10 @@ export class ApiService {
     const q = params.toString();
     return this.request<Key[]>(`/projects/${projectId}/keys${q ? `?${q}` : ''}`);
   }
+  listKeyNames(projectId: string, branch: string) {
+    const params = new URLSearchParams({ branch });
+    return this.request<string[]>(`/projects/${encodeURIComponent(projectId)}/keys/names?${params}`, { cache: 'no-store' });
+  }
   getProgress(projectId: string, branch?: string) {
     return this.request<ProgressReport>(`/projects/${projectId}/reports/progress${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`);
   }

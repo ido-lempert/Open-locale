@@ -52,6 +52,52 @@ describe('loaded retained OTA bundle download',()=>{
    c.setSearchScope('keys');expect(c.keyExportNotice()).toBe('');
  });
 
+ describe('current key coverage',()=>{
+   it('counts current keys with and without a value in the loaded publication',async()=>{
+     const listKeyNames=jest.fn().mockResolvedValue(['key','empty','brand-new']);
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue({...bundle,translations:{key:'a',empty:'',gone:'x'}}),listKeyNames});
+     c.projectId='p';c.branch='release';await c.reload();await c.checkKeyCoverage();
+     expect(listKeyNames).toHaveBeenCalledWith('p','release');
+     expect(c.keyCoverageState()).toBe('ready');
+     expect(c.keyCoverage()).toEqual({current:3,covered:2,missing:['brand-new'],retired:['gone']});
+   });
+   it('reports a fixed read failure, keeps the bundle and retries',async()=>{
+     const listKeyNames=jest.fn().mockRejectedValueOnce(new Error('PRIVATE')).mockResolvedValueOnce(['key']);
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});await c.reload();await c.checkKeyCoverage();
+     expect(c.keyCoverageState()).toBe('error');expect(c.keyCoverage()).toBeNull();expect(c.bundle()).not.toBeNull();
+     await c.checkKeyCoverage();
+     expect(c.keyCoverageState()).toBe('ready');expect(c.keyCoverage()).toEqual({current:1,covered:1,missing:[],retired:['empty']});
+   });
+   it('drops a coverage result that arrives after a reread',async()=>{
+     let finish!:()=>void;const hold=new Promise<void>(resolve=>finish=resolve);
+     const listKeyNames=jest.fn().mockImplementationOnce(async()=>{await hold;return ['key'];});
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});await c.reload();
+     const pending=c.checkKeyCoverage();await c.reload();finish();await pending;
+     expect(c.keyCoverageState()).toBe('idle');expect(c.keyCoverage()).toBeNull();
+   });
+   it('keeps coverage counts through a local search and page change',async()=>{
+     const listKeyNames=jest.fn().mockResolvedValue(['key','other']);
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});await c.reload();await c.checkKeyCoverage();
+     c.search('key');c.changePage(1);
+     expect(c.keyCoverageState()).toBe('ready');expect(c.keyCoverage()?.covered).toBe(1);expect(listKeyNames).toHaveBeenCalledTimes(1);
+   });
+   it.each(['initial','loading','error','departed','ambiguous'])('rejects the coverage check when %s',async state=>{
+     const listKeyNames=jest.fn().mockResolvedValue(['key']);
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});
+     if(state!=='initial')await c.reload();
+     if(state==='loading')c.loading.set(true);if(state==='error')c.error.set(true);if(state==='departed')c.ngOnDestroy();
+     if(state==='ambiguous')c.ambiguousLink.set(true);
+     await c.checkKeyCoverage();
+     expect(listKeyNames).not.toHaveBeenCalled();expect(c.keyCoverageState()).toBe('idle');expect(c.keyCoverage()).toBeNull();
+   });
+   it('guards a duplicate check while the first read is pending',async()=>{
+     const listKeyNames=jest.fn().mockImplementation(()=>new Promise(()=>{}));
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});await c.reload();
+     void c.checkKeyCoverage();await c.checkKeyCoverage();
+     expect(listKeyNames).toHaveBeenCalledTimes(1);expect(c.keyCoverageState()).toBe('loading');
+   });
+ });
+
  const beforePin='00000000-0000-4000-8000-000000000001',afterPin='00000000-0000-4000-8000-000000000002';
  const compareSetup=async()=>{
    const before={...bundle,translations:{stable:'KEEP PRIVATE',old:'PRIVATE OLD'}},names=Array.from({length:26},(_,i)=>`name-${String(i).padStart(2,'0')}`);

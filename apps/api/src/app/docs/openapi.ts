@@ -336,6 +336,17 @@ export const OPENAPI = {
       get: p('List keys (supports key-name search, tag, status and branch filters; optional valueSearch up to 200 characters requires a current project locale and matches literal case-insensitive saved base values only, not plural forms or editor drafts; optional valueMatch contains or exact selects substring or whole-value matching and requires valueSearch)', 'keys'),
       post: p('Create a key', 'keys', true),
     },
+    '/api/projects/{projectId}/keys/names': {
+      get: {
+        ...p('List only current key names on one project branch. No translations or key metadata are returned.', 'keys'),
+        parameters: [otaProjectParam, { name: 'branch', in: 'query', schema: { type: 'string', default: 'main', maxLength: 40 } }],
+        responses: {
+          '200': { description: 'Current key names, sorted by name', content: { 'application/json': { schema: { type: 'array', items: { type: 'string' } } } } },
+          '400': { description: 'Invalid branch selector' },
+          '404': { description: 'Project is not accessible, or the branch does not exist' },
+        },
+      },
+    },
     '/api/projects/{projectId}/keys/{keyId}': {
       patch: p('Update a key', 'keys', true),
       delete: p('Delete a key', 'keys'),

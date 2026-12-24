@@ -1322,6 +1322,11 @@ scope; **Reset local view** or moving to another publication restores **Keys and
 values**. Refreshing the current bundle keeps the local search settings. Paging
 is local to the matches, and the download still includes the entire loaded bundle. Search does not cover other publications
 or locales, and no matches does not mean the publication itself is empty.
+Use **Check current key coverage** to compare the retained locale with current
+key names on that branch. Empty retained values count as present. The check is
+independent of local filters and reads no live translation text. It compares
+literal names, not key identity, translation quality, or client delivery.
+
 Use **Copy matching key names** to copy only the matching names across all pages
 as a JSON list. Use **Download matching keys** for a separate JSON inventory of key names that
 match the current view, across all pages. The file records the inspected branch,

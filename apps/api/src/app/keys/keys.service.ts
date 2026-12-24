@@ -44,6 +44,18 @@ export class KeysService {
     });
   }
 
+  async listNames(userId: string, projectId: string, branch?: unknown): Promise<string[]> {
+    await this.projects.requireReadableProject(userId, projectId);
+    if (branch !== undefined && (typeof branch !== 'string' || branch.length > 40)) {
+      throw new BadRequestException('branch must be a single name');
+    }
+    const scope = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
+    const keys = await this.prisma.key.findMany({
+      where: { projectId, branchId: scope.id }, select: { name: true }, orderBy: { name: 'asc' },
+    });
+    return keys.map(({ name }) => name);
+  }
+
   async setTags(userId: string, projectId: string, keyId: string, tags: string[]) {
     await this.projects.getFor(userId, projectId);
     const existing = await this.prisma.key.findFirst({ where: { id: keyId, projectId } });
