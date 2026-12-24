@@ -1232,7 +1232,9 @@ changing the comparison. Refresh keeps the exact selected publication; if it
 was pruned, clear the filter to see other publications. An Inspect link opens
 that immutable publication. If a comparison started from the retained list
 fails, use **Retry comparison** to read the same target again without changing
-the open bundle or version filter. Choose **Compare v…** for a
+the open bundle or version filter. Clearing or dismissing from the focused
+control returns focus to Compare for that version, or to the picker filter if
+it is hidden. Choose **Compare v…** for a
 separate read of its pinned locale bundle and counts of added, removed, changed,
 and unchanged keys, from the open version to the chosen version. This compares
 exact flat text across all keys by default and ignores local filters. If the open

@@ -268,7 +268,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
      @if(comparisonFromLink()){<ng-container *ngTemplateOutlet="comparisonPanel" />}
      @if(bundle();as b){
        @if(publicationId !== undefined){
-         <section class="bundle-versions" aria-label="Other retained versions">
+         <section #retainedVersionPicker class="bundle-versions" aria-label="Other retained versions">
            <div class="bundle-versions-actions"><button type="button" name="loadBundleVersions" (click)="loadOtherVersions()" [disabled]="versionListState()==='loading'||linkedComparisonPending()" aria-describedby="bundleVersionsScope">{{versionListState()==='idle'?'Find other retained versions':'Refresh retained version list'}}</button>
            @if(versionListState()!=='idle'){<button type="button" name="hideBundleVersions" [disabled]="linkedComparisonPending()" (click)="hideOtherVersions()">Hide version list</button>}</div>
            <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale. Translation values for another version are fetched only if you choose Inspect or Compare.</p>
@@ -615,11 +615,24 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');this.comparisonLocaleFilter.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  @ViewChild('linkedRunButton',{read:ElementRef}) private linkedRunButton?:ElementRef<HTMLButtonElement>;
+ @ViewChild('retainedVersionPicker',{read:ElementRef}) private retainedVersionPicker?:ElementRef<HTMLElement>;
  clearComparison(trigger?:HTMLButtonElement){
    if(this.destroyed)return;
-   const returnToRun=this.comparisonFromLink()&&trigger&&trigger.ownerDocument.activeElement===trigger;
+   const result=this.comparison(),linked=this.comparisonFromLink();
+   const owner=trigger?.ownerDocument,hadFocus=owner?.activeElement===trigger;
    this.invalidateComparison();
-   if(returnToRun)this.linkedRunButton?.nativeElement.focus();
+   if(!trigger||!owner||!hadFocus||!result)return;
+   if(linked){this.linkedRunButton?.nativeElement.focus();return;}
+   // A pending manual comparison had disabled the picker buttons until this render.
+   const epoch=this.comparisonEpoch,version=String(result.version);
+   owner.defaultView?.requestAnimationFrame(()=>{
+     const picker=this.retainedVersionPicker?.nativeElement,active=owner.activeElement;
+     if(this.destroyed||this.comparisonEpoch!==epoch||!picker?.isConnected||(active!==owner.body&&active!==trigger))return;
+     const match=Array.from(picker.querySelectorAll<HTMLButtonElement>('button[name=compareBundleVersion]'))
+       .find(button=>button.value===version&&!button.disabled);
+     (match??picker.querySelector<HTMLSelectElement>('select[name=bundleOtherVersionFilter]')??
+       picker.querySelector<HTMLButtonElement>('button[name=loadBundleVersions]:enabled'))?.focus();
+   });
  }
  retryManualComparison(status:HTMLElement){
    const failed=this.comparison();

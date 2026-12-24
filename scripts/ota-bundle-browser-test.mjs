@@ -473,7 +473,30 @@ try {
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v2.'),{},summary);
   check('removed comparator never shows stale counts and preserves the open bundle on mobile',pickerReads.length===3&&pickerReads[2]===`/api${expectedLinks[1]}`&&!(await page.$(`.bundle-comparison-key,${reverse}`))&&await page.$eval(summary,e=>!e.querySelector('li')&&e.textContent.includes('The open bundle is unchanged.'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-retained-compare-mobile.png',fullPage:false});
-  await clickCompare('[name=clearBundleComparison]');await page.waitForFunction(sel=>!document.querySelector(sel),{},summary);check('clear comparison discards status locally without another request',pickerReads.length===3&&!(await page.$(summary)));
+  const clearManual='[name=clearBundleComparison]';
+  await page.setViewport({width:1280,height:900});await page.focus(clearManual);await page.keyboard.press('Enter');
+  await page.waitForFunction(sel=>!document.querySelector(sel),{},summary);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  check('keyboard clear returns focus to the compared version control when visible',pickerReads.length===3&&
+    await page.$eval(compare2,e=>e===e.ownerDocument.activeElement));
+  await page.$eval('[name=bundleVersionLinks]',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/ota-manual-clear-focus-desktop.png',fullPage:false});
+  await page.setViewport({width:390,height:844});await page.setRequestInterception(true);
+  let releaseManual;const manualGate=new Promise(r=>releaseManual=r);
+  const holdManual=async req=>{const url=new URL(req.url());if(url.pathname+url.search===manualTarget)await manualGate;return req.continue();};
+  page.on('request',holdManual);
+  await clickCompare(compare3);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Dismiss pending comparison'),{},clearManual);
+  await page.select(versionFilter,`${secondMain.id}:2`);
+  await page.waitForFunction(sel=>!document.querySelector(sel),{},compare3);
+  await page.focus(clearManual);await page.keyboard.press('Enter');await page.waitForFunction(sel=>!document.querySelector(sel),{},summary);
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const fallbackFocused=await page.$eval(versionFilter,e=>e===e.ownerDocument.activeElement);
+  await page.$eval(versionFilter,e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/ota-manual-clear-focus-mobile.png',fullPage:false});
+  releaseManual();await page.waitForNetworkIdle({idleTime:250});page.off('request',holdManual);await page.setRequestInterception(false);
+  check('dismissing a hidden manual target keeps focus in the filter and ignores its late result',fallbackFocused&&
+    await page.$eval(versionFilter,e=>e===e.ownerDocument.activeElement)&&!(await page.$(summary))&&
+    pickerReads.length===4&&pickerReads[3]===manualTarget&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  pickerReads.pop(); // The next assertion uses the pre-dismissal request baseline.
   await page.select(versionFilter,`${secondMain.id}:2`);await clickCompare('[name=loadBundleVersions]');
   await page.waitForSelector('[name=bundleOtherVersionMissing]');
   check('refresh does not substitute another pin when a selected version was pruned',
