@@ -270,6 +270,7 @@ try {
   await clickCompare('[name=clearBundleComparisonQuery]');await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.startsWith('26 of 27'),{},detailCount);
   check('clear comparison query keeps its added category without any additional read',await page.$eval(changeFilter,e=>e.value==='added')&&pickerReads.length===2);
   const localeDisclosure='[name=bundleComparisonOtherLocales]',localeLink='[name=bundleComparisonLocaleLink]';
+  const coveragePair='[name=bundleComparisonLocaleCoveragePair]',coverageActive='[name=bundleComparisonLocaleCoverageActive]';
   const fromOnlyLocale='[name=bundleComparisonFromOnlyLocales]',toOnlyLocale='[name=bundleComparisonToOnlyLocales]';
   const localeCoverageDownload='[name=downloadBundleComparisonLocaleCoverage]',localeCoverageNotice='[name=bundleComparisonLocaleCoverageNotice]';
   const localeCoverageFile=join(downloadDir,'ota-comparison-locale-coverage.json');
@@ -280,6 +281,13 @@ try {
     await page.$$eval(localeLink,es=>es.map(e=>e.textContent.trim()).join()==='he')&&pickerReads.length===2);
   if(localeLinkExists){
     await page.setViewport({width:1280,height:900});await page.$eval(localeDisclosure,d=>d.querySelector('summary').click());
+    check('locale coverage identifies the exact displayed versions and the active shared locale',
+      await page.$$eval(coveragePair,es=>es.length===1&&es[0].textContent.includes('From v1 to v3'))&&
+      await page.$$eval(coverageActive,es=>es.length===1&&es[0].querySelector('code')?.textContent==='en')&&pickerReads.length===2);
+    if(await page.$(coveragePair)){
+      await page.$eval(localeDisclosure,e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-85));
+      await page.screenshot({path:'/downloads/ota-locale-coverage-active-desktop.png',fullPage:false});
+    }
     const alt=await page.$eval(localeLink,e=>({href:e.getAttribute('href'),target:e.target,rel:e.rel}));
     const heSource=`${P}/ota/1/he?branch=main&publicationId=${pub.id}`,heTarget=`${P}/ota/3/he?branch=main&publicationId=${thirdMain.id}`;
     check('other-locale link keeps exact pins, direction and flat mode without reading that locale',
@@ -333,6 +341,13 @@ try {
     `${P}/ota/3/he?branch=main&publicationId=${thirdMain.id}&compareTo=${pub.id}&compareMode=flat`)&&pickerReads.length===2);
   if(localeLinkExists){
     await page.setViewport({width:390,height:844});
+    check('coverage labels reverse with the shown versions but retain the same active locale',
+      await page.$$eval(coveragePair,es=>es.length===1&&es[0].textContent.includes('From v3 to v1'))&&
+      await page.$$eval(coverageActive,es=>es.length===1&&es[0].querySelector('code')?.textContent==='en')&&pickerReads.length===2);
+    if(await page.$(coveragePair)){
+      await page.$eval(localeDisclosure,e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-62));
+      await page.screenshot({path:'/downloads/ota-locale-coverage-active-mobile.png',fullPage:false});
+    }
     check('reversing swaps which side lists fr without fetching another locale',
       await page.$$eval(fromOnlyLocale,es=>es.length===1&&es[0].textContent.includes('From (v3)')&&es[0].querySelector('code')?.textContent==='fr')&&
       !(await page.$(toOnlyLocale))&&pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

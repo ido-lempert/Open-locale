@@ -159,6 +159,8 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
               @if(coverage){
                 <details name="bundleComparisonOtherLocales">
                   <summary>Locale coverage for these publications</summary>
+                  <p name="bundleComparisonLocaleCoveragePair">From v{{view.from.version}} to v{{view.to.version}}</p>
+                  <p name="bundleComparisonLocaleCoverageActive">Current comparison locale: <code>{{locale}}</code></p>
                   <p name="bundleComparisonLocaleCoverageCounts">Listed for both: {{coverage.both.length}}. From only: {{coverage.fromOnly.length}}. To only: {{coverage.toOnly.length}}.</p>
                   @if(coverage.shared.length){
                     <p class="muted">Compare in a locale listed for both publications. Each link keeps the exact pins, direction and mode. Choose Run in the new tab to check the pair with your current access.</p>
@@ -170,6 +172,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                       }
                     </ul>
                   }
+                  @if(!coverage.shared.length){<p class="muted">No other locale is listed for both publications.</p>}
                   @if(coverage.fromOnly.length){<p class="bundle-scope" name="bundleComparisonFromOnlyLocales">Only listed for From (v{{view.from.version}}): <code>{{coverage.fromOnly.join(', ')}}</code></p>}
                   @if(coverage.toOnly.length){<p class="bundle-scope" name="bundleComparisonToOnlyLocales">Only listed for To (v{{view.to.version}}): <code>{{coverage.toOnly.join(', ')}}</code></p>}
                   @if(coverage.fromOnly.length||coverage.toOnly.length){
