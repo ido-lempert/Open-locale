@@ -1249,8 +1249,9 @@ option off here and compare again. The comparison does not replace the open
 bundle or confirm delivery. **Reverse comparison direction** swaps before and
 after, including additions and removals, without switching the open bundle or
 reading either version again. The active filter and name search stay in place,
-and the key list returns to page one. Both comparison downloads follow the
-shown direction. **Copy pinned comparison link** asks the browser to copy the
+and the key list returns to page one. **Inspect From** and **Inspect To** open
+the individual pinned locale bundle in a new tab without changing this
+comparison. The links and both comparison downloads follow the shown direction. **Copy pinned comparison link** asks the browser to copy the
 current comparison URL without opening a tab or sending it. Its regular link
 remains available if the browser blocks clipboard access. Both forms preserve
 exact publication IDs and the mode without saving any key names, filters or

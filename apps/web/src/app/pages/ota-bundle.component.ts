@@ -161,6 +161,17 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                   [queryParams]="{branch:branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:comparisonResult.includePluralForms?'flat-and-plural':'flat'}">Open pinned comparison link in a new tab</a>
               </div>
               <p class="muted" id="bundleComparisonLinkScope">The link preserves the exact publications and mode. It does not grant access or send the link to anyone.</p>
+              <div name="bundleComparisonInspectPair">
+                <div class="bundle-compare-link">
+                  <a name="inspectBundleComparisonFrom" target="_blank" rel="noopener" aria-describedby="bundleComparisonInspectScope"
+                    [routerLink]="['/projects',projectId,'ota',view.from.version,locale]"
+                    [queryParams]="{branch:branch,publicationId:view.from.publicationId}">Inspect From v{{view.from.version}} (new tab)</a>
+                  <a name="inspectBundleComparisonTo" target="_blank" rel="noopener" aria-describedby="bundleComparisonInspectScope"
+                    [routerLink]="['/projects',projectId,'ota',view.to.version,locale]"
+                    [queryParams]="{branch:branch,publicationId:view.to.publicationId}">Inspect To v{{view.to.version}} (new tab)</a>
+                </div>
+                <p class="muted" id="bundleComparisonInspectScope">Each Inspect link opens just that retained locale bundle. This comparison stays here.</p>
+              </div>
               @if(comparisonLinkCopyNotice()){<p role="status" name="bundleComparisonLinkCopyNotice">{{comparisonLinkCopyNotice()}}</p>}
               @let coverage = comparisonLocaleCoverage();
               @if(coverage){

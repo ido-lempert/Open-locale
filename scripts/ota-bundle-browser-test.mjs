@@ -205,6 +205,16 @@ try {
   }));
   await page.$eval('[name=bundleVersionLinks]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-62));
   await page.screenshot({path:'/downloads/ota-manual-comparison-position-desktop.png',fullPage:false});
+  const inspectPair='[name=bundleComparisonInspectPair]',inspectFrom='[name=inspectBundleComparisonFrom]',inspectTo='[name=inspectBundleComparisonTo]';
+  const readInspectPair=async()=>page.$$eval(`${inspectFrom},${inspectTo}`,links=>links.map(e=>[e.textContent.trim(),e.getAttribute('href'),e.target,e.rel]));
+  const inspectForward=await readInspectPair();
+  const expectedFrom=`${P}/ota/1/en?branch=main&publicationId=${pub.id}`;
+  check('manual comparison exposes both exact individual Inspect links without reading either',isDeepStrictEqual(inspectForward,[
+    ['Inspect From v1 (new tab)',expectedFrom,'_blank','noopener'],['Inspect To v3 (new tab)',expectedLinks[0],'_blank','noopener']])&&pickerReads.length===2);
+  if(inspectForward.length===2){
+    await page.$eval(inspectPair,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-inspect-pair-desktop.png',fullPage:false});
+  }
   const versionFilter='[name=bundleOtherVersionFilter]',clearVersion='[name=clearBundleOtherVersionFilter]';
   await page.select(versionFilter,`${secondMain.id}:2`);await page.waitForSelector('[name=bundleOtherVersionMatch]');
   check('picker filter shows the selected exact pin and leaves the active v3 comparison and reads unchanged',
@@ -436,6 +446,21 @@ try {
     isDeepStrictEqual(reverseTotals,{...reverseContext,scope:'retained-ota-comparison-totals',comparisonMode:'flat'})&&
     isDeepStrictEqual(reverseNames,{...reverseContext,changeType:'removed',keyNameSearch:true,matchCount:1,changes:[{key:'release.24',kind:'removed'}]})&&pickerReads.length===2);
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-65));await page.screenshot({path:'/downloads/ota-comparison-reverse-desktop.png',fullPage:false});
+  if(inspectForward.length===2){
+    const inspectReverse=await readInspectPair();
+    check('individual Inspect links follow the shown direction, not the open bundle',isDeepStrictEqual(inspectReverse,[
+      ['Inspect From v3 (new tab)',expectedLinks[0],'_blank','noopener'],['Inspect To v1 (new tab)',expectedFrom,'_blank','noopener']])&&pickerReads.length===2);
+    await page.setViewport({width:390,height:844});await page.$eval(inspectPair,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-inspect-pair-mobile.png',fullPage:false});
+    const individual=await browser.newPage(),individualReads=[];
+    individual.on('request',req=>{const u=new URL(req.url());if(u.pathname.startsWith(`/api${P}/ota`))individualReads.push(u.pathname+u.search);});
+    await individual.goto(new URL(inspectReverse[0][1],WEB).href,{waitUntil:'networkidle0'});await individual.waitForSelector('.bundle-row');
+    check('opening the reversed From link reads only that pin and leaves the original comparison unchanged',
+      isDeepStrictEqual(individualReads,[`/api${expectedLinks[0]}`])&&!(await individual.$('[name=runLinkedBundleComparison]'))&&
+      await individual.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id)&&
+      await page.$eval(summary,e=>e.textContent.includes('From v3 to v1'))&&pickerReads.length===2);
+    await individual.close();await page.bringToFront();await page.setViewport({width:1280,height:900});
+  }
   const reversedLink=await page.$eval('[name=bundlePinnedComparisonLink]',e=>({href:e.getAttribute('href'),target:e.target}));
   const linkedParams=new URLSearchParams({branch:'main',publicationId:thirdMain.id,compareTo:pub.id,compareMode:'flat'});
   check('generated comparison link follows the reversed exact pins without query or filter',
