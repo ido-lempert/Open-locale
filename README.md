@@ -1247,7 +1247,8 @@ current comparison URL without opening a tab or sending it. Its regular link
 remains available if the browser blocks clipboard access. Both forms preserve
 exact publication IDs and the mode without saving any key names, filters or
 search. On that page, choose **Run linked comparison** to verify the retained
-publications and compare them. The linked result appears just below its Run
+publications and compare them. A status by the Run button announces progress
+and the linked result appears just below its Run
 button, above the list of other retained version choices. If the version list
 or target read fails, use **Run linked comparison** again to recheck the same
 two exact publications without switching the open bundle. If an exact pin is

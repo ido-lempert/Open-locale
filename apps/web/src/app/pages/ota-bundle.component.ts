@@ -81,9 +81,15 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
      }@else if(link){
          <section class="bundle-compare" aria-label="Pinned comparison link">
            <p>Linked comparison: {{link.mode==='flat'?'flat text only':'flat text and plural forms'}} for <code>{{branch}}</code> / <code>{{locale}}</code>.</p>
-           <button type="button" name="runLinkedBundleComparison" aria-describedby="linkedBundleComparisonScope" [disabled]="!bundle()||loading()||error()||linkedComparisonPending()||versionListState()==='loading'||comparison()?.status==='loading'" (click)="runLinkedComparison()">{{linkedComparisonPending()?'Checking exact publications...':'Run linked comparison'}}</button>
+           <button type="button" name="runLinkedBundleComparison" aria-describedby="linkedBundleComparisonScope" [disabled]="!bundle()||loading()||error()||linkedComparisonPending()||versionListState()==='loading'||comparison()?.status==='loading'" (click)="runLinkedComparison()">Run linked comparison</button>
            <p class="muted" id="linkedBundleComparisonScope">Checks that both exact publications are still retained and compares them using your current project access.</p>
-           @if(linkedComparisonNotice()){<p role="status" name="linkedBundleComparisonNotice">{{linkedComparisonNotice()}}</p>}
+           <div name="linkedBundleComparisonProgress" role="status" aria-atomic="true">
+             @if(linkedComparisonNotice()){
+               <p name="linkedBundleComparisonNotice">{{linkedComparisonNotice()}}</p>
+             }@else if(linkedComparisonProgress();as progress){
+               <p class="muted">{{progress}}</p>
+             }
+           </div>
            @if(linkedLegacySource()){<ng-container *ngTemplateOutlet="linkedFlatAlternative" />}
          </section>
      }
@@ -99,7 +105,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
       @if(comparison();as comparisonResult){
         @let view = comparisonView();
         <div class="bundle-compare">
-          <div role="status" name="bundleComparisonStatus">
+          <div [attr.role]="comparisonFromLink()?null:'status'" name="bundleComparisonStatus">
             @if(comparisonResult.status==='loading'){
               <p>Reading v{{comparisonResult.version}} for comparison with v{{bundle()?.version}}...</p>
             }@else if(comparisonResult.status==='error'){
@@ -197,9 +203,9 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            <div class="bundle-versions-actions"><button type="button" name="loadBundleVersions" (click)="loadOtherVersions()" [disabled]="versionListState()==='loading'||linkedComparisonPending()" aria-describedby="bundleVersionsScope">{{versionListState()==='idle'?'Find other retained versions':'Refresh retained version list'}}</button>
            @if(versionListState()!=='idle'){<button type="button" name="hideBundleVersions" [disabled]="linkedComparisonPending()" (click)="hideOtherVersions()">Hide version list</button>}</div>
            <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale. Translation values for another version are fetched only if you choose Inspect or Compare.</p>
-           @if(versionListState()==='loading'){<p role="status" name="bundleVersionsLoading">Reading retained publication metadata...</p>}
-           @if(versionListState()==='error'){<p role="status" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
-           @if(versionListState()==='missing'){<p role="status" name="bundleVersionsMissing">This exact publication is no longer in the retained list for this branch and locale. No alternate links are shown. Open Settings to find a fresh publication.</p>}
+           @if(versionListState()==='loading'){<p [attr.role]="linkedComparisonPending()?null:'status'" name="bundleVersionsLoading">Reading retained publication metadata...</p>}
+           @if(versionListState()==='error'){<p [attr.role]="linkedComparisonNotice()?null:'status'" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
+           @if(versionListState()==='missing'){<p [attr.role]="linkedComparisonNotice()?null:'status'" name="bundleVersionsMissing">This exact publication is no longer in the retained list for this branch and locale. No alternate links are shown. Open Settings to find a fresh publication.</p>}
            @if(versionListState()==='ready'){
              @if(otherVersions().length>1 || versionChoice()){
                <div class="bundle-version-filter">
@@ -377,6 +383,15 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(!this.comparisonReversed())return {from:open,to:other,counts:result.counts,changes:result.changes};
    return {from:other,to:open,counts:{...result.counts,added:result.counts.removed,removed:result.counts.added},
      changes:result.changes.map((row):KeyChange=>row.kind==='changed'?row:{...row,kind:row.kind==='added'?'removed':'added'})};
+ });
+ readonly linkedComparisonProgress=computed(()=>{
+   if(this.comparisonFromLink()){
+     const result=this.comparison(),view=this.comparisonView();
+     if(result?.status==='ready'&&view)return `Comparison ready: v${view.from.version} to v${view.to.version}.`;
+     if(result?.status==='error')return `Could not compare with v${result.version}. Retry with Run linked comparison.`;
+     if(result?.status==='no-plural')return `v${result.version} did not capture plural forms. See the flat-only option below.`;
+   }
+   return this.linkedComparisonPending()?'Checking the exact publications…':'';
  });
  private comparisonLinkCopyEpoch=0;
  readonly comparisonLinkCopyPending=signal(false);

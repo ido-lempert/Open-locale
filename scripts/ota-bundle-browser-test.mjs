@@ -259,8 +259,29 @@ try {
   const runLinked='[name=runLinkedBundleComparison]';await page.waitForSelector(runLinked);
   check('opening the pinned link reads only its exact open bundle and waits before target reads',
     pickerReads.join()===`/api${expectedLinks[0]}`&&!(await page.$(summary)));
-  await clickCompare(runLinked);
-  await page.waitForFunction(s=>document.querySelector(s)?.textContent.includes('From v3 to v1'),{},summary);
+  const linkedProgress='[name=linkedBundleComparisonProgress]';
+  await page.evaluate(sel=>{window.linkedProgressBeforeRun=document.querySelector(sel);},linkedProgress);
+  await page.setRequestInterception(true);
+  let releaseLinkedMetadata;const linkedMetadataGate=new Promise(r=>releaseLinkedMetadata=r);
+  const holdLinkedMetadata=async req=>{if(new URL(req.url()).pathname===`/api${P}/ota`)await linkedMetadataGate;return req.continue();};
+  page.on('request',holdLinkedMetadata);await clickCompare(runLinked);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.disabled,{},runLinked);
+  check('linked comparison keeps an existing polite status while checking exact publications',await page.evaluate((status,run)=>{
+    const el=document.querySelector(status),button=document.querySelector(run);
+    return !!el&&el===window.linkedProgressBeforeRun&&el.getAttribute('role')==='status'&&el.getAttribute('aria-atomic')==='true'&&
+      el.textContent.includes('Checking the exact publications')&&button.textContent.trim()==='Run linked comparison'&&
+      document.querySelector('[name=bundleVersionsLoading]')?.hasAttribute('role')===false;
+  },linkedProgress,runLinked));
+  await page.setViewport({width:390,height:844});await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-progress-pending-mobile.png',fullPage:false});
+  releaseLinkedMetadata();await page.waitForFunction(s=>document.querySelector(s)?.textContent.includes('From v3 to v1'),{},summary);
+  page.off('request',holdLinkedMetadata);await page.setRequestInterception(false);await page.setViewport({width:1280,height:900});
+  check('the same linked live region announces readiness without a second comparison status region',await page.evaluate((status,result)=>{
+    const el=document.querySelector(status),panel=document.querySelector(result);
+    return !!el&&el===window.linkedProgressBeforeRun&&el.textContent.includes('Comparison ready: v3 to v1.')&&!panel.hasAttribute('role');
+  },linkedProgress,summary));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-progress-ready-desktop.png',fullPage:false});
   check('running the linked comparison reads metadata and only the exact target, restoring reverse totals',
     isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`,`/api${P}/ota/1/en?branch=main&publicationId=${pub.id}`])&&
     await page.$eval(summary,e=>['0 added','26 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&
