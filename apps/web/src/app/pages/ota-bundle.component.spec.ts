@@ -170,6 +170,17 @@ describe('other retained versions from a loaded pinned bundle',()=>{
    expect((api as any).getOtaBundle).toHaveBeenCalledTimes(1);
    await c.loadOtherVersions();expect(c.versionListState()).toBe('missing');expect(c.samePublicationLocales()).toEqual([]);
  });
+ it('filters sibling locale codes without changing the version selection and clears on hide',async()=>{
+   const api={listOtaPublications:jest.fn().mockResolvedValue([pub(1,1,'main',['he','fr','en']),pub(2),pub(3)])};
+   const c=await loaded(api);await c.loadOtherVersions();c.selectOtherVersion(c.versionChoiceValue(pub(2)));
+   c.setSamePublicationLocaleFilter(' FR ');expect(c.samePublicationLocales()).toEqual(['en','fr']);
+   expect(c.visibleSamePublicationLocales()).toEqual(['fr']);expect(c.visibleOtherVersions().map(row=>row.version)).toEqual([2]);
+   c.setSamePublicationLocaleFilter('no-match');expect(c.visibleSamePublicationLocales()).toEqual([]);
+   const input={focus:jest.fn()} as unknown as HTMLInputElement;c.clearSamePublicationLocaleFilter(input);
+   expect(input.focus).toHaveBeenCalledTimes(1);expect(c.visibleSamePublicationLocales()).toEqual(['en','fr']);
+   c.setSamePublicationLocaleFilter('FR');await c.loadOtherVersions();expect(c.visibleSamePublicationLocales()).toEqual(['fr']);
+   c.hideOtherVersions();expect(c.visibleSamePublicationLocales()).toEqual([]);expect(c.samePublicationLocaleFilter()).toBe('');
+ });
  it('does not substitute a recreated branch or same version with a different pin',async()=>{
    const api={listOtaPublications:jest.fn().mockResolvedValue([pub(2,1),pub(3,2)])},c=await loaded(api);
    await c.loadOtherVersions();expect(c.versionListState()).toBe('missing');expect(c.otherVersions()).toEqual([]);expect(c.rows()).toEqual([['key','value']]);

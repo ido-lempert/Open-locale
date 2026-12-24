@@ -318,12 +318,21 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                <details name="samePublicationLocales">
                  <summary>Other locales in this publication ({{samePublicationLocales().length}})</summary>
                  <p class="muted">Open another locale from this exact publication, v{{b.version}} on <code>{{branch}}</code>, in a new tab. No comparison starts.</p>
-                 <ul>
-                   @for(code of samePublicationLocales();track code){
-                     <li><a name="inspectSamePublicationLocale" target="_blank" rel="noopener" [attr.aria-label]="'Inspect '+code+' in this publication in a new tab'"
-                       [routerLink]="['/projects',projectId,'ota',b.version,code]" [queryParams]="{branch:branch,publicationId:publicationId}">{{code}}</a></li>
-                   }
-                 </ul>
+                 @if(samePublicationLocales().length>1||samePublicationLocaleFilter()){
+                   <div class="bundle-locale-filter">
+                     <label>Filter locale codes <input #samePublicationLocaleInput type="search" name="samePublicationLocaleFilter" maxlength="35" [ngModel]="samePublicationLocaleFilter()" (ngModelChange)="setSamePublicationLocaleFilter($event)" /></label>
+                     <button type="button" name="clearSamePublicationLocaleFilter" [disabled]="!samePublicationLocaleFilter()" (click)="clearSamePublicationLocaleFilter(samePublicationLocaleInput)">Clear locale filter</button>
+                   </div>
+                   <p class="muted" role="status" aria-atomic="true" name="samePublicationLocaleFilterStatus">{{visibleSamePublicationLocales().length ? visibleSamePublicationLocales().length+' of '+samePublicationLocales().length+' other locale codes match.' : 'No other locale codes match. Clear the locale filter to see all locales in this list.'}}</p>
+                 }
+                 @if(visibleSamePublicationLocales().length){
+                   <ul>
+                     @for(code of visibleSamePublicationLocales();track code){
+                       <li><a name="inspectSamePublicationLocale" target="_blank" rel="noopener" [attr.aria-label]="'Inspect '+code+' in this publication in a new tab'"
+                         [routerLink]="['/projects',projectId,'ota',b.version,code]" [queryParams]="{branch:branch,publicationId:publicationId}">{{code}}</a></li>
+                     }
+                   </ul>
+                 }
                </details>
              }
              @if(otherVersions().length>1 || versionChoice()){
@@ -659,6 +668,18 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.versionListState()!=='ready'||!this.publicationId)return [];
    return (this.retainedLocalesByPublication().get(this.publicationId)??[]).filter(code=>code!==this.locale);
  });
+ readonly samePublicationLocaleFilter=signal('');
+ readonly visibleSamePublicationLocales=computed(()=>{
+   const codes=this.samePublicationLocales(),query=this.samePublicationLocaleFilter().trim().toLowerCase();
+   return query?codes.filter(code=>code.toLowerCase().includes(query)):codes;
+ });
+ setSamePublicationLocaleFilter(value:unknown){
+   if(!this.destroyed&&this.samePublicationLocales().length&&typeof value==='string')this.samePublicationLocaleFilter.set(value.slice(0,35));
+ }
+ clearSamePublicationLocaleFilter(input:HTMLInputElement){
+   if(this.destroyed||!this.samePublicationLocales().length||!this.samePublicationLocaleFilter())return;
+   this.samePublicationLocaleFilter.set('');input.focus();
+ }
  readonly comparisonLocaleCoverage=computed(()=>{
    const view=this.comparisonView();
    if(!view||this.versionListState()!=='ready')return null;
@@ -899,7 +920,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  private versionListEpoch=0;
  hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}
- private clearVersionList(){this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('idle');}
+ private clearVersionList(){this.samePublicationLocaleFilter.set('');this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('idle');}
  async loadOtherVersions(){
    const {projectId,branch,locale,publicationId}=this, loaded=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!loaded||!publicationId||

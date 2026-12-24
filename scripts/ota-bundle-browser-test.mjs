@@ -136,6 +136,34 @@ try {
         await localeTab.$eval(siblingLink,e=>e.getAttribute('href'))===`${P}/ota/1/en?branch=main&publicationId=${pub.id}`&&
         isDeepStrictEqual(localeReads,[`/api${hePath}`,`/api${P}/ota`])&&await localeTab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await localeTab.$eval(siblingDetails,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-same-publication-locales-mobile.png'});
+      const siblingSearch='[name=samePublicationLocaleFilter]',siblingClear='[name=clearSamePublicationLocaleFilter]',siblingStatus='[name=samePublicationLocaleFilterStatus]';
+      await localeTab.setViewport({width:1280,height:900});localeReads.length=0;
+      const latestEn=`${P}/ota/${thirdMain.version}/en?branch=main&publicationId=${thirdMain.id}`;
+      await localeTab.goto(`${WEB}${latestEn}`,{waitUntil:'networkidle0'});await localeTab.waitForSelector('.bundle-row');
+      await localeTab.click('[name=loadBundleVersions]');await localeTab.waitForSelector(siblingDetails);
+      await localeTab.$eval(siblingDetails+' summary',e=>e.scrollIntoView({block:'center'}));await localeTab.click(siblingDetails+' summary');
+      const canFilterSiblings=!!await localeTab.$(siblingSearch);
+      check('multiple locale links in the same retained pin have a local code filter',canFilterSiblings);
+      if(canFilterSiblings){
+        const latestFr=`${P}/ota/${thirdMain.version}/fr?branch=main&publicationId=${thirdMain.id}`;
+        await localeTab.type(siblingSearch,' FR ');
+        await localeTab.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('1 of 2'),{},siblingStatus);
+        check('sibling filter ignores case and padding without changing the pin, version links or requests',
+          isDeepStrictEqual(await localeTab.$$eval(siblingLink,els=>els.map(a=>a.getAttribute('href'))),[latestFr])&&
+          await localeTab.$$eval('[name=bundleVersionLinks] a',els=>els.length)===2&&isDeepStrictEqual(localeReads,[`/api${latestEn}`,`/api${P}/ota`]));
+        await localeTab.$eval(siblingSearch,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-sibling-locale-filter-desktop.png'});
+        await localeTab.setViewport({width:390,height:844});await localeTab.$eval(siblingSearch,e=>e.scrollIntoView({block:'center'}));
+        await localeTab.$eval(siblingSearch,e=>e.select());await localeTab.type(siblingSearch,'zz');
+        await localeTab.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('No other locale codes match'),{},siblingStatus);
+        check('mobile no-match hides only the sibling links and announces how to recover',!(await localeTab.$(siblingLink))&&
+          !!await localeTab.$('[name=bundleVersionLinks]')&&await localeTab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await localeTab.$eval(siblingSearch,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-sibling-locale-filter-mobile.png'});
+        await localeTab.$eval(siblingClear,e=>e.scrollIntoView({block:'center'}));await localeTab.click(siblingClear);
+        await localeTab.waitForFunction(sel=>document.querySelectorAll(sel).length===2,{},siblingLink);
+        check('clearing the sibling locale filter restores all exact links and returns focus',
+          await localeTab.$eval(siblingSearch,e=>e===document.activeElement&&e.value==='')&&isDeepStrictEqual(localeReads,[`/api${latestEn}`,`/api${P}/ota`]));
+      }
+
     }finally{await localeTab.close();}
   }
 
