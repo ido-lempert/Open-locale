@@ -59,7 +59,7 @@ describe('loaded retained OTA bundle download',()=>{
      c.projectId='p';c.branch='release';await c.reload();await c.checkKeyCoverage();
      expect(listKeyNames).toHaveBeenCalledWith('p','release');
      expect(c.keyCoverageState()).toBe('ready');
-     expect(c.keyCoverage()).toEqual({current:3,covered:2,missing:['brand-new'],retired:['gone']});
+     expect(c.keyCoverage()).toEqual({current:3,covered:2,missing:['brand-new'],retired:['gone'],browserCheckedAt:expect.any(String)});
    });
    it('pages through both directional name lists locally and resets on recheck',async()=>{
      const missing=Array.from({length:26},(_,i)=>`key-${i}`);
@@ -102,7 +102,7 @@ describe('loaded retained OTA bundle download',()=>{
      c.downloadKeyCoverage();expect(click).toHaveBeenCalledTimes(1);
      const text=await new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
      expect(JSON.parse(text)).toEqual({schemaVersion:1,scope:'retained-ota-current-branch-key-coverage',projectId:'p',branch:bundle.branch,locale:bundle.locale,
-       publication:{version:bundle.version,publicationId:'pin'},counts:{current:27,present:1,missing:26,noLongerOnBranch:2},missingNames:missing,noLongerOnBranchNames:['__proto__','retired']});
+       publication:{version:bundle.version,publicationId:'pin'},browserCheckedAt:c.keyCoverage()?.browserCheckedAt,counts:{current:27,present:1,missing:26,noLongerOnBranch:2},missingNames:missing,noLongerOnBranchNames:['__proto__','retired']});
      expect(text).not.toContain('PRIVATE');expect(listKeyNames).toHaveBeenCalledTimes(1);expect(getOtaBundle).toHaveBeenCalledTimes(1);
      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local');expect(c.keyCoverageDownloadNotice()).toContain('Download requested');
      await c.reload();c.downloadKeyCoverage();expect(click).toHaveBeenCalledTimes(1);expect(c.keyCoverageDownloadNotice()).toBe('');
@@ -116,12 +116,26 @@ describe('loaded retained OTA bundle download',()=>{
      expect(c.keyCoverageDownloadNotice()).toBe('Key coverage could not be downloaded. Try again from this view.');
      await c.checkKeyCoverage();expect(c.keyCoverageDownloadNotice()).toBe('');
    });
+   it('timestamps only current results with the browser time when the name read completes',async()=>{
+     jest.useFakeTimers();
+     try{
+       let resolve!:(names:string[])=>void;
+       const listKeyNames=jest.fn().mockResolvedValueOnce(['key']).mockImplementationOnce(()=>new Promise(r=>resolve=r));
+       const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});await c.reload();
+       jest.setSystemTime(new Date('2026-12-24T17:00:00Z'));await c.checkKeyCoverage();
+       expect(c.keyCoverage()?.browserCheckedAt).toBe('2026-12-24T17:00:00.000Z');
+       const retry=c.checkKeyCoverage();expect(c.keyCoverage()).toBeNull();
+       jest.setSystemTime(new Date('2026-12-24T17:01:00Z'));resolve(['key']);await retry;
+       expect(c.keyCoverage()?.browserCheckedAt).toBe('2026-12-24T17:01:00.000Z');
+       await c.reload();expect(c.keyCoverage()).toBeNull();
+     }finally{jest.useRealTimers();}
+   });
    it('reports a fixed read failure, keeps the bundle and retries',async()=>{
      const listKeyNames=jest.fn().mockRejectedValueOnce(new Error('PRIVATE')).mockResolvedValueOnce(['key']);
      const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});await c.reload();await c.checkKeyCoverage();
      expect(c.keyCoverageState()).toBe('error');expect(c.keyCoverage()).toBeNull();expect(c.bundle()).not.toBeNull();
      await c.checkKeyCoverage();
-     expect(c.keyCoverageState()).toBe('ready');expect(c.keyCoverage()).toEqual({current:1,covered:1,missing:[],retired:['empty']});
+     expect(c.keyCoverageState()).toBe('ready');expect(c.keyCoverage()).toEqual({current:1,covered:1,missing:[],retired:['empty'],browserCheckedAt:expect.any(String)});
    });
    it('drops a coverage result that arrives after a reread',async()=>{
      let finish!:()=>void;const hold=new Promise<void>(resolve=>finish=resolve);

@@ -360,11 +360,14 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
          <div role="status" aria-atomic="true" name="bundleKeyCoverageStatus">
            @if(keyCoverageState()==='loading'){<p name="bundleKeyCoverageLoading">Reading current key names...</p>}
            @if(keyCoverageState()==='error'){<p name="bundleKeyCoverageError">Current key names could not be read. Nothing changed. Try again.</p>}
-           @if(keyCoverage();as coverage){<p name="bundleKeyCoverageCounts">{{coverage.covered}} of {{coverage.current}} current keys appear in this retained locale. {{coverage.missing.length}} {{coverage.missing.length===1?'key is':'keys are'}} not listed here.</p>}
+           @if(keyCoverage();as coverage){
+             <p name="bundleKeyCoverageCounts">{{coverage.covered}} of {{coverage.current}} current keys appear in this retained locale. {{coverage.missing.length}} {{coverage.missing.length===1?'key is':'keys are'}} not listed here.</p>
+             <p class="muted">Browser received the current key names at <time name="bundleKeyCoverageCheckedTime" [attr.datetime]="coverage.browserCheckedAt">{{timeLabel(coverage.browserCheckedAt)}}</time>. Recheck to get a newer result.</p>
+           }
          </div>
          @if(keyCoverage();as coverage){
            <button type="button" name="downloadBundleKeyCoverage" aria-describedby="bundleKeyCoverageDownloadScope" (click)="downloadKeyCoverage()">Download key coverage (.json)</button>
-           <p class="muted" id="bundleKeyCoverageDownloadScope">Includes publication context, full counts and both lists of differing names. No translation values or search text. Key names may be private.</p>
+           <p class="muted" id="bundleKeyCoverageDownloadScope">Includes publication context, browser check time, full counts and both lists of differing names. No translation values or search text. Key names may be private.</p>
            <p class="bundle-empty-status" role="status" aria-atomic="true" name="bundleKeyCoverageDownloadNotice">{{keyCoverageDownloadNotice()}}</p>
            @if(coverage.retired.length){<p name="bundleKeyCoverageRetired">{{coverage.retired.length}} published {{coverage.retired.length===1?'key is':'keys are'}} no longer on this branch.</p>}
            @if(coverage.missing.length&&coverage.retired.length){
@@ -463,7 +466,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    }
  }
  readonly keyCoverageState=signal<'idle'|'loading'|'ready'|'error'>('idle');
- readonly keyCoverage=signal<{current:number;covered:number;missing:string[];retired:string[]}|null>(null);
+ readonly keyCoverage=signal<{current:number;covered:number;missing:string[];retired:string[];browserCheckedAt:string}|null>(null);
  readonly keyCoverageSide=signal<KeyCoverageSide>('missing');
  readonly keyCoveragePage=signal(0);
  readonly keyCoverageDownloadNotice=signal('');
@@ -506,6 +509,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    try{
      const keys=await this.api.listKeyNames(this.projectId,this.branch);
      if(this.destroyed||epoch!==this.keyCoverageEpoch)return;
+     const browserCheckedAt=new Date().toISOString();
      const published=new Set(this.rows().map(([key])=>key));
      if(!Array.isArray(keys)||keys.some(key=>typeof key!=='string'))throw new Error('Invalid key names');
      const current=Array.from(new Set(keys));
@@ -513,7 +517,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      const missing=current.filter(name=>!published.has(name));
      const retired=Array.from(published).filter(name=>!currentNames.has(name));
      if(!missing.length&&retired.length)this.keyCoverageSide.set('retired');
-     this.keyCoverage.set({current:current.length,covered:current.length-missing.length,missing,retired});
+     this.keyCoverage.set({current:current.length,covered:current.length-missing.length,missing,retired,browserCheckedAt});
      this.keyCoverageState.set('ready');
    }catch{
      if(!this.destroyed&&epoch===this.keyCoverageEpoch)this.keyCoverageState.set('error');
@@ -981,7 +985,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||!coverage||this.keyCoverageState()!=='ready')return;
    try{
      this.saveLocalJson({schemaVersion:1,scope:'retained-ota-current-branch-key-coverage',projectId:this.projectId,
-       branch:b.branch,locale:b.locale,publication:{version:b.version,publicationId:this.publicationId??null},
+       branch:b.branch,locale:b.locale,publication:{version:b.version,publicationId:this.publicationId??null},browserCheckedAt:coverage.browserCheckedAt,
        counts:{current:coverage.current,present:coverage.covered,missing:coverage.missing.length,noLongerOnBranch:coverage.retired.length},
        missingNames:coverage.missing,noLongerOnBranchNames:coverage.retired},'ota-branch-key-coverage.json');
      this.keyCoverageDownloadNotice.set('Download requested for key coverage. This does not confirm the file was saved or shared.');

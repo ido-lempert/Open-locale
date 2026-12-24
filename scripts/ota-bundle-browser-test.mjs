@@ -856,7 +856,14 @@ try {
   check('branch coverage offers an explicit names-only check with no automatic key read',!!await page.$(coverageButton)&&!(await page.$(coverageDownload))&&!coverageReads.some(r=>r.includes('/keys')));
   if(await page.$(coverageButton)){
     const responseWait=page.waitForResponse(r=>new URL(r.url()).pathname===`/api${CP}/keys/names`);
+    const initialCheckStart=await page.evaluate(()=>Date.now());
     await page.click(coverageButton);const namesResponse=await responseWait;await page.waitForSelector(coverageCounts);
+    const checkedTime='[name=bundleKeyCoverageCheckedTime]';
+    const initialCheckTime=await page.$(checkedTime)?await page.$eval(checkedTime,e=>e.getAttribute('datetime')):null;
+    const initialCheckEnd=await page.evaluate(()=>Date.now());
+    check('branch coverage labels the browser receipt time separately from publication time',!!initialCheckTime&&
+      Date.parse(initialCheckTime)>=initialCheckStart&&Date.parse(initialCheckTime)<=initialCheckEnd&&
+      await page.$eval(checkedTime,e=>e.textContent.includes('GMT')));
     check('branch coverage fetches literal names only from the exact branch',isDeepStrictEqual(await namesResponse.json(),[...extraNames,'footer.empty','profile.new','profile.title'])&&namesResponse.headers()['cache-control']==='private, no-store'&&coverageReads.filter(r=>r.includes('/keys')).join(',')===`GET /api${CP}/keys/names?branch=release`);
     check('live coverage distinguishes absent, removed and published-empty names',await page.$eval(coverageCounts,e=>e.textContent.includes('2 of 28')&&e.textContent.includes('26 keys are not listed'))&&await page.$eval('[name=bundleKeyCoverageRetired]',e=>e.textContent.includes('1 published key'))&&await page.$$eval('[name=bundleKeyCoverageMissing] li',(els,names)=>els.map(e=>e.textContent).join(',')===names.join(','),extraNames));
     const nextCoverage='[name=nextBundleKeyCoveragePage]',showRetired='[name=showBundleKeyCoverageRetired]';
@@ -872,7 +879,7 @@ try {
         await clickCompare(coverageDownload);coverageReport=await readReport(coverageFile);
         await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Download requested'),{},coverageFeedback);
         const expected={schemaVersion:1,scope:'retained-ota-current-branch-key-coverage',projectId:coverageProject.id,branch:'release',locale:'en',
-          publication:{version:coveragePin.version,publicationId:coveragePin.id},counts:{current:28,present:2,missing:26,noLongerOnBranch:1},
+          publication:{version:coveragePin.version,publicationId:coveragePin.id},...(initialCheckTime?{browserCheckedAt:initialCheckTime}:{}),counts:{current:28,present:2,missing:26,noLongerOnBranch:1},
           missingNames:[...extraNames,'profile.new'],noLongerOnBranchNames:['legacy.button']};
         check('branch coverage downloads both complete difference lists with exact context and no extra fetch',isDeepStrictEqual(coverageReport,expected)&&coverageReads.length===requestCount);
         await page.$eval('.bundle-key-coverage',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-report-desktop.png'});
@@ -913,10 +920,26 @@ try {
         await page.$eval('.bundle-key-coverage',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-report-mobile.png'});
       }
     }
+    if(initialCheckTime){
+      check('local filters and downloads do not change the last completed check time',await page.$eval(checkedTime,e=>e.getAttribute('datetime'))===initialCheckTime);
+      await page.setViewport({width:1280,height:900});
+      await page.$eval(checkedTime,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-checked-desktop.png'});
+      await page.setViewport({width:390,height:844});
+      await page.setRequestInterception(true);let finishRecheck;
+      const heldRecheck=new Promise(resolve=>finishRecheck=resolve);
+      const holdNames=async r=>{if(new URL(r.url()).pathname===`/api${CP}/keys/names`)await heldRecheck;return r.continue();};
+      page.on('request',holdNames);await clickCompare(coverageButton);
+      await page.waitForSelector('[name=bundleKeyCoverageLoading]');
+      check('rechecking hides the prior timestamp and stale download until new names arrive',!(await page.$(checkedTime))&&!(await page.$(coverageDownload))&&await page.$eval(coverageButton,e=>e.getAttribute('aria-disabled')==='true'));
+      finishRecheck();await page.waitForSelector(checkedTime);page.off('request',holdNames);await page.setRequestInterception(false);
+      const newTime=await page.$eval(checkedTime,e=>e.getAttribute('datetime'));
+      check('successful recheck updates the displayed time without rereading the retained bundle',Date.parse(newTime)>Date.parse(initialCheckTime)&&coverageReads.filter(r=>r.includes('/keys')).length===2&&coverageReads.filter(r=>r.includes('/ota/')).length===1);
+      await page.$eval(checkedTime,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-rechecked-mobile.png'});
+    }
     const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname===`/api${CP}/ota/${coveragePin.version}/en`);
     await page.click('[name=refreshBundle]');await refreshed;
     await page.waitForFunction(()=>!!document.querySelector('.bundle-row')&&!document.querySelector('[name=bundleKeyCoverageCounts]'));
-    check('a pinned reread clears coverage without repeating the key-name read',!(await page.$(coverageCounts))&&!(await page.$(coverageDownload))&&coverageReads.filter(r=>r.includes('/keys')).length===1);
+    check('a pinned reread clears coverage without repeating the key-name read',!(await page.$(coverageCounts))&&!(await page.$(coverageDownload))&&!(await page.$(checkedTime))&&coverageReads.filter(r=>r.includes('/keys')).length===(initialCheckTime?2:1));
   }
   page.off('request',watchCoverage);
   const namesDenied=await fetch(`${API}${CP}/keys/names?branch=release`,{headers:{Authorization:`Bearer ${outsider.accessToken}`}});

@@ -1330,8 +1330,10 @@ the branch. Use **Find a coverage key** to search the selected list of names
 without changing the coverage totals or download. Searching, paging and
 switching lists do not make another request. The check
 compares literal names, not key identity, translation quality, or client delivery.
-**Download key coverage** saves the publication context, full counts and both
-difference lists from that check. The JSON excludes translation values and local
+The result shows when the browser received the current key names, separate
+from publication time. Recheck for a newer result. **Download key coverage**
+saves the publication context, that browser timestamp, full counts and both
+difference lists from the check. The JSON excludes translation values and local
 search text. Names may be private.
 
 Use **Copy matching key names** to copy only the matching names across all pages
