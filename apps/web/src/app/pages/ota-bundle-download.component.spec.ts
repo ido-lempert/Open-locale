@@ -77,6 +77,20 @@ describe('loaded retained OTA bundle download',()=>{
      c.selectKeyCoverageSide('missing');expect(c.keyCoverageSide()).toBe('retired');
      await c.reload();expect(c.visibleKeyCoverageNames()).toEqual([]);expect(c.keyCoveragePage()).toBe(0);
    });
+   it('filters both coverage directions literally without changing the checked result',async()=>{
+     const additional=Array.from({length:25},(_,i)=>`other${i}`);
+     const listKeyNames=jest.fn().mockResolvedValue([...additional,'Cafe\u0301.*','literal']);
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue({...bundle,translations:{'CAFÉ-removed':'old','literal':'a'}}),listKeyNames});
+     await c.reload();await c.checkKeyCoverage();c.moveKeyCoveragePage(1);
+     c.searchKeyCoverage('CAFÉ');expect(c.keyCoveragePage()).toBe(0);expect(c.visibleKeyCoverageNames()).toEqual(['Cafe\u0301.*']);
+     c.selectKeyCoverageSide('retired');expect(c.visibleKeyCoverageNames()).toEqual(['CAFÉ-removed']);
+     c.searchKeyCoverage('cafe');expect(c.visibleKeyCoverageNames()).toEqual([]);
+     c.selectKeyCoverageSide('missing');c.searchKeyCoverage('.*');expect(c.visibleKeyCoverageNames()).toEqual(['Cafe\u0301.*']);
+     const input={focus:jest.fn()} as unknown as HTMLInputElement;c.clearKeyCoverageSearch(input);
+     expect(input.focus).toHaveBeenCalledTimes(1);expect(c.keyCoveragePageCount()).toBe(2);expect(c.keyCoverage()?.missing).toHaveLength(26);
+     c.searchKeyCoverage('literal');expect(listKeyNames).toHaveBeenCalledTimes(1);
+     await c.checkKeyCoverage();expect(c.keyCoverageQuery()).toBe('');expect(c.keyCoveragePage()).toBe(0);
+   });
    it('downloads the exact coverage context and complete name lists regardless of filters or direction',async()=>{
      const missing=Array.from({length:26},(_,i)=>`missing-${i}`);
      const translations=Object.fromEntries([['confirmed','PRIVATE'],['__proto__','PRIVATE'],['retired','PRIVATE']]);

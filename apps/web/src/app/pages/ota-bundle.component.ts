@@ -375,6 +375,12 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            }
            @if(keyCoverageNames().length){
              <h2 id="bundleKeyCoverageNamesHeading">{{keyCoverageSide()==='missing'?'Current keys not listed in this retained locale':'Published keys no longer on this branch'}}</h2>
+             <div class="bundle-compare-actions">
+               <label>Find a coverage key <input #coverageSearch type="search" maxlength="200" name="bundleKeyCoverageQuery" aria-describedby="bundleKeyCoverageQueryScope" [ngModel]="keyCoverageQuery()" (ngModelChange)="searchKeyCoverage($event)" /></label>
+               <button type="button" name="clearBundleKeyCoverageQuery" [disabled]="!keyCoverageQuery()" (click)="clearKeyCoverageSearch(coverageSearch)">Clear coverage search</button>
+             </div>
+             <p class="muted" id="bundleKeyCoverageQueryScope">Searches names in this list only, ignoring case but keeping accent differences. The total counts and download stay unchanged.</p>
+             <p class="muted" role="status" aria-atomic="true" name="bundleKeyCoverageMatches">{{filteredKeyCoverageNames().length ? filteredKeyCoverageNames().length+' of '+keyCoverageNames().length+' names match.' : 'No key names match this search. Clear the coverage search'+(coverage.missing.length&&coverage.retired.length?' or choose another list.':'.')}}</p>
              @if(keyCoveragePageCount()>1){
                <nav class="bundle-pages" aria-label="Key coverage pages">
                  <button type="button" name="previousBundleKeyCoveragePage" [attr.aria-disabled]="keyCoveragePage()===0?'true':null" (click)="moveKeyCoveragePage(-1)">Previous</button>
@@ -382,9 +388,11 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                  <button type="button" name="nextBundleKeyCoveragePage" [attr.aria-disabled]="keyCoveragePage()+1>=keyCoveragePageCount()?'true':null" (click)="moveKeyCoveragePage(1)">Next</button>
                </nav>
              }
-             <ul [attr.name]="keyCoverageSide()==='missing'?'bundleKeyCoverageMissing':'bundleKeyCoverageRetiredNames'" aria-labelledby="bundleKeyCoverageNamesHeading">
-               @for(name of visibleKeyCoverageNames();track name){<li><code>{{name}}</code></li>}
-             </ul>
+             @if(filteredKeyCoverageNames().length){
+               <ul [attr.name]="keyCoverageSide()==='missing'?'bundleKeyCoverageMissing':'bundleKeyCoverageRetiredNames'" aria-labelledby="bundleKeyCoverageNamesHeading">
+                 @for(name of visibleKeyCoverageNames();track name){<li><code>{{name}}</code></li>}
+               </ul>
+             }
            }
          }
        </section>
@@ -460,11 +468,25 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly keyCoveragePage=signal(0);
  readonly keyCoverageDownloadNotice=signal('');
  readonly keyCoverageNames=computed(()=>this.keyCoverage()?.[this.keyCoverageSide()]??[]);
- readonly keyCoveragePageCount=computed(()=>Math.ceil(this.keyCoverageNames().length/keyCoveragePageSize));
+ readonly keyCoverageQuery=signal('');
+ readonly filteredKeyCoverageNames=computed(()=>{
+   const query=canonicalSearchText(this.keyCoverageQuery()),names=this.keyCoverageNames();
+   return query?names.filter(name=>canonicalSearchText(name).includes(query)):names;
+ });
+ readonly keyCoveragePageCount=computed(()=>Math.ceil(this.filteredKeyCoverageNames().length/keyCoveragePageSize));
  readonly visibleKeyCoverageNames=computed(()=>{
    const start=this.keyCoveragePage()*keyCoveragePageSize;
-   return this.keyCoverageNames().slice(start,start+keyCoveragePageSize);
+   return this.filteredKeyCoverageNames().slice(start,start+keyCoveragePageSize);
  });
+ searchKeyCoverage(value:unknown){
+   if(this.destroyed||this.keyCoverageState()!=='ready'||typeof value!=='string')return;
+   const query=value.slice(0,200);if(query===this.keyCoverageQuery())return;
+   this.keyCoverageQuery.set(query);this.keyCoveragePage.set(0);
+ }
+ clearKeyCoverageSearch(field:HTMLInputElement){
+   if(this.destroyed||this.keyCoverageState()!=='ready'||!this.keyCoverageQuery())return;
+   this.searchKeyCoverage('');field.focus();
+ }
  selectKeyCoverageSide(side:KeyCoverageSide){
    if(this.destroyed||side===this.keyCoverageSide()||!this.keyCoverage()?.[side].length)return;
    this.keyCoverageSide.set(side);this.keyCoveragePage.set(0);
@@ -475,7 +497,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(page>=0&&page<this.keyCoveragePageCount())this.keyCoveragePage.set(page);
  }
  private keyCoverageEpoch=0;
- private clearKeyCoverageResult(){this.keyCoverage.set(null);this.keyCoverageSide.set('missing');this.keyCoveragePage.set(0);this.keyCoverageDownloadNotice.set('');}
+ private clearKeyCoverageResult(){this.keyCoverage.set(null);this.keyCoverageSide.set('missing');this.keyCoveragePage.set(0);this.keyCoverageQuery.set('');this.keyCoverageDownloadNotice.set('');}
  private resetKeyCoverage(){++this.keyCoverageEpoch;this.keyCoverageState.set('idle');this.clearKeyCoverageResult();}
  async checkKeyCoverage(){
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||this.keyCoverageState()==='loading')return;

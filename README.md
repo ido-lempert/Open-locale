@@ -1326,7 +1326,9 @@ Use **Check current key coverage** to compare the retained locale with current
 key names on that branch. Empty retained values count as present. The check is
 independent of local filters and reads no live translation text. Page through
 current names missing from the retained locale or published names no longer on
-the branch. Paging and switching lists do not make another request. The check
+the branch. Use **Find a coverage key** to search the selected list of names
+without changing the coverage totals or download. Searching, paging and
+switching lists do not make another request. The check
 compares literal names, not key identity, translation quality, or client delivery.
 **Download key coverage** saves the publication context, full counts and both
 difference lists from that check. The JSON excludes translation values and local

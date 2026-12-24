@@ -869,7 +869,7 @@ try {
       check('coverage page 2 keeps focus and shows only the final literal name',await page.$eval(nextCoverage,e=>e===document.activeElement&&e.getAttribute('aria-disabled')==='true')&&await page.$$eval('[name=bundleKeyCoverageMissing] li',els=>els.map(e=>e.textContent).join(',')==='profile.new' ));
       if(await page.$(coverageDownload)){
         const requestCount=coverageReads.length;
-        await page.click(coverageDownload);coverageReport=await readReport(coverageFile);
+        await clickCompare(coverageDownload);coverageReport=await readReport(coverageFile);
         await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Download requested'),{},coverageFeedback);
         const expected={schemaVersion:1,scope:'retained-ota-current-branch-key-coverage',projectId:coverageProject.id,branch:'release',locale:'en',
           publication:{version:coveragePin.version,publicationId:coveragePin.id},counts:{current:28,present:2,missing:26,noLongerOnBranch:1},
@@ -878,14 +878,37 @@ try {
         await page.$eval('.bundle-key-coverage',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-report-desktop.png'});
       }
     }
+    const nameSearch='[name=bundleKeyCoverageQuery]',nameMatches='[name=bundleKeyCoverageMatches]',clearNameSearch='[name=clearBundleKeyCoverageQuery]';
+    const hasCoverageSearch=!!await page.$(nameSearch);
+    check('branch coverage offers a distinct local search for differing key names',hasCoverageSearch);
+    if(hasCoverageSearch){
+      const requestCount=coverageReads.length;
+      await page.type(nameSearch,'PROFILE.NEW');
+      await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('1 of 26'),{},nameMatches);
+      check('branch coverage search finds an off-page name without changing totals or reading again',
+        await page.$$eval('[name=bundleKeyCoverageMissing] li',els=>els.map(e=>e.textContent).join(',')==='profile.new')&&
+        !(await page.$(nextCoverage))&&coverageReads.length===requestCount&&await page.$eval(coverageCounts,e=>e.textContent.includes('2 of 28')));
+      await page.$eval(nameSearch,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-search-desktop.png'});
+    }
     await page.setViewport({width:390,height:844});const held=coverageReads.length;
     await page.type('[name=bundleSearch]','Old label');await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===1);
     check('filtering the retained locale keeps coverage and pin unchanged on mobile',coverageReads.length===held&&await page.$eval(coverageCounts,e=>e.textContent.includes('2 of 28'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     if(await page.$(showRetired)){
-      await page.click(showRetired);await page.waitForSelector('[name=bundleKeyCoverageRetiredNames]');
+      await page.click(showRetired);
+      if(hasCoverageSearch){
+        await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('No key names match'),{},nameMatches);
+        check('branch coverage search stays local when switching to a list with no matches',!(await page.$('[name=bundleKeyCoverageRetiredNames]'))&&coverageReads.length===held&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        await page.$eval(nameSearch,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-search-mobile.png'});
+        await clickCompare(coverageDownload);const filteredReport=await readReport(coverageFile);
+        check('coverage downloads remain complete with no names matching the local search',isDeepStrictEqual(filteredReport,coverageReport)&&coverageReads.length===held);
+        await clickCompare(clearNameSearch);
+        await page.waitForFunction(sel=>document.querySelector(sel)?.value==='',{},nameSearch);
+        check('coverage clear restores the selected names and focuses the search field',await page.$eval(nameSearch,e=>e===document.activeElement)&&await page.$$eval('[name=bundleKeyCoverageRetiredNames] li',els=>els.map(e=>e.textContent).join(',')==='legacy.button')&&coverageReads.length===held);
+      }
+      await page.waitForSelector('[name=bundleKeyCoverageRetiredNames]');
       check('retired direction uses the loaded names only despite the search filter',await page.$$eval('[name=bundleKeyCoverageRetiredNames] li',els=>els.map(e=>e.textContent).join(',')==='legacy.button')&&!(await page.$(nextCoverage))&&coverageReads.length===held);
       if(coverageReport){
-        await page.click(coverageDownload);const mobileReport=await readReport(coverageFile);
+        await clickCompare(coverageDownload);const mobileReport=await readReport(coverageFile);
         check('branch coverage download ignores local value search and direction',isDeepStrictEqual(mobileReport,coverageReport)&&coverageReads.length===held);
         await page.$eval('.bundle-key-coverage',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-report-mobile.png'});
       }
