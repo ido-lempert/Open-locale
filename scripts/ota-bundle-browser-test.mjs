@@ -268,6 +268,31 @@ try {
   }
   await clickCompare('[name=clearBundleComparisonQuery]');await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.startsWith('26 of 27'),{},detailCount);
   check('clear comparison query keeps its added category without any additional read',await page.$eval(changeFilter,e=>e.value==='added')&&pickerReads.length===2);
+  const localeDisclosure='[name=bundleComparisonOtherLocales]',localeLink='[name=bundleComparisonLocaleLink]';
+  const localeLinkExists=!!await page.$(localeDisclosure);
+  check('ready comparison offers another locale only when both exact publications list it',localeLinkExists&&
+    await page.$$eval(localeLink,es=>es.map(e=>e.textContent.trim()).join()==='he')&&pickerReads.length===2);
+  if(localeLinkExists){
+    await page.setViewport({width:1280,height:900});await page.$eval(localeDisclosure,d=>d.querySelector('summary').click());
+    const alt=await page.$eval(localeLink,e=>({href:e.getAttribute('href'),target:e.target,rel:e.rel}));
+    const heSource=`${P}/ota/1/he?branch=main&publicationId=${pub.id}`,heTarget=`${P}/ota/3/he?branch=main&publicationId=${thirdMain.id}`;
+    check('other-locale link keeps exact pins, direction and flat mode without reading that locale',
+      alt.href===`${heSource}&compareTo=${thirdMain.id}&compareMode=flat`&&alt.target==='_blank'&&alt.rel==='noopener'&&pickerReads.length===2);
+    await page.$eval(localeDisclosure,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-shared-locales-desktop.png',fullPage:false});
+    const hePage=await browser.newPage(),heReads=[];await hePage.setViewport({width:390,height:844});
+    hePage.on('request',req=>{const {pathname,search}=new URL(req.url());if(pathname.startsWith(`/api${P}/ota`))heReads.push(pathname+search);});
+    await hePage.goto(new URL(alt.href,WEB).href,{waitUntil:'networkidle0'});
+    const waited=isDeepStrictEqual(heReads,[`/api${heSource}`])&&!(await hePage.$(summary));
+    await hePage.$eval('[name=runLinkedBundleComparison]',e=>e.click());
+    await hePage.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v1 to v3'),{},summary);
+    check('running the other-locale link reads only verified Hebrew pins and leaves the English comparison alone',waited&&
+      isDeepStrictEqual(heReads,[`/api${heSource}`,`/api${P}/ota`,`/api${heTarget}`])&&
+      await hePage.$eval(summary,e=>['0 added','0 removed','0 changed','1 unchanged'].every(t=>e.textContent.includes(t)))&&
+      await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&await page.$eval(summary,e=>e.textContent.includes('From v1 to v3'))&&pickerReads.length===2);
+    await hePage.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await hePage.evaluate(()=>scrollBy(0,-55));
+    await hePage.screenshot({path:'/downloads/ota-comparison-shared-locale-he-mobile.png',fullPage:false});
+    await hePage.close();await page.bringToFront();
+  }
   const reverse='[name=reverseBundleComparison]';
   await page.setViewport({width:1280,height:900});await clickCompare(reverse);
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v3 to v1'),{},summary);
@@ -289,6 +314,8 @@ try {
   const linkedParams=new URLSearchParams({branch:'main',publicationId:thirdMain.id,compareTo:pub.id,compareMode:'flat'});
   check('generated comparison link follows the reversed exact pins without query or filter',
     reversedLink.href===`${P}/ota/${thirdMain.version}/en?${linkedParams}`&&reversedLink.target==='_blank'&&pickerReads.length===2);
+  if(localeLinkExists)check('other-locale link follows reversed direction and the same exact pins',await page.$eval(localeLink,(e,path)=>e.getAttribute('href')===path,
+    `${P}/ota/3/he?branch=main&publicationId=${thirdMain.id}&compareTo=${pub.id}&compareMode=flat`)&&pickerReads.length===2);
   const copyPinned='[name=copyBundlePinnedComparisonLink]',copyNotice='[name=bundleComparisonLinkCopyNotice]';
   const clipboardContext=browser.defaultBrowserContext();await clipboardContext.overridePermissions(WEB,['clipboard-read','clipboard-sanitized-write']);await page.bringToFront();
   await clickCompare(copyPinned);await page.waitForSelector(copyNotice);

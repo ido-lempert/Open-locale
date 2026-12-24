@@ -49,6 +49,14 @@ describe('OTA bundle link scope',()=>{
    expect(c.linkedComparisonPending()).toBe(false);expect(c.comparisonFromLink()).toBe(true);
    await c.compareWith(target);expect(c.comparisonFromLink()).toBe(false);c.clearComparison();expect(c.comparisonFromLink()).toBe(false);c.ngOnDestroy();
  });
+ it('offers only shared, valid additional locales from the exact compared publications',async()=>{
+   const common=['he','pt-BR','bad/path'],old=meta(source,1,'main',[...common,'en','pt-BR']),newer=meta(target,2,'main',[...common,'de']);
+   const api={getOtaBundle:jest.fn().mockImplementation(async(_p,_b,v)=>({...bundle(),version:Number(v)})),listOtaPublications:jest.fn().mockResolvedValue([old,newer])};
+   const {c,query}=setupRoute(api);query.next(convertToParamMap({branch:'main',publicationId:source,compareTo:target,compareMode:'flat'}));await settle();
+   expect(c.comparisonSharedLocales()).toEqual([]);await c.runLinkedComparison();expect(c.comparisonSharedLocales()).toEqual(['pt-BR']);
+   c.reverseComparison();expect(c.comparisonSharedLocales()).toEqual(['pt-BR']);expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   c.hideOtherVersions();expect(c.comparisonSharedLocales()).toEqual([]);c.ngOnDestroy();
+ });
  it.each([meta(target,2,'feature'),meta(target,2,'main',['en']),meta('00000000-0000-4000-8000-000000000003',2)])('does not fall back to another branch, locale, or a replacement at the same version',async row=>{
    const api={getOtaBundle:jest.fn().mockResolvedValue(bundle()),listOtaPublications:jest.fn().mockResolvedValue([meta(source,1),row])};
    const {c,query}=setupRoute(api);query.next(convertToParamMap({branch:'main',publicationId:source,compareTo:target,compareMode:'flat'}));await settle();await c.runLinkedComparison();

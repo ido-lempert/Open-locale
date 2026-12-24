@@ -1260,7 +1260,10 @@ substitute another publication. If either publication
 is confirmed to have no captured plural forms, a separate flat-only link opens
 the same two exact publications in a new tab. It does not change the original comparison mode or
 run the new comparison automatically. Pinned links grant no access and do not
-read their targets until you run them. **Download comparison totals** exports the full counts,
+read their targets until you run them. **Compare the same publications in
+another locale** offers only other locales listed for both exact publications.
+Each opens in a new tab with the displayed direction and mode and waits for
+Run before reading the target. **Download comparison totals** exports the full counts,
 comparison mode, project, branch, locale, and both exact publication IDs without
 key names, translations, search terms or filters. It is available even when no
 keys changed. **Show changed keys** reveals

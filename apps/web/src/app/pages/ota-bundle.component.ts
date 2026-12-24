@@ -54,6 +54,8 @@ function compareValues(before:Record<string,string>,after:Record<string,string>,
   return {counts,changes,...(changedFieldsCounts?{changedFieldsCounts}:{})};
 }
 
+// Match the locale-code syntax accepted by project settings without rewriting a captured code.
+const publicationLocaleCode = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Component({
@@ -153,7 +155,19 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
               </div>
               <p class="muted" id="bundleComparisonLinkScope">The link preserves the exact publications and mode. It does not grant access or send the link to anyone.</p>
               @if(comparisonLinkCopyNotice()){<p role="status" name="bundleComparisonLinkCopyNotice">{{comparisonLinkCopyNotice()}}</p>}
-
+              @if(comparisonSharedLocales().length){
+                <details name="bundleComparisonOtherLocales">
+                  <summary>Compare the same publications in another locale</summary>
+                  <p class="muted">These locales were listed for both publications. Each link keeps the exact pins, direction and mode. Choose Run in the new tab to check the pair with your current access.</p>
+                  <ul>
+                    @for(otherLocale of comparisonSharedLocales();track otherLocale){
+                      <li><a name="bundleComparisonLocaleLink" target="_blank" rel="noopener" [attr.aria-label]="'Open pinned comparison for '+otherLocale+' in a new tab'"
+                        [routerLink]="['/projects',projectId,'ota',view.from.version,otherLocale]"
+                        [queryParams]="{branch:branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:comparisonResult.includePluralForms?'flat-and-plural':'flat'}">{{otherLocale}}</a></li>
+                    }
+                  </ul>
+                </details>
+              }
             }
             <p class="muted" id="bundleComparisonDirectionScope">Reversing swaps which version is before and after without changing the open bundle.</p>
             <div class="bundle-key-export bundle-compare-summary">
@@ -413,6 +427,15 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    return {from:other,to:open,counts:{...result.counts,added:result.counts.removed,removed:result.counts.added},
      changes:result.changes.map((row):KeyChange=>row.kind==='changed'?row:{...row,kind:row.kind==='added'?'removed':'added'})};
  });
+ private readonly retainedLocalesByPublication=signal<ReadonlyMap<string,readonly string[]>>(new Map());
+ readonly comparisonSharedLocales=computed(()=>{
+   const view=this.comparisonView();
+   if(!view||this.versionListState()!=='ready')return [];
+   const locales=this.retainedLocalesByPublication(),from=locales.get(view.from.publicationId),to=locales.get(view.to.publicationId);
+   if(!from||!to)return [];
+   const target=new Set(to);
+   return from.filter(code=>code!==this.locale&&target.has(code));
+ });
  readonly linkedComparisonProgress=computed(()=>{
    if(this.comparisonFromLink()){
      const result=this.comparison(),view=this.comparisonView();
@@ -579,14 +602,14 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  private versionListEpoch=0;
  hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}
- private clearVersionList(){this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.versionListState.set('idle');}
+ private clearVersionList(){this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('idle');}
  async loadOtherVersions(){
    const {projectId,branch,locale,publicationId}=this, loaded=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!loaded||!publicationId||
      !publicationUuid.test(publicationId)||loaded.branch!==branch||loaded.locale!==locale||loaded.version!==Number(this.version)||
      this.versionListState()==='loading')return;
    const epoch=++this.versionListEpoch,version=loaded.version,current=()=>!this.destroyed&&epoch===this.versionListEpoch;
-   this.invalidateComparison();this.otherVersions.set([]);this.versionListState.set('loading');
+   this.invalidateComparison();this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('loading');
    try{
      const publications=await this.api.listOtaPublications(projectId);
      if(!current())return;
@@ -599,6 +622,8 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      if(!candidates.some(row=>row.id===publicationId&&row.version===version)){
        this.versionListState.set('missing');return;
      }
+     this.retainedLocalesByPublication.set(new Map(candidates.map(({id,locales})=>[id,
+       [...new Set(locales.filter(code=>typeof code==='string'&&publicationLocaleCode.test(code)))].sort()])));
      this.otherVersions.set(candidates.filter(row=>row.id!==publicationId)
        .map(({id,version,createdAt})=>({id,version,createdAt})).sort((a,b)=>b.version-a.version));
      this.versionListState.set('ready');

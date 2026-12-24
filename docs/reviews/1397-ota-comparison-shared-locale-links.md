@@ -1,0 +1,7 @@
+# 1397: Compare the same OTA releases in another retained locale
+
+- Developer: Derive another-locale links from the intersection of exact scoped publication metadata already loaded, using the existing locale syntax and excluding the open locale. Metadata clears with the picker and stale comparisons cannot leave links behind.
+- Product: Open the same pair and shown direction in a separate view, without clearing the current search, comparison or mode. A locale listed on only one publication does not qualify.
+- Designer: Inspected desktop English result with the locale disclosure expanded and the 390px Hebrew comparison. The existing result stays readable and the disclosure starts closed.
+- Security: Only lawful retained locale codes from the existing project list are shown. Link stays same-origin, opens without its opener, and does not grant access. No eager target read occurs when the link is shown or opened; Run rechecks the exact pair and uses the destination's current access.
+- QA/integration: The pre-change browser run failed only the missing locale link check. Both uncached builds, 248 focused web tests, 99 OTA and 46 OTA download browser checks, and five docs checks passed. Browser checked the generated link, the separate Hebrew view's exact reads after Run, and reversed link direction. Download checks reran on a free local database port after a bind collision. Coverage unchanged.
