@@ -136,11 +136,20 @@ try {
     return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'private-manual-target-error'})});
   };
   page.on('request',failManualOnce);
-  await clickCompare(compare3);
+  await page.focus(compare3);await page.keyboard.press('Enter');
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Reading v3'),{},summary);
   check('manual comparison keeps one pre-existing polite live region while the exact read runs',!!liveManual&&
     await page.evaluate((el,sel,result)=>el===document.querySelector(sel)&&el.getAttribute('role')==='status'&&
       el.getAttribute('aria-atomic')==='true'&&el.textContent.includes('Comparing v1 to v3')&&!document.querySelector(result).hasAttribute('role'),liveManual,manualProgress,summary));
+  await page.keyboard.press('Enter');await page.keyboard.press('Space');await page.$eval(compare2,e=>e.click());
+  check('initial manual Compare remains focused and unavailable without starting duplicate or other-target reads',
+    await page.$eval(compare3,e=>e===e.ownerDocument.activeElement&&!e.disabled&&e.getAttribute('aria-disabled')==='true')&&
+    await page.$eval(compare2,e=>!e.disabled&&e.getAttribute('aria-disabled')==='true')&&manualAttempts===1&&
+    isDeepStrictEqual(pickerReads,[`/api${P}/ota`,manualTarget]));
+  if(await page.$eval(compare3,e=>e.getAttribute('aria-disabled')==='true')){
+    await page.$eval(compare3,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-manual-keyboard-pending-desktop.png',fullPage:false});
+  }
   if(liveManual){
     await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/ota-manual-progress-pending-desktop.png',fullPage:false});
@@ -149,6 +158,14 @@ try {
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v3.'),{},summary);
   if(liveManual)check('manual failure updates the same live region with retry guidance',
     await page.evaluate((el,sel)=>el===document.querySelector(sel)&&el.textContent.includes('Could not compare with v3')&&el.textContent.includes('Retry'),liveManual,manualProgress));
+  check('manual Compare retains keyboard focus and becomes available after the delayed read fails',
+    await page.$eval(compare3,e=>e===e.ownerDocument.activeElement&&!e.disabled&&e.getAttribute('aria-disabled')!=='true')&&
+    !await page.$eval(compare2,e=>e.disabled||e.getAttribute('aria-disabled')==='true')&&manualAttempts===1);
+  if(await page.$eval(compare3,e=>e===e.ownerDocument.activeElement)){
+    await page.setViewport({width:390,height:844});await page.$eval(compare3,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-manual-keyboard-failure-mobile.png',fullPage:false});
+    await page.setViewport({width:1280,height:900});
+  }
   const canRetryManual=!!await page.$(manualRetry);
   check('manual comparison failure offers an exact retry without changing the open bundle',canRetryManual&&
     isDeepStrictEqual(pickerReads,[`/api${P}/ota`,manualTarget])&&!(await page.$('[name=downloadBundleComparisonSummary],[name=manualBundleFlatComparison]'))&&
