@@ -7,6 +7,8 @@ import { ApiService, OtaBundle, OtaPublicationInfo } from '../api.service';
 import { canonicalSearchText } from '../canonical-search-text';
 
 type SearchScope = 'all'|'keys'|'values';
+type KeyCoverageSide = 'missing'|'retired';
+const keyCoveragePageSize=25;
 type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
 type ChangeKind = 'added'|'removed'|'changed';
 type ChangedFields = 'flat'|'plural'|'both';
@@ -60,7 +62,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule,NgTemplateOutlet],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-coverage{margin:.75rem 0;padding:.7rem;border:1px solid #cbd5e1;border-radius:.4rem;overflow-wrap:anywhere}.bundle-key-coverage button[aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare button[name=runLinkedBundleComparison][aria-disabled=true],.bundle-versions button[name=compareBundleVersion][aria-disabled=true]{opacity:.65;cursor:default}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-inspect{display:flex;flex-wrap:wrap;gap:.65rem 1.4rem;margin:.65rem 0}.bundle-compare-inspect-item{display:grid;gap:.2rem}.bundle-compare-pins{margin:.65rem 0}.bundle-compare-pins dl{margin:.5rem 0}.bundle-compare-pins dl>div{margin:.45rem 0}.bundle-compare-pins dt{font-weight:600}.bundle-compare-pins dd{margin:0;overflow-wrap:anywhere}.bundle-compare-summary{margin-top:.65rem}.bundle-assistive-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}.bundle-locale-filter{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem .75rem}.bundle-locale-filter label{margin:0;max-width:100%}.bundle-locale-filter input{max-width:100%;box-sizing:border-box}.bundle-empty-status:empty{margin:0}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-group-jumps{margin:.45rem 0}.bundle-group-jumps button[aria-current=page]{border-color:var(--accent)}.bundle-compare-details h2{font-size:1rem;line-height:1.35;margin:.8rem 0 .25rem}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}.bundle-key-filter-actions{grid-column:1 / -1;display:flex;gap:.45rem;flex-wrap:wrap}.bundle-key-filter-actions button[aria-disabled=true],button[name=copyBundleComparisonKeys][aria-disabled=true],button[name=copyBundleMatches][aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-order-scope{align-self:end;margin:.4rem 0}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-coverage{margin:.75rem 0;padding:.7rem;border:1px solid #cbd5e1;border-radius:.4rem;overflow-wrap:anywhere}.bundle-key-coverage button[aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-coverage button[aria-pressed=true]{border-color:var(--accent,#2563eb);font-weight:600}.bundle-key-coverage h2{font-size:1rem;margin:.65rem 0 .35rem}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare button[name=runLinkedBundleComparison][aria-disabled=true],.bundle-versions button[name=compareBundleVersion][aria-disabled=true]{opacity:.65;cursor:default}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-inspect{display:flex;flex-wrap:wrap;gap:.65rem 1.4rem;margin:.65rem 0}.bundle-compare-inspect-item{display:grid;gap:.2rem}.bundle-compare-pins{margin:.65rem 0}.bundle-compare-pins dl{margin:.5rem 0}.bundle-compare-pins dl>div{margin:.45rem 0}.bundle-compare-pins dt{font-weight:600}.bundle-compare-pins dd{margin:0;overflow-wrap:anywhere}.bundle-compare-summary{margin-top:.65rem}.bundle-assistive-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}.bundle-locale-filter{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem .75rem}.bundle-locale-filter label{margin:0;max-width:100%}.bundle-locale-filter input{max-width:100%;box-sizing:border-box}.bundle-empty-status:empty{margin:0}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-group-jumps{margin:.45rem 0}.bundle-group-jumps button[aria-current=page]{border-color:var(--accent)}.bundle-compare-details h2{font-size:1rem;line-height:1.35;margin:.8rem 0 .25rem}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}.bundle-key-filter-actions{grid-column:1 / -1;display:flex;gap:.45rem;flex-wrap:wrap}.bundle-key-filter-actions button[aria-disabled=true],button[name=copyBundleComparisonKeys][aria-disabled=true],button[name=copyBundleMatches][aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-order-scope{align-self:end;margin:.4rem 0}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -361,14 +363,27 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            @if(keyCoverage();as coverage){<p name="bundleKeyCoverageCounts">{{coverage.covered}} of {{coverage.current}} current keys appear in this retained locale. {{coverage.missing.length}} {{coverage.missing.length===1?'key is':'keys are'}} not listed here.</p>}
          </div>
          @if(keyCoverage();as coverage){
-             @if(coverage.retired.length){<p name="bundleKeyCoverageRetired">{{coverage.retired.length}} published {{coverage.retired.length===1?'key is':'keys are'}} no longer on this branch.</p>}
-             @if(coverage.missing.length){
-               <ul name="bundleKeyCoverageMissing" aria-label="Current keys not listed in this retained locale">
-                 @for(name of coverage.missing.slice(0,25);track name){<li><code>{{name}}</code></li>}
-               </ul>
-               @if(coverage.missing.length>25){<p class="muted" name="bundleKeyCoverageMore">Showing the first 25 of {{coverage.missing.length}} current keys not listed here.</p>}
-             }
+           @if(coverage.retired.length){<p name="bundleKeyCoverageRetired">{{coverage.retired.length}} published {{coverage.retired.length===1?'key is':'keys are'}} no longer on this branch.</p>}
+           @if(coverage.missing.length&&coverage.retired.length){
+             <div class="bundle-compare-actions" role="group" aria-label="Show a list of key differences">
+               <button type="button" name="showBundleKeyCoverageMissing" [attr.aria-pressed]="keyCoverageSide()==='missing'" (click)="selectKeyCoverageSide('missing')">Missing here ({{coverage.missing.length}})</button>
+               <button type="button" name="showBundleKeyCoverageRetired" [attr.aria-pressed]="keyCoverageSide()==='retired'" (click)="selectKeyCoverageSide('retired')">No longer on branch ({{coverage.retired.length}})</button>
+             </div>
            }
+           @if(keyCoverageNames().length){
+             <h2 id="bundleKeyCoverageNamesHeading">{{keyCoverageSide()==='missing'?'Current keys not listed in this retained locale':'Published keys no longer on this branch'}}</h2>
+             @if(keyCoveragePageCount()>1){
+               <nav class="bundle-pages" aria-label="Key coverage pages">
+                 <button type="button" name="previousBundleKeyCoveragePage" [attr.aria-disabled]="keyCoveragePage()===0?'true':null" (click)="moveKeyCoveragePage(-1)">Previous</button>
+                 <span role="status" aria-atomic="true" name="bundleKeyCoveragePage">Page {{keyCoveragePage()+1}} of {{keyCoveragePageCount()}}</span>
+                 <button type="button" name="nextBundleKeyCoveragePage" [attr.aria-disabled]="keyCoveragePage()+1>=keyCoveragePageCount()?'true':null" (click)="moveKeyCoveragePage(1)">Next</button>
+               </nav>
+             }
+             <ul [attr.name]="keyCoverageSide()==='missing'?'bundleKeyCoverageMissing':'bundleKeyCoverageRetiredNames'" aria-labelledby="bundleKeyCoverageNamesHeading">
+               @for(name of visibleKeyCoverageNames();track name){<li><code>{{name}}</code></li>}
+             </ul>
+           }
+         }
        </section>
        <label>Published value <select name="bundleValueFilter" [ngModel]="valueFilter()" (ngModelChange)="setValueFilter($event)"><option value="">all values</option><option value="empty">empty values</option><option value="nonempty">non-empty values</option></select></label>
        <button type="button" name="clearBundleValueFilter" [disabled]="!valueFilter()" (click)="setValueFilter('')">Clear value filter</button>
@@ -438,12 +453,30 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  readonly keyCoverageState=signal<'idle'|'loading'|'ready'|'error'>('idle');
  readonly keyCoverage=signal<{current:number;covered:number;missing:string[];retired:string[]}|null>(null);
+ readonly keyCoverageSide=signal<KeyCoverageSide>('missing');
+ readonly keyCoveragePage=signal(0);
+ readonly keyCoverageNames=computed(()=>this.keyCoverage()?.[this.keyCoverageSide()]??[]);
+ readonly keyCoveragePageCount=computed(()=>Math.ceil(this.keyCoverageNames().length/keyCoveragePageSize));
+ readonly visibleKeyCoverageNames=computed(()=>{
+   const start=this.keyCoveragePage()*keyCoveragePageSize;
+   return this.keyCoverageNames().slice(start,start+keyCoveragePageSize);
+ });
+ selectKeyCoverageSide(side:KeyCoverageSide){
+   if(this.destroyed||side===this.keyCoverageSide()||!this.keyCoverage()?.[side].length)return;
+   this.keyCoverageSide.set(side);this.keyCoveragePage.set(0);
+ }
+ moveKeyCoveragePage(delta:-1|1){
+   if(this.destroyed||this.keyCoverageState()!=='ready'||(delta!==-1&&delta!==1))return;
+   const page=this.keyCoveragePage()+delta;
+   if(page>=0&&page<this.keyCoveragePageCount())this.keyCoveragePage.set(page);
+ }
  private keyCoverageEpoch=0;
- private resetKeyCoverage(){++this.keyCoverageEpoch;this.keyCoverageState.set('idle');this.keyCoverage.set(null);}
+ private clearKeyCoverageResult(){this.keyCoverage.set(null);this.keyCoverageSide.set('missing');this.keyCoveragePage.set(0);}
+ private resetKeyCoverage(){++this.keyCoverageEpoch;this.keyCoverageState.set('idle');this.clearKeyCoverageResult();}
  async checkKeyCoverage(){
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||this.keyCoverageState()==='loading')return;
    const epoch=++this.keyCoverageEpoch;
-   this.keyCoverageState.set('loading');this.keyCoverage.set(null);
+   this.keyCoverageState.set('loading');this.clearKeyCoverageResult();
    try{
      const keys=await this.api.listKeyNames(this.projectId,this.branch);
      if(this.destroyed||epoch!==this.keyCoverageEpoch)return;
@@ -451,8 +484,10 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      if(!Array.isArray(keys)||keys.some(key=>typeof key!=='string'))throw new Error('Invalid key names');
      const current=Array.from(new Set(keys));
      const currentNames=new Set(current);
-     this.keyCoverage.set({current:current.length,covered:current.filter(name=>published.has(name)).length,
-       missing:current.filter(name=>!published.has(name)),retired:Array.from(published).filter(name=>!currentNames.has(name))});
+     const missing=current.filter(name=>!published.has(name));
+     const retired=Array.from(published).filter(name=>!currentNames.has(name));
+     if(!missing.length&&retired.length)this.keyCoverageSide.set('retired');
+     this.keyCoverage.set({current:current.length,covered:current.length-missing.length,missing,retired});
      this.keyCoverageState.set('ready');
    }catch{
      if(!this.destroyed&&epoch===this.keyCoverageEpoch)this.keyCoverageState.set('error');

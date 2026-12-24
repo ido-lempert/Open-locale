@@ -1324,8 +1324,10 @@ is local to the matches, and the download still includes the entire loaded bundl
 or locales, and no matches does not mean the publication itself is empty.
 Use **Check current key coverage** to compare the retained locale with current
 key names on that branch. Empty retained values count as present. The check is
-independent of local filters and reads no live translation text. It compares
-literal names, not key identity, translation quality, or client delivery.
+independent of local filters and reads no live translation text. Page through
+current names missing from the retained locale or published names no longer on
+the branch. Paging and switching lists do not make another request. The check
+compares literal names, not key identity, translation quality, or client delivery.
 
 Use **Copy matching key names** to copy only the matching names across all pages
 as a JSON list. Use **Download matching keys** for a separate JSON inventory of key names that

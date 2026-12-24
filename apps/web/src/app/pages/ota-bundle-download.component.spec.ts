@@ -61,6 +61,22 @@ describe('loaded retained OTA bundle download',()=>{
      expect(c.keyCoverageState()).toBe('ready');
      expect(c.keyCoverage()).toEqual({current:3,covered:2,missing:['brand-new'],retired:['gone']});
    });
+   it('pages through both directional name lists locally and resets on recheck',async()=>{
+     const missing=Array.from({length:26},(_,i)=>`key-${i}`);
+     const retired=Array.from({length:28},(_,i)=>`retired-${i}`);
+     const listKeyNames=jest.fn().mockResolvedValueOnce(['common',...missing]).mockResolvedValueOnce(['common']);
+     const getOtaBundle=jest.fn().mockResolvedValue({...bundle,translations:Object.fromEntries(['common',...retired].map(key=>[key,'']))});
+     const c=make({getOtaBundle,listKeyNames});await c.reload();await c.checkKeyCoverage();
+     expect(c.keyCoverageSide()).toBe('missing');expect(c.visibleKeyCoverageNames()).toEqual(missing.slice(0,25));
+     c.moveKeyCoveragePage(1);c.moveKeyCoveragePage(1);expect(c.visibleKeyCoverageNames()).toEqual(missing.slice(25));
+     c.selectKeyCoverageSide('retired');expect(c.keyCoveragePage()).toBe(0);
+     c.moveKeyCoveragePage(1);expect(c.visibleKeyCoverageNames()).toEqual(retired.slice(25));
+     c.search('nothing matches');expect(c.visibleKeyCoverageNames()).toEqual(retired.slice(25));
+     expect(listKeyNames).toHaveBeenCalledTimes(1);expect(getOtaBundle).toHaveBeenCalledTimes(1);
+     await c.checkKeyCoverage();expect(c.keyCoveragePage()).toBe(0);expect(c.keyCoverageSide()).toBe('retired');
+     c.selectKeyCoverageSide('missing');expect(c.keyCoverageSide()).toBe('retired');
+     await c.reload();expect(c.visibleKeyCoverageNames()).toEqual([]);expect(c.keyCoveragePage()).toBe(0);
+   });
    it('reports a fixed read failure, keeps the bundle and retries',async()=>{
      const listKeyNames=jest.fn().mockRejectedValueOnce(new Error('PRIVATE')).mockResolvedValueOnce(['key']);
      const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});await c.reload();await c.checkKeyCoverage();

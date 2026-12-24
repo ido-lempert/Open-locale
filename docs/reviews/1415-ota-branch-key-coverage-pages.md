@@ -1,0 +1,7 @@
+# 1415: Page through both branch key coverage lists
+
+- Developer: Page either directional list from the already-loaded result, at most 25 names per page. Switching direction starts at page one. Recheck and bundle reload reset the result. A retired-only result opens on the retired list.
+- Product: All current names missing from the retained locale and all published names no longer on the branch are inspectable, instead of cutting off the missing list after 25 or showing a count for retired names only. The retained locale filter does not alter either list.
+- Designer: Clearly labeled list controls, selected state, a live page counter, and visible keyboard focus at the page boundary. Inspected desktop page two with the last missing name and 390 px mobile with the separate retired list and wrapping controls.
+- Security: No new API surface, network calls, writes, downloads, sharing, interpolation into markup, or translation text in either list. The views use only the existing authorized names and loaded retained rows.
+- QA/integration: The old UI failed the new list navigation check. Both uncached production builds, 119 focused web tests, 144 Chrome/API/PostgreSQL OTA checks, 52 OTA download checks, and five docs checks passed. Chrome verified 25 names on the first page, the final name and retained focus on page two, and the retired name on mobile with no added request. Coverage ledger unchanged.
