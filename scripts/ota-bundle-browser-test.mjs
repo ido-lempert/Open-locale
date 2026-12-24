@@ -30,7 +30,7 @@ try {
   const call=async(path,body,token,method)=>{const r=await fetch(`${API}${path}`,{method:method??(body?'POST':'GET'),headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error(`${path}: ${r.status}`);return r.json();};
   const owner=await call('/auth/signup',{email:'sync-owner@example.com',password:'pass1234',displayName:'Owner'});
   const token=owner.accessToken;
-  const project=await call('/projects',{name:'Sync browser',slug:'sync-browser',locales:['en','he']},token);
+  const project=await call('/projects',{name:'Sync browser',slug:'sync-browser',locales:['en','he','fr']},token);
   const P=`/projects/${project.id}`;
   web=spawn('node_modules/.bin/nx',['serve','web','--port',String(WEB_PORT)],{stdio:'pipe',detached:true});await waitFor(WEB);
   browser=await puppeteer.launch({executablePath:process.env.PUPPETEER_EXECUTABLE_PATH??'/usr/bin/google-chrome',args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -104,6 +104,7 @@ try {
   await call(`${P}/import/en`,{entries:{key2:'Main version 2 published separately'}},token);
   const secondMain=await call(`${P}/ota/publish`,{},token);
   await call(`${P}/import/en`,{entries:{key2:'Main version 3 published separately',...Object.fromEntries(Array.from({length:26},(_,n)=>[`release.${String(n).padStart(2,'0')}`,'Comparison-only fixture text']))}},token);
+  await call(`${P}/import/fr`,{entries:{key0:'Bonjour'}},token);
   const thirdMain=await call(`${P}/ota/publish`,{},token);
   const pickerReads=[];const trackPicker=req=>{const {pathname,search}=new URL(req.url());if(pathname.startsWith(`/api${P}/ota`))pickerReads.push(pathname+search);};page.on('request',trackPicker);
   await page.setViewport({width:1280,height:900});
@@ -269,6 +270,7 @@ try {
   await clickCompare('[name=clearBundleComparisonQuery]');await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.startsWith('26 of 27'),{},detailCount);
   check('clear comparison query keeps its added category without any additional read',await page.$eval(changeFilter,e=>e.value==='added')&&pickerReads.length===2);
   const localeDisclosure='[name=bundleComparisonOtherLocales]',localeLink='[name=bundleComparisonLocaleLink]';
+  const fromOnlyLocale='[name=bundleComparisonFromOnlyLocales]',toOnlyLocale='[name=bundleComparisonToOnlyLocales]';
   const localeLinkExists=!!await page.$(localeDisclosure);
   check('ready comparison offers another locale only when both exact publications list it',localeLinkExists&&
     await page.$$eval(localeLink,es=>es.map(e=>e.textContent.trim()).join()==='he')&&pickerReads.length===2);
@@ -278,7 +280,10 @@ try {
     const heSource=`${P}/ota/1/he?branch=main&publicationId=${pub.id}`,heTarget=`${P}/ota/3/he?branch=main&publicationId=${thirdMain.id}`;
     check('other-locale link keeps exact pins, direction and flat mode without reading that locale',
       alt.href===`${heSource}&compareTo=${thirdMain.id}&compareMode=flat`&&alt.target==='_blank'&&alt.rel==='noopener'&&pickerReads.length===2);
-    await page.$eval(localeDisclosure,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-shared-locales-desktop.png',fullPage:false});
+    check('only the newer exact publication lists fr and no comparison link is offered for it',
+      await page.$$eval(toOnlyLocale,es=>es.length===1&&es[0].textContent.includes('To (v3)')&&es[0].querySelector('code')?.textContent==='fr')&&
+      !(await page.$(fromOnlyLocale))&&await page.$$eval(localeLink,es=>es.map(e=>e.textContent.trim()).join()==='he')&&pickerReads.length===2);
+    await page.$eval(localeDisclosure,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-locale-coverage-forward-desktop.png',fullPage:false});
     const hePage=await browser.newPage(),heReads=[];await hePage.setViewport({width:390,height:844});
     hePage.on('request',req=>{const {pathname,search}=new URL(req.url());if(pathname.startsWith(`/api${P}/ota`))heReads.push(pathname+search);});
     await hePage.goto(new URL(alt.href,WEB).href,{waitUntil:'networkidle0'});
@@ -316,6 +321,14 @@ try {
     reversedLink.href===`${P}/ota/${thirdMain.version}/en?${linkedParams}`&&reversedLink.target==='_blank'&&pickerReads.length===2);
   if(localeLinkExists)check('other-locale link follows reversed direction and the same exact pins',await page.$eval(localeLink,(e,path)=>e.getAttribute('href')===path,
     `${P}/ota/3/he?branch=main&publicationId=${thirdMain.id}&compareTo=${pub.id}&compareMode=flat`)&&pickerReads.length===2);
+  if(localeLinkExists){
+    await page.setViewport({width:390,height:844});
+    check('reversing swaps which side lists fr without fetching another locale',
+      await page.$$eval(fromOnlyLocale,es=>es.length===1&&es[0].textContent.includes('From (v3)')&&es[0].querySelector('code')?.textContent==='fr')&&
+      !(await page.$(toOnlyLocale))&&pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.$eval(localeDisclosure,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-comparison-locale-coverage-reversed-mobile.png',fullPage:false});
+    await page.setViewport({width:1280,height:900});
+  }
   const copyPinned='[name=copyBundlePinnedComparisonLink]',copyNotice='[name=bundleComparisonLinkCopyNotice]';
   const clipboardContext=browser.defaultBrowserContext();await clipboardContext.overridePermissions(WEB,['clipboard-read','clipboard-sanitized-write']);await page.bringToFront();
   await clickCompare(copyPinned);await page.waitForSelector(copyNotice);
