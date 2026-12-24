@@ -163,3 +163,25 @@ describe('links to an earlier retained OTA release',()=>{
    }
  });
 });
+
+
+describe('OTA publish receipt comparison links',()=>{
+ const pub=(id:number,version:number,branch='main',locales=['en'])=>({...row(`00000000-0000-4000-8000-${String(id).padStart(12,'0')}`),version,branch,locales});
+ it('requires the exact receipt pin, branch and version even if another release is present at that version',()=>{
+   const c=make(),older=pub(1,1),receipt=pub(2,2),replacement=pub(3,2),other=pub(4,2,'other');
+   c.otaPublishReceipt.set({...receipt,projectId:'p'});
+   c.otaPubs.set([older,other,replacement]);expect(c.otaReceiptComparison()).toEqual({state:'not-listed'});
+   c.otaPubs.set([older,{...receipt,version:3}]);expect(c.otaReceiptComparison()).toEqual({state:'not-listed'});
+   c.otaPubs.set([older,{...receipt,branch:'other'}]);expect(c.otaReceiptComparison()).toEqual({state:'not-listed'});
+   c.otaPubs.set([older,other,receipt]);c.setOtaPublicationFilter('other');expect(c.otaReceiptComparison()).toEqual({state:'ready',links:[{locale:'en',before:older}]});
+   c.otaPubs.set([receipt,other]);expect(c.otaReceiptComparison()).toEqual({state:'no-earlier'});
+   expect(c.otaPublishReceipt()).toMatchObject({id:receipt.id,version:2});
+ });
+ it('preserves a receipt after list failure and offers only its matching locales after recovery',async()=>{
+   const older=pub(1,1,'main',['en','he']),receipt=pub(2,2),loaded={...receipt,locales:['en','he']};
+   const api={publishOta:jest.fn().mockResolvedValue(receipt),listOtaPublications:jest.fn().mockRejectedValueOnce(new Error()).mockResolvedValue([loaded,older])};
+   const c=make(api);c.otaPubs.set([older]);await c.publishOta();expect(c.otaPublishReceipt()?.id).toBe(receipt.id);
+   expect(c.otaReceiptComparison()).toEqual({state:'not-listed'});await c.refreshOtaList();
+   expect(c.otaReceiptComparison()).toEqual({state:'ready',links:[{locale:'en',before:older}]});expect(api.publishOta).toHaveBeenCalledTimes(1);
+ });
+});

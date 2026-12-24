@@ -303,6 +303,7 @@ try {
   await prisma.otaPublication.deleteMany({where:{projectId:project.id}});await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).otaBranch.set('missing-retained-choice'));await start();await answer(await call(P+'/ota',null,token));check('empty retained snapshot preserves missing selection earlier receipt and literal limits',await page.evaluate(()=>{const c=ng.getComponent(document.querySelector('ol-settings'));return c.otaPubs().length===0&&c.otaBranch()==='missing-retained-choice'&&c.otaNotice().includes('Published main v4')&&c.name()==='Other draft'&&c.newRuleName()==='Unsent rule';})&&await page.$eval('#settingsOtaListRefreshScope',e=>e.textContent.includes('not a complete release history')&&e.textContent.includes('no longer retained')));
 
   await call(P+'/ota/publish',{branch:'campaign-qa'},token);
+  const receiptPredecessor=await call(P+'/ota/publish',{branch:'main'},token);
   await start();await answer(await call(P+'/ota',null,token));
   await page.select('[name=otaPublicationFilter]','campaign-qa');
   await page.evaluate(()=>ng.getComponent(document.querySelector('ol-settings')).otaBranch.set('main'));await settle();
@@ -320,13 +321,23 @@ try {
       await page.$eval('[name=otaPublishReceipt]',e=>e.getBoundingClientRect().right<=innerWidth));
     await page.screenshot({path:`/downloads/settings-ota-publish-receipt-${size}.png`});
   };
+  const receiptComparisons=()=>page.$$eval('[name=compareOtaPublishReceipt]',links=>links.map(a=>({href:a.getAttribute('href'),target:a.target,text:a.textContent.trim()})));
+  const receiptComparisonExpected=newPublication.locales.map(locale=>({href:`${P}/ota/${receiptPredecessor.version}/${locale}?branch=main&publicationId=${receiptPredecessor.id}&compareTo=${newPublication.id}&compareMode=flat`,target:'_blank',text:`Compare published ${locale}: v${receiptPredecessor.version} to v${newPublication.version}`}));
+  check('real publish receipt offers both exact comparisons even with its branch filtered out',
+    JSON.stringify(await receiptComparisons())===JSON.stringify(receiptComparisonExpected)&&
+    await page.$eval('[name=otaPublicationFilter]',e=>e.value==='campaign-qa')&&bundleReads===beforeReceiptReads[1]);
   await captureReceipt('desktop',1280,900);
+  await page.screenshot({path:'/downloads/settings-ota-receipt-compare-desktop.png'});
   await prisma.otaPublication.deleteMany({where:{projectId:project.id}});await start();await answer(await call(P+'/ota',null,token));
   check('receipt retains exact links after pruning and does not imply availability or delivery',
     JSON.stringify(await receiptLinks())===JSON.stringify(expectedLinks([newPublication])[0])&&
     await page.$eval('[name=otaPublishReceipt]',e=>e.textContent.includes('may no longer be retained')&&e.textContent.includes('does not verify'))&&
     bundleReads===beforeReceiptReads[1]);
-  await captureReceipt('mobile',390,844);await page.setViewport({width:1280,height:900});
+  check('pruning removes comparison links but keeps the exact inspect receipt and offers refresh',
+    JSON.stringify(await receiptLinks())===JSON.stringify(expectedLinks([newPublication])[0])&&(await receiptComparisons()).length===0&&
+    await page.$eval('[name=otaPublishReceiptComparisonUnavailable]',e=>e.textContent.includes('exact publication is not in the loaded list')));
+  await captureReceipt('mobile',390,844);
+  await page.setViewport({width:390,height:844});await page.$eval('[name=otaPublishReceipt]',e=>e.scrollIntoView({block:'center'}));await settle();await page.screenshot({path:'/downloads/settings-ota-receipt-compare-pruned-mobile.png'});await page.setViewport({width:1280,height:900});
   await start();await page.evaluate(()=>window.departedSettings=ng.getComponent(document.querySelector('ol-settings')));const departureRead=held;held=null;await page.click('a.back');await page.waitForSelector('ol-editor');await departureRead.respond({status:200,contentType:'application/json',body:'[]'}).catch(()=>{});await settle();check('actual route departure suppresses pending metadata feedback',await page.evaluate(()=>window.departedSettings.otaListRefreshNotice()===''&&!window.departedSettings.otaListRefreshing())&&!await page.$('[name=settingsOtaListRefreshNotice]'));
   check('no bundles fetched or effects providers tokens tasks webhooks deliveries rules remain',bundleReads===0&&await prisma.mtProvider.count()===0&&await prisma.apiToken.count()===0&&await prisma.task.count()===0&&await prisma.webhook.count()===0&&await prisma.webhookDelivery.count()===0&&await prisma.automationRule.count()===0&&await prisma.otaPublication.count()===0);check('no metadata runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));completed=true;process.exitCode=failures?1:0;
 } catch(e){failures++;console.log(`FAIL suite aborted: ${e?.stack??String(e)}`);process.exitCode=1;}

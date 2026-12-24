@@ -2518,7 +2518,11 @@ page, **Run linked comparison** checks current retention and access before
 reading the target. This starts in flat-text mode.
 A confirmed Publish receipt has its own pinned Inspect links, even if a list
 filter hides the new row or the metadata read fails. The receipt is evidence of
-that publish, not proof that its bundle is still retained or delivered.
+that publish, not proof that its bundle is still retained or delivered. The
+receipt offers comparison links when the loaded list contains that exact
+publication and an earlier match for the branch and locale. A refresh that
+no longer lists the exact publication removes its comparison links without
+removing the saved Inspect receipt.
 **Download publication metadata** saves a local JSON file with all matching
 loaded rows across pages in the selected order, the filters in use, and the publication details and
 counts. The JSON includes a numeric `filters.version` only when a version is

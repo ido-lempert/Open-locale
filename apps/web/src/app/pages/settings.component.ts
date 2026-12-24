@@ -833,6 +833,20 @@ function publicationTimestamp(value: unknown): number | null {
                       <li><a [routerLink]="['/projects',receipt.projectId,'ota',receipt.version,locale]" [queryParams]="{branch:receipt.branch,publicationId:receipt.id}">Inspect published {{locale}}</a></li>
                     }
                   </ul>
+                  @let comparison = otaReceiptComparison();
+                  @if(comparison.state==='ready'){
+                    <p class="muted" name="otaPublishReceiptComparisonScope">Compare this publication with the nearest earlier version in the loaded list for each locale. Opens Inspect in a new tab to check both exact publications before comparing.</p>
+                    <div class="ota-predecessor-links" name="otaPublishReceiptComparisonLinks">
+                      @for (compare of comparison.links; track compare.locale){
+                        <a name="compareOtaPublishReceipt" target="_blank" rel="noopener" [routerLink]="['/projects',receipt.projectId,'ota',compare.before.version,compare.locale]"
+                          [queryParams]="{branch:receipt.branch,publicationId:compare.before.id,compareTo:receipt.id,compareMode:'flat'}">Compare published {{compare.locale}}: v{{compare.before.version}} to v{{receipt.version}}</a>
+                      }
+                    </div>
+                  } @else if(comparison.state==='not-listed'){
+                    <p class="muted" name="otaPublishReceiptComparisonUnavailable">No comparison link: this exact publication is not in the loaded list. Refresh publication list to check again.</p>
+                  } @else {
+                    <p class="muted" name="otaPublishReceiptComparisonUnavailable">No comparison link: the loaded list does not identify an exact earlier publication for any locale on this receipt.</p>
+                  }
                 } @else { <p class="muted" name="otaPublishReceiptEmpty">This publication returned no locales with saved values to inspect.</p> }
               </section>
             }
@@ -1006,6 +1020,14 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
   otaBranch = signal('main'); branches = signal<BranchInfo[]>([]); otaNotice = signal('');
   readonly otaPublishReceipt = signal<(Pick<OtaPublicationInfo,'id'|'branch'|'version'|'locales'> & {projectId:string}) | null>(null);
+  readonly otaReceiptComparison=computed(()=>{
+    const receipt=this.otaPublishReceipt();
+    if(!receipt||receipt.projectId!==this.projectId)return {state:'not-listed'} as const;
+    const targets=this.otaPubs().filter(p=>p.id===receipt.id&&p.branch===receipt.branch&&p.version===receipt.version);
+    if(targets.length!==1)return {state:'not-listed'} as const;
+    const links=this.otaPredecessorLinks().get(targets[0])?.filter(link=>receipt.locales.includes(link.locale));
+    return links?.length?{state:'ready',links} as const:{state:'no-earlier'} as const;
+  });
   memberEmail = signal(''); memberRole = signal('MEMBER'); memberLocales = signal(''); newStatus = signal('');
   localeTxCount = signal(0);
   samlInfo = signal<{ configured: boolean; entityId?: string; acsUrl?: string; metadataPath?: string; idpEntryPoint?: string; requestSigning?: boolean } | null>(null);
