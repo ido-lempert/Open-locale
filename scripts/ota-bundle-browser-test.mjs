@@ -363,13 +363,32 @@ try {
     await page.screenshot({path:'/downloads/ota-linked-legacy-source-flat-desktop.png',fullPage:false});
   }
 
+  await page.setViewport({width:1280,height:900});pickerReads.length=0;
+  await page.goto(new URL(reversedLink.href,WEB).href,{waitUntil:'networkidle0'});
+  await page.setRequestInterception(true);
+  const failLinkedMetadata=req=>new URL(req.url()).pathname===`/api${P}/ota`
+    ?req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'private-linked-metadata-error'})}):req.continue();
+  page.on('request',failLinkedMetadata);await clickCompare(runLinked);await page.waitForSelector(linkedNotice);
+  check('metadata read failure offers exact-pair retry and does not imply the target was pruned',
+    await page.$eval(linkedNotice,e=>e.textContent.includes('Choose Run linked comparison to retry the same two publications.'))&&
+    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`])&&
+    !(await page.$(`${summary},[name=downloadBundleComparisonSummary],${flatAlternative}`))&&!(await page.content()).includes('private-linked-metadata-error'));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-metadata-retry-desktop.png',fullPage:false});
+  page.off('request',failLinkedMetadata);await page.setRequestInterception(false);
+  await clickCompare(runLinked);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v3 to v1'),{},summary);
+  check('retry after metadata failure checks the same pins before reading the exact target',
+    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`,`/api${P}/ota`,linkedTarget])&&!(await page.$(linkedNotice)));
+
   const badLink=new URL(reversedLink.href,WEB);badLink.searchParams.set('compareTo',secondMain.id);
   await page.setViewport({width:390,height:844});pickerReads.length=0;await page.goto(badLink.href,{waitUntil:'networkidle0'});await page.waitForSelector(runLinked);await clickCompare(runLinked);
   await page.waitForSelector('[name=linkedBundleComparisonNotice]');
   check('linked comparison with a pruned exact target stops at metadata and keeps the open bundle',
     isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`])&&!(await page.$(`${summary},[name=downloadBundleComparisonSummary],${flatAlternative}`))&&
+    await page.$eval(linkedNotice,e=>e.textContent.includes('The linked target is not in the retained list for this branch and locale.'))&&
     await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-linked-comparison-pruned-mobile.png',fullPage:false});
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-metadata-target-missing-mobile.png',fullPage:false});
   page.off('request',trackPicker);
   await page.goto(`${WEB}${P}/ota/1/en?branch=main&publicationId=${pub.id}`,{waitUntil:'networkidle0'});
   const member=await call('/auth/signup',{email:'bundle-member@example.com',password:'pass1234',displayName:'Member'});await prisma.teamMember.create({data:{teamId:project.teamId,userId:member.user.id,role:'MEMBER'}});await page.evaluate(t=>localStorage.setItem('ol_token',t),member.accessToken);await page.reload({waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');check('ordinary project member can inspect existing publication',await page.$$eval('.bundle-row',r=>r.length===50));

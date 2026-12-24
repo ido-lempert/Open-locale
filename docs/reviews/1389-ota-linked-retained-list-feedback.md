@@ -1,0 +1,7 @@
+# 1389: Explain why an exact OTA comparison stopped at the retained list
+
+- Developer: Separate a failed or invalid version list from a validated list lacking the open or target pin. Reject invalid candidates before interpreting an absence. No changes to exact target reads or successful results.
+- Product: A retryable list problem points back to Run and the same pair. When an exact pin is absent, the status identifies which side was not listed without speculating about why. Never select another publication for the reviewer.
+- Designer: Inspected desktop metadata failure and the 390px missing-target state. The linked status and Run are adjacent; the picker and its own list status remain separate. The missing-target state wraps without sideways overflow and does not display comparison totals.
+- Security: No new requests, writes, raw server errors or permissions. A missing exact pin or invalid/unavailable metadata stops before the target read. The currently loaded bundle remains in place.
+- QA/integration: Two intended browser checks failed against the old messages. After the change, both uncached production builds, 247 focused web tests, 75 OTA browser checks, 46 OTA download browser checks and five docs checks passed. Tests cover retry rereading metadata before the exact target, absent target without fallback, and missing source distinct from duplicate source metadata. Coverage unchanged.

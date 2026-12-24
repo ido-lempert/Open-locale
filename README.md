@@ -1248,9 +1248,11 @@ remains available if the browser blocks clipboard access. Both forms preserve
 exact publication IDs and the mode without saving any key names, filters or
 search. On that page, choose **Run linked comparison** to verify the retained
 publications and compare them. The linked result appears just below its Run
-button, above the list of other retained version choices. If the target read
-fails, use **Run linked comparison** again to recheck the same two exact
-publications and retry without switching the open bundle. If either publication
+button, above the list of other retained version choices. If the version list
+or target read fails, use **Run linked comparison** again to recheck the same
+two exact publications without switching the open bundle. If an exact pin is
+absent from the retained list, Inspect names the missing side and does not
+substitute another publication. If either publication
 is confirmed to have no captured plural forms, a separate flat-only link opens
 the same two exact publications in a new tab. It does not change the original comparison mode or
 run the new comparison automatically. Pinned links grant no access and do not

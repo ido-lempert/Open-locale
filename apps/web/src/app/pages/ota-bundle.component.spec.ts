@@ -54,6 +54,15 @@ describe('OTA bundle link scope',()=>{
    const {c,query}=setupRoute(api);query.next(convertToParamMap({branch:'main',publicationId:source,compareTo:target,compareMode:'flat'}));await settle();await c.runLinkedComparison();
    expect(api.getOtaBundle).toHaveBeenCalledTimes(1);expect(c.linkedComparisonNotice()).toContain('No comparison was made');expect(c.comparison()).toBeNull();c.ngOnDestroy();
  });
+ it.each([
+   {rows:[meta(target,2)],state:'missing',notice:'The open publication is not in the retained list'},
+   {rows:[meta(source,1),meta(source,1),meta(target,2)],state:'error',notice:'Could not check the retained version list'},
+ ])('separates missing source from invalid retained metadata ($state)',async ({rows,state,notice})=>{
+   const api={getOtaBundle:jest.fn().mockResolvedValue(bundle()),listOtaPublications:jest.fn().mockResolvedValue(rows)};
+   const {c,query}=setupRoute(api);query.next(convertToParamMap({branch:'main',publicationId:source,compareTo:target,compareMode:'flat'}));await settle();await c.runLinkedComparison();
+   expect(c.versionListState()).toBe(state);expect(c.linkedComparisonNotice()).toContain(notice);
+   expect(api.getOtaBundle).toHaveBeenCalledTimes(1);expect(c.bundle()).not.toBeNull();expect(c.comparison()).toBeNull();c.ngOnDestroy();
+ });
  it.each([{compareTo:[target,target],compareMode:'flat'},{compareTo:target,compareMode:['flat','flat']},{compareTo:source,compareMode:'flat'},{compareTo:target,compareMode:'unknown'},{compareTo:target}])('ignores invalid linked comparison parameters while leaving base Inspect available: %p',async params=>{
    const api={getOtaBundle:jest.fn().mockResolvedValue(bundle()),listOtaPublications:jest.fn()};const {c,query}=setupRoute(api);
    query.next(convertToParamMap({branch:'main',publicationId:source,...params}));await settle();await c.runLinkedComparison();

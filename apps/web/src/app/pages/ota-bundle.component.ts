@@ -329,13 +329,15 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly comparisonFromLink=signal(false);
  readonly linkedComparison=signal<ComparisonLink|'invalid'|null>(null);
  readonly linkedComparisonPending=signal(false);
- private readonly linkedComparisonIssue=signal<''|'legacy-source'|'source-read'|'metadata'>('');
+ private readonly linkedComparisonIssue=signal<''|'legacy-source'|'source-read'|'metadata'|'source-not-listed'|'target-not-listed'>('');
  readonly linkedLegacySource=computed(()=>this.linkedComparisonIssue()==='legacy-source');
  readonly linkedComparisonNotice=computed(()=>{
    switch(this.linkedComparisonIssue()){
      case 'legacy-source':return 'The open publication did not capture plural forms. No comparison was made.';
      case 'source-read':return 'The open publication could not supply captured plural forms. No comparison was made.';
-     case 'metadata':return 'Could not verify both exact retained publications for this branch and locale. No comparison was made.';
+     case 'metadata':return 'Could not check the retained version list. Choose Run linked comparison to retry the same two publications. No comparison was made.';
+     case 'source-not-listed':return 'The open publication is not in the retained list for this branch and locale. No comparison was made. Open Settings to find a fresh publication.';
+     case 'target-not-listed':return 'The linked target is not in the retained list for this branch and locale. No comparison was made. The open bundle is unchanged.';
      default:return '';
    }
  });
@@ -355,8 +357,12 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      }
      await this.loadOtherVersions();
      if(!current())return;
-     if(this.versionListState()!=='ready'||!this.otherVersions().some(row=>row.id===link.targetId)){
-       this.linkedComparisonIssue.set('metadata');return;
+     const metadata=this.versionListState();
+     if(metadata!=='ready'){
+       this.linkedComparisonIssue.set(metadata==='missing'?'source-not-listed':'metadata');return;
+     }
+     if(!this.otherVersions().some(row=>row.id===link.targetId)){
+       this.linkedComparisonIssue.set('target-not-listed');return;
      }
      this.setComparePluralForms(link.mode==='flat-and-plural');
      await this.compareWith(link.targetId,true);
@@ -491,12 +497,13 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      const publications=await this.api.listOtaPublications(projectId);
      if(!current())return;
      const candidates=publications.filter(row=>row.branch===branch&&Array.isArray(row.locales)&&row.locales.includes(locale));
-     // Do not offer a recreated branch's versions if the current pin vanished.
-     const exact=candidates.filter(row=>row.id===publicationId&&row.version===version);
-     if(exact.length!==1){this.versionListState.set('missing');return;}
      if(candidates.some(row=>typeof row.id!=='string'||!publicationUuid.test(row.id)||!Number.isSafeInteger(row.version)||row.version<1||row.version>2147483647)||
        new Set(candidates.map(row=>row.id)).size!==candidates.length||new Set(candidates.map(row=>row.version)).size!==candidates.length){
        this.versionListState.set('error');return;
+     }
+     // Do not offer a recreated branch's versions if the current pin vanished.
+     if(!candidates.some(row=>row.id===publicationId&&row.version===version)){
+       this.versionListState.set('missing');return;
      }
      this.otherVersions.set(candidates.filter(row=>row.id!==publicationId)
        .map(({id,version,createdAt})=>({id,version,createdAt})).sort((a,b)=>b.version-a.version));
