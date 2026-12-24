@@ -1300,7 +1300,8 @@ restores all change types and key-name order, clears the key search, and returns
 to page one without changing the comparison or the open bundle's search. The list does not display translation text
 from the comparison version or make another request. **Copy matching key names**
 puts only the matching names across all pages on the local clipboard as a JSON
-list. **Download comparison keys**
+list. Copy and download show feedback for the last of these two actions.
+**Download comparison keys**
 exports the key names and change types matching the current comparison filter
 across all pages, with both pinned publication IDs and counts for the full comparison.
 When plural comparison is on, the file records which fields changed for each

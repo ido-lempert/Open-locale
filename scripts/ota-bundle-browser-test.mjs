@@ -274,6 +274,9 @@ try {
       await page.$eval('[name=bundleComparisonPageStatus]',e=>e.textContent.trim()==='Page 2 of 2'));
     await page.$eval(copyComparisonKeys,e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/ota-comparison-copy-keys-desktop.png',fullPage:false});
+    check('copy replaces download feedback in one stable key actions status',!(await page.$(comparisonNotice))&&
+      await page.$eval(copyKeysStatus,e=>e.parentElement.getAttribute('name')==='bundleComparisonKeyActionStatus'&&e.parentElement.getAttribute('role')==='status'));
+    await page.screenshot({path:'/downloads/ota-comparison-copy-feedback-desktop.png',fullPage:false});
   }
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-export-desktop.png',fullPage:false});
   const sortCompareKeys='[name=bundleComparisonKeyOrder]';
@@ -585,6 +588,20 @@ try {
     await page.$eval('[name=bundlePinnedComparisonLink]',e=>e.href.includes('compareMode=flat'))&&
     pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));await page.screenshot({path:'/downloads/ota-comparison-copy-link-denied-mobile.png',fullPage:false});
+  if(hasCopyComparisonKeys){
+    const reopenKeys=!(await page.$(copyComparisonKeys));if(reopenKeys)await clickCompare(toggleKeys);
+    await page.waitForSelector(copyComparisonKeys);await clickCompare('[name=resetBundleComparisonKeyView]');
+    const footer='[name=bundleComparisonKeyActionStatus]',actionStatus=await page.$(footer);
+    await clickCompare(copyComparisonKeys);
+    await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('did not confirm copying'),{},copyKeysStatus);
+    await clickCompare(comparisonDownload);const recovered=await readReport();await page.waitForSelector(comparisonNotice);
+    check('after clipboard denial, download replaces copy feedback and still returns the exact report',!!actionStatus&&
+      await page.evaluate((el,sel)=>el===document.querySelector(sel)&&el.getAttribute('role')==='status',actionStatus,footer)&&
+      await page.$eval(copyKeysStatus,e=>!e.textContent.trim())&&isDeepStrictEqual(recovered,allReport)&&pickerReads.length===2);
+    await page.$eval(comparisonDownload,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-download-feedback-mobile.png',fullPage:false});
+    if(reopenKeys)await clickCompare(toggleKeys);
+  }
   await prisma.otaPublication.delete({where:{id:secondMain.id}});
   await page.setViewport({width:390,height:844});await clickCompare(compare2);
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v2.'),{},summary);
