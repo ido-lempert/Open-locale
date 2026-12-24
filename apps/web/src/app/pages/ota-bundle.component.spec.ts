@@ -345,11 +345,22 @@ describe('read-only retained publication comparison',()=>{
    const {c,base}=await setup(Promise.resolve({...bundle(),version:2,pluralForms}));
    c.setComparePluralForms(true);expect(c.comparePluralForms()).toBe(false);
    c.bundle.set({...base,pluralForms:{}});c.includePluralForms.set(true);c.setComparePluralForms(true);
-   await c.compareWith(pin(2));expect(c.comparison()).toEqual({status:pluralForms===null?'no-plural':'error',version:2});expect(c.filteredComparisonKeys()).toEqual([]);
+   await c.compareWith(pin(2));expect(c.comparison()).toEqual(pluralForms===null?{status:'no-plural',version:2}:{status:'error',version:2,fromPublicationId:pin(1),toPublicationId:pin(2),includePluralForms:true});expect(c.filteredComparisonKeys()).toEqual([]);
  });
  it('rejects non-text comparisons with no data in the result',async()=>{
    const {c}=await setup(Promise.resolve({...bundle({bad:4}),version:2}));await c.compareWith(pin(2));
-   expect(c.comparison()).toEqual({status:'error',version:2});expect(c.bundle()).not.toBeNull();
+   expect(c.comparison()).toEqual({status:'error',version:2,fromPublicationId:pin(1),toPublicationId:pin(2),includePluralForms:false});expect(c.bundle()).not.toBeNull();
+ });
+ it('retries only the failed exact plural-mode target and rejects a retry after clearing',async()=>{
+   const pending=deferred(),{c,api,base}=await setup(pending.promise),status=document.createElement('div');
+   const focus=jest.spyOn(status,'focus');
+   c.bundle.set({...base,pluralForms:{}});c.includePluralForms.set(true);c.setComparePluralForms(true);
+   const first=c.compareWith(pin(2));pending.reject(new Error('private'));await first;
+   api.getOtaBundle.mockResolvedValueOnce({...base,version:2,pluralForms:{}});
+   c.retryManualComparison(status);await Promise.resolve();
+   expect(api.getOtaBundle.mock.calls.slice(1)).toEqual([['project','main','2','he',pin(2),true],['project','main','2','he',pin(2),true]]);
+   expect(focus).toHaveBeenCalledTimes(1);expect(c.comparison()).toMatchObject({status:'ready',includePluralForms:true});
+   c.clearComparison();c.retryManualComparison(status);expect(api.getOtaBundle).toHaveBeenCalledTimes(3);
  });
  it.each(['dismiss','hide','refresh-list','refresh-bundle','route','destroy'])('fences old comparison on %s',async when=>{
    const pending=deferred(),{c,api}=await setup(pending.promise);const wait=c.compareWith(pin(2));await c.compareWith(pin(2));expect(api.getOtaBundle).toHaveBeenCalledTimes(2);

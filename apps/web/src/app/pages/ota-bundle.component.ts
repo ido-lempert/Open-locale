@@ -18,7 +18,7 @@ type ComparisonKeyGroup = {kind:ChangeKind;continued:boolean;keys:KeyChange[]};
 type ChangedFieldsCounts = Record<ChangedFields,number>;
 type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
 type ComparisonLink = {targetId:string;mode:'flat'|'flat-and-plural'};
-type Comparison = {status:'loading'|'error'|'no-plural';version:number}|{status:'ready';version:number;includePluralForms?:true;changedFieldsCounts?:ChangedFieldsCounts;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
+type Comparison = {status:'loading'|'no-plural';version:number}|{status:'error';version:number;fromPublicationId:string;toPublicationId:string;includePluralForms:boolean}|{status:'ready';version:number;includePluralForms?:true;changedFieldsCounts?:ChangedFieldsCounts;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
 const comparisonPageSize=25;
 
 type PluralMap = NonNullable<OtaBundle['pluralForms']>;
@@ -109,14 +109,14 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
       @if(comparison();as comparisonResult){
         @let view = comparisonView();
         <div class="bundle-compare">
-          <div [attr.role]="comparisonFromLink()?null:'status'" name="bundleComparisonStatus">
+          <div #comparisonStatus tabindex="-1" [attr.role]="comparisonFromLink()?null:'status'" name="bundleComparisonStatus">
             @if(comparisonResult.status==='loading'){
               <p>Reading v{{comparisonResult.version}} for comparison with v{{bundle()?.version}}...</p>
             }@else if(comparisonResult.status==='error'){
               @if(comparisonFromLink()){
                 <p>Could not compare with v{{comparisonResult.version}}. Choose Run linked comparison to retry the same two publications. The open bundle is unchanged.</p>
               }@else{
-                <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
+                <p>Could not compare with v{{comparisonResult.version}}. Retry the same publication, or refresh the version list to check what is still retained. The open bundle is unchanged.</p>
               }
             }@else if(comparisonResult.status==='no-plural'){
               @if(comparisonFromLink()&&link&&link!=='invalid'&&link.mode==='flat-and-plural'){
@@ -139,6 +139,9 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
           </div>
           <div class="bundle-compare-actions">
             <button #clearComparisonButton type="button" name="clearBundleComparison" (click)="clearComparison(clearComparisonButton)">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
+            @if(comparisonResult.status==='error'&&!comparisonFromLink()){
+              <button type="button" name="retryManualBundleComparison" (click)="retryManualComparison(comparisonStatus)">Retry comparison with v{{comparisonResult.version}}</button>
+            }
             @if(comparisonResult.status==='ready'){
               <button type="button" name="reverseBundleComparison" aria-describedby="bundleComparisonDirectionScope" (click)="reverseComparison()">Reverse comparison direction</button>
             }
@@ -618,6 +621,13 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    this.invalidateComparison();
    if(returnToRun)this.linkedRunButton?.nativeElement.focus();
  }
+ retryManualComparison(status:HTMLElement){
+   const failed=this.comparison();
+   if(this.destroyed||this.comparisonFromLink()||failed?.status!=='error'||this.publicationId!==failed.fromPublicationId||
+     this.comparePluralForms()!==failed.includePluralForms||!this.otherVersions().some(row=>row.id===failed.toPublicationId&&row.version===failed.version))return;
+   void this.compareWith(failed.toPublicationId);
+   if(this.comparison()?.status==='loading')status.focus();
+ }
  private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparisonFromLink.set(false);this.comparison.set(null);}
  async compareWith(id:string,fromLink=false){
    const {projectId,branch,locale,publicationId}=this,before=this.bundle();
@@ -638,7 +648,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      const result=compareValues(before.translations,other.translations,withPlurals?beforeForms??undefined:undefined,withPlurals?other.pluralForms??undefined:undefined);
      this.comparison.set({status:'ready',version:candidate.version,fromPublicationId:publicationId,toPublicationId:candidate.id,
        ...(withPlurals?{includePluralForms:true as const}:{}),...result});
-   }catch{if(current())this.comparison.set({status:'error',version:candidate.version});}
+   }catch{if(current())this.comparison.set({status:'error',version:candidate.version,fromPublicationId:publicationId,toPublicationId:candidate.id,includePluralForms:withPlurals});}
  }
  private versionListEpoch=0;
  hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}

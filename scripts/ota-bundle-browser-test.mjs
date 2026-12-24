@@ -122,8 +122,44 @@ try {
     await page.waitForFunction(selector=>{const e=document.querySelector(selector),r=e?.getBoundingClientRect();return r&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&e.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));},{},sel);
     await page.click(sel);
   };
+  const manualRetry='[name=retryManualBundleComparison]';
+  const manualTarget=`/api${expectedLinks[0]}`;
+  await page.setRequestInterception(true);
+  let manualAttempts=0;
+  const failManualOnce=req=>{
+    const url=new URL(req.url());
+    if(url.pathname+url.search!==manualTarget||++manualAttempts!==1)return req.continue();
+    return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'private-manual-target-error'})});
+  };
+  page.on('request',failManualOnce);
   await clickCompare(compare3);
-  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('50 unchanged'),{},summary);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v3.'),{},summary);
+  const canRetryManual=!!await page.$(manualRetry);
+  check('manual comparison failure offers an exact retry without changing the open bundle',canRetryManual&&
+    isDeepStrictEqual(pickerReads,[`/api${P}/ota`,manualTarget])&&!(await page.$('[name=downloadBundleComparisonSummary]'))&&
+    await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&!(await page.content()).includes('private-manual-target-error'));
+  if(canRetryManual){
+    await page.select('[name=bundleOtherVersionFilter]',`${secondMain.id}:2`);
+    await page.waitForSelector('[name=bundleOtherVersionMatch]');
+    await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-manual-exact-retry-desktop.png',fullPage:false});
+    await page.setViewport({width:390,height:844});
+    await page.focus(manualRetry);await page.keyboard.press('Enter');
+    await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('50 unchanged'),{},summary);
+    check('manual retry rereads only the failed pin even when the picker shows a different version',manualAttempts===2&&
+      isDeepStrictEqual(pickerReads,[`/api${P}/ota`,manualTarget,manualTarget])&&!(await page.$(manualRetry))&&
+      await page.$eval(summary,e=>e===e.ownerDocument.activeElement&&['From v1 to v3','26 added','0 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&
+      await page.$eval('[name=bundleOtherVersionFilter]',(e,id)=>e.value===`${id}:2`,secondMain.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-manual-exact-retry-mobile.png',fullPage:false});
+    await page.setViewport({width:1280,height:900});
+    await clickCompare('[name=clearBundleOtherVersionFilter]');
+  }else{
+    await clickCompare(compare3);
+    await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('50 unchanged'),{},summary);
+  }
+  page.off('request',failManualOnce);await page.setRequestInterception(false);
+  pickerReads.splice(1,1); // Remaining assertions use the successful read as their baseline.
   check('comparison reads the exact other pin and counts all keys without replacing the filtered view',pickerReads.length===2&&pickerReads[1]===`/api${expectedLinks[0]}`&&await page.$eval(summary,e=>['From v1 to v3','26 added','0 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&!(await page.content()).includes('Main version 3 published separately'));
   await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-retained-compare-desktop.png',fullPage:false});
   check('manual comparison result stays after the retained choices where it was started',await page.evaluate(()=>{
