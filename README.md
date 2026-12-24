@@ -1248,8 +1248,10 @@ remains available if the browser blocks clipboard access. Both forms preserve
 exact publication IDs and the mode without saving any key names, filters or
 search. On that page, choose **Run linked comparison** to verify the retained
 publications and compare them. The linked result appears just below its Run
-button, above the list of other retained version choices. The link grants no access and does not read the
-target until you run it. **Download comparison totals** exports the full counts,
+button, above the list of other retained version choices. If the target read
+fails, use **Run linked comparison** again to recheck the same two exact
+publications and retry without switching the open bundle. The link grants no
+access and does not read the target until you run it. **Download comparison totals** exports the full counts,
 comparison mode, project, branch, locale, and both exact publication IDs without
 key names, translations, search terms or filters. It is available even when no
 keys changed. **Show changed keys** reveals

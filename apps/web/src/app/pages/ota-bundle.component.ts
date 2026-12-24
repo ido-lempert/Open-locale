@@ -94,7 +94,11 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
             @if(comparisonResult.status==='loading'){
               <p>Reading v{{comparisonResult.version}} for comparison with v{{bundle()?.version}}...</p>
             }@else if(comparisonResult.status==='error'){
-              <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
+              @if(comparisonFromLink()){
+                <p>Could not compare with v{{comparisonResult.version}}. Choose Run linked comparison to retry the same two publications. The open bundle is unchanged.</p>
+              }@else{
+                <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
+              }
             }@else if(comparisonResult.status==='no-plural'){
               <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
             }@else if(comparisonResult.status==='ready'&&view){

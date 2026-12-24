@@ -275,6 +275,31 @@ try {
   await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
   await page.screenshot({path:'/downloads/ota-linked-comparison-position-mobile.png',fullPage:false});
 
+  await page.setViewport({width:1280,height:900});await page.setRequestInterception(true);
+  const linkedTarget=`/api${P}/ota/1/en?branch=main&publicationId=${pub.id}`;
+  let linkedTargetAttempts=0;
+  const failLinkedOnce=req=>{
+    const url=new URL(req.url());
+    if(url.pathname+url.search!==linkedTarget||++linkedTargetAttempts!==1)return req.continue();
+    return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'private-linked-target-error'})});
+  };
+  page.on('request',failLinkedOnce);pickerReads.length=0;
+  await clickCompare(runLinked);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v1.'),{},summary);
+  check('linked target failure points to Run and leaves only the pinned open bundle',
+    isDeepStrictEqual(pickerReads,[`/api${P}/ota`,linkedTarget])&&await page.$eval(summary,e=>e.textContent.includes('Choose Run linked comparison to retry the same two publications.'))&&
+    await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id)&&!(await page.$('[name=downloadBundleComparisonSummary]'))&&
+    !(await page.content()).includes('private-linked-target-error'));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-comparison-retry-desktop.png',fullPage:false});
+  await page.setViewport({width:390,height:844});await clickCompare(runLinked);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v3 to v1'),{},summary);
+  check('linked retry rechecks metadata and rereads the same exact target without replacing the open bundle',
+    linkedTargetAttempts===2&&isDeepStrictEqual(pickerReads,[`/api${P}/ota`,linkedTarget,`/api${P}/ota`,linkedTarget])&&
+    await page.$eval(summary,e=>['0 added','26 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-comparison-recovered-mobile.png',fullPage:false});
+  page.off('request',failLinkedOnce);await page.setRequestInterception(false);
+
   const badLink=new URL(reversedLink.href,WEB);badLink.searchParams.set('compareTo',secondMain.id);
   await page.setViewport({width:390,height:844});pickerReads.length=0;await page.goto(badLink.href,{waitUntil:'networkidle0'});await page.waitForSelector(runLinked);await clickCompare(runLinked);
   await page.waitForSelector('[name=linkedBundleComparisonNotice]');
