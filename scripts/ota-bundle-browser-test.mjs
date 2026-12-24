@@ -274,6 +274,7 @@ try {
   const fromOnlyLocale='[name=bundleComparisonFromOnlyLocales]',toOnlyLocale='[name=bundleComparisonToOnlyLocales]';
   const localeCoverageDownload='[name=downloadBundleComparisonLocaleCoverage]',localeCoverageNotice='[name=bundleComparisonLocaleCoverageNotice]';
   const localeFilter='[name=bundleComparisonLocaleFilter]',localeFilterEmpty='[name=bundleComparisonLocaleFilterEmpty]';
+  const clearLocaleFilter='[name=clearBundleComparisonLocaleFilter]';
   const setLocaleFilter=async value=>page.$eval(localeFilter,(e,text)=>{e.value=text;e.dispatchEvent(new Event('input',{bubbles:true}));},value);
   const localeCoverageFile=join(downloadDir,'ota-comparison-locale-coverage.json');
   const expectedCoverage={schemaVersion:1,scope:'retained-ota-comparison-locale-coverage',projectId:project.id,branch:'main',
@@ -304,6 +305,19 @@ try {
       check('unmatched locale filter hides links and side-only entries without changing totals or reading',
         !(await page.$(`${localeLink},${toOnlyLocale},${fromOnlyLocale}`))&&pickerReads.length===2&&
         await page.$eval('[name=bundleComparisonLocaleCoverageCounts]',e=>e.textContent.includes('Listed for both: 2. From only: 0. To only: 1.')));
+      const canClearLocaleFilter=!!await page.$(clearLocaleFilter);
+      check('no-match locale coverage offers a dedicated clear control',canClearLocaleFilter);
+      if(canClearLocaleFilter){
+        await page.$eval(localeDisclosure,e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-85));
+        await page.screenshot({path:'/downloads/ota-locale-coverage-clear-desktop.png',fullPage:false});
+        await page.focus(localeFilter);await page.keyboard.press('Tab');
+        const clearFocused=await page.$eval(clearLocaleFilter,e=>e===e.ownerDocument.activeElement);
+        await page.keyboard.press('Enter');await page.waitForSelector(toOnlyLocale);
+        check('keyboard clear restores the coverage lists and returns focus to the same filter',clearFocused&&
+          await page.$eval(localeFilter,e=>e.value===''&&e===e.ownerDocument.activeElement)&&
+          await page.$eval(clearLocaleFilter,e=>e.disabled)&&await page.$eval(localeFilterEmpty,e=>!e.textContent.trim()&&e.getAttribute('role')==='status')&&
+          await page.$eval(localeLink,e=>e.textContent.trim()==='he')&&pickerReads.length===2);
+      }
       await setLocaleFilter('F');await page.waitForSelector(toOnlyLocale);
       check('locale code filter ignores case and does not turn a one-sided locale into a link',!(await page.$(localeLink))&&
         await page.$eval(toOnlyLocale,e=>e.querySelector('code')?.textContent==='fr')&&pickerReads.length===2);
@@ -382,6 +396,14 @@ try {
         isDeepStrictEqual(coverage,{...expectedCoverage,from:expectedCoverage.to,to:expectedCoverage.from,fromOnlyLocales:['fr'],toOnlyLocales:[]})&&pickerReads.length===2&&
         await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.$eval(localeCoverageDownload,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-locale-coverage-download-mobile.png',fullPage:false});
+      if(await page.$(clearLocaleFilter)){
+        await clickCompare(clearLocaleFilter);await page.waitForSelector(fromOnlyLocale);
+        check('mobile clear preserves reverse pins and the requested-download notice without another read',
+          await page.$eval(localeFilter,e=>e.value==='')&&await page.$eval(coveragePair,e=>e.textContent.includes('From v3 to v1'))&&
+          await page.$eval(localeCoverageNotice,e=>e.textContent.includes('Download requested'))&&pickerReads.length===2);
+        await page.$eval(localeDisclosure,e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-62));
+        await page.screenshot({path:'/downloads/ota-locale-coverage-clear-mobile.png',fullPage:false});
+      }
     }
     await page.setViewport({width:1280,height:900});
   }

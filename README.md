@@ -1263,7 +1263,8 @@ run the new comparison automatically. Pinned links grant no access and do not
 read their targets until you run them. **Locale coverage for these publications**
 shows the displayed direction and current comparison locale, lists locale codes
 unique to each publication, and links to other locales listed for both. Filter other
-locale codes to narrow the lists without changing the counts or download. Each link opens in a
+locale codes to narrow the lists without changing the counts or download. Use
+**Clear locale filter** to restore the lists and return to the filter field. Each link opens in a
 new tab with the displayed direction and mode and waits for Run before reading
 the target. Locale coverage comes from the loaded publication metadata, not
 from reading translations in the other locales. **Download locale coverage**
