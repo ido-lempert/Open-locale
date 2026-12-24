@@ -314,10 +314,12 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            @if(versionListState()==='error'){<p [attr.role]="linkedComparisonNotice()?null:'status'" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
            @if(versionListState()==='missing'){<p [attr.role]="linkedComparisonNotice()?null:'status'" name="bundleVersionsMissing">This exact publication is no longer in the retained list for this branch and locale. No alternate links are shown. Open Settings to find a fresh publication.</p>}
            @if(versionListState()==='ready'){
-             @if(samePublicationLocales().length){
+             @if(listedPublicationLocales().length){
                <details name="samePublicationLocales">
-                 <summary>Other locales in this publication ({{samePublicationLocales().length}})</summary>
-                 <p class="muted">Open another locale from this exact publication, v{{b.version}} on <code>{{branch}}</code>, in a new tab. No comparison starts.</p>
+                 <summary>{{samePublicationLocales().length?'Other locales in this publication ('+samePublicationLocales().length+')':'Locales in this publication (1)'}}</summary>
+                 @if(samePublicationLocales().length){
+                   <p class="muted">Open another locale from this exact publication, v{{b.version}} on <code>{{branch}}</code>, in a new tab. No comparison starts.</p>
+                 }@else{<p class="muted">The open locale is the only one listed for this publication.</p>}
                  @if(samePublicationLocales().length>1||samePublicationLocaleFilter()){
                    <div class="bundle-locale-filter">
                      <label>Filter locale codes <input #samePublicationLocaleInput type="search" name="samePublicationLocaleFilter" maxlength="35" [ngModel]="samePublicationLocaleFilter()" (ngModelChange)="setSamePublicationLocaleFilter($event)" /></label>
@@ -333,6 +335,9 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                      }
                    </ul>
                  }
+                 <button type="button" name="downloadSamePublicationLocaleInventory" aria-describedby="samePublicationLocaleInventoryScope" (click)="downloadPublicationLocaleInventory()">Download locale inventory (.json)</button>
+                 <p class="muted" id="samePublicationLocaleInventoryScope">Includes every listed locale code and the exact publication context, regardless of the filter. No translation counts, key names, or values.</p>
+                 <p class="bundle-empty-status" role="status" aria-atomic="true" name="samePublicationLocaleInventoryNotice">{{publicationLocaleInventoryNotice()}}</p>
                </details>
              }
              @if(otherVersions().length>1 || versionChoice()){
@@ -664,10 +669,13 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      changes:result.changes.map((row):KeyChange=>row.kind==='changed'?row:{...row,kind:row.kind==='added'?'removed':'added'})};
  });
  private readonly retainedLocalesByPublication=signal<ReadonlyMap<string,readonly string[]>>(new Map());
- readonly samePublicationLocales=computed(()=>{
+ readonly listedPublicationLocales=computed(()=>{
    if(this.versionListState()!=='ready'||!this.publicationId)return [];
-   return (this.retainedLocalesByPublication().get(this.publicationId)??[]).filter(code=>code!==this.locale);
+   const codes=this.retainedLocalesByPublication().get(this.publicationId);
+   return codes?.includes(this.locale)?codes:[];
  });
+ readonly samePublicationLocales=computed(()=>this.listedPublicationLocales().filter(code=>code!==this.locale));
+ readonly publicationLocaleInventoryNotice=signal('');
  readonly samePublicationLocaleFilter=signal('');
  readonly visibleSamePublicationLocales=computed(()=>{
    const codes=this.samePublicationLocales(),query=this.samePublicationLocaleFilter().trim().toLowerCase();
@@ -920,14 +928,14 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  private versionListEpoch=0;
  hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}
- private clearVersionList(){this.samePublicationLocaleFilter.set('');this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('idle');}
+ private clearVersionList(){this.publicationLocaleInventoryNotice.set('');this.samePublicationLocaleFilter.set('');this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('idle');}
  async loadOtherVersions(){
    const {projectId,branch,locale,publicationId}=this, loaded=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!loaded||!publicationId||
      !publicationUuid.test(publicationId)||loaded.branch!==branch||loaded.locale!==locale||loaded.version!==Number(this.version)||
      this.versionListState()==='loading')return;
    const epoch=++this.versionListEpoch,version=loaded.version,current=()=>!this.destroyed&&epoch===this.versionListEpoch;
-   this.invalidateComparison();this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('loading');
+   this.invalidateComparison();this.publicationLocaleInventoryNotice.set('');this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('loading');
    try{
      const publications=await this.api.listOtaPublications(projectId);
      if(!current())return;
@@ -1064,6 +1072,15 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
        missingNames:coverage.missing,noLongerOnBranchNames:coverage.retired},'ota-branch-key-coverage.json');
      this.keyCoverageDownloadNotice.set('Download requested for key coverage. This does not confirm the file was saved or shared.');
    }catch{this.keyCoverageDownloadNotice.set('Key coverage could not be downloaded. Try again from this view.');}
+ }
+ downloadPublicationLocaleInventory(){
+   const b=this.bundle(),publicationId=this.publicationId,locales=this.listedPublicationLocales();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||!publicationId||!locales.length)return;
+   try{
+     this.saveLocalJson({schemaVersion:1,scope:'retained-ota-publication-locale-inventory',projectId:this.projectId,
+       branch:b.branch,version:b.version,publicationId,activeLocale:b.locale,localeCount:locales.length,locales},'ota-publication-locales.json');
+     this.publicationLocaleInventoryNotice.set('Download requested for the locale inventory. This does not confirm the file was saved or shared.');
+   }catch{this.publicationLocaleInventoryNotice.set('Locale inventory could not be downloaded. Try again from this view.');}
  }
  downloadComparisonLocaleCoverage(){
    const result=this.comparison(),view=this.comparisonView(),coverage=this.comparisonLocaleCoverage();

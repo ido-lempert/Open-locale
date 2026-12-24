@@ -208,6 +208,21 @@ describe('loaded retained OTA bundle download',()=>{
    const c=make(api);c.visit('p',before.branch,'3',before.locale,beforePin);await Promise.resolve();await c.loadOtherVersions();await c.compareWith(afterPin);
    return {c,names,api};
  };
+ it('downloads the complete exact publication locale inventory, independent of local filters',async()=>{
+   const getOtaBundle=jest.fn().mockResolvedValue(bundle);
+   const listOtaPublications=jest.fn().mockResolvedValueOnce([{id:beforePin,version:bundle.version,branch:bundle.branch,locales:['he','en','he','../excluded'],translations:21,createdAt:bundle.publishedAt}])
+     .mockResolvedValueOnce([{id:beforePin,version:bundle.version,branch:bundle.branch,locales:['he'],createdAt:bundle.publishedAt}]);
+   const c=make({getOtaBundle,listOtaPublications});c.visit('p',bundle.branch,String(bundle.version),bundle.locale,beforePin);await Promise.resolve();
+   c.downloadPublicationLocaleInventory();expect(click).not.toHaveBeenCalled();
+   await c.loadOtherVersions();c.setSamePublicationLocaleFilter('no matches');c.search('PRIVATE QUERY');c.downloadPublicationLocaleInventory();
+   const read=()=>new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
+   expect(JSON.parse(await read())).toEqual({schemaVersion:1,scope:'retained-ota-publication-locale-inventory',projectId:'p',branch:bundle.branch,
+     version:bundle.version,publicationId:beforePin,activeLocale:bundle.locale,localeCount:2,locales:['en','he']});
+   expect(c.publicationLocaleInventoryNotice()).toContain('Download requested');expect(listOtaPublications).toHaveBeenCalledTimes(1);expect(getOtaBundle).toHaveBeenCalledTimes(1);
+   await c.loadOtherVersions();expect(c.publicationLocaleInventoryNotice()).toBe('');c.downloadPublicationLocaleInventory();
+   expect(JSON.parse(await read())).toMatchObject({localeCount:1,locales:['he']});
+   c.hideOtherVersions();c.downloadPublicationLocaleInventory();expect(click).toHaveBeenCalledTimes(2);
+ });
  it('exports totals and exact pins without key names, values, filters or search, even before showing keys',async()=>{
    const {c,api}=await compareSetup();c.downloadComparisonSummary();expect(c.comparisonDetails()).toBe(false);
    const read=()=>new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});

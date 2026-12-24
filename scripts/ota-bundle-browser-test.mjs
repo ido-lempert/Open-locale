@@ -152,12 +152,40 @@ try {
           isDeepStrictEqual(await localeTab.$$eval(siblingLink,els=>els.map(a=>a.getAttribute('href'))),[latestFr])&&
           await localeTab.$$eval('[name=bundleVersionLinks] a',els=>els.length)===2&&isDeepStrictEqual(localeReads,[`/api${latestEn}`,`/api${P}/ota`]));
         await localeTab.$eval(siblingSearch,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-sibling-locale-filter-desktop.png'});
+        const localeInventory='[name=downloadSamePublicationLocaleInventory]',inventoryStatus='[name=samePublicationLocaleInventoryNotice]';
+        const inventoryFile=join(downloadDir,'ota-publication-locales.json');
+        const hasInventory=!!await localeTab.$(localeInventory);
+        check('the retained publication offers a separate metadata-only locale inventory',hasInventory);
+        const readInventory=async()=>{
+          await localeTab.$eval(localeInventory,e=>e.scrollIntoView({block:'center'}));await localeTab.click(localeInventory);
+          for(let tries=0;tries<100&&!existsSync(inventoryFile);tries++)await new Promise(r=>setTimeout(r,20));
+          if(!existsSync(inventoryFile))throw new Error('locale inventory download did not finish');
+          const payload=JSON.parse(readFileSync(inventoryFile,'utf8'));rmSync(inventoryFile);
+          await localeTab.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Download requested'),{},inventoryStatus);
+          return payload;
+        };
+        let inventory;
+        if(hasInventory){
+          const localeCdp=await localeTab.createCDPSession();await localeCdp.send('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});
+          inventory=await readInventory();
+          check('locale inventory includes all listed codes and the exact pin despite the filter',isDeepStrictEqual(inventory,{schemaVersion:1,
+            scope:'retained-ota-publication-locale-inventory',projectId:project.id,branch:'main',version:3,publicationId:thirdMain.id,activeLocale:'en',localeCount:3,locales:['en','fr','he']})&&
+            isDeepStrictEqual(localeReads,[`/api${latestEn}`,`/api${P}/ota`]));
+          await localeTab.$eval(localeInventory,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-publication-locale-inventory-desktop.png'});
+        }
+
         await localeTab.setViewport({width:390,height:844});await localeTab.$eval(siblingSearch,e=>e.scrollIntoView({block:'center'}));
         await localeTab.$eval(siblingSearch,e=>e.select());await localeTab.type(siblingSearch,'zz');
         await localeTab.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('No other locale codes match'),{},siblingStatus);
         check('mobile no-match hides only the sibling links and announces how to recover',!(await localeTab.$(siblingLink))&&
           !!await localeTab.$('[name=bundleVersionLinks]')&&await localeTab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await localeTab.$eval(siblingSearch,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-sibling-locale-filter-mobile.png'});
+        if(inventory){
+          const unfiltered=await readInventory();
+          check('a no-match filter still downloads the same complete locale inventory on mobile',isDeepStrictEqual(unfiltered,inventory)&&isDeepStrictEqual(localeReads,[`/api${latestEn}`,`/api${P}/ota`]));
+          await localeTab.$eval(localeInventory,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-publication-locale-inventory-mobile.png'});
+        }
+
         await localeTab.$eval(siblingClear,e=>e.scrollIntoView({block:'center'}));await localeTab.click(siblingClear);
         await localeTab.waitForFunction(sel=>document.querySelectorAll(sel).length===2,{},siblingLink);
         check('clearing the sibling locale filter restores all exact links and returns focus',

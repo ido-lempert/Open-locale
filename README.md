@@ -1231,6 +1231,9 @@ pin is no longer in the list, no alternative links are shown from that view. Ope
 exact pin in a new tab. The list is independent of the version filter, and no
 additional bundle is read until you follow a link. Filter that list by locale
 code without changing the version picker, the open bundle, or any comparison.
+**Download locale inventory** saves the exact publication context and every
+listed locale code, independent of the filter. No translation counts, key names
+or values are included.
 **Show retained version** narrows the loaded picker without opening a bundle or
 changing the comparison. Refresh keeps the exact selected publication; if it
 was pruned, clear the filter to see other publications. An Inspect link opens
