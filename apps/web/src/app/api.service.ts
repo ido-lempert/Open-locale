@@ -248,6 +248,10 @@ export class XliffWhitespaceModeRejection extends Error {
   constructor() { super('The server rejected an XLIFF whitespace mode before writing'); }
 }
 
+export class XliffEquivalenceModeRejection extends Error {
+  constructor() { super('The server rejected an XLIFF target equivalence setting before writing'); }
+}
+
 export class XliffCatalogRejection extends Error {
   constructor() { super('The server rejected the XLIFF catalog before writing'); }
 }
@@ -695,6 +699,7 @@ export class ApiService {
         if (body.code === 'RESX_CATALOG_REJECTED' && typeof payload['resx'] === 'string') return new ResxCatalogRejection();
         if (body.code === 'XLIFF_TARGET_LOCALE_MISMATCH' && typeof payload['xliff'] === 'string') return new XliffTargetLocaleMismatch();
         if (body.code === 'XLIFF_WHITESPACE_MODE_REJECTED' && typeof payload['xliff'] === 'string') return new XliffWhitespaceModeRejection();
+        if (body.code === 'XLIFF_EQUIVALENCE_MODE_REJECTED' && typeof payload['xliff'] === 'string') return new XliffEquivalenceModeRejection();
         if (body.code === 'XLIFF_CATALOG_REJECTED' && typeof payload['xliff'] === 'string') return new XliffCatalogRejection();
         if (body.code === 'IOS_STRINGSDICT_CATALOG_REJECTED' && typeof payload['stringsdict'] === 'string') return new IosStringsdictCatalogRejection();
         if (body.code === 'ANDROID_XML_REFERENCE_REJECTED' && typeof payload['xml'] === 'string') return new AndroidXmlReferenceRejection();

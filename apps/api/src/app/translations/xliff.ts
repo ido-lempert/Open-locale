@@ -181,7 +181,7 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | typeof IN
 }
 
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
-  rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target'; invalidWhitespaceMode?: true;
+  rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target'; invalidWhitespaceMode?: true; invalidEquivalenceMode?: true;
 } {
   const rows: [string, string][] = [];
   let rejected = 0;
@@ -271,8 +271,7 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       if (!hasValidXmlWhitespaceMode(target.attributes)) return whitespaceModeRejected();
       const equivalence = target.attributes.get('equiv-trans');
       if (equivalence !== undefined && !['yes', 'no'].includes(xmlUnescape(equivalence))) {
-        rejected++;
-        continue;
+        return { rows: [], rejected: 1, skipped: 0, invalidEquivalenceMode: true };
       }
       // Empty xml:lang makes no language assertion. Nonempty values must
       // agree with the import locale, even if a file declaration also agrees.

@@ -172,12 +172,12 @@ try {
   await page.select('[name=ioFormat]', 'xliff');
   const xliffBefore = JSON.stringify(await call(`${P}/keys`, null, token));
   const xliffRuns = (await call(`${P}/imports`, null, token)).length;
-  const pickXliff = text => page.evaluate(text => {
-    const input = document.querySelector('[name=previewFile]'), data = new DataTransfer();
+  const pickXliff = (text,picker='previewFile') => page.evaluate((text,picker) => {
+    const input = document.querySelector(`[name=${picker}]`), data = new DataTransfer();
     data.items.add(new File([text], 'sample.xlf', { type: 'text/xml' }));
     input.files = data.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  }, text);
+  }, text,picker);
   const deniedPreview = page.waitForResponse(res => res.url().includes(`/api${P}/import/en`) && new URL(res.url()).searchParams.get('dryRun') === 'true');
   await pickXliff('<xliff version="2.0"><file id="one"><unit id="alpha"><segment><source>Original</source><target>Replacement</target></segment></unit></file></xliff>');
   const rejected = await deniedPreview;
@@ -221,20 +221,27 @@ try {
     `<trans-unit id="equiv.browser"><source>Source</source><target equiv-trans="${mode}">Translation</target></trans-unit></body></file></xliff>`;
   const xlEquivState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(part=>call(`${P}/${part}`,null,token))));
   const xlEquivBefore=await xlEquivState();
-  const invalidEquiv=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
-  await pickXliff(equivXlf('unsupported-mode'));
-  const badEquiv=await invalidEquiv;
-  await page.waitForFunction(() => !document.querySelector('[name=importPending]')&&document.querySelector('.error'));
-  const equivRefused=badEquiv.status()===400&&(await badEquiv.json()).code==='XLIFF_CATALOG_REJECTED'&&
-    await page.$eval('.error',e=>e.textContent.includes('No changes were made')&&!e.textContent.includes('unsupported-mode'))&&await xlEquivState()===xlEquivBefore;
-  check('unsupported XLIFF equivalence metadata leaves the editor and persisted state unchanged',equivRefused);
-  if(equivRefused){await page.$eval('.error',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-xliff-equiv-rejected-desktop.png'});}
-  await page.setViewport({width:390,height:844});
+  for(const [picker,width,height] of [['previewFile',1280,900],['importFile',390,844]]){
+    await page.setViewport({width,height});
+    const invalidEquiv=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`&&
+      (new URL(r.url()).searchParams.get('dryRun')==='true')===(picker==='previewFile'));
+    await pickXliff(equivXlf('unsupported-mode'),picker);
+    const badEquiv=await invalidEquiv;
+    await page.waitForFunction(() => !document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const equivRefused=badEquiv.status()===400&&(await badEquiv.json()).code==='XLIFF_EQUIVALENCE_MODE_REJECTED'&&
+      await page.$eval('.error',e=>{
+        e.scrollIntoView({block:'center'});const rect=e.getBoundingClientRect();
+        return e.textContent.includes('No changes were made')&&e.textContent.includes('equiv-trans on the target to "yes" or "no", or remove it')&&
+          !e.textContent.includes('unsupported-mode')&&rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight;
+      })&&!await page.$('[name=retryKeys]')&&await xlEquivState()===xlEquivBefore;
+    check(`XLIFF ${picker} explains how to fix unsupported target equivalence without writing`,equivRefused);
+    if(equivRefused){await page.screenshot({path:`/downloads/editor-xliff-equiv-help-${picker==='previewFile'?'desktop':'mobile'}.png`});}
+  }
   await pickXliff(equivXlf('&#110;o'));
   await page.waitForFunction(() => !document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   const correctedEquiv=await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged')&&e.textContent.includes('nothing imported')).catch(()=>false);
   check('corrected XLIFF equivalence metadata previews one proposed translation without a reload or write',correctedEquiv&&await xlEquivState()===xlEquivBefore);
-  if(correctedEquiv){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-xliff-equiv-corrected-mobile.png'});}
+  if(correctedEquiv){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-xliff-equiv-help-corrected-mobile.png'});}
   await page.setViewport({width:1280,height:900});
 
   const multiXlf = '<xliff version="1.2"><file target-language="en"><body>' +

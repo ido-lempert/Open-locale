@@ -4998,6 +4998,8 @@ discovery of unmarked page text). Chrome incontext tests pass.
 XLIFF 1.2 import accepts `xml:lang` and `xml:space` on plain-text source and
 target elements, plus `state`, `state-qualifier`, and `phase-name` on targets.
 A target can also declare `equiv-trans="yes"` or `equiv-trans="no"`.
+The editor asks you to correct or remove any other value before trying again.
+A ZIP import reports the affected locale and can still import valid locales.
 These annotations do not change the imported target text, set review status,
 or round-trip on export. Phase references are not followed and equivalence is
 not inferred. Use only `default` or `preserve` for

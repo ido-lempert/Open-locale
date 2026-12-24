@@ -303,7 +303,7 @@ describe('XLIFF 1.2 interchange', () => {
 
   it.each(['', 'true', 'YES', ' no '])('rejects unsupported XLIFF equivalence annotation %j', mode => {
     const doc = `<xliff><trans-unit id="term"><source>Source</source><target equiv-trans="${mode}">Target</target></trans-unit></xliff>`;
-    expect(parseXliff(doc)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    expect(parseXliff(doc)).toEqual({ rows: [], rejected: 1, skipped: 0, invalidEquivalenceMode: true });
   });
 
   it('does not treat malformed, duplicate or unsupported targets as untranslated', () => {

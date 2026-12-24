@@ -1215,7 +1215,7 @@ msgstr "Do not replace"` };
   const equivPreviewBad=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:equivXliff('unsupported-mode')});
   const equivWriteBad=await call(`${P}/import/he`,{token:at,method:'POST',body:equivXliff('unsupported-mode')});
   check('unsupported XLIFF equivalence metadata rejects the catalog before any write, including the valid sibling',
-    [equivPreviewBad,equivWriteBad].every(r=>r.status===400&&r.json?.code==='XLIFF_CATALOG_REJECTED'&&!r.json.message.includes('unsupported-mode'))&&await phaseState()===equivBefore);
+    [equivPreviewBad,equivWriteBad].every(r=>r.status===400&&r.json?.code==='XLIFF_EQUIVALENCE_MODE_REJECTED'&&r.json.message==='XLIFF target equiv-trans must be yes or no, or omitted.')&&await phaseState()===equivBefore);
   const equivPreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:equivXliff('&#110;o')});
   check('XLIFF equivalence annotations preview both literal targets without writing',equivPreview.status===201&&
     equivPreview.json?.keysCreated===2&&equivPreview.json?.translationsUpserted===2&&await phaseState()===equivBefore);
@@ -2799,6 +2799,18 @@ msgstr "Do not replace"` };
     whitespaceModeReceipt.failedLocales[0].status===400 && whitespaceModeReceipt.failedLocales[0].error==='XLIFF xml:space must be default or preserve, or omitted.' &&
     whitespaceModeReceipt.imported?.[0]?.locale==='en' && !Object.hasOwn(await emptySourceExport(),'xliff.mode-sibling') &&
     (await call(`${P}/export/en?flat=true`,{token:at})).json?.['xliff.mode-neighbor']==='  Neighbor  ');
+  const invalidEquivZip=buildFixtureZip([
+    {name:'he.xlf',data:Buffer.from(equivXliff('unsupported-mode').xliff.replaceAll('xliff.equiv.','xliff.equiv-zip.'))},
+    {name:'en.xlf',data:Buffer.from('<xliff><file target-language="en"><body><trans-unit id="xliff.equiv-zip.neighbor"><source>Source</source><target equiv-trans="no">  Neighbor  </target></trans-unit></body></file></xliff>')},
+  ]);
+  const equivZipBefore=await emptySourceExport();
+  const equivZipResponse=await fetch(`${API}${P}/import-bundle/xliff`,{method:'POST',headers:{Authorization:`Bearer ${at}`,'Content-Type':'application/zip'},body:invalidEquivZip});
+  const equivZipReceipt=await equivZipResponse.json();
+  check('XLIFF ZIP gives fixed equivalence advice for the refused locale and imports the valid neighbor',equivZipResponse.status===201&&
+    equivZipReceipt.failedLocales?.length===1&&equivZipReceipt.failedLocales[0].locale==='he'&&equivZipReceipt.failedLocales[0].status===400&&
+    equivZipReceipt.failedLocales[0].error==='XLIFF target equiv-trans must be yes or no, or omitted.'&&equivZipReceipt.imported?.[0]?.locale==='en'&&
+    JSON.stringify(await emptySourceExport())===JSON.stringify(equivZipBefore)&&
+    (await call(`${P}/export/en?flat=true`,{token:at})).json?.['xliff.equiv-zip.neighbor']==='  Neighbor  ');
   const protectedBundle = buildFixtureZip([{name:'he.xlf',data:Buffer.from(protectedXliff)}]);
   const androidProtectedZip = buildFixtureZip([{name:'he.xml',data:Buffer.from('<resources><item type="string" name="zip_protected" translatable="false" formatted="false">No write %s %d</item></resources>')}]);
   const androidProtectedResponse = await fetch(`${API}${P}/import-bundle/android`,{method:'POST',
