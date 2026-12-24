@@ -158,7 +158,7 @@ try {
     if(!existsSync(file))throw new Error('comparison download did not finish');
     const data=JSON.parse(readFileSync(file,'utf8'));rmSync(file);return data;
   };
-  await clickCompare(comparisonDownload);const allReport=await readReport();
+  await clickCompare(comparisonDownload);const allReport=await readReport();await page.waitForSelector(comparisonNotice);
   const reportContext={schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:project.id,branch:'main',locale:'en',
     from:{version:1,publicationId:pub.id},to:{version:3,publicationId:thirdMain.id},totalCounts:{added:26,removed:0,changed:1,unchanged:50}};
   const allChanges=[{key:'key2',kind:'changed'},...Array.from({length:26},(_,n)=>({key:`release.${String(n).padStart(2,'0')}`,kind:'added'}))];
@@ -189,6 +189,32 @@ try {
       els.map(e=>e.textContent.trim()).join('|') === 'Added keys (continued)|Changed keys'));
     await page.$eval(await page.$(groupHeadings)?groupHeadings:detailCount,e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/ota-comparison-group-labels-mobile.png',fullPage:false});
+    const groupJump='[name=bundleComparisonGroupJump]';
+    const hasGroupJumps=!!await page.$(groupJump);
+    check('group page jumps name only available groups and their first pages',hasGroupJumps&&
+      await page.$$eval(groupJump,els=>els.map(e=>e.textContent.trim()).join('|')==='Added: page 1|Changed: page 2'));
+    if(hasGroupJumps){
+      const jumpAdded=`${groupJump}[value=added]`,jumpChanged=`${groupJump}[value=changed]`;
+      await page.setViewport({width:1280,height:900});await clickCompare(jumpAdded);
+      await page.waitForFunction(()=>document.querySelector('.bundle-comparison-key code')?.textContent==='release.00');
+      check('the added jump returns to the first group page without altering counts or fetching',
+        await page.$eval(jumpAdded,e=>e.getAttribute('aria-current')==='page')&&pickerReads.length===2&&
+        await page.$eval(detailCount,e=>e.textContent.startsWith('27 of 27')));
+      await page.$eval(jumpAdded,e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:'/downloads/ota-comparison-group-jump-desktop.png',fullPage:false});
+      await page.setViewport({width:390,height:844});await page.focus(jumpChanged);await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.querySelector('.bundle-comparison-key code')?.textContent==='release.25');
+      check('the changed jump retains keyboard focus and moves to its exact page locally',
+        await page.$eval(jumpChanged,e=>e===document.activeElement&&e.getAttribute('aria-current')==='page')&&
+        await page.$eval('[name=bundleComparisonPageStatus]',e=>e.textContent.trim()==='Page 2 of 2'&&e.getAttribute('role')==='status')&&
+        await page.$$eval(groupHeadings,es=>es.at(-1)?.textContent.trim()==='Changed keys')&&pickerReads.length===2);
+      await page.$eval(jumpChanged,e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:'/downloads/ota-comparison-group-jump-mobile.png',fullPage:false});
+      await page.select(changeFilter,'added');await page.waitForFunction(sel=>!document.querySelector(sel),{},groupJump);
+      check('narrowing to one type hides redundant jumps without changing the grouped view',await page.$eval(sortCompareKeys,e=>e.value==='type')&&
+        await page.$eval(detailCount,e=>e.textContent.startsWith('26 of 27'))&&pickerReads.length===2);
+      await page.select(changeFilter,'all');
+    }
     await clickCompare(comparisonDownload);const groupedReport=await readReport();
     check('visual order never changes exported name order or scope',isDeepStrictEqual(groupedReport,allReport)&&pickerReads.length===2);
     await clickCompare('[name=resetBundleComparisonKeyView]');

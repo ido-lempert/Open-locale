@@ -1272,7 +1272,9 @@ type with a literal, case-insensitive name search, then page through up to 25
 names at a time. The list defaults to key-name order. Choose **Added, removed,
 then changed** to group the displayed keys by change type, keeping names in order
 within each group. Each group has a heading, and a group carried over from the
-previous page is marked as continued. This does not change download order. **Reset key view**
+previous page is marked as continued. If different groups start on different
+pages, **First page by type** jumps to the first page containing the selected
+type under the current filters. This does not change download order. **Reset key view**
 restores all change types and key-name order, clears the key search, and returns
 to page one without changing the comparison or the open bundle's search. The list does not display translation text
 from the comparison version or make another request. **Download comparison keys**
