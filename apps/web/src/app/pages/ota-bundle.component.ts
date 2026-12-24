@@ -156,9 +156,10 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
               <p class="muted" id="bundleComparisonLinkScope">The link preserves the exact publications and mode. It does not grant access or send the link to anyone.</p>
               @if(comparisonLinkCopyNotice()){<p role="status" name="bundleComparisonLinkCopyNotice">{{comparisonLinkCopyNotice()}}</p>}
               @let coverage = comparisonLocaleCoverage();
-              @if(coverage&&(coverage.shared.length||coverage.fromOnly.length||coverage.toOnly.length)){
+              @if(coverage){
                 <details name="bundleComparisonOtherLocales">
-                  <summary>Other locales in these publications</summary>
+                  <summary>Locale coverage for these publications</summary>
+                  <p name="bundleComparisonLocaleCoverageCounts">Listed for both: {{coverage.both.length}}. From only: {{coverage.fromOnly.length}}. To only: {{coverage.toOnly.length}}.</p>
                   @if(coverage.shared.length){
                     <p class="muted">Compare in a locale listed for both publications. Each link keeps the exact pins, direction and mode. Choose Run in the new tab to check the pair with your current access.</p>
                     <ul>
@@ -174,6 +175,9 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                   @if(coverage.fromOnly.length||coverage.toOnly.length){
                     <p class="muted">Only locales listed for both publications can be compared here. These lists come from the loaded publication metadata, not translation values.</p>
                   }
+                  <button type="button" name="downloadBundleComparisonLocaleCoverage" aria-describedby="bundleComparisonLocaleCoverageScope" (click)="downloadComparisonLocaleCoverage()">Download locale coverage (.json)</button>
+                  <p class="muted" id="bundleComparisonLocaleCoverageScope">Includes the exact publication IDs and locale codes from loaded metadata. No translation counts, keys or values.</p>
+                  @if(comparisonLocaleCoverageNotice()){<p role="status" name="bundleComparisonLocaleCoverageNotice">{{comparisonLocaleCoverageNotice()}}</p>}
                 </details>
               }
             }
@@ -442,7 +446,8 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    const locales=this.retainedLocalesByPublication(),from=locales.get(view.from.publicationId),to=locales.get(view.to.publicationId);
    if(!from||!to)return null;
    const fromSet=new Set(from),toSet=new Set(to);
-   return {shared:from.filter(code=>code!==this.locale&&toSet.has(code)),
+   const both=from.filter(code=>toSet.has(code));
+   return {both,shared:both.filter(code=>code!==this.locale),
      fromOnly:from.filter(code=>!toSet.has(code)),toOnly:to.filter(code=>!fromSet.has(code))};
  });
  readonly linkedComparisonProgress=computed(()=>{
@@ -486,7 +491,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||result?.status!=='ready'||
       this.publicationId!==result.fromPublicationId)return;
    this.comparisonReversed.update(value=>!value);this.comparisonPage.set(0);this.resetComparisonLinkCopy();
-   this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');
+   this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');
  }
  readonly comparisonDetails=signal(false);
  readonly comparePluralForms=signal(false);
@@ -496,6 +501,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  readonly comparisonExportNotice=signal('');
  readonly comparisonSummaryNotice=signal('');
+ readonly comparisonLocaleCoverageNotice=signal('');
  readonly comparisonFilter=signal<ComparisonFilter>('all');
  readonly comparisonKeyOrder=signal<ComparisonKeyOrder>('name');
  readonly comparisonQuery=signal('');
@@ -578,7 +584,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
    this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
  }
- private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);}
+ private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  @ViewChild('linkedRunButton',{read:ElementRef}) private linkedRunButton?:ElementRef<HTMLButtonElement>;
  clearComparison(trigger?:HTMLButtonElement){
@@ -711,7 +717,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  download(){
    const b=this.bundle();if(this.destroyed||this.loading()||this.error()||!b)return;
-   this.keyExportNotice.set('');this.comparisonExportNotice.set('');this.comparisonSummaryNotice.set('');
+   this.keyExportNotice.set('');this.comparisonExportNotice.set('');this.comparisonSummaryNotice.set('');this.comparisonLocaleCoverageNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,projectId:this.projectId,publicationId:this.publicationId??null,scope:'all-loaded-retained-locale-values',bundle:{project:b.project,branch:b.branch,locale:b.locale,version:b.version,publishedAt:b.publishedAt,translations:b.translations,...(this.includePluralForms()?{pluralForms:b.pluralForms}:{})}},'ota-locale-bundle.json');
      this.downloadNotice.set('Download requested for the loaded retained locale bundle. This does not confirm the file was saved, shared or delivered to clients.');
@@ -720,7 +726,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  downloadMatchingKeys(){
    const b=this.bundle();if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b)return;
    const matches=this.filteredRows();if(!matches.length)return;
-   this.downloadNotice.set('');this.comparisonExportNotice.set('');this.comparisonSummaryNotice.set('');
+   this.downloadNotice.set('');this.comparisonExportNotice.set('');this.comparisonSummaryNotice.set('');this.comparisonLocaleCoverageNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,scope:'matching-retained-locale-keys',projectId:this.projectId,
        publicationId:this.publicationId??null,branch:b.branch,locale:b.locale,version:b.version,
@@ -728,12 +734,23 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.keyExportNotice.set(`Download requested for ${matches.length} matching ${matches.length===1?'key':'keys'}. This does not confirm the file was saved or shared.`);
    }catch{this.keyExportNotice.set('Matching keys could not be downloaded. Try again from this view.');}
  }
+ downloadComparisonLocaleCoverage(){
+   const result=this.comparison(),view=this.comparisonView(),coverage=this.comparisonLocaleCoverage();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||result?.status!=='ready'||!view||!coverage||
+     this.publicationId!==result.fromPublicationId)return;
+   this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');
+   try{
+     this.saveLocalJson({schemaVersion:1,scope:'retained-ota-comparison-locale-coverage',projectId:this.projectId,branch:this.branch,
+       from:view.from,to:view.to,sharedLocales:coverage.both,fromOnlyLocales:coverage.fromOnly,toOnlyLocales:coverage.toOnly},'ota-comparison-locale-coverage.json');
+     this.comparisonLocaleCoverageNotice.set('Download requested for locale coverage. This does not confirm the file was saved or shared.');
+   }catch{this.comparisonLocaleCoverageNotice.set('Locale coverage could not be downloaded. Try again from this view.');}
+ }
  downloadComparisonSummary(){
    const result=this.comparison(),b=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||result?.status!=='ready'||
      this.publicationId!==result.fromPublicationId)return;
    const view=this.comparisonView();if(!view)return;
-   this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonExportNotice.set('');
+   this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,scope:'retained-ota-comparison-totals',projectId:this.projectId,
        branch:b.branch,locale:b.locale,from:view.from,to:view.to,comparisonMode:result.includePluralForms?'flat-and-plural':'flat',
@@ -746,7 +763,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||!this.comparisonDetails()||result?.status!=='ready'||
      this.publicationId!==result.fromPublicationId)return;
    const view=this.comparisonView(),changes=this.filteredComparisonKeys(),filter=this.comparisonFilter();if(!view||!changes.length)return;
-   this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonSummaryNotice.set('');
+   this.downloadNotice.set('');this.keyExportNotice.set('');this.comparisonSummaryNotice.set('');this.comparisonLocaleCoverageNotice.set('');
    try{
      this.saveLocalJson({schemaVersion:1,scope:'filtered-retained-ota-comparison-keys',projectId:this.projectId,
        branch:b.branch,locale:b.locale,from:view.from,to:view.to,...(result.includePluralForms?{comparisonMode:'flat-and-plural'}:{}),changeType:isFieldsFilter(filter)?'changed':filter,

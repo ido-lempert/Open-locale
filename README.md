@@ -1260,12 +1260,15 @@ substitute another publication. If either publication
 is confirmed to have no captured plural forms, a separate flat-only link opens
 the same two exact publications in a new tab. It does not change the original comparison mode or
 run the new comparison automatically. Pinned links grant no access and do not
-read their targets until you run them. **Other locales in these publications**
+read their targets until you run them. **Locale coverage for these publications**
 shows which locale codes were listed for only the From or To publication and
 links to other locales listed for both exact publications. Each link opens in a
 new tab with the displayed direction and mode and waits for Run before reading
 the target. Locale coverage comes from the loaded publication metadata, not
-from reading translations in the other locales. **Download comparison totals** exports the full counts,
+from reading translations in the other locales. **Download locale coverage**
+exports the exact pair and its shared and one-sided locale codes, including the
+open locale, without translation counts, keys or values. It makes no request
+and follows the shown direction. **Download comparison totals** exports the full counts,
 comparison mode, project, branch, locale, and both exact publication IDs without
 key names, translations, search terms or filters. It is available even when no
 keys changed. **Show changed keys** reveals

@@ -54,8 +54,8 @@ describe('OTA bundle link scope',()=>{
    const api={getOtaBundle:jest.fn().mockImplementation(async(_p,_b,v)=>({...bundle(),version:Number(v)})),listOtaPublications:jest.fn().mockResolvedValue([old,newer])};
    const {c,query}=setupRoute(api);query.next(convertToParamMap({branch:'main',publicationId:source,compareTo:target,compareMode:'flat'}));await settle();
    expect(c.comparisonLocaleCoverage()).toBeNull();await c.runLinkedComparison();
-   expect(c.comparisonLocaleCoverage()).toEqual({shared:['pt-BR'],fromOnly:['en'],toOnly:['de']});
-   c.reverseComparison();expect(c.comparisonLocaleCoverage()).toEqual({shared:['pt-BR'],fromOnly:['de'],toOnly:['en']});expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   expect(c.comparisonLocaleCoverage()).toEqual({both:['he','pt-BR'],shared:['pt-BR'],fromOnly:['en'],toOnly:['de']});
+   c.reverseComparison();expect(c.comparisonLocaleCoverage()).toEqual({both:['he','pt-BR'],shared:['pt-BR'],fromOnly:['de'],toOnly:['en']});expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
    c.hideOtherVersions();expect(c.comparisonLocaleCoverage()).toBeNull();c.ngOnDestroy();
  });
  it.each([meta(target,2,'feature'),meta(target,2,'main',['en']),meta('00000000-0000-4000-8000-000000000003',2)])('does not fall back to another branch, locale, or a replacement at the same version',async row=>{
