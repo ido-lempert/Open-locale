@@ -1,0 +1,7 @@
+# 1387: Offer a separate flat-only comparison for older OTA publications
+
+- Developer: Show the alternative only when an exact linked plural comparison finds that its target did not capture plural forms. The same-origin Inspect route carries both existing pins and explicitly changes the mode to flat. Manual comparison guidance is unchanged.
+- Product: There is no silent downgrade. The plural view keeps its original pins, scope and unresolved status. The reviewer chooses to open the alternate link and then chooses Run there.
+- Designer: Inspected the 390px legacy-target state and desktop flat result. The failure, new-tab label and separate Run instruction are readable without sideways scrolling. The desktop result explicitly excludes plural forms.
+- Security: The separate tab has no opener. No new endpoint, write, sharing grant or read triggered by showing the link. Exact retention and project access checks still gate the target read in the new mode. A missing or pruned pin does not receive this option.
+- QA/integration: The local PostgreSQL fixture sets the older publication's plural payload to SQL NULL while preserving the exact identity and flat data. The unfixed browser run failed only the intended alternative-link check. Both production builds, 245 focused tests, 70 OTA and 46 OTA download browser checks, and five docs checks passed. The browser verified exact link parameters, no auto-compare, and the same-pins successful result after Run. Coverage unchanged.

@@ -100,7 +100,15 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                 <p>Could not compare with v{{comparisonResult.version}}. Both bundles need to be available and contain only text values. Try again or refresh the version list. The open bundle is unchanged.</p>
               }
             }@else if(comparisonResult.status==='no-plural'){
-              <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
+              @if(comparisonFromLink()&&link&&link!=='invalid'&&link.mode==='flat-and-plural'){
+                <p>v{{comparisonResult.version}} did not capture plural forms. No comparison was made. The open bundle is unchanged.</p>
+                <p><a name="linkedBundleFlatComparison" target="_blank" rel="noopener"
+                  [routerLink]="['/projects',projectId,'ota',bundle()?.version,locale]"
+                  [queryParams]="{branch:branch,publicationId:publicationId,compareTo:link.targetId,compareMode:'flat'}">Open the same publications in flat-only mode (new tab)</a></p>
+                <p class="muted">Choose Run linked comparison in the new tab. Plural forms will not be compared.</p>
+              }@else{
+                <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
+              }
             }@else if(comparisonResult.status==='ready'&&view){
               <p><strong>From v{{view.from.version}} to v{{view.to.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
               <ul><li>{{view.counts.added}} added</li><li>{{view.counts.removed}} removed</li><li>{{view.counts.changed}} changed</li><li>{{view.counts.unchanged}} unchanged</li></ul>

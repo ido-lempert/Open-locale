@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import puppeteer from 'puppeteer-core';
 const PG_PORT = Number(process.env.OTA_BROWSER_TEST_PG_PORT ?? 55545), WEB_PORT = 4200, API_PORT = 3000;
 const WEB = `http://127.0.0.1:${WEB_PORT}`;
@@ -300,11 +300,35 @@ try {
   await page.screenshot({path:'/downloads/ota-linked-comparison-recovered-mobile.png',fullPage:false});
   page.off('request',failLinkedOnce);await page.setRequestInterception(false);
 
+  // Simulate a retained publication created before plural payloads existed.
+  await prisma.otaPublication.update({where:{id:pub.id},data:{pluralPayload:Prisma.DbNull}});
+  const pluralLink=new URL(reversedLink.href,WEB);pluralLink.searchParams.set('compareMode','flat-and-plural');
+  const flatAlternative='[name=linkedBundleFlatComparison]';pickerReads.length=0;
+  await page.goto(pluralLink.href,{waitUntil:'networkidle0'});await clickCompare(runLinked);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('did not capture plural forms'),{},summary);
+  const flatHref=await page.$eval(summary,(e,sel)=>e.querySelector(sel)?.getAttribute('href')??null,flatAlternative);
+  check('linked legacy target offers a separate flat link for exactly the same pins without automatic fallback',
+    flatHref===reversedLink.href&&await page.$eval(flatAlternative,e=>e.target==='_blank'&&e.rel==='noopener')&&
+    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${expectedLinks[0]}&includePluralForms=true`,`/api${P}/ota`,`${linkedTarget}&includePluralForms=true`])&&
+    !(await page.$('[name=downloadBundleComparisonSummary]'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-legacy-plurals-mobile.png',fullPage:false});
+  if(flatHref){
+    pickerReads.length=0;await page.setViewport({width:1280,height:900});await page.goto(new URL(flatHref,WEB).href,{waitUntil:'networkidle0'});
+    const noAutomaticCompare=isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`])&&!(await page.$(summary));
+    await clickCompare(runLinked);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v3 to v1'),{},summary);
+    check('separate flat mode waits for Run then compares the identical publications in flat mode',
+      noAutomaticCompare&&isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`,linkedTarget])&&
+      await page.$eval(summary,e=>['0 added','26 removed','1 changed','50 unchanged','Plural forms are not compared.'].every(t=>e.textContent.includes(t))));
+    await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+    await page.screenshot({path:'/downloads/ota-linked-legacy-flat-desktop.png',fullPage:false});
+  }
+
   const badLink=new URL(reversedLink.href,WEB);badLink.searchParams.set('compareTo',secondMain.id);
   await page.setViewport({width:390,height:844});pickerReads.length=0;await page.goto(badLink.href,{waitUntil:'networkidle0'});await page.waitForSelector(runLinked);await clickCompare(runLinked);
   await page.waitForSelector('[name=linkedBundleComparisonNotice]');
   check('linked comparison with a pruned exact target stops at metadata and keeps the open bundle',
-    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`])&&!(await page.$(`${summary},[name=downloadBundleComparisonSummary]`))&&
+    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`])&&!(await page.$(`${summary},[name=downloadBundleComparisonSummary],${flatAlternative}`))&&
     await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-linked-comparison-pruned-mobile.png',fullPage:false});
   page.off('request',trackPicker);
