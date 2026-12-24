@@ -163,6 +163,13 @@ describe('other retained versions from a loaded pinned bundle',()=>{
    expect(c.query()).toBe('key');expect(c.rows()).toEqual([['key','value']]);expect(api.listOtaPublications).toHaveBeenCalledWith('project');
    expect((api as any).getOtaBundle).toHaveBeenCalledTimes(1);
  });
+ it('lists only valid sibling locales of the exact pin, even when there are no other versions',async()=>{
+   const api={listOtaPublications:jest.fn().mockResolvedValueOnce([pub(1,1,'main',['he','zh-Hant','en','en','../wrong']),pub(2,2,'main',['fr']),pub(3,3,'feature',['he','de'])]).mockResolvedValueOnce([pub(2,1,'main',['he','fr'])])};
+   const c=await loaded(api);expect(c.samePublicationLocales()).toEqual([]);
+   await c.loadOtherVersions();expect(c.otherVersions()).toEqual([]);expect(c.samePublicationLocales()).toEqual(['en','zh-Hant']);
+   expect((api as any).getOtaBundle).toHaveBeenCalledTimes(1);
+   await c.loadOtherVersions();expect(c.versionListState()).toBe('missing');expect(c.samePublicationLocales()).toEqual([]);
+ });
  it('does not substitute a recreated branch or same version with a different pin',async()=>{
    const api={listOtaPublications:jest.fn().mockResolvedValue([pub(2,1),pub(3,2)])},c=await loaded(api);
    await c.loadOtherVersions();expect(c.versionListState()).toBe('missing');expect(c.otherVersions()).toEqual([]);expect(c.rows()).toEqual([['key','value']]);

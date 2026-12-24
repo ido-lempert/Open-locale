@@ -1226,7 +1226,10 @@ branch-name/version lookup and show a warning; use a fresh Inspect link to pin i
 From a successfully loaded pinned bundle, **Find other retained versions**
 reads metadata for the current branch and locale without fetching any other
 translation values. Only matching pinned Inspect links are shown. If the current
-pin is no longer in the list, no alternative links are shown from that view.
+pin is no longer in the list, no alternative links are shown from that view. Open
+**Other locales in this publication** to inspect a locale listed for the same
+exact pin in a new tab. The list is independent of the version filter, and no
+additional bundle is read until you follow a link.
 **Show retained version** narrows the loaded picker without opening a bundle or
 changing the comparison. Refresh keeps the exact selected publication; if it
 was pruned, clear the filter to see other publications. An Inspect link opens

@@ -1,0 +1,7 @@
+# 1421: Inspect another locale in the same retained publication
+
+- Developer: Project the open publication's valid, deduplicated locale codes from the already-loaded metadata. Exclude the open locale. Keep the same project, branch, version and exact publication pin in each link. Drop alternatives when metadata is cleared, fails or no longer lists the current pin.
+- Product: Users can inspect another locale directly without returning to Settings or starting a comparison. This is independent of the retained-version filter and works even when there are no other versions.
+- Designer: A collapsed list describes the exact branch and version, with links that explicitly identify their new-tab behavior. Inspected desktop from `en` to `he` and 390 px mobile from `he` to `en`.
+- Security: Use only the existing validated locale metadata scoped to the current pin and use new-tab links without an opener. No prefetch of other translation values, new API access, or mutations. The destination checks access when opened.
+- QA/integration: Old UI failed the new availability check. Both uncached production builds, 126 focused web tests, 167 Chrome/API/PostgreSQL OTA checks, 52 OTA download checks, and five docs checks passed. An initial download-harness startup failure had no assertions; unchanged retry on another local port passed all 52. Chrome verified exact hrefs, independent pinned locale reads and no comparison or prefetch. Coverage unchanged.

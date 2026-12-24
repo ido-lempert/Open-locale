@@ -308,12 +308,24 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
          <section #retainedVersionPicker class="bundle-versions" aria-label="Other retained versions">
            <div class="bundle-versions-actions"><button type="button" name="loadBundleVersions" (click)="loadOtherVersions()" [disabled]="versionListState()==='loading'||linkedComparisonPending()" aria-describedby="bundleVersionsScope">{{versionListState()==='idle'?'Find other retained versions':'Refresh retained version list'}}</button>
            @if(versionListState()!=='idle'){<button type="button" name="hideBundleVersions" [disabled]="linkedComparisonPending()" (click)="hideOtherVersions()">Hide version list</button>}</div>
-           <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale. Translation values for another version are fetched only if you choose Inspect or Compare.</p>
+           <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale, plus other locales in this publication. Translation values are fetched only if you choose Inspect or Compare.</p>
            <div class="bundle-assistive-status" role="status" aria-atomic="true" name="manualBundleComparisonProgress">{{manualComparisonProgress()}}</div>
            @if(versionListState()==='loading'){<p [attr.role]="linkedComparisonPending()?null:'status'" name="bundleVersionsLoading">Reading retained publication metadata...</p>}
            @if(versionListState()==='error'){<p [attr.role]="linkedComparisonNotice()?null:'status'" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
            @if(versionListState()==='missing'){<p [attr.role]="linkedComparisonNotice()?null:'status'" name="bundleVersionsMissing">This exact publication is no longer in the retained list for this branch and locale. No alternate links are shown. Open Settings to find a fresh publication.</p>}
            @if(versionListState()==='ready'){
+             @if(samePublicationLocales().length){
+               <details name="samePublicationLocales">
+                 <summary>Other locales in this publication ({{samePublicationLocales().length}})</summary>
+                 <p class="muted">Open another locale from this exact publication, v{{b.version}} on <code>{{branch}}</code>, in a new tab. No comparison starts.</p>
+                 <ul>
+                   @for(code of samePublicationLocales();track code){
+                     <li><a name="inspectSamePublicationLocale" target="_blank" rel="noopener" [attr.aria-label]="'Inspect '+code+' in this publication in a new tab'"
+                       [routerLink]="['/projects',projectId,'ota',b.version,code]" [queryParams]="{branch:branch,publicationId:publicationId}">{{code}}</a></li>
+                   }
+                 </ul>
+               </details>
+             }
              @if(otherVersions().length>1 || versionChoice()){
                <div class="bundle-version-filter">
                  <label>Show retained version <select name="bundleOtherVersionFilter" aria-describedby="bundleOtherVersionFilterScope" [ngModel]="versionChoiceValue(versionChoice())" (ngModelChange)="selectOtherVersion($event)">
@@ -643,6 +655,10 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      changes:result.changes.map((row):KeyChange=>row.kind==='changed'?row:{...row,kind:row.kind==='added'?'removed':'added'})};
  });
  private readonly retainedLocalesByPublication=signal<ReadonlyMap<string,readonly string[]>>(new Map());
+ readonly samePublicationLocales=computed(()=>{
+   if(this.versionListState()!=='ready'||!this.publicationId)return [];
+   return (this.retainedLocalesByPublication().get(this.publicationId)??[]).filter(code=>code!==this.locale);
+ });
  readonly comparisonLocaleCoverage=computed(()=>{
    const view=this.comparisonView();
    if(!view||this.versionListState()!=='ready')return null;

@@ -113,6 +113,32 @@ try {
   const expectedLinks=[thirdMain,secondMain].map(p=>`${P}/ota/${p.version}/en?branch=main&publicationId=${p.id}`);
   check('version list reads metadata only and offers exact same-locale pins newest version first',JSON.stringify(candidateLinks)===JSON.stringify(expectedLinks)&&pickerReads.join()===`/api${P}/ota`&&await page.$eval('[name=bundleVersionsCount]',e=>e.textContent.includes('2 other retained versions'))&&await page.$eval('.bundle-list',e=>e.textContent.includes('Published 2')&&!e.textContent.includes('Main version 3 published separately')));
   await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'/downloads/ota-bundle-other-versions-desktop.png',fullPage:false});
+  const siblingDetails='[name=samePublicationLocales]',siblingLink='[name=inspectSamePublicationLocale]';
+  const hasSiblingLocales=!!await page.$(siblingDetails);
+  check('retained picker offers sibling locales for this exact publication after the metadata read',hasSiblingLocales);
+  if(hasSiblingLocales){
+    const beforeSibling=pickerReads.length;
+    await page.$eval(siblingDetails+' summary',e=>e.scrollIntoView({block:'center'}));await page.click(siblingDetails+' summary');
+    const sibling=await page.$eval(siblingLink,e=>({href:e.getAttribute('href'),target:e.target,rel:e.rel,text:e.textContent.trim()}));
+    const hePath=`${P}/ota/1/he?branch=main&publicationId=${pub.id}`;
+    check('sibling links list only other locales in the open pin and do not prefetch values',await page.$$eval(siblingLink,links=>links.length)===1&&
+      sibling.href===hePath&&sibling.target==='_blank'&&sibling.rel==='noopener'&&sibling.text==='he'&&pickerReads.length===beforeSibling);
+    await page.$eval(siblingDetails,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-same-publication-locales-desktop.png'});
+    const localeTab=await browser.newPage();await localeTab.setViewport({width:390,height:844});const localeReads=[];
+    localeTab.on('request',r=>{const u=new URL(r.url());if(u.pathname.startsWith(`/api${P}/ota`))localeReads.push(u.pathname+u.search);});
+    try{
+      await localeTab.goto(new URL(sibling.href,WEB).href,{waitUntil:'networkidle0'});await localeTab.waitForSelector('.bundle-row');
+      check('sibling locale independently opens only the exact pinned bundle',isDeepStrictEqual(localeReads,[`/api${hePath}`])&&
+        await localeTab.$eval('.bundle-list',e=>e.textContent.includes('שלום'))&&await page.$eval('.bundle-list',e=>e.textContent.includes('Published 2')));
+      await localeTab.click('[name=loadBundleVersions]');await localeTab.waitForSelector(siblingDetails);
+      await localeTab.$eval(siblingDetails+' summary',e=>e.scrollIntoView({block:'center'}));await localeTab.click(siblingDetails+' summary');
+      check('mobile sibling link points back to the original exact pin without a comparison read',
+        await localeTab.$eval(siblingLink,e=>e.getAttribute('href'))===`${P}/ota/1/en?branch=main&publicationId=${pub.id}`&&
+        isDeepStrictEqual(localeReads,[`/api${hePath}`,`/api${P}/ota`])&&await localeTab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await localeTab.$eval(siblingDetails,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-same-publication-locales-mobile.png'});
+    }finally{await localeTab.close();}
+  }
+
   await setQuery('key2');
   const compare3='[name=compareBundleVersion][value="3"]';
   const compare2='[name=compareBundleVersion][value="2"]';
@@ -996,7 +1022,7 @@ try {
   await page.goto(`${WEB}${P}/ota/1/en?branch=main&publicationId=${pub.id}`,{waitUntil:'networkidle0'});
   await prisma.otaPublication.delete({where:{id:pub.id}});
   await page.setViewport({width:390,height:844});await page.click('[name=loadBundleVersions]');await page.waitForSelector('[name=bundleVersionsMissing]');
-  check('pruned current pin does not offer alternate URLs or replace already-loaded data',!(await page.$('[name=bundleVersionLinks]'))&&await page.$eval('.bundle-list',e=>e.textContent.includes('Published 2'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  check('pruned current pin does not offer alternate URLs or replace already-loaded data',!(await page.$('[name=bundleVersionLinks], [name=samePublicationLocales]'))&&await page.$eval('.bundle-list',e=>e.textContent.includes('Published 2'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('.bundle-versions',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-bundle-other-versions-mobile.png',fullPage:false});
   await page.click('[name=refreshBundle]');await page.waitForSelector('[role=alert]');check('pruned or deleted version clears previous bytes on404',!(await page.$('.bundle-row')));
   check('bundle navigation refresh paging retry and denial cause no mutations',mutations.length===0);check('no bundle page runtime errors',!diagnostics.some(d=>/TypeError|Cannot read properties|NG0955/.test(d)));
