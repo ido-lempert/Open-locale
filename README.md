@@ -1249,7 +1249,9 @@ exact publication IDs and the mode without saving any key names, filters or
 search. On that page, choose **Run linked comparison** to verify the retained
 publications and compare them. A status by the Run button announces progress.
 If you run it from the keyboard, focus stays on Run while the check proceeds
-and the result controls are next in the tab order when it succeeds. The linked
+and the result controls are next in the tab order when it succeeds. If you
+clear or dismiss a linked comparison from its focused control, focus returns
+to Run without starting another comparison. The linked
 result appears below Run, above the list of other retained version choices. If the version list
 or target read fails, use **Run linked comparison** again to recheck the same
 two exact publications without switching the open bundle. If an exact pin is

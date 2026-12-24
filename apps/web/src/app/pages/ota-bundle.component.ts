@@ -1,5 +1,5 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, Inject, LOCALE_ID, OnDestroy, OnInit, computed, signal } from '@angular/core';
+import { Component, ElementRef, Inject, LOCALE_ID, OnDestroy, OnInit, ViewChild, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { asapScheduler, auditTime, combineLatest, Subscription } from 'rxjs';
@@ -81,7 +81,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
      }@else if(link){
          <section class="bundle-compare" aria-label="Pinned comparison link">
            <p>Linked comparison: {{link.mode==='flat'?'flat text only':'flat text and plural forms'}} for <code>{{branch}}</code> / <code>{{locale}}</code>.</p>
-           <button type="button" name="runLinkedBundleComparison" aria-describedby="linkedBundleComparisonScope" [attr.aria-disabled]="canRunLinkedComparison()?null:'true'" (click)="runLinkedComparison()">Run linked comparison</button>
+           <button #linkedRunButton type="button" name="runLinkedBundleComparison" aria-describedby="linkedBundleComparisonScope" [attr.aria-disabled]="canRunLinkedComparison()?null:'true'" (click)="runLinkedComparison()">Run linked comparison</button>
            <p class="muted" id="linkedBundleComparisonScope">Checks that both exact publications are still retained and compares them using your current project access.</p>
            <div name="linkedBundleComparisonProgress" role="status" aria-atomic="true">
              @if(linkedComparisonNotice()){
@@ -134,7 +134,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
             }
           </div>
           <div class="bundle-compare-actions">
-            <button type="button" name="clearBundleComparison" (click)="clearComparison()">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
+            <button #clearComparisonButton type="button" name="clearBundleComparison" (click)="clearComparison(clearComparisonButton)">{{comparisonResult.status==='loading'?'Dismiss pending comparison':'Clear comparison'}}</button>
             @if(comparisonResult.status==='ready'){
               <button type="button" name="reverseBundleComparison" aria-describedby="bundleComparisonDirectionScope" (click)="reverseComparison()">Reverse comparison direction</button>
             }
@@ -476,7 +476,13 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
- clearComparison(){if(!this.destroyed)this.invalidateComparison();}
+ @ViewChild('linkedRunButton',{read:ElementRef}) private linkedRunButton?:ElementRef<HTMLButtonElement>;
+ clearComparison(trigger?:HTMLButtonElement){
+   if(this.destroyed)return;
+   const returnToRun=this.comparisonFromLink()&&trigger&&trigger.ownerDocument.activeElement===trigger;
+   this.invalidateComparison();
+   if(returnToRun)this.linkedRunButton?.nativeElement.focus();
+ }
  private invalidateComparison(){++this.comparisonEpoch;this.resetComparisonDetails();this.comparisonFromLink.set(false);this.comparison.set(null);}
  async compareWith(id:string,fromLink=false){
    const {projectId,branch,locale,publicationId}=this,before=this.bundle();

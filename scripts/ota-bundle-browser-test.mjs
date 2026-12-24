@@ -295,6 +295,7 @@ try {
     await page.$eval(summary,e=>['0 added','26 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&
     !(await page.$('.bundle-comparison-key')));
   await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-60));await page.screenshot({path:'/downloads/ota-linked-comparison-desktop.png',fullPage:false});
+  await page.screenshot({path:'/downloads/ota-linked-before-keyboard-clear-desktop.png',fullPage:false});
   await page.setViewport({width:390,height:844});
   check('linked result is shown once above other retained options and below the Run button on mobile',await page.evaluate(()=>{
     const run=document.querySelector('[name=runLinkedBundleComparison]'),result=document.querySelector('[name=bundleComparisonStatus]'),rows=document.querySelector('[name=bundleVersionLinks]');
@@ -304,8 +305,28 @@ try {
   await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
   await page.screenshot({path:'/downloads/ota-linked-comparison-position-mobile.png',fullPage:false});
 
-  await page.setViewport({width:1280,height:900});await page.setRequestInterception(true);
   const linkedTarget=`/api${P}/ota/1/en?branch=main&publicationId=${pub.id}`;
+  const clearLinked='[name=clearBundleComparison]';await page.focus(clearLinked);await page.keyboard.press('Enter');
+  await page.waitForFunction(sel=>!document.querySelector(sel),{},summary);
+  check('clearing a linked result by keyboard restores Run without reading or changing the open pin',
+    await page.$eval(runLinked,e=>e===document.activeElement)&&
+    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`,linkedTarget])&&
+    await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id)&&!!await page.$('[name=bundleVersionLinks]'));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-after-keyboard-clear-mobile.png',fullPage:false});
+  await page.setViewport({width:1280,height:900});await page.setRequestInterception(true);
+  let releaseDismissedTarget;const dismissedTargetGate=new Promise(r=>releaseDismissedTarget=r);
+  const holdDismissedTarget=async req=>{const url=new URL(req.url());if(url.pathname+url.search===linkedTarget)await dismissedTargetGate;return req.continue();};
+  page.on('request',holdDismissedTarget);pickerReads.length=0;
+  await page.focus(runLinked);await page.keyboard.press('Enter');
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Dismiss pending comparison'),{},clearLinked);
+  await page.keyboard.press('Tab');await page.keyboard.press('Enter');
+  await page.waitForFunction(sel=>!document.querySelector(sel),{},summary);
+  const focusWhileDismissed=await page.$eval(runLinked,e=>e===document.activeElement&&e.getAttribute('aria-disabled')==='true');
+  releaseDismissedTarget();await page.waitForFunction(sel=>document.querySelector(sel)?.getAttribute('aria-disabled')!=='true',{},runLinked);
+  check('dismissing a pending linked comparison returns focus and ignores the late result',focusWhileDismissed&&
+    await page.$eval(runLinked,e=>e===document.activeElement)&&isDeepStrictEqual(pickerReads,[`/api${P}/ota`,linkedTarget])&&!(await page.$(summary)));
+  page.off('request',holdDismissedTarget);
   let linkedTargetAttempts=0;
   const failLinkedOnce=req=>{
     const url=new URL(req.url());
