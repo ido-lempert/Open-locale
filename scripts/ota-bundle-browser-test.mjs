@@ -118,7 +118,7 @@ try {
   const summary='[name=bundleComparisonStatus]';
   const clickCompare=async sel=>{
     await page.$eval(sel,e=>e.scrollIntoView({block:'center',behavior:'instant'}));
-    await page.waitForFunction(selector=>{const e=document.querySelector(selector),r=e?.getBoundingClientRect();return r&&!e.disabled&&e.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));},{},sel);
+    await page.waitForFunction(selector=>{const e=document.querySelector(selector),r=e?.getBoundingClientRect();return r&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&e.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));},{},sel);
     await page.click(sel);
   };
   await clickCompare(compare3);
@@ -264,8 +264,12 @@ try {
   await page.setRequestInterception(true);
   let releaseLinkedMetadata;const linkedMetadataGate=new Promise(r=>releaseLinkedMetadata=r);
   const holdLinkedMetadata=async req=>{if(new URL(req.url()).pathname===`/api${P}/ota`)await linkedMetadataGate;return req.continue();};
-  page.on('request',holdLinkedMetadata);await clickCompare(runLinked);
-  await page.waitForFunction(sel=>document.querySelector(sel)?.disabled,{},runLinked);
+  page.on('request',holdLinkedMetadata);await page.focus(runLinked);await page.keyboard.press('Enter');
+  await page.waitForFunction(sel=>{const button=document.querySelector(sel);return button?.disabled||button?.getAttribute('aria-disabled')==='true';},{},runLinked);
+  await page.keyboard.press('Enter');await page.keyboard.press('Space');await page.$eval(runLinked,e=>e.click());
+  check('keyboard focus stays on unavailable Run and repeated activation starts no new requests',
+    await page.$eval(runLinked,e=>e===document.activeElement&&!e.disabled&&e.getAttribute('aria-disabled')==='true')&&
+    isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`]));
   check('linked comparison keeps an existing polite status while checking exact publications',await page.evaluate((status,run)=>{
     const el=document.querySelector(status),button=document.querySelector(run);
     return !!el&&el===window.linkedProgressBeforeRun&&el.getAttribute('role')==='status'&&el.getAttribute('aria-atomic')==='true'&&
@@ -273,7 +277,7 @@ try {
       document.querySelector('[name=bundleVersionsLoading]')?.hasAttribute('role')===false;
   },linkedProgress,runLinked));
   await page.setViewport({width:390,height:844});await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
-  await page.screenshot({path:'/downloads/ota-linked-progress-pending-mobile.png',fullPage:false});
+  await page.screenshot({path:'/downloads/ota-linked-keyboard-pending-mobile.png',fullPage:false});
   releaseLinkedMetadata();await page.waitForFunction(s=>document.querySelector(s)?.textContent.includes('From v3 to v1'),{},summary);
   page.off('request',holdLinkedMetadata);await page.setRequestInterception(false);await page.setViewport({width:1280,height:900});
   check('the same linked live region announces readiness without a second comparison status region',await page.evaluate((status,result)=>{
@@ -281,7 +285,11 @@ try {
     return !!el&&el===window.linkedProgressBeforeRun&&el.textContent.includes('Comparison ready: v3 to v1.')&&!panel.hasAttribute('role');
   },linkedProgress,summary));
   await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
-  await page.screenshot({path:'/downloads/ota-linked-progress-ready-desktop.png',fullPage:false});
+  const runRetainedFocus=await page.$eval(runLinked,e=>e===document.activeElement&&e.getAttribute('aria-disabled')!=='true');
+  await page.screenshot({path:'/downloads/ota-linked-keyboard-ready-desktop.png',fullPage:false});
+  await page.keyboard.press('Tab');
+  check('after keyboard comparison the next tab reaches the result controls',runRetainedFocus&&await page.evaluate(()=>
+    document.activeElement?.getAttribute('name')==='clearBundleComparison'));
   check('running the linked comparison reads metadata and only the exact target, restoring reverse totals',
     isDeepStrictEqual(pickerReads,[`/api${expectedLinks[0]}`,`/api${P}/ota`,`/api${P}/ota/1/en?branch=main&publicationId=${pub.id}`])&&
     await page.$eval(summary,e=>['0 added','26 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&

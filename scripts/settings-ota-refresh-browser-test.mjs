@@ -144,7 +144,7 @@ try {
   const resultTarget=browser.waitForTarget(t=>t.type()==='page'&&t.url()===openHref);
   await page.click(`[name=compareEarlierOtaPublication][href="${previousHrefs[1]}"]`);
   const comparePage=await (await resultTarget).page();await comparePage.setViewport({width:390,height:844});
-  await comparePage.waitForSelector('[name=runLinkedBundleComparison]:enabled');
+  await comparePage.waitForSelector('[name=runLinkedBundleComparison]:not([aria-disabled=true])');
   check('earlier comparison opens in a second tab and leaves the Settings filter and draft intact',
     !await comparePage.$('[name=bundleComparisonStatus]')&&await page.$eval('[name=otaPublicationVersionFilter]',e=>e.value==='2')&&
     await page.$eval('[name=name]',e=>e.value==='Other draft')&&JSON.stringify([reads,writes,bundleReads])===JSON.stringify(beforeLinks));
