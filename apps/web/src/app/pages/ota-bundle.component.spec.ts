@@ -273,9 +273,11 @@ describe('read-only retained publication comparison',()=>{
    await c.compareWith(pin(2));expect(c.comparisonDetails()).toBe(false);expect(JSON.stringify(c.comparison())).not.toContain('NEVER SHOW');
    c.toggleComparisonDetails();const nameOrder=c.filteredComparisonKeys();c.moveComparisonPage(1);c.setComparisonKeyOrder('type');
    expect(c.comparisonPage()).toBe(0);expect(c.visibleComparisonKeys()[0]).toEqual({key:'new-00',kind:'added'});
+   expect(c.visibleComparisonKeyGroups().map(g=>[g.kind,g.continued,g.keys.length])).toEqual([['added',false,25]]);
+   c.moveComparisonPage(1);expect(c.visibleComparisonKeyGroups().map(g=>[g.kind,g.continued,g.keys.length])).toEqual([['added',true,1],['removed',false,4]]);
    expect(c.filteredComparisonKeys()).toBe(nameOrder);c.reverseComparison();expect(c.comparisonKeyOrder()).toBe('type');
    expect(c.visibleComparisonKeys()[0]).toEqual({key:'__proto__',kind:'added'});c.reverseComparison();
-   c.resetComparisonKeyView();expect(c.comparisonKeyOrder()).toBe('name');
+   c.resetComparisonKeyView();expect(c.comparisonKeyOrder()).toBe('name');expect(c.visibleComparisonKeyGroups()).toEqual([]);
    c.setComparisonFilter('added');expect(c.visibleComparisonKeys()).toHaveLength(25);
    c.moveComparisonPage(1);c.moveComparisonPage(1);expect(c.visibleComparisonKeys()).toEqual([{key:'new-25',kind:'added'}]);
    c.setComparisonFilter('removed');expect(c.comparisonPage()).toBe(0);expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['__proto__','changed','old','stable']);

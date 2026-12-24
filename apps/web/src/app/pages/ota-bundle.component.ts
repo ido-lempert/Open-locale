@@ -14,6 +14,7 @@ type ComparisonFilter = ChangeKind|'all'|ChangedFields;
 type ComparisonKeyOrder = 'name'|'type';
 function isFieldsFilter(value:unknown):value is ChangedFields{return value==='flat'||value==='plural'||value==='both';}
 type KeyChange = {key:string;kind:ChangeKind;changedFields?:ChangedFields};
+type ComparisonKeyGroup = {kind:ChangeKind;continued:boolean;keys:KeyChange[]};
 type ChangedFieldsCounts = Record<ChangedFields,number>;
 type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
 type ComparisonLink = {targetId:string;mode:'flat'|'flat-and-plural'};
@@ -57,7 +58,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule,NgTemplateOutlet],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare button[name=runLinkedBundleComparison][aria-disabled=true]{opacity:.65;cursor:default}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-summary{margin-top:.65rem}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}.bundle-key-filter-actions{grid-column:1 / -1;display:flex;gap:.45rem;flex-wrap:wrap}.bundle-key-filter-actions button[aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-order-scope{align-self:end;margin:.4rem 0}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare button[name=runLinkedBundleComparison][aria-disabled=true]{opacity:.65;cursor:default}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-summary{margin-top:.65rem}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details h2{font-size:1rem;line-height:1.35;margin:.8rem 0 .25rem}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}.bundle-key-filter-actions{grid-column:1 / -1;display:flex;gap:.45rem;flex-wrap:wrap}.bundle-key-filter-actions button[aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-order-scope{align-self:end;margin:.4rem 0}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -194,11 +195,21 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                   <span>{{comparisonPage()+1}} / {{comparisonPageCount()}}</span>
                   <button type="button" name="nextBundleComparisonPage" [disabled]="comparisonPage()+1>=comparisonPageCount()" (click)="moveComparisonPage(1)">Next</button>
                 </nav>
-                <ol>
-                  @for(change of visibleComparisonKeys();track change.key){
-                    <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{comparisonKeyLabel(change)}}</span></li>
+                @if(comparisonKeyOrder()==='type'){
+                  @for(group of visibleComparisonKeyGroups();track group.kind){
+                    <h2 name="bundleComparisonGroupHeading">{{comparisonKeyGroupLabels[group.kind]}}{{group.continued?' (continued)':''}}</h2>
+                    <ng-container *ngTemplateOutlet="comparisonKeyList;context:{$implicit:group.keys}" />
                   }
-                </ol>
+                }@else{
+                  <ng-container *ngTemplateOutlet="comparisonKeyList;context:{$implicit:visibleComparisonKeys()}" />
+                }
+                <ng-template #comparisonKeyList let-keys>
+                  <ol>
+                    @for(change of keys;track change.key){
+                      <li class="bundle-comparison-key"><code>{{change.key}}</code><span class="muted">{{comparisonKeyLabel(change)}}</span></li>
+                    }
+                  </ol>
+                </ng-template>
               }@else{<p name="emptyBundleComparisonFilter">{{comparisonQuery()?'No key names match this search and change type. Clear key search or choose another change type.':'No keys have this change type.'}}</p>}
             </section>
           }
@@ -464,6 +475,18 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    return byType.added.concat(byType.removed,byType.changed);
  });
  readonly visibleComparisonKeys=computed(()=>this.orderedComparisonKeys().slice(this.comparisonPage()*comparisonPageSize,(this.comparisonPage()+1)*comparisonPageSize));
+ readonly comparisonKeyGroupLabels:Record<ChangeKind,string>={added:'Added keys',removed:'Removed keys',changed:'Changed keys'};
+ readonly visibleComparisonKeyGroups=computed(()=>{
+   if(this.comparisonKeyOrder()!=='type')return [];
+   const start=this.comparisonPage()*comparisonPageSize,previous=this.orderedComparisonKeys()[start-1];
+   const groups:ComparisonKeyGroup[]=[];
+   for(const key of this.visibleComparisonKeys()){
+     const group=groups[groups.length-1];
+     if(group?.kind===key.kind)group.keys.push(key);
+     else groups.push({kind:key.kind,continued:!group&&previous?.kind===key.kind,keys:[key]});
+   }
+   return groups;
+ });
  toggleComparisonDetails(){
    const result=this.comparison();if(this.destroyed||result?.status!=='ready'||!result.changes.length)return;
    this.comparisonExportNotice.set('');this.comparisonDetails.update(open=>!open);

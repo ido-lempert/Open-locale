@@ -175,21 +175,26 @@ try {
       await page.$$eval('.bundle-comparison-key code',es=>es.length===25&&es[24].textContent==='release.24')&&
       await page.$eval('[name=previousBundleComparisonPage]',e=>e.disabled)&&await page.$eval(detailCount,e=>e.textContent.startsWith('27 of 27'))&&
       await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&await page.$eval(summary,e=>e.textContent.includes('From v1 to v3'))&&pickerReads.length===2);
+    const groupHeadings='[name=bundleComparisonGroupHeading]';
+    check('grouped page one has only a heading for the type on that page',await page.$$eval(groupHeadings,els=>
+      els.map(e=>e.textContent.trim()).join() === 'Added keys'&&els.every(e=>e.tagName==='H2')));
     await page.$eval(sortCompareKeys,e=>e.scrollIntoView({block:'center'}));
-    await page.screenshot({path:'/downloads/ota-comparison-grouped-first-desktop.png',fullPage:false});
+    await page.screenshot({path:'/downloads/ota-comparison-group-labels-desktop.png',fullPage:false});
     await page.setViewport({width:390,height:844});await clickCompare('[name=nextBundleComparisonPage]');
     await page.waitForFunction(()=>document.querySelectorAll('.bundle-comparison-key').length===2);
     check('page two continues the added group before the changed key',await page.$$eval('.bundle-comparison-key',es=>
       es[0].textContent.includes('release.25')&&es[0].textContent.includes('Added')&&es[1].textContent.includes('key2')&&es[1].textContent.includes('Changed text'))&&
       await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await page.$eval(detailCount,e=>e.scrollIntoView({block:'center'}));
-    await page.screenshot({path:'/downloads/ota-comparison-grouped-second-mobile.png',fullPage:false});
+    check('grouped page two marks the continued group and the start of the next group',await page.$$eval(groupHeadings,els=>
+      els.map(e=>e.textContent.trim()).join('|') === 'Added keys (continued)|Changed keys'));
+    await page.$eval(await page.$(groupHeadings)?groupHeadings:detailCount,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-group-labels-mobile.png',fullPage:false});
     await clickCompare(comparisonDownload);const groupedReport=await readReport();
     check('visual order never changes exported name order or scope',isDeepStrictEqual(groupedReport,allReport)&&pickerReads.length===2);
     await clickCompare('[name=resetBundleComparisonKeyView]');
     await page.waitForFunction(()=>document.querySelector('.bundle-comparison-key code')?.textContent==='key2');
     check('reset restores default name order on page one',await page.$eval(sortCompareKeys,e=>e.value==='name')&&
-      await page.$eval('[name=previousBundleComparisonPage]',e=>e.disabled)&&pickerReads.length===2);
+      await page.$eval('[name=previousBundleComparisonPage]',e=>e.disabled)&&!(await page.$(groupHeadings))&&pickerReads.length===2);
   }
   await page.setViewport({width:390,height:844});
   await page.select(changeFilter,'removed');await page.waitForSelector('[name=emptyBundleComparisonFilter]');
