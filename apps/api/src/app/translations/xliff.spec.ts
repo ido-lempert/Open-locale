@@ -306,8 +306,16 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(doc)).toEqual({ rows: [], rejected: 1, skipped: 0, invalidEquivalenceMode: true });
   });
 
+  it('uses unit IDs instead of target resource names, even when resource names repeat', () => {
+    const doc = '<xliff><file target-language="he"><body>' +
+      '<trans-unit id="menu.save"><source>S</source><target resname="Menu &amp; commands">  Save  </target></trans-unit>' +
+      '<trans-unit id="menu.close"><source>S</source><target resname="Menu &amp; commands">  Close  </target></trans-unit>' +
+      '</body></file></xliff>';
+    expect(parseXliff(doc,'he')).toEqual({rows:[['menu.save','  Save  '],['menu.close','  Close  ']],rejected:0,skipped:0});
+  });
+
   it('does not treat malformed, duplicate or unsupported targets as untranslated', () => {
-    for (const target of ['<target state>t</target>', '<target state="translated">', '<target state="a" state="b">t</target>', '<target phase-name="copy" phase-name="review">t</target>', '<target custom="extra">t</target>', '<target>t</target><target>other</target>']) {
+    for (const target of ['<target state>t</target>', '<target state="translated">', '<target state="a" state="b">t</target>', '<target phase-name="copy" phase-name="review">t</target>', '<target resname="the-label" resname="other">t</target>', '<target custom="extra">t</target>', '<target>t</target><target>other</target>']) {
       expect(parseXliff(`<xliff><trans-unit id="term"><source>Source</source>${target}</trans-unit></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
     }
   });

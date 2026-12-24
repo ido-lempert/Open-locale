@@ -244,6 +244,21 @@ try {
   if(correctedEquiv){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-xliff-equiv-help-corrected-mobile.png'});}
   await page.setViewport({width:1280,height:900});
 
+  const targetResourceXlf = n => '<xliff version="1.2"><file target-language="en"><body>' +
+    Array.from({length:n},(_,i)=>`<trans-unit id="resource-label-${i}"><source>Source</source><target resname="alpha">New translation</target></trans-unit>`).join('')+
+    '</body></file></xliff>';
+  for(const [size,width,height,n] of [['desktop',1280,900,2],['mobile',390,844,3]]){
+    await page.setViewport({width,height});
+    await pickXliff(targetResourceXlf(n));
+    await page.waitForFunction(() => !document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+    const targetResourcePreview=await page.$eval('.notice',(e,n)=>e.textContent.includes(`would create ${n} keys, update ${n} translations, 0 unchanged`)&&
+      e.textContent.includes('nothing imported'),n).catch(()=>false);
+    check(`XLIFF preview uses distinct unit IDs even when target resource labels name an existing key (${size})`,
+      targetResourcePreview&&await xlEquivState()===xlEquivBefore);
+    if(targetResourcePreview){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:`/downloads/editor-xliff-target-resource-${size}.png`});}
+  }
+  await page.setViewport({width:1280,height:900});
+
   const multiXlf = '<xliff version="1.2"><file target-language="en"><body>' +
     '<trans-unit id="alpha"><source>Source</source><target>Replacement</target></trans-unit></body></file>' +
     '<file target-language="en"><body><trans-unit id="multi.browser"><source>Source</source><target>New translation</target></trans-unit></body></file></xliff>';

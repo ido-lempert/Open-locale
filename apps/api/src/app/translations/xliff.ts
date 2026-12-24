@@ -43,8 +43,8 @@ const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-u
 const GROUP_BOUNDARY = /<\/?group(?=[ \t\r\n/>]|$)/;
 const MAX_GROUP_DEPTH = 100;
 const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
-// Target annotations are metadata; no workflow mapping or equivalence inference.
-const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier', 'phase-name', 'equiv-trans']);
+// Target annotations are metadata; neither the workflow nor the unit key changes.
+const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier', 'phase-name', 'equiv-trans', 'resname']);
 const NOTE_ATTRIBUTES = new Set(['xml:lang', 'from', 'priority', 'annotates']);
 const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)/g;
 

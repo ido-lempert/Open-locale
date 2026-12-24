@@ -1228,6 +1228,20 @@ msgstr "Do not replace"` };
       const xmlUnit=unitText(equivExport,key);
       return t?.value===`  ${text} & exact  `&&t.status==='UNVERIFIED'&&xmlUnit.includes(`<target>  ${text} &amp; exact  </target>`)&&!xmlUnit.includes('equiv-trans');
     }));
+  const targetResname={xliff:'<xliff version="1.2"><file target-language="he"><body>' +
+    '<trans-unit id="xliff.resource-name-one"><source>Source</source><target resname="xliff.title">  First &amp; exact  </target></trans-unit>' +
+    '<trans-unit id="xliff.resource-name-two"><source>Source</source><target resname="xliff.title">  Second  </target></trans-unit></body></file></xliff>'};
+  const targetResnameBefore=await phaseState(), targetResnameExisting=(await emptySourceExport())['xliff.title'];
+  const targetResnamePreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:targetResname});
+  check('XLIFF target resource names preview proposed changes by unit ID without touching stored resources',
+    targetResnamePreview.status===201&&targetResnamePreview.json?.keysCreated===2&&targetResnamePreview.json?.translationsUpserted===2&&await phaseState()===targetResnameBefore);
+  const targetResnameWrite=await call(`${P}/import/he`,{token:at,method:'POST',body:targetResname});
+  const targetResnameAfter=await emptySourceExport();
+  const targetResnameExport=await (await fetch(`${API}${P}/export/he/xliff`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('XLIFF target resource names do not replace or merge IDs even when the label is an existing key',
+    targetResnameWrite.status===201&&targetResnameWrite.json?.keysCreated===2&&targetResnameAfter['xliff.title']===targetResnameExisting&&
+    targetResnameAfter['xliff.resource-name-one']==='  First & exact  '&&targetResnameAfter['xliff.resource-name-two']==='  Second  '&&
+    ['xliff.resource-name-one','xliff.resource-name-two'].every(key=>unitText(targetResnameExport,key)&&!unitText(targetResnameExport,key).includes('resname')));
   const unsupportedXliffMode = 'private-mode';
   const xliffModeState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async path=>(await call(`${P}/${path}`,{token:at})).json)));
   const whitespaceModeBefore=await xliffModeState();

@@ -4996,7 +4996,8 @@ discovery of unmarked page text). Chrome incontext tests pass.
 ### XLIFF source and target attributes
 
 XLIFF 1.2 import accepts `xml:lang` and `xml:space` on plain-text source and
-target elements, plus `state`, `state-qualifier`, and `phase-name` on targets.
+target elements, plus `state`, `state-qualifier`, `phase-name`, and `resname` on targets.
+A target `resname` never replaces the translation unit's `id` as the key.
 A target can also declare `equiv-trans="yes"` or `equiv-trans="no"`.
 The editor asks you to correct or remove any other value before trying again.
 A ZIP import reports the affected locale and can still import valid locales.
