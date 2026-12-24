@@ -262,6 +262,19 @@ try {
     from:{version:1,publicationId:pub.id},to:{version:3,publicationId:thirdMain.id},totalCounts:{added:26,removed:0,changed:1,unchanged:50}};
   const allChanges=[{key:'key2',kind:'changed'},...Array.from({length:26},(_,n)=>({key:`release.${String(n).padStart(2,'0')}`,kind:'added'}))];
   check('actual comparison file includes all 27 changes from page two, with exact pins and no translation values',isDeepStrictEqual(allReport,{...reportContext,changeType:'all',matchCount:27,changes:allChanges})&&pickerReads.length===2&&await page.$eval(comparisonNotice,e=>e.textContent.includes('27 keys')));
+  const copyComparisonKeys='[name=copyBundleComparisonKeys]',copyKeysStatus='[name=bundleComparisonKeysCopyNotice]';
+  const hasCopyComparisonKeys=!!await page.$(copyComparisonKeys);
+  check('changed-key list offers a copy action for matching key names',hasCopyComparisonKeys);
+  if(hasCopyComparisonKeys){
+    await browser.defaultBrowserContext().overridePermissions(WEB,['clipboard-read','clipboard-sanitized-write']);await page.bringToFront();
+    await clickCompare(copyComparisonKeys);
+    await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('27 key names'),{},copyKeysStatus);
+    check('copy from page two writes all 27 literal names only and makes no request',
+      isDeepStrictEqual(JSON.parse(await page.evaluate(()=>navigator.clipboard.readText())),allChanges.map(row=>row.key))&&pickerReads.length===2&&
+      await page.$eval('[name=bundleComparisonPageStatus]',e=>e.textContent.trim()==='Page 2 of 2'));
+    await page.$eval(copyComparisonKeys,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-copy-keys-desktop.png',fullPage:false});
+  }
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-export-desktop.png',fullPage:false});
   const sortCompareKeys='[name=bundleComparisonKeyOrder]';
   const groupedSortExists=!!await page.$(sortCompareKeys);
@@ -339,11 +352,24 @@ try {
   check('comparison key search matches case-insensitive literal names without affecting the open search',pickerReads.length===2&&await page.$$eval('.bundle-comparison-key code',es=>es.map(e=>e.textContent).join(',')==='release.20,release.21,release.22,release.23,release.24,release.25')&&await page.$eval('[name=bundleSearch]',e=>e.value==='key2'));
   await clickCompare(comparisonDownload);const searchedComparison=await readReport();
   check('actual search-scoped comparison file marks search but contains only the six matching names, not the query',isDeepStrictEqual(searchedComparison,{...reportContext,changeType:'added',keyNameSearch:true,matchCount:6,changes:allChanges.slice(-6)})&&pickerReads.length===2);
+  if(hasCopyComparisonKeys){
+    await page.setViewport({width:390,height:844});
+    const oldCopyCleared=await page.$eval(copyKeysStatus,e=>!e.textContent.trim());
+    await clickCompare(copyComparisonKeys);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('6 key names'),{},copyKeysStatus);
+    check('mobile copy respects change type and search without copying the query, IDs or values',oldCopyCleared&&
+      isDeepStrictEqual(JSON.parse(await page.evaluate(()=>navigator.clipboard.readText())),allChanges.slice(-6).map(row=>row.key))&&
+      pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.$eval(copyComparisonKeys,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-copy-keys-mobile.png',fullPage:false});
+    await page.setViewport({width:1280,height:900});
+  }
   await page.$eval(compareQuery,e=>e.scrollIntoView({block:'center'}));await page.evaluate(()=>scrollBy(0,65));await page.screenshot({path:'/downloads/ota-compare-key-search-desktop.png',fullPage:false});
   await page.setViewport({width:390,height:844});await setCompareQuery('Comparison-only fixture text');
   await page.waitForSelector('[name=emptyBundleComparisonFilter]');
   check('comparison cannot search translation values and disables empty download',await page.$eval('[name=emptyBundleComparisonFilter]',e=>e.textContent.includes('No key names match'))&&await page.$eval(comparisonDownload,e=>e.disabled)&&!(await page.$(comparisonNotice))&&pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-key-search-empty-mobile.png',fullPage:false});
+  if(hasCopyComparisonKeys)check('no-match view disables copying and clears the previous copy status',
+    await page.$eval(copyComparisonKeys,e=>e.getAttribute('aria-disabled')==='true')&&await page.$eval(copyKeysStatus,e=>!e.textContent.trim()));
   const resetCompareKeys='[name=resetBundleComparisonKeyView]';
   const resetKeyViewExists=!!await page.$(resetCompareKeys);
   check('an empty comparison key view offers a reset without disabling the open bundle',resetKeyViewExists&&

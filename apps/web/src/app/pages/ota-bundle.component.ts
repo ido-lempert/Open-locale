@@ -60,7 +60,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule,NgTemplateOutlet],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare button[name=runLinkedBundleComparison][aria-disabled=true],.bundle-versions button[name=compareBundleVersion][aria-disabled=true]{opacity:.65;cursor:default}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-inspect{display:flex;flex-wrap:wrap;gap:.65rem 1.4rem;margin:.65rem 0}.bundle-compare-inspect-item{display:grid;gap:.2rem}.bundle-compare-pins{margin:.65rem 0}.bundle-compare-pins dl{margin:.5rem 0}.bundle-compare-pins dl>div{margin:.45rem 0}.bundle-compare-pins dt{font-weight:600}.bundle-compare-pins dd{margin:0;overflow-wrap:anywhere}.bundle-compare-summary{margin-top:.65rem}.bundle-assistive-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}.bundle-locale-filter{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem .75rem}.bundle-locale-filter label{margin:0;max-width:100%}.bundle-locale-filter input{max-width:100%;box-sizing:border-box}.bundle-locale-filter-status:empty{margin:0}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-group-jumps{margin:.45rem 0}.bundle-group-jumps button[aria-current=page]{border-color:var(--accent)}.bundle-compare-details h2{font-size:1rem;line-height:1.35;margin:.8rem 0 .25rem}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}.bundle-key-filter-actions{grid-column:1 / -1;display:flex;gap:.45rem;flex-wrap:wrap}.bundle-key-filter-actions button[aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-order-scope{align-self:end;margin:.4rem 0}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare button[name=runLinkedBundleComparison][aria-disabled=true],.bundle-versions button[name=compareBundleVersion][aria-disabled=true]{opacity:.65;cursor:default}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-inspect{display:flex;flex-wrap:wrap;gap:.65rem 1.4rem;margin:.65rem 0}.bundle-compare-inspect-item{display:grid;gap:.2rem}.bundle-compare-pins{margin:.65rem 0}.bundle-compare-pins dl{margin:.5rem 0}.bundle-compare-pins dl>div{margin:.45rem 0}.bundle-compare-pins dt{font-weight:600}.bundle-compare-pins dd{margin:0;overflow-wrap:anywhere}.bundle-compare-summary{margin-top:.65rem}.bundle-assistive-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}.bundle-locale-filter{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem .75rem}.bundle-locale-filter label{margin:0;max-width:100%}.bundle-locale-filter input{max-width:100%;box-sizing:border-box}.bundle-locale-filter-status:empty{margin:0}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-group-jumps{margin:.45rem 0}.bundle-group-jumps button[aria-current=page]{border-color:var(--accent)}.bundle-compare-details h2{font-size:1rem;line-height:1.35;margin:.8rem 0 .25rem}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}.bundle-key-filter-actions{grid-column:1 / -1;display:flex;gap:.45rem;flex-wrap:wrap}.bundle-key-filter-actions button[aria-disabled=true],button[name=copyBundleComparisonKeys][aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-order-scope{align-self:end;margin:.4rem 0}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -255,7 +255,12 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
               </div>
               <p class="muted" id="bundleComparisonKeyResetScope">Resets the key search, change type, order and page without changing the comparison.</p>
               <p role="status" name="bundleComparisonKeyCount">{{filteredComparisonKeys().length}} of {{comparisonResult.changes.length}} keys with changes match. Key search ignores case and keeps accent differences.</p>
-              <button type="button" name="downloadBundleComparisonKeys" [disabled]="!filteredComparisonKeys().length" aria-describedby="bundleComparisonExportScope" (click)="downloadComparisonKeys()">Download comparison keys (.json)</button>
+              <div class="bundle-compare-actions">
+                <button type="button" name="copyBundleComparisonKeys" [attr.aria-disabled]="comparisonKeysCopyPending()||!filteredComparisonKeys().length?'true':null" aria-describedby="bundleComparisonKeysCopyScope" (click)="copyComparisonKeys()">{{comparisonKeysCopyPending()?'Copying key names...':'Copy matching key names'}}</button>
+                <button type="button" name="downloadBundleComparisonKeys" [disabled]="!filteredComparisonKeys().length" aria-describedby="bundleComparisonExportScope" (click)="downloadComparisonKeys()">Download comparison keys (.json)</button>
+              </div>
+              <p class="muted" id="bundleComparisonKeysCopyScope">Copies only matching key names across all pages as a JSON list. Key names may be private.</p>
+              <p class="bundle-locale-filter-status" role="status" name="bundleComparisonKeysCopyNotice">{{comparisonKeysCopyNotice()}}</p>
               <p class="muted" id="bundleComparisonExportScope">Includes both publication IDs and matching keys and change types across all pages. No translation text. Key names may be private.</p>
               @if(comparisonExportNotice()){<p role="status" name="bundleComparisonExportNotice">{{comparisonExportNotice()}}</p>}
               @if(filteredComparisonKeys().length){
@@ -557,7 +562,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    const result=this.comparison();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||result?.status!=='ready'||
       this.publicationId!==result.fromPublicationId)return;
-   this.comparisonReversed.update(value=>!value);this.comparisonPage.set(0);this.resetComparisonLinkCopy();
+   this.comparisonReversed.update(value=>!value);this.comparisonPage.set(0);this.resetComparisonLinkCopy();this.resetComparisonKeysCopy();
    this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');
  }
  readonly comparisonDetails=signal(false);
@@ -565,6 +570,26 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  setComparePluralForms(value:unknown){
    if(this.destroyed||this.versionListState()!=='ready'||!this.searchesPluralForms()||typeof value!=='boolean'||value===this.comparePluralForms()||this.comparison()?.status==='loading')return;
    this.invalidateComparison();this.comparePluralForms.set(value);
+ }
+ private comparisonKeysCopyEpoch=0;
+ readonly comparisonKeysCopyNotice=signal('');
+ readonly comparisonKeysCopyPending=signal(false);
+ private resetComparisonKeysCopy(){++this.comparisonKeysCopyEpoch;this.comparisonKeysCopyNotice.set('');}
+ async copyComparisonKeys(){
+   const result=this.comparison(),matches=this.filteredComparisonKeys();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.comparisonDetails()||
+     result?.status!=='ready'||this.publicationId!==result.fromPublicationId||!matches.length||this.comparisonKeysCopyPending())return;
+   const epoch=this.comparisonKeysCopyEpoch;
+   this.comparisonKeysCopyPending.set(true);this.comparisonKeysCopyNotice.set('');
+   let accepted=false;
+   try{await navigator.clipboard.writeText(JSON.stringify(matches.map(row=>row.key)));accepted=true;}
+   catch{ /* Keep the regular download available. */ }
+   finally{
+     this.comparisonKeysCopyPending.set(false);
+     if(!this.destroyed&&this.comparisonKeysCopyEpoch===epoch)this.comparisonKeysCopyNotice.set(accepted?
+       `The browser accepted copying ${matches.length} ${matches.length===1?'key name':'key names'}. Nothing was sent or shared.`:
+       'The browser did not confirm copying. Try downloading the comparison keys instead.');
+   }
  }
  readonly comparisonExportNotice=signal('');
  readonly comparisonSummaryNotice=signal('');
@@ -616,18 +641,18 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  });
  toggleComparisonDetails(){
    const result=this.comparison();if(this.destroyed||result?.status!=='ready'||!result.changes.length)return;
-   this.comparisonExportNotice.set('');this.comparisonDetails.update(open=>!open);
+   this.comparisonExportNotice.set('');this.resetComparisonKeysCopy();this.comparisonDetails.update(open=>!open);
  }
  setComparisonFilter(value:unknown){
    const result=this.comparison();
    if(this.destroyed||!this.comparisonDetails()||result?.status!=='ready'||value===this.comparisonFilter())return;
    if(value!=='all'&&value!=='added'&&value!=='removed'&&value!=='changed'&&!(result.includePluralForms&&isFieldsFilter(value)))return;
-   this.comparisonFilter.set(value);this.comparisonPage.set(0);this.comparisonExportNotice.set('');
+   this.comparisonFilter.set(value);this.comparisonPage.set(0);this.comparisonExportNotice.set('');this.resetComparisonKeysCopy();
  }
  searchComparisonKeys(value:unknown){
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||typeof value!=='string')return;
    const query=value.slice(0,200);if(query===this.comparisonQuery())return;
-   this.comparisonQuery.set(query);this.comparisonPage.set(0);this.comparisonExportNotice.set('');
+   this.comparisonQuery.set(query);this.comparisonPage.set(0);this.comparisonExportNotice.set('');this.resetComparisonKeysCopy();
  }
  setComparisonKeyOrder(value:unknown){
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||
@@ -637,7 +662,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  hasComparisonKeyView(){return !!this.comparisonQuery()||this.comparisonFilter()!=='all'||this.comparisonKeyOrder()!=='name'||this.comparisonPage()!==0;}
  resetComparisonKeyView(){
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||!this.hasComparisonKeyView())return;
-   this.comparisonQuery.set('');this.comparisonFilter.set('all');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);this.comparisonExportNotice.set('');
+   this.comparisonQuery.set('');this.comparisonFilter.set('all');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);this.comparisonExportNotice.set('');this.resetComparisonKeysCopy();
  }
  comparisonKeyLabel(change:KeyChange):string{
    if(change.kind==='added')return 'Added';
@@ -651,7 +676,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
    this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
  }
- private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');this.comparisonLocaleFilter.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);}
+ private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.resetComparisonKeysCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');this.comparisonLocaleFilter.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  @ViewChild('linkedRunButton',{read:ElementRef}) private linkedRunButton?:ElementRef<HTMLButtonElement>;
  @ViewChild('retainedVersionPicker',{read:ElementRef}) private retainedVersionPicker?:ElementRef<HTMLElement>;

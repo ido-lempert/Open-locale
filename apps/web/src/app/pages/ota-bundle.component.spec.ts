@@ -276,6 +276,22 @@ describe('read-only retained publication comparison',()=>{
    ]});
    expect(c.bundle()).toBe(base);expect(c.filteredRows()).toEqual([]);expect(c.query()).toBe('no match');
  });
+ it('copies scoped names only, suppresses stale copy feedback and handles clipboard denial',async()=>{
+   const {c,api}=await setup(Promise.resolve({...bundle({unique:'private translation'}),version:2}));
+   await c.compareWith(pin(2));c.toggleComparisonDetails();c.searchComparisonKeys('unique');
+   const clipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard'),hold=deferred();
+   const write=jest.fn().mockReturnValueOnce(hold.promise).mockRejectedValueOnce(new Error('private clipboard failure'));
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:write}});
+   try{
+     const pending=c.copyComparisonKeys();await c.copyComparisonKeys();expect(write).toHaveBeenCalledTimes(1);
+     expect(write).toHaveBeenLastCalledWith(JSON.stringify(['unique']));
+     c.searchComparisonKeys('absent');hold.resolve(undefined);await pending;
+     expect(c.comparisonKeysCopyNotice()).toBe('');await c.copyComparisonKeys();expect(write).toHaveBeenCalledTimes(1);
+     c.searchComparisonKeys('unique');await c.copyComparisonKeys();
+     expect(c.comparisonKeysCopyNotice()).toBe('The browser did not confirm copying. Try downloading the comparison keys instead.');
+     expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   }finally{clipboard?Object.defineProperty(navigator,'clipboard',clipboard):delete (navigator as any).clipboard;}
+ });
  it('paginates comparison key names and filters locally, independent of bundle rows',async()=>{
    const additions=Array.from({length:26},(_,i)=>[`new-${String(i).padStart(2,'0')}`,'NEVER SHOW THIS TEXT']);
    const {c,api}=await setup(Promise.resolve({...bundle(Object.fromEntries(additions)),version:2}));
