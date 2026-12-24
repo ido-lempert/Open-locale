@@ -217,6 +217,26 @@ try {
     await page.setViewport({width:1280,height:900});
   }
 
+  const equivXlf = mode => '<xliff version="1.2"><file target-language="en"><body>' +
+    `<trans-unit id="equiv.browser"><source>Source</source><target equiv-trans="${mode}">Translation</target></trans-unit></body></file></xliff>`;
+  const xlEquivState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(part=>call(`${P}/${part}`,null,token))));
+  const xlEquivBefore=await xlEquivState();
+  const invalidEquiv=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
+  await pickXliff(equivXlf('unsupported-mode'));
+  const badEquiv=await invalidEquiv;
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+  const equivRefused=badEquiv.status()===400&&(await badEquiv.json()).code==='XLIFF_CATALOG_REJECTED'&&
+    await page.$eval('.error',e=>e.textContent.includes('No changes were made')&&!e.textContent.includes('unsupported-mode'))&&await xlEquivState()===xlEquivBefore;
+  check('unsupported XLIFF equivalence metadata leaves the editor and persisted state unchanged',equivRefused);
+  if(equivRefused){await page.$eval('.error',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-xliff-equiv-rejected-desktop.png'});}
+  await page.setViewport({width:390,height:844});
+  await pickXliff(equivXlf('&#110;o'));
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  const correctedEquiv=await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 1 translation, 0 unchanged')&&e.textContent.includes('nothing imported')).catch(()=>false);
+  check('corrected XLIFF equivalence metadata previews one proposed translation without a reload or write',correctedEquiv&&await xlEquivState()===xlEquivBefore);
+  if(correctedEquiv){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-xliff-equiv-corrected-mobile.png'});}
+  await page.setViewport({width:1280,height:900});
+
   const multiXlf = '<xliff version="1.2"><file target-language="en"><body>' +
     '<trans-unit id="alpha"><source>Source</source><target>Replacement</target></trans-unit></body></file>' +
     '<file target-language="en"><body><trans-unit id="multi.browser"><source>Source</source><target>New translation</target></trans-unit></body></file></xliff>';

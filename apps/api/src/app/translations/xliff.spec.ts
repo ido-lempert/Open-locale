@@ -296,6 +296,16 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(text, 'he')).toEqual({ rows: [['term', '  שלום & ברוך  ']], rejected: 0, skipped: 0 });
   });
 
+  it.each(['yes', 'no', '&#110;o'])('accepts the XLIFF equivalence annotation %s without changing target text', mode => {
+    const doc = `<xliff><file target-language="he"><body><trans-unit id="term"><source>Source</source><target equiv-trans="${mode}">  Target &amp; exact  </target></trans-unit></body></file></xliff>`;
+    expect(parseXliff(doc, 'he')).toEqual({ rows: [['term', '  Target & exact  ']], rejected: 0, skipped: 0 });
+  });
+
+  it.each(['', 'true', 'YES', ' no '])('rejects unsupported XLIFF equivalence annotation %j', mode => {
+    const doc = `<xliff><trans-unit id="term"><source>Source</source><target equiv-trans="${mode}">Target</target></trans-unit></xliff>`;
+    expect(parseXliff(doc)).toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
+
   it('does not treat malformed, duplicate or unsupported targets as untranslated', () => {
     for (const target of ['<target state>t</target>', '<target state="translated">', '<target state="a" state="b">t</target>', '<target phase-name="copy" phase-name="review">t</target>', '<target custom="extra">t</target>', '<target>t</target><target>other</target>']) {
       expect(parseXliff(`<xliff><trans-unit id="term"><source>Source</source>${target}</trans-unit></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });

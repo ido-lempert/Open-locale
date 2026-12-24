@@ -1208,6 +1208,26 @@ msgstr "Do not replace"` };
   check('XLIFF phase annotation saves exact target text without setting review status or exporting the annotation',
     phaseWrite.status===201 && phaseTarget?.value==='  Target & exact  ' && phaseTarget?.status==='UNVERIFIED' &&
     unitText(phaseExport,'xliff.phase-metadata').includes('<target>  Target &amp; exact  </target>') && !phaseExport.includes('local-review'));
+  const equivXliff=mode=>({xliff:'<xliff version="1.2"><file target-language="he"><body>' +
+    '<trans-unit id="xliff.equiv.valid"><source>Source</source><target equiv-trans="yes">  First &amp; exact  </target></trans-unit>' +
+    `<trans-unit id="xliff.equiv.second"><source>Source</source><target equiv-trans="${mode}">  Second &amp; exact  </target></trans-unit></body></file></xliff>`});
+  const equivBefore=await phaseState();
+  const equivPreviewBad=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:equivXliff('unsupported-mode')});
+  const equivWriteBad=await call(`${P}/import/he`,{token:at,method:'POST',body:equivXliff('unsupported-mode')});
+  check('unsupported XLIFF equivalence metadata rejects the catalog before any write, including the valid sibling',
+    [equivPreviewBad,equivWriteBad].every(r=>r.status===400&&r.json?.code==='XLIFF_CATALOG_REJECTED'&&!r.json.message.includes('unsupported-mode'))&&await phaseState()===equivBefore);
+  const equivPreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:equivXliff('&#110;o')});
+  check('XLIFF equivalence annotations preview both literal targets without writing',equivPreview.status===201&&
+    equivPreview.json?.keysCreated===2&&equivPreview.json?.translationsUpserted===2&&await phaseState()===equivBefore);
+  const equivWrite=await call(`${P}/import/he`,{token:at,method:'POST',body:equivXliff('&#110;o')});
+  const equivKeys=(await call(`${P}/keys`,{token:at})).json;
+  const equivExport=await (await fetch(`${API}${P}/export/he/xliff`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('both equivalence values save exact plain text as unverified and do not appear in export',equivWrite.status===201&&
+    [['xliff.equiv.valid','First'],['xliff.equiv.second','Second']].every(([key,text])=>{
+      const t=equivKeys.find(k=>k.name===key)?.translations?.find(row=>row.localeCode==='he');
+      const xmlUnit=unitText(equivExport,key);
+      return t?.value===`  ${text} & exact  `&&t.status==='UNVERIFIED'&&xmlUnit.includes(`<target>  ${text} &amp; exact  </target>`)&&!xmlUnit.includes('equiv-trans');
+    }));
   const unsupportedXliffMode = 'private-mode';
   const xliffModeState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async path=>(await call(`${P}/${path}`,{token:at})).json)));
   const whitespaceModeBefore=await xliffModeState();

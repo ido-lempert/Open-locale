@@ -794,7 +794,7 @@ export class TranslationsService {
       }
       if (rejected > 0) {
         throw new BadRequestException({ statusCode: 400, code: 'XLIFF_CATALOG_REJECTED',
-          message: `${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, all file sections in the same target locale, unique unit ids across the document and yes/no values for translate. Other declared versions or namespaces, unsupported group attributes or wrappers, inline markup and alt-trans/seg-source are not supported` });
+          message: `${rejected} XLIFF element(s) rejected: use the plain-text XLIFF 1.2 subset with an <xliff> root, all file sections in the same target locale, unique unit ids across the document and yes/no values for translate and target equiv-trans. Other declared versions or namespaces, unsupported group attributes or wrappers, inline markup and alt-trans/seg-source are not supported` });
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: skipped, nonTranslatableSkipped };
     }

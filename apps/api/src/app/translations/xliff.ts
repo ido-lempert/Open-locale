@@ -43,8 +43,8 @@ const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-u
 const GROUP_BOUNDARY = /<\/?group(?=[ \t\r\n/>]|$)/;
 const MAX_GROUP_DEPTH = 100;
 const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
-// Workflow annotations are accepted as metadata; no phase lookup or status mapping.
-const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier', 'phase-name']);
+// Target annotations are metadata; no workflow mapping or equivalence inference.
+const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier', 'phase-name', 'equiv-trans']);
 const NOTE_ATTRIBUTES = new Set(['xml:lang', 'from', 'priority', 'annotates']);
 const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)/g;
 
@@ -269,6 +269,11 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       }
       if (target === null) { rejected++; continue; }
       if (!hasValidXmlWhitespaceMode(target.attributes)) return whitespaceModeRejected();
+      const equivalence = target.attributes.get('equiv-trans');
+      if (equivalence !== undefined && !['yes', 'no'].includes(xmlUnescape(equivalence))) {
+        rejected++;
+        continue;
+      }
       // Empty xml:lang makes no language assertion. Nonempty values must
       // agree with the import locale, even if a file declaration also agrees.
       const targetLang = target.attributes.get('xml:lang');
