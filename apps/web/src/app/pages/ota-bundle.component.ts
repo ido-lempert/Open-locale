@@ -363,6 +363,9 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            @if(keyCoverage();as coverage){<p name="bundleKeyCoverageCounts">{{coverage.covered}} of {{coverage.current}} current keys appear in this retained locale. {{coverage.missing.length}} {{coverage.missing.length===1?'key is':'keys are'}} not listed here.</p>}
          </div>
          @if(keyCoverage();as coverage){
+           <button type="button" name="downloadBundleKeyCoverage" aria-describedby="bundleKeyCoverageDownloadScope" (click)="downloadKeyCoverage()">Download key coverage (.json)</button>
+           <p class="muted" id="bundleKeyCoverageDownloadScope">Includes publication context, full counts and both lists of differing names. No translation values or search text. Key names may be private.</p>
+           <p class="bundle-empty-status" role="status" aria-atomic="true" name="bundleKeyCoverageDownloadNotice">{{keyCoverageDownloadNotice()}}</p>
            @if(coverage.retired.length){<p name="bundleKeyCoverageRetired">{{coverage.retired.length}} published {{coverage.retired.length===1?'key is':'keys are'}} no longer on this branch.</p>}
            @if(coverage.missing.length&&coverage.retired.length){
              <div class="bundle-compare-actions" role="group" aria-label="Show a list of key differences">
@@ -455,6 +458,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly keyCoverage=signal<{current:number;covered:number;missing:string[];retired:string[]}|null>(null);
  readonly keyCoverageSide=signal<KeyCoverageSide>('missing');
  readonly keyCoveragePage=signal(0);
+ readonly keyCoverageDownloadNotice=signal('');
  readonly keyCoverageNames=computed(()=>this.keyCoverage()?.[this.keyCoverageSide()]??[]);
  readonly keyCoveragePageCount=computed(()=>Math.ceil(this.keyCoverageNames().length/keyCoveragePageSize));
  readonly visibleKeyCoverageNames=computed(()=>{
@@ -471,7 +475,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(page>=0&&page<this.keyCoveragePageCount())this.keyCoveragePage.set(page);
  }
  private keyCoverageEpoch=0;
- private clearKeyCoverageResult(){this.keyCoverage.set(null);this.keyCoverageSide.set('missing');this.keyCoveragePage.set(0);}
+ private clearKeyCoverageResult(){this.keyCoverage.set(null);this.keyCoverageSide.set('missing');this.keyCoveragePage.set(0);this.keyCoverageDownloadNotice.set('');}
  private resetKeyCoverage(){++this.keyCoverageEpoch;this.keyCoverageState.set('idle');this.clearKeyCoverageResult();}
  async checkKeyCoverage(){
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||this.keyCoverageState()==='loading')return;
@@ -949,6 +953,17 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
        matchCount:matches.length,loadedKeyCount:this.rows().length,keys:matches.map(([key])=>key)},'ota-matching-keys.json');
      this.keyExportNotice.set(`Download requested for ${matches.length} matching ${matches.length===1?'key':'keys'}. This does not confirm the file was saved or shared.`);
    }catch{this.keyExportNotice.set('Matching keys could not be downloaded. Try again from this view.');}
+ }
+ downloadKeyCoverage(){
+   const b=this.bundle(),coverage=this.keyCoverage();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||!coverage||this.keyCoverageState()!=='ready')return;
+   try{
+     this.saveLocalJson({schemaVersion:1,scope:'retained-ota-current-branch-key-coverage',projectId:this.projectId,
+       branch:b.branch,locale:b.locale,publication:{version:b.version,publicationId:this.publicationId??null},
+       counts:{current:coverage.current,present:coverage.covered,missing:coverage.missing.length,noLongerOnBranch:coverage.retired.length},
+       missingNames:coverage.missing,noLongerOnBranchNames:coverage.retired},'ota-branch-key-coverage.json');
+     this.keyCoverageDownloadNotice.set('Download requested for key coverage. This does not confirm the file was saved or shared.');
+   }catch{this.keyCoverageDownloadNotice.set('Key coverage could not be downloaded. Try again from this view.');}
  }
  downloadComparisonLocaleCoverage(){
    const result=this.comparison(),view=this.comparisonView(),coverage=this.comparisonLocaleCoverage();

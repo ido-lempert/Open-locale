@@ -77,6 +77,31 @@ describe('loaded retained OTA bundle download',()=>{
      c.selectKeyCoverageSide('missing');expect(c.keyCoverageSide()).toBe('retired');
      await c.reload();expect(c.visibleKeyCoverageNames()).toEqual([]);expect(c.keyCoveragePage()).toBe(0);
    });
+   it('downloads the exact coverage context and complete name lists regardless of filters or direction',async()=>{
+     const missing=Array.from({length:26},(_,i)=>`missing-${i}`);
+     const translations=Object.fromEntries([['confirmed','PRIVATE'],['__proto__','PRIVATE'],['retired','PRIVATE']]);
+     const listKeyNames=jest.fn().mockResolvedValue(['confirmed',...missing]);
+     const getOtaBundle=jest.fn().mockResolvedValue({...bundle,translations});
+     const c=make({getOtaBundle,listKeyNames});c.projectId='p';c.publicationId='pin';await c.reload();
+     c.downloadKeyCoverage();expect(click).not.toHaveBeenCalled();
+     await c.checkKeyCoverage();c.moveKeyCoveragePage(1);c.selectKeyCoverageSide('retired');c.search('PRIVATE SEARCH');
+     c.downloadKeyCoverage();expect(click).toHaveBeenCalledTimes(1);
+     const text=await new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
+     expect(JSON.parse(text)).toEqual({schemaVersion:1,scope:'retained-ota-current-branch-key-coverage',projectId:'p',branch:bundle.branch,locale:bundle.locale,
+       publication:{version:bundle.version,publicationId:'pin'},counts:{current:27,present:1,missing:26,noLongerOnBranch:2},missingNames:missing,noLongerOnBranchNames:['__proto__','retired']});
+     expect(text).not.toContain('PRIVATE');expect(listKeyNames).toHaveBeenCalledTimes(1);expect(getOtaBundle).toHaveBeenCalledTimes(1);
+     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:local');expect(c.keyCoverageDownloadNotice()).toContain('Download requested');
+     await c.reload();c.downloadKeyCoverage();expect(click).toHaveBeenCalledTimes(1);expect(c.keyCoverageDownloadNotice()).toBe('');
+   });
+   it('allows a zero-difference report and bounds download failures',async()=>{
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames:jest.fn().mockResolvedValue(['key','empty'])});
+     await c.reload();await c.checkKeyCoverage();c.downloadKeyCoverage();
+     const text=await new Promise<string>(r=>{const f=new FileReader();f.onload=()=>r(String(f.result));f.readAsText(blob);});
+     expect(JSON.parse(text)).toMatchObject({publication:{publicationId:null},missingNames:[],noLongerOnBranchNames:[]});
+     click.mockImplementation(()=>{throw new Error('PRIVATE');});c.downloadKeyCoverage();
+     expect(c.keyCoverageDownloadNotice()).toBe('Key coverage could not be downloaded. Try again from this view.');
+     await c.checkKeyCoverage();expect(c.keyCoverageDownloadNotice()).toBe('');
+   });
    it('reports a fixed read failure, keeps the bundle and retries',async()=>{
      const listKeyNames=jest.fn().mockRejectedValueOnce(new Error('PRIVATE')).mockResolvedValueOnce(['key']);
      const c=make({getOtaBundle:jest.fn().mockResolvedValue(bundle),listKeyNames});await c.reload();await c.checkKeyCoverage();

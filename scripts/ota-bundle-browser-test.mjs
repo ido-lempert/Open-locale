@@ -851,7 +851,9 @@ try {
   const watchCoverage=req=>{const url=new URL(req.url());if(url.pathname.startsWith(`/api${CP}/`))coverageReads.push(`${req.method()} ${url.pathname}${url.search}`);};
   page.on('request',watchCoverage);await page.goto(coverageUrl,{waitUntil:'networkidle0'});await page.waitForSelector('.bundle-row');
   const coverageButton='[name=checkBundleKeyCoverage]',coverageCounts='[name=bundleKeyCoverageCounts]';
-  check('branch coverage offers an explicit names-only check with no automatic key read',!!await page.$(coverageButton)&&!coverageReads.some(r=>r.includes('/keys')));
+  const coverageDownload='[name=downloadBundleKeyCoverage]',coverageFeedback='[name=bundleKeyCoverageDownloadNotice]';
+  const coverageFile=join(downloadDir,'ota-branch-key-coverage.json');
+  check('branch coverage offers an explicit names-only check with no automatic key read',!!await page.$(coverageButton)&&!(await page.$(coverageDownload))&&!coverageReads.some(r=>r.includes('/keys')));
   if(await page.$(coverageButton)){
     const responseWait=page.waitForResponse(r=>new URL(r.url()).pathname===`/api${CP}/keys/names`);
     await page.click(coverageButton);const namesResponse=await responseWait;await page.waitForSelector(coverageCounts);
@@ -859,11 +861,22 @@ try {
     check('live coverage distinguishes absent, removed and published-empty names',await page.$eval(coverageCounts,e=>e.textContent.includes('2 of 28')&&e.textContent.includes('26 keys are not listed'))&&await page.$eval('[name=bundleKeyCoverageRetired]',e=>e.textContent.includes('1 published key'))&&await page.$$eval('[name=bundleKeyCoverageMissing] li',(els,names)=>els.map(e=>e.textContent).join(',')===names.join(','),extraNames));
     const nextCoverage='[name=nextBundleKeyCoveragePage]',showRetired='[name=showBundleKeyCoverageRetired]';
     check('branch coverage can page through all missing names and show retired names',!!await page.$(nextCoverage)&&!!await page.$(showRetired));
+    check('completed branch key coverage offers a separate local download',!!await page.$(coverageDownload));
+    let coverageReport;
     if(await page.$(nextCoverage)){
       await page.focus(nextCoverage);await page.keyboard.press('Enter');
       await page.waitForFunction(()=>document.querySelector('[name=bundleKeyCoveragePage]')?.textContent.includes('Page 2 of 2'));
       check('coverage page 2 keeps focus and shows only the final literal name',await page.$eval(nextCoverage,e=>e===document.activeElement&&e.getAttribute('aria-disabled')==='true')&&await page.$$eval('[name=bundleKeyCoverageMissing] li',els=>els.map(e=>e.textContent).join(',')==='profile.new' ));
-      await page.$eval('.bundle-key-coverage',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-current-name-coverage-pages-desktop.png'});
+      if(await page.$(coverageDownload)){
+        const requestCount=coverageReads.length;
+        await page.click(coverageDownload);coverageReport=await readReport(coverageFile);
+        await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Download requested'),{},coverageFeedback);
+        const expected={schemaVersion:1,scope:'retained-ota-current-branch-key-coverage',projectId:coverageProject.id,branch:'release',locale:'en',
+          publication:{version:coveragePin.version,publicationId:coveragePin.id},counts:{current:28,present:2,missing:26,noLongerOnBranch:1},
+          missingNames:[...extraNames,'profile.new'],noLongerOnBranchNames:['legacy.button']};
+        check('branch coverage downloads both complete difference lists with exact context and no extra fetch',isDeepStrictEqual(coverageReport,expected)&&coverageReads.length===requestCount);
+        await page.$eval('.bundle-key-coverage',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-report-desktop.png'});
+      }
     }
     await page.setViewport({width:390,height:844});const held=coverageReads.length;
     await page.type('[name=bundleSearch]','Old label');await page.waitForFunction(()=>document.querySelectorAll('.bundle-row').length===1);
@@ -871,12 +884,16 @@ try {
     if(await page.$(showRetired)){
       await page.click(showRetired);await page.waitForSelector('[name=bundleKeyCoverageRetiredNames]');
       check('retired direction uses the loaded names only despite the search filter',await page.$$eval('[name=bundleKeyCoverageRetiredNames] li',els=>els.map(e=>e.textContent).join(',')==='legacy.button')&&!(await page.$(nextCoverage))&&coverageReads.length===held);
-      await page.$eval('.bundle-key-coverage',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-current-name-coverage-retired-mobile.png'});
+      if(coverageReport){
+        await page.click(coverageDownload);const mobileReport=await readReport(coverageFile);
+        check('branch coverage download ignores local value search and direction',isDeepStrictEqual(mobileReport,coverageReport)&&coverageReads.length===held);
+        await page.$eval('.bundle-key-coverage',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-report-mobile.png'});
+      }
     }
     const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname===`/api${CP}/ota/${coveragePin.version}/en`);
     await page.click('[name=refreshBundle]');await refreshed;
     await page.waitForFunction(()=>!!document.querySelector('.bundle-row')&&!document.querySelector('[name=bundleKeyCoverageCounts]'));
-    check('a pinned reread clears coverage without repeating the key-name read',!(await page.$(coverageCounts))&&coverageReads.filter(r=>r.includes('/keys')).length===1);
+    check('a pinned reread clears coverage without repeating the key-name read',!(await page.$(coverageCounts))&&!(await page.$(coverageDownload))&&coverageReads.filter(r=>r.includes('/keys')).length===1);
   }
   page.off('request',watchCoverage);
   const namesDenied=await fetch(`${API}${CP}/keys/names?branch=release`,{headers:{Authorization:`Bearer ${outsider.accessToken}`}});

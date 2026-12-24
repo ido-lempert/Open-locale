@@ -1328,6 +1328,9 @@ independent of local filters and reads no live translation text. Page through
 current names missing from the retained locale or published names no longer on
 the branch. Paging and switching lists do not make another request. The check
 compares literal names, not key identity, translation quality, or client delivery.
+**Download key coverage** saves the publication context, full counts and both
+difference lists from that check. The JSON excludes translation values and local
+search text. Names may be private.
 
 Use **Copy matching key names** to copy only the matching names across all pages
 as a JSON list. Use **Download matching keys** for a separate JSON inventory of key names that
