@@ -116,6 +116,27 @@ describe('loaded retained OTA bundle download',()=>{
      expect(c.keyCoverageDownloadNotice()).toBe('Key coverage could not be downloaded. Try again from this view.');
      await c.checkKeyCoverage();expect(c.keyCoverageDownloadNotice()).toBe('');
    });
+   it('copies only matching coverage names and suppresses old clipboard feedback',async()=>{
+     const translations=Object.fromEntries([['key','RETAINED TEXT'],['__proto__','PRIVATE TRANSLATION']]);
+     const listKeyNames=jest.fn().mockResolvedValue(['key','new']);
+     const c=make({getOtaBundle:jest.fn().mockResolvedValue({...bundle,translations}),listKeyNames});await c.reload();await c.checkKeyCoverage();
+     const clipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+     let resolve!:()=>void;const held=new Promise<void>(r=>resolve=r);
+     const writeText=jest.fn().mockReturnValueOnce(held).mockRejectedValueOnce(new Error('PRIVATE FAILURE')).mockResolvedValue(undefined);
+     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}});
+     try{
+       const first=c.copyKeyCoverageNames();await c.copyKeyCoverageNames();
+       expect(writeText).toHaveBeenCalledTimes(1);expect(writeText).toHaveBeenCalledWith('["new"]');
+       c.selectKeyCoverageSide('retired');resolve();await first;expect(c.keyCoverageCopyNotice()).toBe('');
+       await c.copyKeyCoverageNames();expect(writeText).toHaveBeenLastCalledWith('["__proto__"]');
+       expect(c.keyCoverageCopyNotice()).toMatch(/did not confirm copying/);expect(c.keyCoverageCopyNotice()).not.toContain('PRIVATE');
+       c.downloadKeyCoverage();expect(c.keyCoverageCopyNotice()).toBe('');expect(c.keyCoverageDownloadNotice()).toContain('Download requested');
+       c.searchKeyCoverage('no match');await c.copyKeyCoverageNames();expect(writeText).toHaveBeenCalledTimes(2);
+       c.searchKeyCoverage('proto');await c.copyKeyCoverageNames();expect(writeText).toHaveBeenCalledTimes(3);
+       expect(c.keyCoverageCopyNotice()).toContain('1 key name');expect(c.keyCoverageDownloadNotice()).toBe('');
+       await c.reload();await c.copyKeyCoverageNames();expect(writeText).toHaveBeenCalledTimes(3);expect(c.keyCoverageCopyNotice()).toBe('');
+     }finally{clipboard?Object.defineProperty(navigator,'clipboard',clipboard):delete (navigator as any).clipboard;}
+   });
    it('timestamps only current results with the browser time when the name read completes',async()=>{
      jest.useFakeTimers();
      try{

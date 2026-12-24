@@ -869,11 +869,21 @@ try {
     const nextCoverage='[name=nextBundleKeyCoveragePage]',showRetired='[name=showBundleKeyCoverageRetired]';
     check('branch coverage can page through all missing names and show retired names',!!await page.$(nextCoverage)&&!!await page.$(showRetired));
     check('completed branch key coverage offers a separate local download',!!await page.$(coverageDownload));
+    const coverageCopy='[name=copyBundleKeyCoverageNames]',coverageCopyFeedback='[name=bundleKeyCoverageCopyNotice]';
+    const hasCoverageCopy=!!await page.$(coverageCopy);
+    check('branch coverage offers a names-only clipboard action separate from the full report',hasCoverageCopy);
+    if(hasCoverageCopy){await browser.defaultBrowserContext().overridePermissions(WEB,['clipboard-read','clipboard-sanitized-write']);await page.bringToFront();}
     let coverageReport;
     if(await page.$(nextCoverage)){
       await page.focus(nextCoverage);await page.keyboard.press('Enter');
       await page.waitForFunction(()=>document.querySelector('[name=bundleKeyCoveragePage]')?.textContent.includes('Page 2 of 2'));
       check('coverage page 2 keeps focus and shows only the final literal name',await page.$eval(nextCoverage,e=>e===document.activeElement&&e.getAttribute('aria-disabled')==='true')&&await page.$$eval('[name=bundleKeyCoverageMissing] li',els=>els.map(e=>e.textContent).join(',')==='profile.new' ));
+      if(hasCoverageCopy){
+        const requestCount=coverageReads.length;
+        await clickCompare(coverageCopy);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('26 key names'),{},coverageCopyFeedback);
+        check('coverage copy reads every matching name across pages and nothing else',isDeepStrictEqual(JSON.parse(await page.evaluate(()=>navigator.clipboard.readText())),[...extraNames,'profile.new'])&&coverageReads.length===requestCount);
+        await page.$eval(coverageCopy,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-copy-desktop.png'});
+      }
       if(await page.$(coverageDownload)){
         const requestCount=coverageReads.length;
         await clickCompare(coverageDownload);coverageReport=await readReport(coverageFile);
@@ -906,6 +916,11 @@ try {
         await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('No key names match'),{},nameMatches);
         check('branch coverage search stays local when switching to a list with no matches',!(await page.$('[name=bundleKeyCoverageRetiredNames]'))&&coverageReads.length===held&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         await page.$eval(nameSearch,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-search-mobile.png'});
+        if(hasCoverageCopy){
+          const priorText=await page.evaluate(()=>navigator.clipboard.readText());
+          await page.focus(coverageCopy);await page.keyboard.press('Enter');
+          check('no matches disables coverage copy and leaves the clipboard untouched',await page.$eval(coverageCopy,e=>e.getAttribute('aria-disabled')==='true')&&await page.evaluate(()=>navigator.clipboard.readText())===priorText&&coverageReads.length===held);
+        }
         await clickCompare(coverageDownload);const filteredReport=await readReport(coverageFile);
         check('coverage downloads remain complete with no names matching the local search',isDeepStrictEqual(filteredReport,coverageReport)&&coverageReads.length===held);
         await clickCompare(clearNameSearch);
@@ -914,6 +929,11 @@ try {
       }
       await page.waitForSelector('[name=bundleKeyCoverageRetiredNames]');
       check('retired direction uses the loaded names only despite the search filter',await page.$$eval('[name=bundleKeyCoverageRetiredNames] li',els=>els.map(e=>e.textContent).join(',')==='legacy.button')&&!(await page.$(nextCoverage))&&coverageReads.length===held);
+      if(hasCoverageCopy){
+        await clickCompare(coverageCopy);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('1 key name'),{},coverageCopyFeedback);
+        check('mobile coverage copy uses only the selected direction and replaces prior report feedback',isDeepStrictEqual(JSON.parse(await page.evaluate(()=>navigator.clipboard.readText())),['legacy.button'])&&!(await page.$eval(coverageFeedback,e=>e.textContent.trim()))&&coverageReads.length===held);
+        await page.$eval(coverageCopy,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-branch-coverage-copy-mobile.png'});
+      }
       if(coverageReport){
         await clickCompare(coverageDownload);const mobileReport=await readReport(coverageFile);
         check('branch coverage download ignores local value search and direction',isDeepStrictEqual(mobileReport,coverageReport)&&coverageReads.length===held);

@@ -1333,7 +1333,9 @@ compares literal names, not key identity, translation quality, or client deliver
 The result shows when the browser received the current key names, separate
 from publication time. Recheck for a newer result. **Download key coverage**
 saves the publication context, that browser timestamp, full counts and both
-difference lists from the check. The JSON excludes translation values and local
+difference lists from the check. **Copy matching coverage names** copies only
+the selected list's matching names across pages, with no publication context.
+Both actions are local. The JSON excludes translation values and local
 search text. Names may be private.
 
 Use **Copy matching key names** to copy only the matching names across all pages

@@ -368,7 +368,14 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
          @if(keyCoverage();as coverage){
            <button type="button" name="downloadBundleKeyCoverage" aria-describedby="bundleKeyCoverageDownloadScope" (click)="downloadKeyCoverage()">Download key coverage (.json)</button>
            <p class="muted" id="bundleKeyCoverageDownloadScope">Includes publication context, browser check time, full counts and both lists of differing names. No translation values or search text. Key names may be private.</p>
-           <p class="bundle-empty-status" role="status" aria-atomic="true" name="bundleKeyCoverageDownloadNotice">{{keyCoverageDownloadNotice()}}</p>
+           @if(keyCoverageNames().length){
+             <button type="button" name="copyBundleKeyCoverageNames" [attr.aria-disabled]="keyCoverageCopyPending()||!filteredKeyCoverageNames().length?'true':null" aria-describedby="bundleKeyCoverageCopyScope" (click)="copyKeyCoverageNames()">{{keyCoverageCopyPending()?'Copying key names...':'Copy matching coverage names'}}</button>
+             <p class="muted" id="bundleKeyCoverageCopyScope">Copies only matching names from the selected list, across all pages, as a JSON list. Key names may be private.</p>
+           }
+           <div role="status" aria-atomic="true" name="bundleKeyCoverageActionStatus">
+             <p class="bundle-empty-status" name="bundleKeyCoverageCopyNotice">{{keyCoverageCopyNotice()}}</p>
+             <p class="bundle-empty-status" name="bundleKeyCoverageDownloadNotice">{{keyCoverageDownloadNotice()}}</p>
+           </div>
            @if(coverage.retired.length){<p name="bundleKeyCoverageRetired">{{coverage.retired.length}} published {{coverage.retired.length===1?'key is':'keys are'}} no longer on this branch.</p>}
            @if(coverage.missing.length&&coverage.retired.length){
              <div class="bundle-compare-actions" role="group" aria-label="Show a list of key differences">
@@ -470,6 +477,10 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly keyCoverageSide=signal<KeyCoverageSide>('missing');
  readonly keyCoveragePage=signal(0);
  readonly keyCoverageDownloadNotice=signal('');
+ readonly keyCoverageCopyNotice=signal('');
+ readonly keyCoverageCopyPending=signal(false);
+ private keyCoverageCopyEpoch=0;
+ private resetKeyCoverageCopy(){++this.keyCoverageCopyEpoch;this.keyCoverageCopyNotice.set('');}
  readonly keyCoverageNames=computed(()=>this.keyCoverage()?.[this.keyCoverageSide()]??[]);
  readonly keyCoverageQuery=signal('');
  readonly filteredKeyCoverageNames=computed(()=>{
@@ -484,7 +495,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  searchKeyCoverage(value:unknown){
    if(this.destroyed||this.keyCoverageState()!=='ready'||typeof value!=='string')return;
    const query=value.slice(0,200);if(query===this.keyCoverageQuery())return;
-   this.keyCoverageQuery.set(query);this.keyCoveragePage.set(0);
+   this.keyCoverageQuery.set(query);this.keyCoveragePage.set(0);this.resetKeyCoverageCopy();
  }
  clearKeyCoverageSearch(field:HTMLInputElement){
    if(this.destroyed||this.keyCoverageState()!=='ready'||!this.keyCoverageQuery())return;
@@ -492,7 +503,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  selectKeyCoverageSide(side:KeyCoverageSide){
    if(this.destroyed||side===this.keyCoverageSide()||!this.keyCoverage()?.[side].length)return;
-   this.keyCoverageSide.set(side);this.keyCoveragePage.set(0);
+   this.keyCoverageSide.set(side);this.keyCoveragePage.set(0);this.resetKeyCoverageCopy();
  }
  moveKeyCoveragePage(delta:-1|1){
    if(this.destroyed||this.keyCoverageState()!=='ready'||(delta!==-1&&delta!==1))return;
@@ -500,7 +511,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(page>=0&&page<this.keyCoveragePageCount())this.keyCoveragePage.set(page);
  }
  private keyCoverageEpoch=0;
- private clearKeyCoverageResult(){this.keyCoverage.set(null);this.keyCoverageSide.set('missing');this.keyCoveragePage.set(0);this.keyCoverageQuery.set('');this.keyCoverageDownloadNotice.set('');}
+ private clearKeyCoverageResult(){this.keyCoverage.set(null);this.keyCoverageSide.set('missing');this.keyCoveragePage.set(0);this.keyCoverageQuery.set('');this.keyCoverageDownloadNotice.set('');this.resetKeyCoverageCopy();}
  private resetKeyCoverage(){++this.keyCoverageEpoch;this.keyCoverageState.set('idle');this.clearKeyCoverageResult();}
  async checkKeyCoverage(){
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||this.keyCoverageState()==='loading')return;
@@ -980,9 +991,25 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.keyExportNotice.set(`Download requested for ${matches.length} matching ${matches.length===1?'key':'keys'}. This does not confirm the file was saved or shared.`);
    }catch{this.keyExportNotice.set('Matching keys could not be downloaded. Try again from this view.');}
  }
+ async copyKeyCoverageNames(){
+   const names=this.filteredKeyCoverageNames();
+   if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!this.bundle()||this.keyCoverageState()!=='ready'||!names.length||this.keyCoverageCopyPending())return;
+   const epoch=this.keyCoverageCopyEpoch;
+   this.keyCoverageCopyPending.set(true);this.keyCoverageCopyNotice.set('');this.keyCoverageDownloadNotice.set('');
+   let accepted=false;
+   try{await navigator.clipboard.writeText(JSON.stringify(names));accepted=true;}
+   catch{ /* The full key coverage download remains available. */ }
+   finally{
+     this.keyCoverageCopyPending.set(false);
+     if(!this.destroyed&&epoch===this.keyCoverageCopyEpoch)this.keyCoverageCopyNotice.set(accepted?
+       `The browser accepted copying ${names.length} ${names.length===1?'key name':'key names'}. Nothing was sent or shared.`:
+       'The browser did not confirm copying. You can still download the full key coverage report.');
+   }
+ }
  downloadKeyCoverage(){
    const b=this.bundle(),coverage=this.keyCoverage();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!b||!coverage||this.keyCoverageState()!=='ready')return;
+   this.resetKeyCoverageCopy();
    try{
      this.saveLocalJson({schemaVersion:1,scope:'retained-ota-current-branch-key-coverage',projectId:this.projectId,
        branch:b.branch,locale:b.locale,publication:{version:b.version,publicationId:this.publicationId??null},browserCheckedAt:coverage.browserCheckedAt,
