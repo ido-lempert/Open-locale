@@ -271,7 +271,12 @@ describe('read-only retained publication comparison',()=>{
    const additions=Array.from({length:26},(_,i)=>[`new-${String(i).padStart(2,'0')}`,'NEVER SHOW THIS TEXT']);
    const {c,api}=await setup(Promise.resolve({...bundle(Object.fromEntries(additions)),version:2}));
    await c.compareWith(pin(2));expect(c.comparisonDetails()).toBe(false);expect(JSON.stringify(c.comparison())).not.toContain('NEVER SHOW');
-   c.toggleComparisonDetails();c.setComparisonFilter('added');expect(c.visibleComparisonKeys()).toHaveLength(25);
+   c.toggleComparisonDetails();const nameOrder=c.filteredComparisonKeys();c.moveComparisonPage(1);c.setComparisonKeyOrder('type');
+   expect(c.comparisonPage()).toBe(0);expect(c.visibleComparisonKeys()[0]).toEqual({key:'new-00',kind:'added'});
+   expect(c.filteredComparisonKeys()).toBe(nameOrder);c.reverseComparison();expect(c.comparisonKeyOrder()).toBe('type');
+   expect(c.visibleComparisonKeys()[0]).toEqual({key:'__proto__',kind:'added'});c.reverseComparison();
+   c.resetComparisonKeyView();expect(c.comparisonKeyOrder()).toBe('name');
+   c.setComparisonFilter('added');expect(c.visibleComparisonKeys()).toHaveLength(25);
    c.moveComparisonPage(1);c.moveComparisonPage(1);expect(c.visibleComparisonKeys()).toEqual([{key:'new-25',kind:'added'}]);
    c.setComparisonFilter('removed');expect(c.comparisonPage()).toBe(0);expect(c.filteredComparisonKeys().map(x=>x.key)).toEqual(['__proto__','changed','old','stable']);
    c.setComparisonFilter('changed');expect(c.filteredComparisonKeys()).toEqual([]);expect(c.comparisonPageCount()).toBe(1);

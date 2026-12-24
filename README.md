@@ -1269,9 +1269,11 @@ the changed total into flat text only, plural forms only, and both, and labels
 each changed key the same way. Pick one of
 those labels in the change type filter to see just those keys. Combine any change
 type with a literal, case-insensitive name search, then page through up to 25
-names at a time. **Reset key view** restores all change types, clears the key
-search, and returns to page one without changing the comparison or the open
-bundle's search. The list does not display translation text
+names at a time. The list defaults to key-name order. Choose **Added, removed,
+then changed** to group the displayed keys by change type, keeping names in order
+within each group. This does not change download order. **Reset key view**
+restores all change types and key-name order, clears the key search, and returns
+to page one without changing the comparison or the open bundle's search. The list does not display translation text
 from the comparison version or make another request. **Download comparison keys**
 exports the key names and change types matching the current comparison filter
 across all pages, with both pinned publication IDs and counts for the full comparison.
