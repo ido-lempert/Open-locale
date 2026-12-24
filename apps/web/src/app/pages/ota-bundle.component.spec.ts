@@ -228,6 +228,24 @@ describe('read-only retained publication comparison',()=>{
      expect(c.comparisonLinkCopyPending()).toBe(false);expect(c.comparisonLinkCopyNotice()).toBe('');
    }finally{clipboard?Object.defineProperty(navigator,'clipboard',clipboard):delete (navigator as any).clipboard;}
  });
+ it('narrows the local loaded picker by pin without reading again or changing the active comparison',async()=>{
+   const {c,api}=await setup(Promise.resolve({...bundle(),version:2}));
+   api.listOtaPublications.mockResolvedValue([candidate(1),candidate(2),candidate(3)]);await c.loadOtherVersions();
+   await c.compareWith(pin(2));const active=c.comparison();c.selectOtherVersion(`${pin(3)}:3`);
+   expect(c.visibleOtherVersions().map(row=>row.id)).toEqual([pin(3)]);expect(c.comparison()).toBe(active);
+   c.selectOtherVersion('3');expect(c.versionChoice()?.id).toBe(pin(3));
+   expect(api.getOtaBundle).toHaveBeenCalledTimes(2);expect(api.listOtaPublications).toHaveBeenCalledTimes(2);
+   c.selectOtherVersion('');expect(c.visibleOtherVersions().map(row=>row.id)).toEqual([pin(3),pin(2)]);
+ });
+ it('keeps a stale exact pin across refresh without selecting a replacement at the same version',async()=>{
+   const {c,api}=await setup(Promise.resolve({...bundle(),version:2}));c.selectOtherVersion(`${pin(2)}:2`);
+   api.listOtaPublications.mockResolvedValue([candidate(1),{...candidate(2),id:pin(3)}]);await c.loadOtherVersions();
+   expect(c.versionChoice()?.id).toBe(pin(2));expect(c.versionChoiceMissing()).toBe(true);expect(c.visibleOtherVersions()).toEqual([]);
+   api.listOtaPublications.mockResolvedValue([candidate(1),{...candidate(3),id:pin(2)}]);await c.loadOtherVersions();
+   expect(c.versionChoiceMissing()).toBe(true);expect(c.visibleOtherVersions()).toEqual([]);
+   c.selectOtherVersion('');expect(c.visibleOtherVersions().map(row=>row.version)).toEqual([3]);
+   c.selectOtherVersion(`${pin(2)}:3`);c.hideOtherVersions();expect(c.versionChoice()).toBeNull();expect(api.getOtaBundle).toHaveBeenCalledTimes(1);
+ });
  it('counts exact flat matches across all loaded keys with one scope-pinned read and no byte replacement',async()=>{
    const data=Object.fromEntries([['__proto__','same'],['stable',''],['changed','Cafe\u0301'],['new-a','new'],['new-b','']]);
    const {c,api,base}=await setup(Promise.resolve({...bundle(data),version:2}));

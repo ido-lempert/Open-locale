@@ -1227,7 +1227,10 @@ From a successfully loaded pinned bundle, **Find other retained versions**
 reads metadata for the current branch and locale without fetching any other
 translation values. Only matching pinned Inspect links are shown. If the current
 pin is no longer in the list, no alternative links are shown from that view.
-An Inspect link opens that immutable publication. Choose **Compare v…** for a
+**Show retained version** narrows the loaded picker without opening a bundle or
+changing the comparison. Refresh keeps the exact selected publication; if it
+was pruned, clear the filter to see other publications. An Inspect link opens
+that immutable publication. Choose **Compare v…** for a
 separate read of its pinned locale bundle and counts of added, removed, changed,
 and unchanged keys, from the open version to the chosen version. This compares
 exact flat text across all keys by default and ignores local filters. If the open

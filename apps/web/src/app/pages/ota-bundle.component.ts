@@ -56,7 +56,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-summary{margin-top:.65rem}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-summary{margin-top:.65rem}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -96,19 +96,37 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            @if(versionListState()==='error'){<p role="status" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
            @if(versionListState()==='missing'){<p role="status" name="bundleVersionsMissing">This exact publication is no longer in the retained list for this branch and locale. No alternate links are shown. Open Settings to find a fresh publication.</p>}
            @if(versionListState()==='ready'){
+             @if(otherVersions().length>1 || versionChoice()){
+               <div class="bundle-version-filter">
+                 <label>Show retained version <select name="bundleOtherVersionFilter" aria-describedby="bundleOtherVersionFilterScope" [ngModel]="versionChoiceValue(versionChoice())" (ngModelChange)="selectOtherVersion($event)">
+                   <option value="">All other versions</option>
+                   @if(versionChoiceMissing()&&versionChoice();as missing){<option [value]="versionChoiceValue(missing)">v{{missing.version}} (not in loaded list)</option>}
+                   @for(candidate of otherVersions();track candidate.id){<option [value]="versionChoiceValue(candidate)">v{{candidate.version}}</option>}
+                 </select></label>
+                 <button type="button" name="clearBundleOtherVersionFilter" [disabled]="!versionChoice()" (click)="selectOtherVersion('')">Clear version filter</button>
+               </div>
+               <p class="muted" id="bundleOtherVersionFilterScope">Narrows the loaded version list only. It does not open a bundle or change an active comparison.</p>
+               @if(versionChoiceMissing()&&versionChoice();as missing){
+                 <p role="status" name="bundleOtherVersionMissing">The selected v{{missing.version}} publication is not in the loaded list. Clear the filter to reset the version list.</p>
+               }@else if(versionChoice()){
+                 <p role="status" name="bundleOtherVersionMatch">Showing 1 of {{otherVersions().length}} other retained versions.</p>
+               }
+             }
              @if(otherVersions().length){
                <p role="status" name="bundleVersionsCount">{{otherVersions().length}} other retained {{otherVersions().length===1?'version':'versions'}} for <code>{{branch}}</code> / <code>{{locale}}</code>.</p>
                @if(searchesPluralForms()){
                  <label class="bundle-plural-control"><input type="checkbox" name="comparePublishedPluralForms" [ngModel]="comparePluralForms()" (ngModelChange)="setComparePluralForms($event)" [disabled]="comparison()?.status==='loading'||linkedComparisonPending()"> Include plural forms in comparisons</label>
                  <p class="muted">Off by default. When on, Compare also checks stored plural categories and exact text. Both publications must have captured plural forms.</p>
                }
+               @if(visibleOtherVersions().length){
                <ul name="bundleVersionLinks">
-                 @for(candidate of otherVersions();track candidate.id){
+                 @for(candidate of visibleOtherVersions();track candidate.id){
                    <li><a [routerLink]="['/projects',projectId,'ota',candidate.version,locale]" [queryParams]="{branch:branch,publicationId:candidate.id}">Inspect v{{candidate.version}}</a>
                    <span class="muted"> published <time [attr.datetime]="validPublishedTime(candidate.createdAt)?candidate.createdAt:null">{{timeLabel(candidate.createdAt)}}</time></span>
                    <button type="button" name="compareBundleVersion" [value]="candidate.version" [disabled]="comparison()?.status==='loading'||linkedComparisonPending()" (click)="compareWith(candidate.id)">Compare v{{candidate.version}}</button></li>
                  }
                </ul>
+               }
                @if(comparison();as comparisonResult){
                  @let view = comparisonView();
                  <div class="bundle-compare">
@@ -271,6 +289,20 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';if(!this.query())return 'No translation values in this published locale.';if(this.searchScope()==='keys')return 'No published keys match this search.';if(this.searchScope()==='values')return this.searchesPluralForms()?'No flat values or loaded plural forms match this search.':'No published values match this search.';return this.searchesPluralForms()?'No published keys, flat values, or plural forms match this search.':'No published keys or values match this search.';}
  readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
  readonly otherVersions=signal<VersionLink[]>([]);
+ readonly versionChoice=signal<VersionLink|null>(null);
+ readonly visibleOtherVersions=computed(()=>{
+   const choice=this.versionChoice(),versions=this.otherVersions();
+   return choice?versions.filter(row=>row.id===choice.id&&row.version===choice.version):versions;
+ });
+ readonly versionChoiceMissing=computed(()=>!!this.versionChoice()&&!this.visibleOtherVersions().length);
+ versionChoiceValue(row:VersionLink|null){return row?`${row.id}:${row.version}`:'';}
+ selectOtherVersion(value:unknown){
+   if(this.destroyed||this.versionListState()!=='ready'||typeof value!=='string')return;
+   if(value===''){this.versionChoice.set(null);return;}
+   const selected=this.otherVersions().find(row=>this.versionChoiceValue(row)===value);
+   if(selected)this.versionChoice.set(selected);
+ }
+
  readonly comparison=signal<Comparison|null>(null);
  readonly linkedComparison=signal<ComparisonLink|'invalid'|null>(null);
  readonly linkedComparisonPending=signal(false);
@@ -415,7 +447,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  private versionListEpoch=0;
  hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}
- private clearVersionList(){this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.versionListState.set('idle');}
+ private clearVersionList(){this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.versionListState.set('idle');}
  async loadOtherVersions(){
    const {projectId,branch,locale,publicationId}=this, loaded=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!loaded||!publicationId||

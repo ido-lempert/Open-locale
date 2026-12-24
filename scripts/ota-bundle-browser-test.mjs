@@ -125,6 +125,14 @@ try {
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('50 unchanged'),{},summary);
   check('comparison reads the exact other pin and counts all keys without replacing the filtered view',pickerReads.length===2&&pickerReads[1]===`/api${expectedLinks[0]}`&&await page.$eval(summary,e=>['From v1 to v3','26 added','0 removed','1 changed','50 unchanged'].every(t=>e.textContent.includes(t)))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&!(await page.content()).includes('Main version 3 published separately'));
   await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-retained-compare-desktop.png',fullPage:false});
+  const versionFilter='[name=bundleOtherVersionFilter]',clearVersion='[name=clearBundleOtherVersionFilter]';
+  await page.select(versionFilter,`${secondMain.id}:2`);await page.waitForSelector('[name=bundleOtherVersionMatch]');
+  check('picker filter shows the selected exact pin and leaves the active v3 comparison and reads unchanged',
+    await page.$$eval('[name=bundleVersionLinks] a',links=>links.map(e=>e.getAttribute('href')).join())===expectedLinks[1]&&
+    await page.$eval(summary,e=>e.textContent.includes('From v1 to v3'))&&pickerReads.length===2);
+  await page.$eval(versionFilter,e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-75));
+  await page.screenshot({path:'/downloads/ota-retained-version-filter-desktop.png',fullPage:false});
+  await clickCompare(clearVersion);await page.waitForFunction(()=>document.querySelectorAll('[name=bundleVersionLinks] a').length===2);
   const toggleKeys='[name=toggleBundleComparisonKeys]';
   const changeFilter='[name=bundleComparisonFilter]';
   const detailCount='[name=bundleComparisonKeyCount]';
@@ -227,8 +235,18 @@ try {
   check('removed comparator never shows stale counts and preserves the open bundle on mobile',pickerReads.length===3&&pickerReads[2]===`/api${expectedLinks[1]}`&&!(await page.$(`.bundle-comparison-key,${reverse}`))&&await page.$eval(summary,e=>!e.querySelector('li')&&e.textContent.includes('The open bundle is unchanged.'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-retained-compare-mobile.png',fullPage:false});
   await clickCompare('[name=clearBundleComparison]');await page.waitForFunction(sel=>!document.querySelector(sel),{},summary);check('clear comparison discards status locally without another request',pickerReads.length===3&&!(await page.$(summary)));
+  await page.select(versionFilter,`${secondMain.id}:2`);await clickCompare('[name=loadBundleVersions]');
+  await page.waitForSelector('[name=bundleOtherVersionMissing]');
+  check('refresh does not substitute another pin when a selected version was pruned',
+    pickerReads.length===4&&pickerReads[3]===`/api${P}/ota`&&await page.$eval(versionFilter,(e,id)=>e.value===`${id}:2`,secondMain.id)&&
+    !(await page.$('[name=bundleVersionLinks]'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('[name=bundleOtherVersionMissing]',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/ota-retained-version-filter-pruned-mobile.png',fullPage:false});
+  await clickCompare(clearVersion);await page.waitForSelector(`[name=bundleVersionLinks] a[href="${expectedLinks[0]}"]`);
+  check('clearing the missing filter restores the remaining exact pin with no new read',pickerReads.length===4&&
+    await page.$$eval('[name=bundleVersionLinks] a',links=>links.map(e=>e.getAttribute('href')).join())===expectedLinks[0]);
   await page.click(`[name=bundleVersionLinks] a[href="${expectedLinks[0]}"]`);await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Main version 3 published separately'));
-  check('opening another pin reads only that exact bundle and resets the picker',pickerReads.length===4&&pickerReads[3]===`/api${expectedLinks[0]}`&&!(await page.$('[name=bundleVersionLinks]'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id));page.off('request',trackPicker);
+  check('opening another pin reads only that exact bundle and resets the picker',pickerReads.length===5&&pickerReads[4]===`/api${expectedLinks[0]}`&&!(await page.$('[name=bundleVersionLinks]'))&&await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id));page.off('request',trackPicker);
   await navigateScope('en',new URLSearchParams({branch:'main',publicationId:pub.id}));await page.waitForFunction(()=>document.querySelector('.bundle-list')?.textContent.includes('Published 2'));
   pickerReads.length=0;page.on('request',trackPicker);await page.setViewport({width:1280,height:900});
   await page.goto(`${WEB}${reversedLink.href}`,{waitUntil:'networkidle0'});
