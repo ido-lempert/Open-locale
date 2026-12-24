@@ -1251,8 +1251,9 @@ after, including additions and removals, without switching the open bundle or
 reading either version again. The active filter and name search stay in place,
 and the key list returns to page one. **Inspect From** and **Inspect To** open
 the individual pinned locale bundle in a new tab without changing this
-comparison. Each link shows the retained publication time when available. The
-links, times, and both comparison downloads follow the shown direction. **Copy pinned comparison link** asks the browser to copy the
+comparison. Each link shows the retained publication time when available. Expand
+**Exact publication IDs** to verify both pins without opening either bundle. The
+links, times, IDs and both comparison downloads follow the shown direction. **Copy pinned comparison link** asks the browser to copy the
 current comparison URL without opening a tab or sending it. Its regular link
 remains available if the browser blocks clipboard access. Both forms preserve
 exact publication IDs and the mode without saving any key names, filters or

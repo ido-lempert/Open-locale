@@ -220,6 +220,16 @@ try {
     await page.screenshot({path:'/downloads/ota-comparison-inspect-pair-desktop.png',fullPage:false});
     if(forwardTimes.length===2)await page.screenshot({path:'/downloads/ota-comparison-inspect-times-desktop.png',fullPage:false});
   }
+  const pinDetails='[name=bundleComparisonPins]',pinRows=()=>page.$$eval(`${pinDetails} dl>div`,rows=>rows.map(row=>[row.querySelector('dt')?.textContent.trim(),row.querySelector('code')?.textContent.trim()]));
+  const hasPinDetails=!!await page.$(pinDetails);
+  check('ready OTA comparison offers exact pin details closed by default',hasPinDetails&&await page.$eval(pinDetails,e=>!e.open)&&pickerReads.length===2);
+  if(hasPinDetails){
+    await page.$eval(pinDetails,e=>e.querySelector('summary').click());
+    check('expanded pin details name the exact From and To IDs without a request',
+      isDeepStrictEqual(await pinRows(),[['From v1',pub.id],['To v3',thirdMain.id]])&&pickerReads.length===2);
+    await page.$eval(pinDetails,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-pin-details-desktop.png',fullPage:false});
+  }
   const versionFilter='[name=bundleOtherVersionFilter]',clearVersion='[name=clearBundleOtherVersionFilter]';
   await page.select(versionFilter,`${secondMain.id}:2`);await page.waitForSelector('[name=bundleOtherVersionMatch]');
   check('picker filter shows the selected exact pin and leaves the active v3 comparison and reads unchanged',
@@ -470,6 +480,15 @@ try {
       await individual.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),thirdMain.id)&&
       await page.$eval(summary,e=>e.textContent.includes('From v3 to v1'))&&pickerReads.length===2);
     await individual.close();await page.bringToFront();await page.setViewport({width:1280,height:900});
+  }
+  if(hasPinDetails){
+    await page.setViewport({width:390,height:844});
+    check('reversing preserves the open pin disclosure and swaps labels and IDs',
+      await page.$eval(pinDetails,e=>e.open)&&isDeepStrictEqual(await pinRows(),[['From v3',thirdMain.id],['To v1',pub.id]])&&
+      pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.$eval(pinDetails,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-pin-details-mobile.png',fullPage:false});
+    await page.setViewport({width:1280,height:900});
   }
   const reversedLink=await page.$eval('[name=bundlePinnedComparisonLink]',e=>({href:e.getAttribute('href'),target:e.target}));
   const linkedParams=new URLSearchParams({branch:'main',publicationId:thirdMain.id,compareTo:pub.id,compareMode:'flat'});
