@@ -1,0 +1,7 @@
+# 1424: Browse retained versions that do not list the open locale
+
+- Developer: Split the already loaded branch metadata into the original same-locale version picker and a separate list of exact versions with other locales. Both lists are newest first. Refresh and hide clear stale results; navigation clears the metadata when it clears the loaded bundle.
+- Product: From a locale added in a newer release, inspect an older release in a locale it actually lists. No fallback locale is chosen and the existing comparison picker remains same-locale only.
+- Designer: Native collapsed controls keep the version list compact. The locale links name their target version and new-tab behavior for assistive technology. Inspected desktop with v2 open and 390 px mobile with v1 open; both fit and show exactly en and he.
+- Security: Fail closed for duplicate versions, duplicate UUIDs ignoring case, invalid pins, and a missing open publication or locale. Ignore unrelated branches and omit invalid locale codes. Browsing the metadata does not load any other bundle or make any writes.
+- QA/integration: Old UI failed precisely the new group availability assertion. Both uncached production builds, 131 focused web tests, 178 OTA Chrome/API/PostgreSQL checks, 52 OTA download checks and five docs checks passed. Browser coverage verifies the exact links, no prefetch or comparison, and the exact bundle read when opening an alternate link URL. Coverage unchanged.

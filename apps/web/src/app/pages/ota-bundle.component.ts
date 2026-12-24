@@ -10,6 +10,7 @@ type SearchScope = 'all'|'keys'|'values';
 type KeyCoverageSide = 'missing'|'retired';
 const keyCoveragePageSize=25;
 type VersionLink = Pick<OtaPublicationInfo,'id'|'version'|'createdAt'>;
+type VersionWithLocales = VersionLink & {locales: string[]};
 type ChangeKind = 'added'|'removed'|'changed';
 type ChangedFields = 'flat'|'plural'|'both';
 type ComparisonFilter = ChangeKind|'all'|ChangedFields;
@@ -62,7 +63,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 @Component({
  selector:'ol-ota-bundle',imports:[RouterLink,FormsModule,NgTemplateOutlet],
- styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-coverage{margin:.75rem 0;padding:.7rem;border:1px solid #cbd5e1;border-radius:.4rem;overflow-wrap:anywhere}.bundle-key-coverage button[aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-coverage button[aria-pressed=true]{border-color:var(--accent,#2563eb);font-weight:600}.bundle-key-coverage h2{font-size:1rem;margin:.65rem 0 .35rem}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare button[name=runLinkedBundleComparison][aria-disabled=true],.bundle-versions button[name=compareBundleVersion][aria-disabled=true]{opacity:.65;cursor:default}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-inspect{display:flex;flex-wrap:wrap;gap:.65rem 1.4rem;margin:.65rem 0}.bundle-compare-inspect-item{display:grid;gap:.2rem}.bundle-compare-pins{margin:.65rem 0}.bundle-compare-pins dl{margin:.5rem 0}.bundle-compare-pins dl>div{margin:.45rem 0}.bundle-compare-pins dt{font-weight:600}.bundle-compare-pins dd{margin:0;overflow-wrap:anywhere}.bundle-compare-summary{margin-top:.65rem}.bundle-assistive-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}.bundle-locale-filter{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem .75rem}.bundle-locale-filter label{margin:0;max-width:100%}.bundle-locale-filter input{max-width:100%;box-sizing:border-box}.bundle-empty-status:empty{margin:0}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-group-jumps{margin:.45rem 0}.bundle-group-jumps button[aria-current=page]{border-color:var(--accent)}.bundle-compare-details h2{font-size:1rem;line-height:1.35;margin:.8rem 0 .25rem}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}.bundle-key-filter-actions{grid-column:1 / -1;display:flex;gap:.45rem;flex-wrap:wrap}.bundle-key-filter-actions button[aria-disabled=true],button[name=copyBundleComparisonKeys][aria-disabled=true],button[name=copyBundleMatches][aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-order-scope{align-self:end;margin:.4rem 0}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
+ styles:[`.bundle-scope,.bundle-key,.bundle-value{overflow-wrap:anywhere}.bundle-list{list-style:none;padding:0}.bundle-row{padding:1rem 0;border-bottom:1px solid #ddd}.bundle-value{white-space:pre-wrap;margin:.5rem 0}.bundle-plural{margin:.65rem 0 0}.bundle-plural dt{font-weight:600}.bundle-plural dd{margin:0 0 .4rem;white-space:pre-wrap;overflow-wrap:anywhere}.bundle-plural-control{display:flex;align-items:center;gap:.45rem;width:fit-content;margin:.6rem 0}.bundle-plural-control input{width:auto;margin:0}.bundle-key-coverage{margin:.75rem 0;padding:.7rem;border:1px solid #cbd5e1;border-radius:.4rem;overflow-wrap:anywhere}.bundle-key-coverage button[aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-coverage button[aria-pressed=true]{border-color:var(--accent,#2563eb);font-weight:600}.bundle-key-coverage h2{font-size:1rem;margin:.65rem 0 .35rem}.bundle-key-export{margin-bottom:1rem}.bundle-key-export p{margin:.5rem 0}.bundle-pages{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}.bundle-link-error{color:#9c2424}.bundle-versions{border-left:2px solid #cbd5e1;padding-left:.75rem;margin:.75rem 0;overflow-wrap:anywhere}.bundle-version-filter{display:flex;align-items:end;flex-wrap:wrap;gap:.45rem .75rem;margin:.6rem 0}.bundle-version-filter label{margin:0;min-width:0;max-width:100%}.bundle-version-filter select{max-width:100%}.bundle-other-locale-versions{margin:.65rem 0}.bundle-other-locale-versions details{margin:.45rem 0 .45rem .8rem}.bundle-versions li{margin:.55rem 0}.bundle-versions li button{margin-inline-start:.45rem}.bundle-compare{margin:.75rem 0;padding:.65rem;background:#fff;border:1px solid #cbd5e1;border-radius:.4rem}.bundle-compare button[name=runLinkedBundleComparison][aria-disabled=true],.bundle-versions button[name=compareBundleVersion][aria-disabled=true]{opacity:.65;cursor:default}.bundle-compare ul{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.35rem 0}.bundle-compare-link{margin:.65rem 0;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .75rem}.bundle-compare-link button{margin:0}.bundle-compare-inspect{display:flex;flex-wrap:wrap;gap:.65rem 1.4rem;margin:.65rem 0}.bundle-compare-inspect-item{display:grid;gap:.2rem}.bundle-compare-pins{margin:.65rem 0}.bundle-compare-pins dl{margin:.5rem 0}.bundle-compare-pins dl>div{margin:.45rem 0}.bundle-compare-pins dt{font-weight:600}.bundle-compare-pins dd{margin:0;overflow-wrap:anywhere}.bundle-compare-summary{margin-top:.65rem}.bundle-assistive-status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}.bundle-locale-filter{display:flex;flex-wrap:wrap;align-items:end;gap:.45rem .75rem}.bundle-locale-filter label{margin:0;max-width:100%}.bundle-locale-filter input{max-width:100%;box-sizing:border-box}.bundle-empty-status:empty{margin:0}.bundle-field-heading{margin:.65rem 0 .2rem}.bundle-compare-details{margin:.75rem 0}.bundle-compare-details select{max-width:100%}.bundle-group-jumps{margin:.45rem 0}.bundle-group-jumps button[aria-current=page]{border-color:var(--accent)}.bundle-compare-details h2{font-size:1rem;line-height:1.35;margin:.8rem 0 .25rem}.bundle-compare-details ol{padding:0;list-style:none}.bundle-compare-details ol li{border-bottom:1px solid #ddd;padding:.3rem 0;display:flex;flex-wrap:wrap;gap:.25rem .75rem}.bundle-compare-details ol code{white-space:pre-wrap;overflow-wrap:anywhere}.bundle-compare-actions,.bundle-versions-actions{display:flex;gap:.5rem;flex-wrap:wrap}.bundle-search-controls{max-width:38rem;display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:.5rem;align-items:end}@media(min-width:521px){.bundle-compare-details .bundle-search-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}.bundle-search-controls input,.bundle-search-controls select{max-width:100%;box-sizing:border-box}.bundle-search-controls button{justify-self:start;grid-column:1 / -1}.bundle-key-filter-actions{grid-column:1 / -1;display:flex;gap:.45rem;flex-wrap:wrap}.bundle-key-filter-actions button[aria-disabled=true],button[name=copyBundleComparisonKeys][aria-disabled=true],button[name=copyBundleMatches][aria-disabled=true]{opacity:.65;cursor:default}.bundle-key-order-scope{align-self:end;margin:.4rem 0}@media(max-width:520px){.bundle-search-controls{grid-template-columns:minmax(0,1fr)}}`],
  template:`
  <header class="bar"><a [routerLink]="['/projects',projectId,'settings']">&larr; Settings</a><h1>OTA bundle</h1></header>
  <main>
@@ -308,7 +309,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
          <section #retainedVersionPicker class="bundle-versions" aria-label="Other retained versions">
            <div class="bundle-versions-actions"><button type="button" name="loadBundleVersions" (click)="loadOtherVersions()" [disabled]="versionListState()==='loading'||linkedComparisonPending()" aria-describedby="bundleVersionsScope">{{versionListState()==='idle'?'Find other retained versions':'Refresh retained version list'}}</button>
            @if(versionListState()!=='idle'){<button type="button" name="hideBundleVersions" [disabled]="linkedComparisonPending()" (click)="hideOtherVersions()">Hide version list</button>}</div>
-           <p class="muted" id="bundleVersionsScope">Reads publication metadata and lists other versions for this branch and locale, plus other locales in this publication. Translation values are fetched only if you choose Inspect or Compare.</p>
+           <p class="muted" id="bundleVersionsScope">Reads publication metadata for this branch, including which locales each retained version lists. Translation values are fetched only if you choose Inspect or Compare.</p>
            <div class="bundle-assistive-status" role="status" aria-atomic="true" name="manualBundleComparisonProgress">{{manualComparisonProgress()}}</div>
            @if(versionListState()==='loading'){<p [attr.role]="linkedComparisonPending()?null:'status'" name="bundleVersionsLoading">Reading retained publication metadata...</p>}
            @if(versionListState()==='error'){<p [attr.role]="linkedComparisonNotice()?null:'status'" name="bundleVersionsError">The version list could not be loaded. Try refreshing it. The current bundle view has not changed.</p>}
@@ -373,6 +374,23 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                }
                @if(!comparisonFromLink()){<ng-container *ngTemplateOutlet="comparisonPanel" />}
              }@else{<p role="status" name="bundleVersionsEmpty">No other retained versions for this branch and locale.</p>}
+             @if(versionsWithoutCurrentLocale().length){
+               <details class="bundle-other-locale-versions" name="bundleVersionsWithoutCurrentLocale">
+                 <summary>Other retained versions without {{locale}} ({{versionsWithoutCurrentLocale().length}})</summary>
+                 <p class="muted">These versions do not list <code>{{locale}}</code>. Choose a listed locale to inspect its bundle in a new tab. No comparison starts.</p>
+                 @for(candidate of versionsWithoutCurrentLocale();track candidate.id){
+                   <details name="bundleVersionWithoutCurrentLocale" [attr.data-version]="candidate.version">
+                     <summary>v{{candidate.version}} ({{candidate.locales.length}} {{candidate.locales.length===1?'locale':'locales'}})</summary>
+                     <ul>
+                       @for(code of candidate.locales;track code){
+                         <li><a name="inspectOtherLocaleVersion" target="_blank" rel="noopener" [attr.aria-label]="'Inspect '+code+' in v'+candidate.version+' in a new tab'"
+                           [routerLink]="['/projects',projectId,'ota',candidate.version,code]" [queryParams]="{branch:branch,publicationId:candidate.id}">{{code}}</a></li>
+                       }
+                     </ul>
+                   </details>
+                 }
+               </details>
+             }
            }
          </section>
        }
@@ -600,6 +618,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  emptyLabel(){if(this.valueFilter())return 'No retained values match this value filter and search. Clear value filter or search to show other retained values.';if(!this.query())return 'No translation values in this published locale.';if(this.searchScope()==='keys')return 'No published keys match this search.';if(this.searchScope()==='values')return this.searchesPluralForms()?'No flat values or loaded plural forms match this search.':'No published values match this search.';return this.searchesPluralForms()?'No published keys, flat values, or plural forms match this search.':'No published keys or values match this search.';}
  readonly versionListState=signal<'idle'|'loading'|'ready'|'missing'|'error'>('idle');
  readonly otherVersions=signal<VersionLink[]>([]);
+ readonly versionsWithoutCurrentLocale=signal<VersionWithLocales[]>([]);
  readonly versionChoice=signal<VersionLink|null>(null);
  readonly visibleOtherVersions=computed(()=>{
    const choice=this.versionChoice(),versions=this.otherVersions();
@@ -928,30 +947,33 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  }
  private versionListEpoch=0;
  hideOtherVersions(){if(!this.destroyed)this.clearVersionList();}
- private clearVersionList(){this.publicationLocaleInventoryNotice.set('');this.samePublicationLocaleFilter.set('');this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('idle');}
+ private clearVersionList(){this.publicationLocaleInventoryNotice.set('');this.samePublicationLocaleFilter.set('');this.versionChoice.set(null);this.invalidateComparison();this.comparePluralForms.set(false);++this.versionListEpoch;this.otherVersions.set([]);this.versionsWithoutCurrentLocale.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('idle');}
  async loadOtherVersions(){
    const {projectId,branch,locale,publicationId}=this, loaded=this.bundle();
    if(this.destroyed||this.ambiguousLink()||this.loading()||this.error()||!loaded||!publicationId||
      !publicationUuid.test(publicationId)||loaded.branch!==branch||loaded.locale!==locale||loaded.version!==Number(this.version)||
      this.versionListState()==='loading')return;
    const epoch=++this.versionListEpoch,version=loaded.version,current=()=>!this.destroyed&&epoch===this.versionListEpoch;
-   this.invalidateComparison();this.publicationLocaleInventoryNotice.set('');this.otherVersions.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('loading');
+   this.invalidateComparison();this.publicationLocaleInventoryNotice.set('');this.otherVersions.set([]);this.versionsWithoutCurrentLocale.set([]);this.retainedLocalesByPublication.set(new Map());this.versionListState.set('loading');
    try{
      const publications=await this.api.listOtaPublications(projectId);
      if(!current())return;
-     const candidates=publications.filter(row=>row.branch===branch&&Array.isArray(row.locales)&&row.locales.includes(locale));
-     if(candidates.some(row=>typeof row.id!=='string'||!publicationUuid.test(row.id)||!Number.isSafeInteger(row.version)||row.version<1||row.version>2147483647)||
-       new Set(candidates.map(row=>row.id)).size!==candidates.length||new Set(candidates.map(row=>row.version)).size!==candidates.length){
+     const branchRows=publications.filter(row=>row.branch===branch);
+     if(branchRows.some(row=>typeof row.id!=='string'||!publicationUuid.test(row.id)||!Number.isSafeInteger(row.version)||row.version<1||row.version>2147483647)||
+       new Set(branchRows.map(row=>row.id.toLowerCase())).size!==branchRows.length||new Set(branchRows.map(row=>row.version)).size!==branchRows.length){
        this.versionListState.set('error');return;
      }
+     const readyRows:VersionWithLocales[]=branchRows.map(({id,version,createdAt,locales})=>({id,version,createdAt,
+       locales:Array.isArray(locales)?[...new Set(locales.filter(code=>typeof code==='string'&&publicationLocaleCode.test(code)))].sort():[],
+     })).sort((a,b)=>b.version-a.version);
+     const candidates=readyRows.filter(row=>row.locales.includes(locale));
      // Do not offer a recreated branch's versions if the current pin vanished.
      if(!candidates.some(row=>row.id===publicationId&&row.version===version)){
        this.versionListState.set('missing');return;
      }
-     this.retainedLocalesByPublication.set(new Map(candidates.map(({id,locales})=>[id,
-       [...new Set(locales.filter(code=>typeof code==='string'&&publicationLocaleCode.test(code)))].sort()])));
-     this.otherVersions.set(candidates.filter(row=>row.id!==publicationId)
-       .map(({id,version,createdAt})=>({id,version,createdAt})).sort((a,b)=>b.version-a.version));
+     this.retainedLocalesByPublication.set(new Map(candidates.map(({id,locales})=>[id,locales])));
+     this.otherVersions.set(candidates.filter(row=>row.id!==publicationId).map(({id,version,createdAt})=>({id,version,createdAt})));
+     this.versionsWithoutCurrentLocale.set(readyRows.filter(row=>row.locales.length&&!row.locales.includes(locale)));
      this.versionListState.set('ready');
    }catch{if(current())this.versionListState.set('error');}
  }

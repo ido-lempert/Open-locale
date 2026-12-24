@@ -192,6 +192,34 @@ try {
           await localeTab.$eval(siblingSearch,e=>e===document.activeElement&&e.value==='')&&isDeepStrictEqual(localeReads,[`/api${latestEn}`,`/api${P}/ota`]));
       }
 
+      const latestFr=`${P}/ota/${thirdMain.version}/fr?branch=main&publicationId=${thirdMain.id}`;
+      const absentLocaleVersions='[name=bundleVersionsWithoutCurrentLocale]',absentLocaleGroup='[name=bundleVersionWithoutCurrentLocale]',otherLocaleVersionLink='[name=inspectOtherLocaleVersion]';
+      localeReads.length=0;await localeTab.setViewport({width:1280,height:900});
+      await localeTab.goto(`${WEB}${latestFr}`,{waitUntil:'networkidle0'});await localeTab.waitForSelector('.bundle-row');
+      await localeTab.click('[name=loadBundleVersions]');await localeTab.waitForSelector('[name=bundleVersionsEmpty]');
+      const canBrowseOtherLocales=!!await localeTab.$(absentLocaleVersions);
+      check('the retained picker lists other branch versions that do not list the open locale',canBrowseOtherLocales);
+      if(canBrowseOtherLocales){
+        const exactHref=(p,code)=>`${P}/ota/${p.version}/${code}?branch=main&publicationId=${p.id}`;
+        const expected=[secondMain,pub].flatMap(p=>['en','he'].map(code=>exactHref(p,code)));
+        const clickSummary=async sel=>{await localeTab.$eval(sel,e=>e.scrollIntoView({block:'center'}));await localeTab.click(sel);};
+        await clickSummary(`${absentLocaleVersions} > summary`);
+        await clickSummary(`${absentLocaleGroup}[data-version="2"] > summary`);
+        check('other-locale version links are newest first and keep exact pins without reading any other bundle',
+          isDeepStrictEqual(await localeTab.$$eval(otherLocaleVersionLink,els=>els.map(e=>e.getAttribute('href'))),expected)&&
+          await localeTab.$$eval(otherLocaleVersionLink,els=>els.every(e=>e.target==='_blank'&&e.rel==='noopener'))&&
+          isDeepStrictEqual(localeReads,[`/api${latestFr}`,`/api${P}/ota`])&&!(await localeTab.$('[name=compareBundleVersion]')));
+        await localeTab.$eval(absentLocaleVersions,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-versions-without-locale-desktop.png'});
+        await localeTab.setViewport({width:390,height:844});await clickSummary(`${absentLocaleGroup}[data-version="2"] > summary`);
+        await clickSummary(`${absentLocaleGroup}[data-version="1"] > summary`);
+        check('mobile can browse a different retained version with no change to the open locale',
+          await localeTab.$eval(`${absentLocaleGroup}[data-version="1"]`,e=>e.open)&&await localeTab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)&&
+          await localeTab.$eval('.bundle-list',e=>e.textContent.includes('Bonjour'))&&isDeepStrictEqual(localeReads,[`/api${latestFr}`,`/api${P}/ota`]));
+        await localeTab.$eval(absentLocaleVersions,e=>e.scrollIntoView({block:'center'}));await localeTab.screenshot({path:'/downloads/ota-versions-without-locale-mobile.png'});
+        await localeTab.goto(new URL(expected[0],WEB).href,{waitUntil:'networkidle0'});await localeTab.waitForSelector('.bundle-row');
+        check('following an alternate-locale version link independently reads only that pinned version and locale',
+          isDeepStrictEqual(localeReads,[`/api${latestFr}`,`/api${P}/ota`,`/api${expected[0]}`])&&await localeTab.$eval('.bundle-list',e=>e.textContent.includes('Main version 2 published separately')));
+      }
     }finally{await localeTab.close();}
   }
 

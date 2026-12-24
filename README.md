@@ -1224,9 +1224,11 @@ Up to 25 versions are kept per branch. New Inspect links pin the publication UUI
 is gone, even if branch recreation reuses the version. Legacy unpinned links keep
 branch-name/version lookup and show a warning; use a fresh Inspect link to pin it.
 From a successfully loaded pinned bundle, **Find other retained versions**
-reads metadata for the current branch and locale without fetching any other
-translation values. Only matching pinned Inspect links are shown. If the current
-pin is no longer in the list, no alternative links are shown from that view. Open
+reads metadata for the current branch without fetching any other translation
+values. If the current pin and locale are no longer in the list, no alternative
+links are shown from that view. Under **Other retained versions without** the
+open locale, expand a version to find the locales it actually lists. Each link
+opens that exact version and locale in a new tab without starting a comparison. Open
 **Other locales in this publication** to inspect a locale listed for the same
 exact pin in a new tab. The list is independent of the version filter, and no
 additional bundle is read until you follow a link. Filter that list by locale

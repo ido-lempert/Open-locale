@@ -163,6 +163,29 @@ describe('other retained versions from a loaded pinned bundle',()=>{
    expect(c.query()).toBe('key');expect(c.rows()).toEqual([['key','value']]);expect(api.listOtaPublications).toHaveBeenCalledWith('project');
    expect((api as any).getOtaBundle).toHaveBeenCalledTimes(1);
  });
+ it('keeps versions without the open locale separate and lists only deduplicated valid codes on this branch',async()=>{
+   const v5=pub(5,5,'main',['zh-Hant','en','../en','en']),v2=pub(2,2,'main',['fr']);
+   const api={listOtaPublications:jest.fn().mockResolvedValue([pub(1),v2,pub(3),pub(4,4,'other',['en']),v5,pub(6,6,'main',['/fr']),pub(7,7,'main',[])])};
+   const c=await loaded(api);await c.loadOtherVersions();expect(c.otherVersions().map(row=>row.version)).toEqual([3]);
+   expect(c.versionsWithoutCurrentLocale()).toEqual([v5,v2].map(({id,version,createdAt})=>({id,version,createdAt,locales:version===5?['en','zh-Hant']:['fr']})));
+   await c.compareWith(v5.id);expect(c.comparison()).toBeNull();expect((api as any).getOtaBundle).toHaveBeenCalledTimes(1);
+   c.hideOtherVersions();expect(c.versionsWithoutCurrentLocale()).toEqual([]);
+ });
+ it('clears alternate locale links on refresh and requires the open locale to be listed on the exact pin',async()=>{
+   const wait=deferred();const v2=pub(2,2,'main',['fr']);
+   const api={listOtaPublications:jest.fn().mockResolvedValueOnce([pub(1),v2]).mockReturnValueOnce(wait.promise)};
+   const c=await loaded(api);await c.loadOtherVersions();expect(c.versionsWithoutCurrentLocale()).toHaveLength(1);
+   const pending=c.loadOtherVersions();expect(c.versionsWithoutCurrentLocale()).toEqual([]);
+   wait.resolve([pub(1,1,'main',['en']),v2]);await pending;expect(c.versionListState()).toBe('missing');
+   expect(c.versionsWithoutCurrentLocale()).toEqual([]);
+ });
+ it('rejects duplicate metadata versions across locale groups and duplicate UUIDs regardless of case',async()=>{
+   const alt={...pub(2),id:'00000000-0000-4000-8000-00000000000a'};
+   const api={listOtaPublications:jest.fn().mockResolvedValueOnce([pub(1),alt,pub(3,2,'main',['en'])])
+     .mockResolvedValueOnce([pub(1),alt,{...pub(3,3,'main',['en']),id:alt.id.toUpperCase()}])};
+   const c=await loaded(api);
+   for(let i=0;i<2;i++){await c.loadOtherVersions();expect(c.versionListState()).toBe('error');expect(c.versionsWithoutCurrentLocale()).toEqual([]);}
+ });
  it('lists only valid sibling locales of the exact pin, even when there are no other versions',async()=>{
    const api={listOtaPublications:jest.fn().mockResolvedValueOnce([pub(1,1,'main',['he','zh-Hant','en','en','../wrong']),pub(2,2,'main',['fr']),pub(3,3,'feature',['he','de'])]).mockResolvedValueOnce([pub(2,1,'main',['he','fr'])])};
    const c=await loaded(api);expect(c.samePublicationLocales()).toEqual([]);
