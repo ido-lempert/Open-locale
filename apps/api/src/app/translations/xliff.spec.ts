@@ -290,8 +290,14 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(doc)).toEqual({ rows: [['term', '  שלום & ברוך  ']], rejected: 0, skipped: 0 });
   });
 
+  it('imports exact plain target text when the target documents its last phase', () => {
+    const text = '<xliff version="1.2"><file target-language="he"><header><phase-group><phase phase-name="copy&amp;review" process-name="review"/></phase-group></header><body>' +
+      '<trans-unit id="term"><source>Source</source><target phase-name="copy&amp;review" xml:lang="he" state="final">  שלום &amp; ברוך  </target></trans-unit></body></file></xliff>';
+    expect(parseXliff(text, 'he')).toEqual({ rows: [['term', '  שלום & ברוך  ']], rejected: 0, skipped: 0 });
+  });
+
   it('does not treat malformed, duplicate or unsupported targets as untranslated', () => {
-    for (const target of ['<target state>t</target>', '<target state="translated">', '<target state="a" state="b">t</target>', '<target custom="extra">t</target>', '<target>t</target><target>other</target>']) {
+    for (const target of ['<target state>t</target>', '<target state="translated">', '<target state="a" state="b">t</target>', '<target phase-name="copy" phase-name="review">t</target>', '<target custom="extra">t</target>', '<target>t</target><target>other</target>']) {
       expect(parseXliff(`<xliff><trans-unit id="term"><source>Source</source>${target}</trans-unit></xliff>`)).toEqual({ rows: [], rejected: 1, skipped: 0 });
     }
   });

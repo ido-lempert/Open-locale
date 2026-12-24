@@ -198,6 +198,25 @@ try {
     e.textContent.includes('would create 0 keys, update 1 translation, 0 unchanged')) && !(await page.$('.error')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore);
 
+  const phaseXlf = '<xliff version="1.2"><file target-language="en"><header><phase-group><phase phase-name="local-review" process-name="review"/></phase-group></header><body>' +
+    '<trans-unit id="alpha"><source>Original</source><target phase-name="local-review" state="final">Replacement</target></trans-unit>' +
+    '<trans-unit id="phase.new-one"><source>Source</source><target phase-name="local-review">New one</target></trans-unit>' +
+    '<trans-unit id="phase.new-two"><source>Source</source><target phase-name="local-review">New two</target></trans-unit></body></file></xliff>';
+  const xlPhaseSnaps=(await call(`${P}/snapshots`,null,token)).length;
+  await pickXliff(phaseXlf);
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  const phasePreviewOk=await page.$eval('.notice',e=>e.textContent.includes('would create 2 keys, update 3 translations, 0 unchanged')&&e.textContent.includes('nothing imported')&&!e.textContent.includes('local-review')).catch(()=>false);
+  check('XLIFF with a target phase annotation previews exact counts without writing or showing the phase metadata',phasePreviewOk&&
+    JSON.stringify(await call(`${P}/keys`,null,token))===xliffBefore&&(await call(`${P}/imports`,null,token)).length===xliffRuns&&
+    (await call(`${P}/snapshots`,null,token)).length===xlPhaseSnaps);
+  if(phasePreviewOk){
+    for(const [size,width,height] of [['desktop',1280,900],['mobile',390,844]]){
+      await page.setViewport({width,height});await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:`/downloads/editor-xliff-phase-preview-${size}.png`});
+    }
+    await page.setViewport({width:1280,height:900});
+  }
+
   const multiXlf = '<xliff version="1.2"><file target-language="en"><body>' +
     '<trans-unit id="alpha"><source>Source</source><target>Replacement</target></trans-unit></body></file>' +
     '<file target-language="en"><body><trans-unit id="multi.browser"><source>Source</source><target>New translation</target></trans-unit></body></file></xliff>';

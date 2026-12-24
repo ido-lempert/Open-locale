@@ -1193,6 +1193,21 @@ msgstr "Do not replace"` };
     [metadataPreview,metadataWrite].every(r=>r.status===201&&r.json?.translationsUpserted===1) &&
     !Object.hasOwn(metadataBeforeWrite,'xliff.metadata') && metadataAfterWrite['xliff.metadata']==='  First line\n  Second line  ' &&
     !Object.keys(metadataAfterWrite).some(key=>key.includes('Main & settings')));
+  const phaseXliff = {xliff:'<xliff version="1.2"><file target-language="he"><header><phase-group><phase phase-name="local-review" process-name="review"/></phase-group></header><body>' +
+    '<trans-unit id="xliff.phase-metadata"><source>Source</source><target state="final" phase-name="local-review" xml:lang="he">  Target &amp; exact  </target></trans-unit>' +
+    '</body></file></xliff>'};
+  const phaseState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async part=>(await call(`${P}/${part}`,{token:at})).json)));
+  const phaseBefore=await phaseState();
+  const phasePreview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body:phaseXliff});
+  check('XLIFF phase annotation previews one proposed translation without touching keys, history or snapshots',
+    phasePreview.status===201 && phasePreview.json?.translationsUpserted===1 && phasePreview.json?.keysCreated===1 && await phaseState()===phaseBefore);
+  const phaseWrite=await call(`${P}/import/he`,{token:at,method:'POST',body:phaseXliff});
+  const phaseKey=(await call(`${P}/keys`,{token:at})).json.find(k=>k.name==='xliff.phase-metadata');
+  const phaseTarget=phaseKey?.translations?.find(t=>t.localeCode==='he');
+  const phaseExport=await (await fetch(`${API}${P}/export/he/xliff`,{headers:{Authorization:`Bearer ${at}`}})).text();
+  check('XLIFF phase annotation saves exact target text without setting review status or exporting the annotation',
+    phaseWrite.status===201 && phaseTarget?.value==='  Target & exact  ' && phaseTarget?.status==='UNVERIFIED' &&
+    unitText(phaseExport,'xliff.phase-metadata').includes('<target>  Target &amp; exact  </target>') && !phaseExport.includes('local-review'));
   const unsupportedXliffMode = 'private-mode';
   const xliffModeState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async path=>(await call(`${P}/${path}`,{token:at})).json)));
   const whitespaceModeBefore=await xliffModeState();

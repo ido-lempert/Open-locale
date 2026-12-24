@@ -4996,9 +4996,9 @@ discovery of unmarked page text). Chrome incontext tests pass.
 ### XLIFF source and target attributes
 
 XLIFF 1.2 import accepts `xml:lang` and `xml:space` on plain-text source and
-target elements, plus `state` and `state-qualifier` on targets. The target's text
-is imported as usual; these attributes do not change review status, select a
-locale, or round-trip on export. Use only `default` or `preserve` for
+target elements, plus `state`, `state-qualifier`, and `phase-name` on targets.
+The target's text is imported as usual. Phase references are not followed, and
+these annotations do not set review status or round-trip on export. Use only `default` or `preserve` for
 `xml:space` on the supported XLIFF document, file, body, group, unit, source,
 and target elements. Neither mode trims the saved text. Unsupported values
 reject the file before writes; the editor explains how to correct it. A missing target still skips the unit, while
