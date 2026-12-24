@@ -1,0 +1,7 @@
+# 1393: Reset the OTA comparison key view without restarting the comparison
+
+- Developer: Reset returns the changed-key filter and query to their defaults, returns to page one, and clears stale key export feedback. It keeps the existing comparison instance, the open bundle and its separate search. Reset does nothing when the view is already at its defaults.
+- Product: A reviewer in an empty or narrowed changed-key view can get back to all changes in one action. Clear key search remains available for people who want to keep their selected change type.
+- Designer: Inspected the 390px empty result and the reset desktop state. Both actions fit together and have distinct labels. Keyboard focus stays on Reset when it becomes unavailable after use.
+- Security: Reset does not fetch, change pins, write or export anything. Existing export rules still apply; when explicitly downloaded after reset, the file contains the full list of change names, not the prior query, translation values or plural forms.
+- QA/integration: Original browser run failed only the missing reset check. Both uncached production builds, 247 focused web tests, 84 OTA and 46 OTA download browser checks, and five docs checks passed after the fix. Browser verified an empty view resets to 27 matching keys with unchanged comparison scope, and the resulting export matches the original unfiltered file. Unit checks also exercise resetting from a later page with default filters. Coverage unchanged.

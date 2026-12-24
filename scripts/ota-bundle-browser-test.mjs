@@ -187,6 +187,27 @@ try {
   await page.waitForSelector('[name=emptyBundleComparisonFilter]');
   check('comparison cannot search translation values and disables empty download',await page.$eval('[name=emptyBundleComparisonFilter]',e=>e.textContent.includes('No key names match'))&&await page.$eval(comparisonDownload,e=>e.disabled)&&!(await page.$(comparisonNotice))&&pickerReads.length===2&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-key-search-empty-mobile.png',fullPage:false});
+  const resetCompareKeys='[name=resetBundleComparisonKeyView]';
+  const resetKeyViewExists=!!await page.$(resetCompareKeys);
+  check('an empty comparison key view offers a reset without disabling the open bundle',resetKeyViewExists&&
+    await page.$eval(resetCompareKeys,e=>e.getAttribute('aria-disabled')!=='true')&&await page.$eval('[name=bundleSearch]',e=>e.value==='key2'));
+  if(resetKeyViewExists){
+    await page.$eval(resetCompareKeys,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-key-reset-before-mobile.png',fullPage:false});
+    await page.focus(resetCompareKeys);await page.keyboard.press('Enter');
+    await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.startsWith('27 of 27'),{},detailCount);
+    check('reset clears both comparison key controls, restores page one and preserves the pinned comparison',
+      await page.$eval(resetCompareKeys,e=>e===document.activeElement&&e.getAttribute('aria-disabled')==='true')&&
+      await page.$eval(compareQuery,e=>e.value==='')&&await page.$eval(changeFilter,e=>e.value==='all')&&
+      await page.$eval('.bundle-comparison-key code',e=>e.textContent==='key2')&&await page.$eval('[name=previousBundleComparisonPage]',e=>e.disabled)&&
+      await page.$eval('[name=bundleSearch]',e=>e.value==='key2')&&await page.$eval(summary,e=>e.textContent.includes('From v1 to v3'))&&pickerReads.length===2);
+    await page.setViewport({width:1280,height:900});await page.$eval(resetCompareKeys,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-comparison-key-reset-after-desktop.png',fullPage:false});
+    await clickCompare(comparisonDownload);const resetReport=await readReport();
+    check('after reset the download again includes all names and no search flag',isDeepStrictEqual(resetReport,allReport)&&pickerReads.length===2);
+    await page.setViewport({width:390,height:844});await page.select(changeFilter,'added');await setCompareQuery('Comparison-only fixture text');
+    await page.waitForSelector('[name=emptyBundleComparisonFilter]');
+  }
   await clickCompare('[name=clearBundleComparisonQuery]');await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.startsWith('26 of 27'),{},detailCount);
   check('clear comparison query keeps its added category without any additional read',await page.$eval(changeFilter,e=>e.value==='added')&&pickerReads.length===2);
   const reverse='[name=reverseBundleComparison]';

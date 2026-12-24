@@ -288,6 +288,10 @@ describe('read-only retained publication comparison',()=>{
    c.setComparisonFilter('removed');expect(c.filteredComparisonKeys()).toEqual([]);c.searchComparisonKeys('');expect(c.filteredComparisonKeys()).toHaveLength(4);
    c.setComparisonFilter('added');c.searchComparisonKeys('CAFE');expect(c.filteredComparisonKeys()).toEqual([]);c.searchComparisonKeys('name');expect(c.filteredComparisonKeys()).toHaveLength(26);
    c.searchComparisonKeys('x'.repeat(201));expect(c.comparisonQuery()).toHaveLength(200);expect(c.query()).toBe('open bundle term');
+   const comparison=c.comparison();c.comparisonExportNotice.set('old scope');c.resetComparisonKeyView();
+   expect(c.comparisonFilter()).toBe('all');expect(c.comparisonQuery()).toBe('');expect(c.query()).toBe('open bundle term');
+   expect(c.comparison()).toBe(comparison);expect(c.comparisonExportNotice()).toBe('');expect(c.hasComparisonKeyView()).toBe(false);
+   c.moveComparisonPage(1);expect(c.hasComparisonKeyView()).toBe(true);c.resetComparisonKeyView();expect(c.comparisonPage()).toBe(0);
    c.clearComparison();expect(c.comparisonQuery()).toBe('');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
  });
  it('compares stored plural categories and exact text only with explicit opt-in',async()=>{
