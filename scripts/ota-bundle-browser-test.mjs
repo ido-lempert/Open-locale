@@ -123,17 +123,32 @@ try {
     await page.click(sel);
   };
   const manualRetry='[name=retryManualBundleComparison]';
+  const manualProgress='[name=manualBundleComparisonProgress]';
+  const liveManual=await page.$(manualProgress);
   const manualTarget=`/api${expectedLinks[0]}`;
   await page.setRequestInterception(true);
   let manualAttempts=0;
-  const failManualOnce=req=>{
+  let releaseManualFailure;const manualFailureGate=new Promise(resolve=>releaseManualFailure=resolve);
+  const failManualOnce=async req=>{
     const url=new URL(req.url());
     if(url.pathname+url.search!==manualTarget||++manualAttempts!==1)return req.continue();
+    await manualFailureGate;
     return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'private-manual-target-error'})});
   };
   page.on('request',failManualOnce);
   await clickCompare(compare3);
+  await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Reading v3'),{},summary);
+  check('manual comparison keeps one pre-existing polite live region while the exact read runs',!!liveManual&&
+    await page.evaluate((el,sel,result)=>el===document.querySelector(sel)&&el.getAttribute('role')==='status'&&
+      el.getAttribute('aria-atomic')==='true'&&el.textContent.includes('Comparing v1 to v3')&&!document.querySelector(result).hasAttribute('role'),liveManual,manualProgress,summary));
+  if(liveManual){
+    await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));
+    await page.screenshot({path:'/downloads/ota-manual-progress-pending-desktop.png',fullPage:false});
+  }
+  releaseManualFailure();
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v3.'),{},summary);
+  if(liveManual)check('manual failure updates the same live region with retry guidance',
+    await page.evaluate((el,sel)=>el===document.querySelector(sel)&&el.textContent.includes('Could not compare with v3')&&el.textContent.includes('Retry'),liveManual,manualProgress));
   const canRetryManual=!!await page.$(manualRetry);
   check('manual comparison failure offers an exact retry without changing the open bundle',canRetryManual&&
     isDeepStrictEqual(pickerReads,[`/api${P}/ota`,manualTarget])&&!(await page.$('[name=downloadBundleComparisonSummary],[name=manualBundleFlatComparison]'))&&
@@ -152,6 +167,11 @@ try {
       await page.$eval('[name=bundleOtherVersionFilter]',(e,id)=>e.value===`${id}:2`,secondMain.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.$eval(summary,e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/ota-manual-exact-retry-mobile.png',fullPage:false});
+    if(liveManual){
+      check('manual retry updates that existing live region with the ready direction',
+        await page.evaluate((el,sel)=>el===document.querySelector(sel)&&el.textContent.includes('Comparison ready: v1 to v3.'),liveManual,manualProgress));
+      await page.screenshot({path:'/downloads/ota-manual-progress-ready-mobile.png',fullPage:false});
+    }
     await page.setViewport({width:1280,height:900});
     await clickCompare('[name=clearBundleOtherVersionFilter]');
   }else{

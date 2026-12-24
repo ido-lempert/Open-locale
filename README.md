@@ -1236,7 +1236,8 @@ the open bundle or version filter. Clearing or dismissing from the focused
 control returns focus to Compare for that version, or to the picker filter if
 it is hidden. Choose **Compare v…** for a
 separate read of its pinned locale bundle and counts of added, removed, changed,
-and unchanged keys, from the open version to the chosen version. This compares
+and unchanged keys, from the open version to the chosen version. The retained
+list announces manual comparison progress, failure and readiness to assistive technology. This compares
 exact flat text across all keys by default and ignores local filters. If the open
 bundle has loaded captured plural forms, opt in to compare those too. A key
 counts as changed if its flat text, stored categories, or category text differs.
