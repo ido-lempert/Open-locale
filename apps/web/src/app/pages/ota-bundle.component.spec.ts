@@ -345,7 +345,7 @@ describe('read-only retained publication comparison',()=>{
    const {c,base}=await setup(Promise.resolve({...bundle(),version:2,pluralForms}));
    c.setComparePluralForms(true);expect(c.comparePluralForms()).toBe(false);
    c.bundle.set({...base,pluralForms:{}});c.includePluralForms.set(true);c.setComparePluralForms(true);
-   await c.compareWith(pin(2));expect(c.comparison()).toEqual(pluralForms===null?{status:'no-plural',version:2}:{status:'error',version:2,fromPublicationId:pin(1),toPublicationId:pin(2),includePluralForms:true});expect(c.filteredComparisonKeys()).toEqual([]);
+   await c.compareWith(pin(2));expect(c.comparison()).toEqual(pluralForms===null?{status:'no-plural',version:2,fromPublicationId:pin(1),toPublicationId:pin(2)}:{status:'error',version:2,fromPublicationId:pin(1),toPublicationId:pin(2),includePluralForms:true});expect(c.filteredComparisonKeys()).toEqual([]);
  });
  it('rejects non-text comparisons with no data in the result',async()=>{
    const {c}=await setup(Promise.resolve({...bundle({bad:4}),version:2}));await c.compareWith(pin(2));

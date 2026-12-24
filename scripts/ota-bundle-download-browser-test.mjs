@@ -213,6 +213,27 @@ try {
     await page.setViewport({width:390,height:844});await clickDownload(cmp3);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('v3 did not capture plural forms'),{},comparison);
     check('legacy target does not silently fall back to flat counts or export',targetReads.length===3&&targetReads[2]===`/api${pluralBase}/ota/3/en?branch=main&publicationId=${legacyPlural.id}&includePluralForms=true`&&!(await page.$('[name=toggleBundleComparisonKeys],[name=downloadBundleComparisonKeys],[name=downloadBundleComparisonSummary]'))&&await page.$eval(comparison,e=>!e.querySelector('ul'))&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.$eval('.bundle-compare',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/ota-compare-plural-legacy-mobile.png',fullPage:false});
+    const manualFlat='[name=manualBundleFlatComparison]',hasManualFlat=!!await page.$(manualFlat);
+    check('manual legacy comparison offers a separate flat-only link for the exact pins',hasManualFlat);
+    if(hasManualFlat){
+      await page.setViewport({width:1280,height:900});await page.$eval(comparison,e=>e.scrollIntoView({block:'center'}));
+      await page.screenshot({path:'/downloads/ota-manual-flat-alternative-desktop.png',fullPage:false});
+      const link=await page.$eval(manualFlat,e=>({path:e.getAttribute('href'),target:e.target,rel:e.rel}));
+      const reviewedPath=`${pluralPath}&compareTo=${legacyPlural.id}&compareMode=flat`;
+      const tab=await browser.newPage();const requests=[];await tab.setViewport({width:390,height:844});
+      tab.on('request',req=>{const u=new URL(req.url());if(u.pathname.startsWith(`/api${pluralBase}/ota`))requests.push(u.pathname+u.search);});
+      await tab.goto(new URL(link.path,WEB).href,{waitUntil:'networkidle0'});
+      const run='[name=runLinkedBundleComparison]';await tab.waitForSelector(run);
+      const waited=!(await tab.$(comparison))&&isDeepStrictEqual(requests,[`/api${pluralPath}`]);
+      await tab.$eval(run,e=>e.click());await tab.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('1 unchanged'),{},comparison);
+      check('new tab waits for Run before a same-pair flat comparison, leaving manual plural view alone',
+        link.path===reviewedPath&&link.target==='_blank'&&link.rel==='noopener'&&waited&&
+        isDeepStrictEqual(requests,[`/api${pluralPath}`,`/api${pluralBase}/ota`,`/api${pluralBase}/ota/3/en?branch=main&publicationId=${legacyPlural.id}`])&&
+        await tab.$eval(comparison,e=>['From v1 to v3','0 added','0 removed','0 changed','1 unchanged'].every(t=>e.textContent.includes(t)))&&
+        await page.$eval(comparison,e=>e.textContent.includes('did not capture plural forms'))&&await page.$eval(optIn,e=>e.checked)&&targetReads.length===3);
+      await tab.$eval(comparison,e=>e.scrollIntoView({block:'center'}));await tab.screenshot({path:'/downloads/ota-manual-flat-alternative-mobile.png',fullPage:false});
+      await tab.close();await page.bringToFront();await page.setViewport({width:390,height:844});
+    }
     await clickDownload(optIn);await page.waitForFunction(sel=>!document.querySelector(sel),{},comparison);
     await clickDownload(cmp3);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('1 unchanged'),{},comparison);
     check('explicitly turning off plural comparison allows flat comparison of the legacy target',targetReads.length===4&&targetReads[3]===`/api${pluralBase}/ota/3/en?branch=main&publicationId=${legacyPlural.id}`&&await page.$eval(optIn,e=>!e.checked));

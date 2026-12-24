@@ -18,7 +18,7 @@ type ComparisonKeyGroup = {kind:ChangeKind;continued:boolean;keys:KeyChange[]};
 type ChangedFieldsCounts = Record<ChangedFields,number>;
 type DifferenceCounts = Record<ChangeKind|'unchanged',number>;
 type ComparisonLink = {targetId:string;mode:'flat'|'flat-and-plural'};
-type Comparison = {status:'loading'|'no-plural';version:number}|{status:'error';version:number;fromPublicationId:string;toPublicationId:string;includePluralForms:boolean}|{status:'ready';version:number;includePluralForms?:true;changedFieldsCounts?:ChangedFieldsCounts;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
+type Comparison = {status:'loading';version:number}|{status:'no-plural';version:number;fromPublicationId:string;toPublicationId:string}|{status:'error';version:number;fromPublicationId:string;toPublicationId:string;includePluralForms:boolean}|{status:'ready';version:number;includePluralForms?:true;changedFieldsCounts?:ChangedFieldsCounts;fromPublicationId:string;toPublicationId:string;counts:DifferenceCounts;changes:KeyChange[]};
 const comparisonPageSize=25;
 
 type PluralMap = NonNullable<OtaBundle['pluralForms']>;
@@ -122,8 +122,12 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
               @if(comparisonFromLink()&&link&&link!=='invalid'&&link.mode==='flat-and-plural'){
                 <p>v{{comparisonResult.version}} did not capture plural forms. No comparison was made. The open bundle is unchanged.</p>
                 <ng-container *ngTemplateOutlet="linkedFlatAlternative" />
-              }@else{
-                <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
+              }@else if(!comparisonFromLink()){
+                <p>v{{comparisonResult.version}} did not capture plural forms. No comparison was made. The open bundle is unchanged.</p>
+                <p><a name="manualBundleFlatComparison" target="_blank" rel="noopener"
+                  [routerLink]="['/projects',projectId,'ota',bundle()?.version,locale]"
+                  [queryParams]="{branch:branch,publicationId:comparisonResult.fromPublicationId,compareTo:comparisonResult.toPublicationId,compareMode:'flat'}">Open the same publications in flat-only mode (new tab)</a></p>
+                <p class="muted">Choose Run linked comparison in the new tab. Or turn off plural comparison in this tab to compare flat text only.</p>
               }
             }@else if(comparisonResult.status==='ready'&&view){
               <p><strong>From v{{view.from.version}} to v{{view.to.version}}</strong> for <code>{{branch}}</code> / <code>{{locale}}</code></p>
@@ -656,7 +660,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      const args=[projectId,branch,String(candidate.version),locale,candidate.id] as const;
      const other=await (withPlurals?this.api.getOtaBundle(...args,true):this.api.getOtaBundle(...args));
      if(!current())return;
-     if(withPlurals&&other.pluralForms===null){this.comparison.set({status:'no-plural',version:candidate.version});return;}
+     if(withPlurals&&other.pluralForms===null){this.comparison.set({status:'no-plural',version:candidate.version,fromPublicationId:publicationId,toPublicationId:candidate.id});return;}
      if(withPlurals&&!this.validPluralBundle(other))throw new Error('Invalid plural comparison payload');
      const result=compareValues(before.translations,other.translations,withPlurals?beforeForms??undefined:undefined,withPlurals?other.pluralForms??undefined:undefined);
      this.comparison.set({status:'ready',version:candidate.version,fromPublicationId:publicationId,toPublicationId:candidate.id,

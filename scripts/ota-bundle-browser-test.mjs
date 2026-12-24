@@ -136,7 +136,7 @@ try {
   await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('Could not compare with v3.'),{},summary);
   const canRetryManual=!!await page.$(manualRetry);
   check('manual comparison failure offers an exact retry without changing the open bundle',canRetryManual&&
-    isDeepStrictEqual(pickerReads,[`/api${P}/ota`,manualTarget])&&!(await page.$('[name=downloadBundleComparisonSummary]'))&&
+    isDeepStrictEqual(pickerReads,[`/api${P}/ota`,manualTarget])&&!(await page.$('[name=downloadBundleComparisonSummary],[name=manualBundleFlatComparison]'))&&
     await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&!(await page.content()).includes('private-manual-target-error'));
   if(canRetryManual){
     await page.select('[name=bundleOtherVersionFilter]',`${secondMain.id}:2`);

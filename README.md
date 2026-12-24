@@ -1240,8 +1240,9 @@ and unchanged keys, from the open version to the chosen version. This compares
 exact flat text across all keys by default and ignores local filters. If the open
 bundle has loaded captured plural forms, opt in to compare those too. A key
 counts as changed if its flat text, stored categories, or category text differs.
-If the target did not capture forms, no plural comparison is shown. Turn the
-option off to compare flat text only. The comparison does not replace the open
+If the target did not capture forms, no plural comparison is shown. Open the
+same publications in flat-only mode in a new tab and choose Run, or turn the
+option off here and compare again. The comparison does not replace the open
 bundle or confirm delivery. **Reverse comparison direction** swaps before and
 after, including additions and removals, without switching the open bundle or
 reading either version again. The active filter and name search stay in place,
