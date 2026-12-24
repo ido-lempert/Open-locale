@@ -162,10 +162,17 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                   <p name="bundleComparisonLocaleCoveragePair">From v{{view.from.version}} to v{{view.to.version}}</p>
                   <p name="bundleComparisonLocaleCoverageActive">Current comparison locale: <code>{{locale}}</code></p>
                   <p name="bundleComparisonLocaleCoverageCounts">Listed for both: {{coverage.both.length}}. From only: {{coverage.fromOnly.length}}. To only: {{coverage.toOnly.length}}.</p>
-                  @if(coverage.shared.length){
+                  @let shown = visibleComparisonLocaleCoverage();
+                  @if(coverage.shared.length||coverage.fromOnly.length||coverage.toOnly.length){
+                    <div class="bundle-search-controls">
+                      <label>Filter other locale codes <input type="search" maxlength="35" name="bundleComparisonLocaleFilter" aria-describedby="bundleComparisonLocaleFilterScope" [ngModel]="comparisonLocaleFilter()" (ngModelChange)="setComparisonLocaleFilter($event)"></label>
+                    </div>
+                    <p class="muted" id="bundleComparisonLocaleFilterScope">Filters the lists below, not the counts or the download.</p>
+                  }
+                  @if(shown.shared.length){
                     <p class="muted">Compare in a locale listed for both publications. Each link keeps the exact pins, direction and mode. Choose Run in the new tab to check the pair with your current access.</p>
                     <ul>
-                      @for(otherLocale of coverage.shared;track otherLocale){
+                      @for(otherLocale of shown.shared;track otherLocale){
                         <li><a name="bundleComparisonLocaleLink" target="_blank" rel="noopener" [attr.aria-label]="'Open pinned comparison for '+otherLocale+' in a new tab'"
                           [routerLink]="['/projects',projectId,'ota',view.from.version,otherLocale]"
                           [queryParams]="{branch:branch,publicationId:view.from.publicationId,compareTo:view.to.publicationId,compareMode:comparisonResult.includePluralForms?'flat-and-plural':'flat'}">{{otherLocale}}</a></li>
@@ -173,8 +180,9 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
                     </ul>
                   }
                   @if(!coverage.shared.length){<p class="muted">No other locale is listed for both publications.</p>}
-                  @if(coverage.fromOnly.length){<p class="bundle-scope" name="bundleComparisonFromOnlyLocales">Only listed for From (v{{view.from.version}}): <code>{{coverage.fromOnly.join(', ')}}</code></p>}
-                  @if(coverage.toOnly.length){<p class="bundle-scope" name="bundleComparisonToOnlyLocales">Only listed for To (v{{view.to.version}}): <code>{{coverage.toOnly.join(', ')}}</code></p>}
+                  @if(shown.fromOnly.length){<p class="bundle-scope" name="bundleComparisonFromOnlyLocales">Only listed for From (v{{view.from.version}}): <code>{{shown.fromOnly.join(', ')}}</code></p>}
+                  @if(shown.toOnly.length){<p class="bundle-scope" name="bundleComparisonToOnlyLocales">Only listed for To (v{{view.to.version}}): <code>{{shown.toOnly.join(', ')}}</code></p>}
+                  <p role="status" [hidden]="!comparisonLocaleFilter().trim()||shown.shared.length||shown.fromOnly.length||shown.toOnly.length" name="bundleComparisonLocaleFilterEmpty">No other locale codes match this filter.</p>
                   @if(coverage.fromOnly.length||coverage.toOnly.length){
                     <p class="muted">Only locales listed for both publications can be compared here. These lists come from the loaded publication metadata, not translation values.</p>
                   }
@@ -453,6 +461,15 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    return {both,shared:both.filter(code=>code!==this.locale),
      fromOnly:from.filter(code=>!toSet.has(code)),toOnly:to.filter(code=>!fromSet.has(code))};
  });
+ readonly comparisonLocaleFilter=signal('');
+ readonly visibleComparisonLocaleCoverage=computed(()=>{
+   const coverage=this.comparisonLocaleCoverage(),query=this.comparisonLocaleFilter().trim().toLowerCase();
+   const matches=(code:string)=>code.toLowerCase().includes(query);
+   return {shared:coverage?.shared.filter(matches)??[],fromOnly:coverage?.fromOnly.filter(matches)??[],toOnly:coverage?.toOnly.filter(matches)??[]};
+ });
+ setComparisonLocaleFilter(value:unknown){
+   if(!this.destroyed&&this.comparisonLocaleCoverage()&&typeof value==='string')this.comparisonLocaleFilter.set(value.slice(0,35));
+ }
  readonly linkedComparisonProgress=computed(()=>{
    if(this.comparisonFromLink()){
      const result=this.comparison(),view=this.comparisonView();
@@ -587,7 +604,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
    if(this.destroyed||!this.comparisonDetails()||this.comparison()?.status!=='ready'||(delta!==-1&&delta!==1))return;
    this.comparisonPage.update(page=>Math.max(0,Math.min(this.comparisonPageCount()-1,page+delta)));
  }
- private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);}
+ private resetComparisonDetails(){this.comparisonReversed.set(false);this.resetComparisonLinkCopy();this.comparisonSummaryNotice.set('');this.comparisonExportNotice.set('');this.comparisonLocaleCoverageNotice.set('');this.comparisonLocaleFilter.set('');this.comparisonDetails.set(false);this.comparisonFilter.set('all');this.comparisonQuery.set('');this.comparisonKeyOrder.set('name');this.comparisonPage.set(0);}
  private comparisonEpoch=0;
  @ViewChild('linkedRunButton',{read:ElementRef}) private linkedRunButton?:ElementRef<HTMLButtonElement>;
  clearComparison(trigger?:HTMLButtonElement){

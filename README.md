@@ -1262,7 +1262,8 @@ the same two exact publications in a new tab. It does not change the original co
 run the new comparison automatically. Pinned links grant no access and do not
 read their targets until you run them. **Locale coverage for these publications**
 shows the displayed direction and current comparison locale, lists locale codes
-unique to each publication, and links to other locales listed for both. Each link opens in a
+unique to each publication, and links to other locales listed for both. Filter other
+locale codes to narrow the lists without changing the counts or download. Each link opens in a
 new tab with the displayed direction and mode and waits for Run before reading
 the target. Locale coverage comes from the loaded publication metadata, not
 from reading translations in the other locales. **Download locale coverage**
