@@ -28,6 +28,23 @@ describe('loaded retained OTA bundle download',()=>{
    if(state==='ambiguous')c.ambiguousLink.set(true);if(state==='no-matches')c.search('definitely no matching key');
    c.downloadMatchingKeys();expect(click).not.toHaveBeenCalled();expect(URL.createObjectURL).not.toHaveBeenCalled();
  });
+ it('copies matching literal keys and does not report an old clipboard operation after a reread',async()=>{
+   const translations=Object.fromEntries([['__proto__','private value'],['empty','']]);
+   const api={getOtaBundle:jest.fn().mockResolvedValue({...bundle,translations})};
+   const clipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+   let finish!:()=>void;const hold=new Promise<void>(resolve=>finish=resolve);
+   const write=jest.fn().mockReturnValueOnce(hold).mockRejectedValueOnce(new Error('private clipboard failure'));
+   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:write}});
+   try{
+     const c=make(api);await c.reload();c.setSearchScope('values');c.search('private value');
+     const pending=c.copyLoadedMatchingKeys();await c.copyLoadedMatchingKeys();
+     expect(write).toHaveBeenCalledTimes(1);expect(write).toHaveBeenCalledWith(JSON.stringify(['__proto__']));
+     await c.reload();finish();await pending;expect(c.loadedKeysCopyNotice()).toBe('');
+     await c.copyLoadedMatchingKeys();expect(c.loadedKeysCopyNotice()).toBe('The browser did not confirm copying. Try downloading the matching keys instead.');
+     c.setValueFilter('empty');await c.copyLoadedMatchingKeys();expect(write).toHaveBeenCalledTimes(2);
+     expect(c.loadedKeysCopyNotice()).toBe('');expect(api.getOtaBundle).toHaveBeenCalledTimes(2);
+   }finally{clipboard?Object.defineProperty(navigator,'clipboard',clipboard):delete (navigator as any).clipboard;}
+ });
  it('reports fixed matching-key failure and clears it after scope changes',async()=>{
    const c=make();await c.reload();click.mockImplementation(()=>{throw new Error('PRIVATE');});c.downloadMatchingKeys();
    expect(c.keyExportNotice()).toBe('Matching keys could not be downloaded. Try again from this view.');
