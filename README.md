@@ -1250,9 +1250,9 @@ search. On that page, choose **Run linked comparison** to verify the retained
 publications and compare them. The linked result appears just below its Run
 button, above the list of other retained version choices. If the target read
 fails, use **Run linked comparison** again to recheck the same two exact
-publications and retry without switching the open bundle. If the target did
-not capture plural forms, a separate flat-only link opens the same two exact
-publications in a new tab. It does not change the original comparison mode or
+publications and retry without switching the open bundle. If either publication
+is confirmed to have no captured plural forms, a separate flat-only link opens
+the same two exact publications in a new tab. It does not change the original comparison mode or
 run the new comparison automatically. Pinned links grant no access and do not
 read their targets until you run them. **Download comparison totals** exports the full counts,
 comparison mode, project, branch, locale, and both exact publication IDs without

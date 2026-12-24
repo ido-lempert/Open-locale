@@ -84,8 +84,17 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
            <button type="button" name="runLinkedBundleComparison" aria-describedby="linkedBundleComparisonScope" [disabled]="!bundle()||loading()||error()||linkedComparisonPending()||versionListState()==='loading'||comparison()?.status==='loading'" (click)="runLinkedComparison()">{{linkedComparisonPending()?'Checking exact publications...':'Run linked comparison'}}</button>
            <p class="muted" id="linkedBundleComparisonScope">Checks that both exact publications are still retained and compares them using your current project access.</p>
            @if(linkedComparisonNotice()){<p role="status" name="linkedBundleComparisonNotice">{{linkedComparisonNotice()}}</p>}
+           @if(linkedLegacySource()){<ng-container *ngTemplateOutlet="linkedFlatAlternative" />}
          </section>
      }
+     <ng-template #linkedFlatAlternative>
+       @if(link&&link!=='invalid'&&link.mode==='flat-and-plural'){
+         <p><a name="linkedBundleFlatComparison" target="_blank" rel="noopener"
+           [routerLink]="['/projects',projectId,'ota',bundle()?.version,locale]"
+           [queryParams]="{branch:branch,publicationId:publicationId,compareTo:link.targetId,compareMode:'flat'}">Open the same publications in flat-only mode (new tab)</a></p>
+         <p class="muted">Choose Run linked comparison in the new tab. Plural forms will not be compared.</p>
+       }
+     </ng-template>
      <ng-template #comparisonPanel>
       @if(comparison();as comparisonResult){
         @let view = comparisonView();
@@ -102,10 +111,7 @@ const publicationUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
             }@else if(comparisonResult.status==='no-plural'){
               @if(comparisonFromLink()&&link&&link!=='invalid'&&link.mode==='flat-and-plural'){
                 <p>v{{comparisonResult.version}} did not capture plural forms. No comparison was made. The open bundle is unchanged.</p>
-                <p><a name="linkedBundleFlatComparison" target="_blank" rel="noopener"
-                  [routerLink]="['/projects',projectId,'ota',bundle()?.version,locale]"
-                  [queryParams]="{branch:branch,publicationId:publicationId,compareTo:link.targetId,compareMode:'flat'}">Open the same publications in flat-only mode (new tab)</a></p>
-                <p class="muted">Choose Run linked comparison in the new tab. Plural forms will not be compared.</p>
+                <ng-container *ngTemplateOutlet="linkedFlatAlternative" />
               }@else{
                 <p>v{{comparisonResult.version}} did not capture plural forms. Turn off plural comparison to compare flat text only. The open bundle is unchanged.</p>
               }
@@ -323,25 +329,34 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  readonly comparisonFromLink=signal(false);
  readonly linkedComparison=signal<ComparisonLink|'invalid'|null>(null);
  readonly linkedComparisonPending=signal(false);
- readonly linkedComparisonNotice=signal('');
+ private readonly linkedComparisonIssue=signal<''|'legacy-source'|'source-read'|'metadata'>('');
+ readonly linkedLegacySource=computed(()=>this.linkedComparisonIssue()==='legacy-source');
+ readonly linkedComparisonNotice=computed(()=>{
+   switch(this.linkedComparisonIssue()){
+     case 'legacy-source':return 'The open publication did not capture plural forms. No comparison was made.';
+     case 'source-read':return 'The open publication could not supply captured plural forms. No comparison was made.';
+     case 'metadata':return 'Could not verify both exact retained publications for this branch and locale. No comparison was made.';
+     default:return '';
+   }
+ });
  async runLinkedComparison(){
    const link=this.linkedComparison();
    if(!link||link==='invalid'||this.destroyed||!this.bundle()||this.loading()||this.error()||this.ambiguousLink()||
       this.linkedComparisonPending()||this.versionListState()==='loading'||this.comparison()?.status==='loading')return;
    const current=()=>!this.destroyed&&this.linkedComparison()===link;
-   this.linkedComparisonPending.set(true);this.linkedComparisonNotice.set('');this.invalidateComparison();
+   this.linkedComparisonPending.set(true);this.linkedComparisonIssue.set('');this.invalidateComparison();
    try{
      if(link.mode==='flat-and-plural'){
        await this.setIncludePluralForms(true);
        if(!current())return;
        if(!this.searchesPluralForms()){
-         this.linkedComparisonNotice.set('The open publication could not supply captured plural forms. No comparison was made.');return;
+         this.linkedComparisonIssue.set(this.bundle()?.pluralForms===null?'legacy-source':'source-read');return;
        }
      }
      await this.loadOtherVersions();
      if(!current())return;
      if(this.versionListState()!=='ready'||!this.otherVersions().some(row=>row.id===link.targetId)){
-       this.linkedComparisonNotice.set('Could not verify both exact retained publications for this branch and locale. No comparison was made.');return;
+       this.linkedComparisonIssue.set('metadata');return;
      }
      this.setComparePluralForms(link.mode==='flat-and-plural');
      await this.compareWith(link.targetId,true);
@@ -506,7 +521,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
      this.visit(projectId,branches[0]??'main',p.get('version')??'',p.get('locale')??'',publications[0],link);
    });
  }
- private setLinkedComparison(link:ComparisonLink|'invalid'|null){this.linkedComparison.set(link);this.linkedComparisonPending.set(false);this.linkedComparisonNotice.set('');}
+ private setLinkedComparison(link:ComparisonLink|'invalid'|null){this.linkedComparison.set(link);this.linkedComparisonPending.set(false);this.linkedComparisonIssue.set('');}
  private clearLocalScope(){this.query.set('');this.valueFilter.set('');this.searchScope.set('all');this.includePluralForms.set(false);}
  private rejectAmbiguousLink(projectId:string){
    if(this.destroyed)return;
@@ -541,7 +556,7 @@ export class OtaBundleComponent implements OnInit,OnDestroy{
  async reload(){
    if(this.destroyed||this.ambiguousLink())return;
    const generation=++this.generation,{projectId,branch,version,locale,publicationId}=this,includePlural=this.includePluralForms(),current=()=>!this.destroyed&&generation===this.generation;
-   this.clearLoadedBundle();this.error.set(false);this.loading.set(true);
+   this.linkedComparisonIssue.set('');this.clearLoadedBundle();this.error.set(false);this.loading.set(true);
    try{
      const b=includePlural?await this.api.getOtaBundle(projectId,branch,version,locale,publicationId,true):await this.api.getOtaBundle(projectId,branch,version,locale,publicationId);
      if(current()){

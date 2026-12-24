@@ -1,0 +1,7 @@
+# 1388: Offer the flat-only alternative when the open OTA publication is older
+
+- Developer: Track distinct internal outcomes for confirmed legacy open publication, failed source read and unverified metadata. The original and target legacy cases share one flat-link template. New reads and route changes clear stale notices.
+- Product: If the open publication is confirmed to lack captured plurals, callers can explicitly open the same two exact publications in flat-only mode and then run. The original view neither substitutes another version nor silently changes mode.
+- Designer: Inspected 390px legacy source and the desktop flat-only result. The alternative and Run instruction are both visible above the version picker. The flat result clearly names the direction and mode.
+- Security: Confirmed absence means a successful exact-pin response with explicit null, not a failed or malformed read. No metadata or target read happens in this branch before the user opens the alternate route and presses Run there. Access checks and pin validation remain in place; there are no writes or new permissions.
+- QA/integration: With the original implementation, only the legacy source alternative check failed. After the change both production builds, 245 focused web tests, 73 OTA browser checks, 46 OTA download browser checks, and five docs checks passed. The browser verified no alternate on source HTTP failure and the original pin order and totals after the explicit flat run. Coverage unchanged.

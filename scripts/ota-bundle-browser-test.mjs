@@ -324,6 +324,45 @@ try {
     await page.screenshot({path:'/downloads/ota-linked-legacy-flat-desktop.png',fullPage:false});
   }
 
+  const sourceExpectedFlat=new URL(`${WEB}${P}/ota/1/en?${new URLSearchParams({branch:'main',publicationId:pub.id,compareTo:thirdMain.id,compareMode:'flat'})}`);
+  const sourceLegacyLink=new URL(sourceExpectedFlat);sourceLegacyLink.searchParams.set('compareMode','flat-and-plural');
+  const linkedNotice='[name=linkedBundleComparisonNotice]';
+  pickerReads.length=0;await page.setViewport({width:1280,height:900});await page.goto(sourceLegacyLink.href,{waitUntil:'networkidle0'});
+  await page.setRequestInterception(true);
+  const failSourcePlural=req=>{
+    const url=new URL(req.url());
+    if(url.pathname+url.search!==`${linkedTarget}&includePluralForms=true`)return req.continue();
+    return req.respond({status:503,contentType:'application/json',body:JSON.stringify({message:'private-linked-source-error'})});
+  };
+  page.on('request',failSourcePlural);await clickCompare(runLinked);await page.waitForSelector(linkedNotice);
+  check('failed plural read of the open publication does not offer a flat substitute or read the target',
+    isDeepStrictEqual(pickerReads,[linkedTarget,`${linkedTarget}&includePluralForms=true`])&&
+    !(await page.$(`${flatAlternative},${summary},[name=downloadBundleComparisonSummary]`))&&!(await page.content()).includes('private-linked-source-error'));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-source-plural-read-failed-desktop.png',fullPage:false});
+  page.off('request',failSourcePlural);await page.setRequestInterception(false);
+  pickerReads.length=0;await page.setViewport({width:390,height:844});await page.goto(sourceLegacyLink.href,{waitUntil:'networkidle0'});
+  await clickCompare(runLinked);await page.waitForSelector(linkedNotice);
+  const sourceAlternative=await page.$eval('[aria-label="Pinned comparison link"]',(e,sel)=>e.querySelector(sel)?.href??null,flatAlternative);
+  check('confirmed legacy open publication offers flat mode for the original pins without reading the target',
+    sourceAlternative===sourceExpectedFlat.href&&await page.$eval(flatAlternative,e=>e.target==='_blank'&&e.rel==='noopener')&&
+    isDeepStrictEqual(pickerReads,[linkedTarget,`${linkedTarget}&includePluralForms=true`])&&
+    !(await page.$(`${summary},[name=downloadBundleComparisonSummary]`))&&
+    await page.$eval('[name=bundleIdentity]',(e,id)=>e.textContent.includes(id),pub.id)&&await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+  await page.screenshot({path:'/downloads/ota-linked-legacy-source-mobile.png',fullPage:false});
+
+  if(sourceAlternative){
+    pickerReads.length=0;await page.setViewport({width:1280,height:900});await page.goto(sourceAlternative,{waitUntil:'networkidle0'});
+    const waited=isDeepStrictEqual(pickerReads,[linkedTarget])&&!(await page.$(summary));
+    await clickCompare(runLinked);await page.waitForFunction(sel=>document.querySelector(sel)?.textContent.includes('From v1 to v3'),{},summary);
+    check('flat alternative from the legacy source preserves direction and waits for Run',
+      waited&&isDeepStrictEqual(pickerReads,[linkedTarget,`/api${P}/ota`,`/api${expectedLinks[0]}`])&&
+      await page.$eval(summary,e=>['26 added','0 removed','1 changed','50 unchanged','Plural forms are not compared.'].every(t=>e.textContent.includes(t))));
+    await page.$eval('[aria-label="Pinned comparison link"]',e=>e.scrollIntoView({block:'start'}));await page.evaluate(()=>scrollBy(0,-55));
+    await page.screenshot({path:'/downloads/ota-linked-legacy-source-flat-desktop.png',fullPage:false});
+  }
+
   const badLink=new URL(reversedLink.href,WEB);badLink.searchParams.set('compareTo',secondMain.id);
   await page.setViewport({width:390,height:844});pickerReads.length=0;await page.goto(badLink.href,{waitUntil:'networkidle0'});await page.waitForSelector(runLinked);await clickCompare(runLinked);
   await page.waitForSelector('[name=linkedBundleComparisonNotice]');
