@@ -207,6 +207,10 @@ try {
   await page.screenshot({path:'/downloads/ota-manual-comparison-position-desktop.png',fullPage:false});
   const inspectPair='[name=bundleComparisonInspectPair]',inspectFrom='[name=inspectBundleComparisonFrom]',inspectTo='[name=inspectBundleComparisonTo]';
   const readInspectPair=async()=>page.$$eval(`${inspectFrom},${inspectTo}`,links=>links.map(e=>[e.textContent.trim(),e.getAttribute('href'),e.target,e.rel]));
+  const inspectTimes=async()=>page.$$eval(`${inspectPair} time`,times=>times.map(e=>[e.getAttribute('datetime'),e.textContent.trim()]));
+  const forwardTimes=await inspectTimes();
+  check('each exact Inspect link carries the matching retained publication time',
+    isDeepStrictEqual(forwardTimes.map(t=>t[0]),[pub.createdAt,thirdMain.createdAt])&&forwardTimes.every(t=>t[1].includes('GMT'))&&pickerReads.length===2);
   const inspectForward=await readInspectPair();
   const expectedFrom=`${P}/ota/1/en?branch=main&publicationId=${pub.id}`;
   check('manual comparison exposes both exact individual Inspect links without reading either',isDeepStrictEqual(inspectForward,[
@@ -214,6 +218,7 @@ try {
   if(inspectForward.length===2){
     await page.$eval(inspectPair,e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/ota-comparison-inspect-pair-desktop.png',fullPage:false});
+    if(forwardTimes.length===2)await page.screenshot({path:'/downloads/ota-comparison-inspect-times-desktop.png',fullPage:false});
   }
   const versionFilter='[name=bundleOtherVersionFilter]',clearVersion='[name=clearBundleOtherVersionFilter]';
   await page.select(versionFilter,`${secondMain.id}:2`);await page.waitForSelector('[name=bundleOtherVersionMatch]');
@@ -452,6 +457,11 @@ try {
       ['Inspect From v3 (new tab)',expectedLinks[0],'_blank','noopener'],['Inspect To v1 (new tab)',expectedFrom,'_blank','noopener']])&&pickerReads.length===2);
     await page.setViewport({width:390,height:844});await page.$eval(inspectPair,e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/ota-comparison-inspect-pair-mobile.png',fullPage:false});
+    if(forwardTimes.length===2){
+      check('reversing moves both retained timestamps with their exact pins without fetching',
+        isDeepStrictEqual(await inspectTimes(),[forwardTimes[1],forwardTimes[0]])&&pickerReads.length===2);
+      await page.screenshot({path:'/downloads/ota-comparison-inspect-times-mobile.png',fullPage:false});
+    }
     const individual=await browser.newPage(),individualReads=[];
     individual.on('request',req=>{const u=new URL(req.url());if(u.pathname.startsWith(`/api${P}/ota`))individualReads.push(u.pathname+u.search);});
     await individual.goto(new URL(inspectReverse[0][1],WEB).href,{waitUntil:'networkidle0'});await individual.waitForSelector('.bundle-row');
