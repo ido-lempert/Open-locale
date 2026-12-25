@@ -152,7 +152,7 @@ const HOST_JS = `(() => {
     }
     return map;
   };
-  const init = ({ iframe, markKeys: markOnInit, clickRoot = document, textMap = null, textRoot = document.body }) => {
+  const init = ({ iframe, markKeys: markOnInit, clickRoot = document, textMap = null, textRoot = document.body, discover = false }) => {
     if (!iframe || !iframe.contentWindow) throw new Error('OpenLocaleEmbed.init: an iframe element is required');
     const existing = active.get(iframe);
     if (existing) {
@@ -183,7 +183,8 @@ const HOST_JS = `(() => {
       if (event.origin !== target) return;
       const d = event.data;
       if (typeof d !== 'object' || d === null || d.source !== 'open-locale-embed' || typeof d.type !== 'string') return;
-      if (d.type === 'ol:pong') { ready = true; stopPings(); }
+      if (d.type === 'ol:pong') { ready = true; stopPings(); discoverText(); }
+      if (d.type === 'ol:discovered') { applyDiscovered(d.matches); }
       if (d.type === 'ol:paused' || d.type === 'ol:resumed') {
         const validReason = d.reason === 'locale-unavailable' || (d.type === 'ol:paused' && d.reason === 'branch-unavailable');
         if (!validReason || Object.keys(d).length !== 3) return;
@@ -229,8 +230,8 @@ const HOST_JS = `(() => {
     // Multiple independent iframes can request the same presentational style.
     // Mark elements whose entire text is one mapped value. Skip anything that
     // already carries a key, embedded editors, and elements with child nodes.
-    const applyTextMap = () => {
-      if (disposed || !keyMap) return 0;
+    const markByText = (map) => {
+      if (disposed || !map || !map.size) return 0;
       let marked = 0;
       const elements = textRoot.querySelectorAll('*');
       const limit = Math.min(elements.length, 5000);
@@ -238,13 +239,40 @@ const HOST_JS = `(() => {
         const el = elements[i];
         if (el.hasAttribute('data-ol-key') || /^(SCRIPT|STYLE|TEXTAREA|IFRAME|NOSCRIPT)$/.test(el.tagName)) continue;
         if (el.childNodes.length !== 1 || el.firstChild.nodeType !== 3) continue;
-        const key = keyMap.get(el.textContent.trim());
+        const key = map.get(el.textContent.trim());
         if (!key) continue;
         el.setAttribute('data-ol-key', key);
         marked++;
       }
       if (marked) syncMarkers();
       return marked;
+    };
+    const applyTextMap = () => markByText(keyMap);
+    const discoverText = () => {
+      if (disposed || !discover) return false;
+      const seen = new Set();
+      const elements = textRoot.querySelectorAll('*');
+      const limit = Math.min(elements.length, 5000);
+      for (let i = 0; i < limit && seen.size < 200; i++) {
+        const el = elements[i];
+        if (el.hasAttribute('data-ol-key') || /^(SCRIPT|STYLE|TEXTAREA|IFRAME|NOSCRIPT)$/.test(el.tagName)) continue;
+        if (el.childNodes.length !== 1 || el.firstChild.nodeType !== 3) continue;
+        const text = el.textContent.trim();
+        if (text && text.length <= 200) seen.add(text);
+      }
+      if (!seen.size) return false;
+      send({ type: 'ol:discover', candidates: Array.from(seen) });
+      return true;
+    };
+    const applyDiscovered = (matches) => {
+      if (!Array.isArray(matches)) return 0;
+      const map = new Map();
+      for (const match of matches.slice(0, 200)) {
+        if (!match || typeof match.key !== 'string' || !match.key.length || match.key.length > 500) continue;
+        if (typeof match.text !== 'string' || !match.text.trim()) continue;
+        map.set(match.text.trim(), match.key);
+      }
+      return markByText(map);
     };
     const markKeys = (on) => {
       if (disposed) return 0;
@@ -271,7 +299,7 @@ const HOST_JS = `(() => {
       keyMap = parsed;
       return applyTextMap();
     };
-    const handle = { send, highlightKey, reconnect, isReady: () => ready, markKeys, applyTextMap, setTextMap, destroy };
+    const handle = { send, highlightKey, reconnect, isReady: () => ready, markKeys, applyTextMap, setTextMap, discoverText, destroy };
     active.set(iframe, handle);
     window.addEventListener('message', onMessage);
     iframe.addEventListener('load', startPings);
@@ -1380,6 +1408,11 @@ const FRAME_JS = `(() => {
     if (d.source !== 'open-locale-host') return false;
     if (d.type === 'ol:ping') return keys.length === 2;
     if (d.type === 'ol:highlight') return typeof d.key === 'string' && d.key.length > 0 && d.key.length <= 500 && keys.length === 3;
+    if (d.type === 'ol:discover') {
+      const candidates = d.candidates;
+      return keys.length === 3 && Array.isArray(candidates) && candidates.length > 0 && candidates.length <= 200 &&
+        candidates.every((t) => typeof t === 'string' && t.length > 0 && t.length <= 200);
+    }
     return false;
   };
   let highlightSequence = 0;
@@ -1441,6 +1474,16 @@ const FRAME_JS = `(() => {
         li.scrollIntoView({ block: 'nearest' });
       }
       reply({ type: 'ol:highlighted', key: event.data.key, found: !!key });
+    } else if (event.data.type === 'ol:discover') {
+      const wanted = new Set(event.data.candidates.map((t) => t.trim()).filter(Boolean));
+      const matches = [];
+      for (const key of state.keys) {
+        if (matches.length >= 200) break;
+        const saved = tFor(key);
+        const value = saved && typeof saved.value === 'string' ? saved.value.trim() : '';
+        if (value && wanted.has(value)) matches.push({ key: key.name, text: value });
+      }
+      reply({ type: 'ol:discovered', matches });
     }
   });
   if (state.token) load(); else renderLogin();

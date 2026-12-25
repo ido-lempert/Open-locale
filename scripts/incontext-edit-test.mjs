@@ -1992,6 +1992,31 @@ try {
     textMapResult.marked === 4 && textMapResult.styled, JSON.stringify(textMapResult));
   await page.$eval('#text-map-fixture', el => el.scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: join(SHOTS, 'host-text-map.png') });
+  const discProject = (await call('/projects', { jwt, method: 'POST', body: { name: 'Discovery fixture', slug: `discovery-${Date.now()}`, locales: ['en', 'fr'] } })).json.id;
+  const discKey = (await call(`/projects/${discProject}/keys`, { jwt, method: 'POST', body: { name: 'home.welcome' } })).json.id;
+  await call(`/projects/${discProject}/keys/${discKey}/translations`, { jwt, method: 'PUT', body: { locale: 'fr', value: 'Welcome back to the host page', expectedVersion: 0 } });
+  await call(`/projects/${discProject}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
+  await page.goto(`${HOST1}/?pid=${discProject}&fq=${encodeURIComponent('?locale=fr')}`, { waitUntil: 'networkidle0' });
+  const discFrame = page.frames().find(f => f.url().includes(`/embed/projects/${discProject}`));
+  const discFrameReady = await discFrame.waitForFunction(() => !!document.querySelector('li[data-key-id]'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  await page.addScriptTag({ url: `${EMBED}/embed/host.js` });
+  const discStarted = await page.evaluate(() => {
+    const fixture = document.createElement('p');
+    fixture.id = 'discovery-fixture';
+    fixture.textContent = 'Welcome back to the host page';
+    document.body.appendChild(fixture);
+    const handle = OpenLocaleEmbed.init({ iframe: document.querySelector('#ol'), clickRoot: false, discover: true, markKeys: true });
+    return !!handle && handle.discoverText !== undefined;
+  });
+  const discMarked = await page.waitForFunction(() => document.querySelector('#discovery-fixture')?.getAttribute('data-ol-key') === 'home.welcome', { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const discReplies = await page.evaluate(() => (window.__received || []).filter(r => r.data?.type === 'ol:discovered').length);
+  check('discovery marks page text the frame reports as a saved translation', discStarted && discFrameReady && discMarked && discReplies > 0,
+    JSON.stringify({ discStarted, discMarked, discReplies }));
+  await page.screenshot({ path: join(SHOTS, 'host-discovery.png') });
+
+
 
     page.off('request',trackEmptyProject);
   }
