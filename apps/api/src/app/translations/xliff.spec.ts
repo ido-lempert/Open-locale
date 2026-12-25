@@ -459,7 +459,7 @@ describe('XLIFF 1.2 interchange', () => {
       doc(`<unit id="a"><segment><source>Source</source><target>Target</target></segment><segment><source>Source</source><target>Other</target></segment></unit>`),
       doc(`<unit id="a"><notes><note>n</note></notes><segment><source>Source</source><target>Target</target></segment></unit>`),
       doc(`<unit id="a"><segment><source>Source</source><target>Target</target></segment><ignorable><source>i</source></ignorable></unit>`),
-      doc(`<unit id="a" name="x"><segment><source>Source</source><target>Target</target></segment></unit>`),
+      doc(`<unit id="a" unknown="x"><segment><source>Source</source><target>Target</target></segment></unit>`),
       doc(`<unit id="a"><segment xml:space="preserve"><source>Source</source><target>Target</target></segment></unit>`),
       doc(unit('a', '<target>Tap <ph id="1" dataRef="d1"/> here</target>')),
       doc(unit('a', '<target>Tap <pc id="1" dataRef="d1">code</pc> here</target>')),
@@ -588,6 +588,22 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(protectedDoc20(`<file id="f">${good}<group id="x" xml:space="strip"/></file>`),'he')).toEqual({
       rows: [], rejected: 1, skipped: 0, invalidWhitespaceMode: true,
     });
+  });
+
+  it('accepts XLIFF 2.0 unit names and segment IDs without using either as a translation key', () => {
+    const good = '<group id="ממשק"><unit id="settings.key" name="Open &amp; save">' +
+      '<segment id="מקטע.1" state="translated"><source>Menu</source><target>  Keep me  </target></segment></unit></group>';
+    expect(parseXliff(protectedDoc20(`<file id="f">${good}</file>`),'he')).toEqual({
+      rows: [['settings.key','  Keep me  ']], rejected: 0, skipped: 0,
+    });
+  });
+
+  it('rejects invalid XLIFF 2.0 segment identifiers before returning a valid sibling', () => {
+    const good = protectedUnit20('sibling');
+    for (const id of ['', 'two words', 'line&#10;', 'slash/id', 'quote&quot;', 'x&#x2000;']) {
+      const bad = `<unit id="bad" translate="no"><segment id="${id}"><source>Tap</source><target>Ignore</target></segment></unit>`;
+      expect(parseXliff(protectedDoc20(`<file id="f">${good}${bad}</file>`),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
   });
 
   it('rejects other declared dialects instead of reporting an empty import', () => {

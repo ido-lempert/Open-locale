@@ -1183,6 +1183,28 @@ msgstr "Do not replace"` };
     check('mismatched XLIFF 2.0 target xml:lang rejects even in preview', wrongLang.status===400 &&
       wrongLang.json?.code==='XLIFF_TARGET_LOCALE_MISMATCH', JSON.stringify(wrongLang.json));
   }
+  {
+    const namedSegments = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he">' +
+      '<file id="f"><group id="ממשק"><unit id="xliff.annotated20" name="Menu &amp; settings">' +
+      '<segment id="מקטע.1" state="translated"><source>Save</source><target>  שמור  </target></segment></unit></group></file></xliff>';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const before = await read();
+    const write = await call(scope, {token:at,method:'POST',body:{xliff:namedSegments}});
+    const after = await read();
+    const exported = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`, {headers:{Authorization:`Bearer ${at}`}});
+    const xml = await exported.text();
+    check('XLIFF 2.0 unit name and segment ID are import annotations, not saved keys', write.status===201 &&
+      before.status===200 && !Object.hasOwn(before.json,'xliff.annotated20') && after.status===200 &&
+      after.json?.['xliff.annotated20']==='  שמור  ' && !Object.hasOwn(after.json,'Menu & settings') &&
+      !Object.hasOwn(after.json,'מקטע.1') && exported.ok && xml.includes('<unit id="xliff.annotated20">') &&
+      !xml.includes('Menu &amp; settings') && !xml.includes('מקטע.1'), JSON.stringify(write.json));
+    const invalid = await call(scope, {token:at,method:'POST',body:{xliff:namedSegments.replace('מקטע.1','two words').replace('  שמור  ','Do not save')}});
+    const afterInvalid = await read();
+    check('invalid XLIFF 2.0 segment ID rejects before replacing a translation', invalid.status===400 &&
+      invalid.json?.code==='XLIFF_CATALOG_REJECTED' && afterInvalid.status===200 &&
+      JSON.stringify(afterInvalid.json)===JSON.stringify(after.json), JSON.stringify(invalid.json));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

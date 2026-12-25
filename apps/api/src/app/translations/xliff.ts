@@ -102,8 +102,11 @@ const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // as escaped payloads on the existing translation tokens.
 const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns', 'xml:space']);
 const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original', 'xml:space', 'translate']);
-const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id', 'xml:space', 'translate']);
-const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['state']);
+const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id', 'name', 'xml:space', 'translate']);
+const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['id', 'state']);
+// XML 1.0 NameChar repeated at least once (Nmtoken). A group or segment
+// identifier is structural and never substitutes for a stored unit key.
+const XML_NAME_TOKEN = /^[-.0-9:A-Z_a-z\u00B7\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u037D\u037F-\u1FFF\u200C-\u200D\u203F-\u2040\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}]+$/u;
 const XLIFF_20_TEXT_ATTRIBUTES = new Set(['xml:space', 'xml:lang']);
 const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
 const XLIFF_20_CODE_ID = String.raw`id="[0-9]+"`;
@@ -475,7 +478,7 @@ function readXliff20Units(text: string, fileTranslate: string): XliffUnit[] | ty
       if (!attrs || translationScopes.length > MAX_GROUP_DEPTH) return null;
       if (!hasValidXmlWhitespaceMode(attrs)) return INVALID_WHITESPACE_MODE;
       const id = xmlUnescape(attrs.get('id') ?? '');
-      if (!/^[A-Za-z0-9_.:-]+$/.test(id) || groupIds.has(id)) return null;
+      if (!XML_NAME_TOKEN.test(id) || groupIds.has(id)) return null;
       groupIds.add(id);
       const translate = xmlUnescape(attrs.get('translate') ?? inheritedTranslate);
       if (translate !== 'yes' && translate !== 'no') return null;
@@ -547,6 +550,8 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
           !between.test(unitBody.slice(segment.index + segment[0].length))) return { rows: [], rejected: 1, skipped: 0 };
       const segmentAttrs = readXmlAttributes(segment[1].endsWith('/') ? segment[1].slice(0, -1) : segment[1], XLIFF_20_SEGMENT_ATTRIBUTES);
       if (!segmentAttrs) return { rows: [], rejected: 1, skipped: 0 };
+      const segmentId = segmentAttrs.get('id');
+      if (segmentId !== undefined && !XML_NAME_TOKEN.test(xmlUnescape(segmentId))) return { rows: [], rejected: 1, skipped: 0 };
       const resolved = resolveXliff20Codes(segment[2] ?? '', original.codes ?? legacy.codes, legacy.codes !== undefined);
       if (resolved === null) return { rows: [], rejected: 1, skipped: 0 };
       const segmentBody = resolved;
