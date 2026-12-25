@@ -59,6 +59,14 @@ export function toXliff(rows: XliffExportRow[], sourceLanguage: string, targetLa
 }
 
 const XLIFF_12_NAMESPACE = 'urn:oasis:names:tc:xliff:document:1.2';
+const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
+// XLIFF 2.0 is read as a second, equally strict subset: file/unit/segment with a
+// single segment per unit, plain source and target text, no inline markup.
+const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns']);
+const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original']);
+const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id']);
+const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['state']);
+const XLIFF_20_TEXT_ATTRIBUTES = new Set<string>();
 const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-unit[ \t\r\n]*>)/g;
 const GROUP_BOUNDARY = /<\/?group(?=[ \t\r\n/>]|$)/;
 const MAX_GROUP_DEPTH = 100;
@@ -228,6 +236,76 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | typeof IN
   return groups.length === 1 ? units : null;
 }
 
+// XLIFF 2.0 subset reader. Every construct outside the subset rejects the
+// document instead of being dropped: notes, ignorable content, metadata,
+// originalData, several segments per unit, inline markup and unknown
+// attributes all fail closed. An empty target still counts as a translation.
+function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expectedTargetLanguage?: string): {
+  rows: [string, string][]; rejected: number; skipped: number; targetLanguageMismatch?: 'file' | 'target';
+} {
+  const rows: [string, string][] = [];
+  let skipped = 0;
+  for (const name of rootAttrs.keys()) if (!XLIFF_20_ROOT_ATTRIBUTES.has(name)) return { rows, rejected: 1, skipped: 0 };
+  const srcLang = rootAttrs.get('srcLang');
+  if (!srcLang || !xmlUnescape(srcLang).trim()) return { rows, rejected: 1, skipped: 0 };
+  const trgLang = rootAttrs.get('trgLang');
+  if (trgLang !== undefined) {
+    const declared = xmlUnescape(trgLang).toLowerCase();
+    const expected = expectedTargetLanguage?.toLowerCase();
+    if (expected !== undefined && declared !== expected) return { rows, rejected: 1, skipped: 0, targetLanguageMismatch: 'file' };
+  }
+  if (!hasDirectXmlRecords(text, 'file')) return { rows, rejected: 1, skipped: 0 };
+  const fileBoundaries = trackXmlRecordBoundaries(text, 'file');
+  const between = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*$/;
+  const seen = new Set<string>();
+  let end = 0;
+  for (const file of text.matchAll(/<file(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/file[ \t\r\n]*>)/g)) {
+    if (!between.test(text.slice(end, file.index))) return { rows: [], rejected: 1, skipped: 0 };
+    end = file.index + file[0].length;
+    fileBoundaries.consume(file[2] !== undefined);
+    const fileAttrs = readXmlAttributes(file[1].endsWith('/') ? file[1].slice(0, -1) : file[1], XLIFF_20_FILE_ATTRIBUTES);
+    if (!fileAttrs || !fileAttrs.get('id')) return { rows: [], rejected: 1, skipped: 0 };
+    const fileBody = file[2] ?? '';
+    if (!hasDirectXmlRecords(fileBody, 'unit')) return { rows: [], rejected: 1, skipped: 0 };
+    const unitBoundaries = trackXmlRecordBoundaries(fileBody, 'unit');
+    let unitEnd = 0;
+    for (const unit of fileBody.matchAll(/<unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/unit[ \t\r\n]*>)/g)) {
+      if (!between.test(fileBody.slice(unitEnd, unit.index))) return { rows: [], rejected: 1, skipped: 0 };
+      unitEnd = unit.index + unit[0].length;
+      unitBoundaries.consume(unit[2] !== undefined);
+      const unitAttrs = readXmlAttributes(unit[1].endsWith('/') ? unit[1].slice(0, -1) : unit[1], XLIFF_20_UNIT_ATTRIBUTES);
+      const id = unitAttrs?.get('id');
+      if (!unitAttrs || !id) return { rows: [], rejected: 1, skipped: 0 };
+      const key = xmlUnescape(id);
+      if (seen.has(key)) return { rows: [], rejected: 1, skipped: 0 };
+      seen.add(key);
+      const unitBody = unit[2] ?? '';
+      const segments = [...unitBody.matchAll(/<segment(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/segment[ \t\r\n]*>)/g)];
+      if (segments.length !== 1 || !hasDirectXmlRecords(unitBody, 'segment')) return { rows: [], rejected: 1, skipped: 0 };
+      const segment = segments[0];
+      if (!between.test(unitBody.slice(0, segment.index)) ||
+          !between.test(unitBody.slice(segment.index + segment[0].length))) return { rows: [], rejected: 1, skipped: 0 };
+      const segmentAttrs = readXmlAttributes(segment[1].endsWith('/') ? segment[1].slice(0, -1) : segment[1], XLIFF_20_SEGMENT_ATTRIBUTES);
+      if (!segmentAttrs) return { rows: [], rejected: 1, skipped: 0 };
+      const segmentBody = segment[2] ?? '';
+      if (!hasDirectXmlRecords(segmentBody, 'source', 'target')) return { rows: [], rejected: 1, skipped: 0 };
+      const source = readXmlTextElement(segmentBody, 'source', XLIFF_20_TEXT_ATTRIBUTES, true);
+      const target = readXmlTextElement(segmentBody, 'target', XLIFF_20_TEXT_ATTRIBUTES, true);
+      if (source == null) return { rows: [], rejected: 1, skipped: 0 };
+      if (target === undefined) { skipped++; continue; }
+      if (target === null) return { rows: [], rejected: 1, skipped: 0 };
+      // Anything else beside source and target inside the segment is unsupported.
+      if (!between.test(segmentBody.slice(0, source.span[0])) ||
+          !between.test(segmentBody.slice(source.span[1], target.span[0])) ||
+          !between.test(segmentBody.slice(target.span[1]))) return { rows: [], rejected: 1, skipped: 0 };
+      rows.push([key, decodeXmlElementText(target.value)]);
+    }
+    if (!unitBoundaries.allConsumed() || !between.test(fileBody.slice(unitEnd))) return { rows: [], rejected: 1, skipped: 0 };
+  }
+  if (!fileBoundaries.allConsumed() || !between.test(text.slice(end))) return { rows: [], rejected: 1, skipped: 0 };
+  return { rows, rejected: 0, skipped };
+}
+
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
   rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target'; invalidWhitespaceMode?: true; invalidEquivalenceMode?: true;
 } {
@@ -244,6 +322,10 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       const firstChild = ++unit;
       while (path[unit] === 'group') unit++;
       if (hasFile && unit > firstChild && path.length === unit + 1 && path[unit] === 'note') return true;
+    }
+    if (hasFile && path[unit] === 'unit') {
+      return path.length === unit + 3 && path[unit + 1] === 'segment' &&
+        (path[unit + 2] === 'source' || path[unit + 2] === 'target');
     }
     return path.length === unit + 2 && path[unit] === 'trans-unit' &&
       (path[unit + 1] === 'source' || path[unit + 1] === 'target' || path[unit + 1] === 'note');
@@ -265,8 +347,12 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
   text = body;
   const version = rootAttrs.get('version');
   const namespace = rootAttrs.get('xmlns');
+  if (version !== undefined && xmlUnescape(version) === '2.0') {
+    if (namespace !== undefined && xmlUnescape(namespace) !== XLIFF_20_NAMESPACE) return { rows, rejected: 1, skipped: 0 };
+    return parseXliff20(text, rootAttrs, expectedTargetLanguage);
+  }
   // Keep unversioned legacy inputs, but never report success for a declared
-  // dialect whose units cannot be interpreted (e.g. XLIFF 2.x).
+  // dialect whose units cannot be interpreted (e.g. another XLIFF 2.x).
   if ((version !== undefined && xmlUnescape(version) !== '1.2') ||
       (namespace && xmlUnescape(namespace) !== XLIFF_12_NAMESPACE)) {
     return { rows, rejected: 1, skipped: 0 };

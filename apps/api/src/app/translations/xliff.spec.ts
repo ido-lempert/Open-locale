@@ -418,9 +418,37 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('imports the XLIFF 2.0 subset and refuses everything outside it', () => {
+    const doc = (body: string, root = 'version="2.0" srcLang="en" trgLang="he"') =>
+      `<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" ${root}><file id="f">${body}</file></xliff>`;
+    const unit = (id: string, target = '<target>Target</target>', extra = '') =>
+      `<unit id="${id}">${extra}<segment><source>Source</source>${target}</segment></unit>`;
+    expect(parseXliff(doc(unit('a') + unit('b', '<target/>')), 'he')).toEqual({rows:[['a','Target'],['b','']],rejected:0,skipped:0});
+    expect(parseXliff(doc(unit('a', '<target><![CDATA[cdata & text]]></target>')), 'he')).toEqual({rows:[['a','cdata & text']],rejected:0,skipped:0});
+    expect(parseXliff(`<xliff version="2.0" srcLang="en"><file id="f">${unit('a')}</file></xliff>`,'he')).toEqual({rows:[['a','Target']],rejected:0,skipped:0});
+    expect(parseXliff(doc(unit('a')), 'fr')).toEqual({rows:[],rejected:1,skipped:0,targetLanguageMismatch:'file'});
+    expect(parseXliff(doc(unit('a') + '<unit id="b"><segment><source>Source</source></segment></unit>'), 'he'))
+      .toEqual({rows:[['a','Target']],rejected:0,skipped:1});
+    const refused = [
+      doc(unit('a'), 'version="2.0" srcLang="en" trgLang="he" foo="1"'),
+      doc(unit('a'), 'version="2.0" trgLang="he"'),
+      `<xliff version="2.0" srcLang="en"><file>${unit('a')}</file></xliff>`,
+      doc(`<unit><segment><source>Source</source><target>Target</target></segment></unit>`),
+      doc(unit('a') + unit('a')),
+      doc(`<unit id="a"><segment><source>Source</source><target>Target</target></segment><segment><source>Source</source><target>Other</target></segment></unit>`),
+      doc(`<unit id="a"><notes><note>n</note></notes><segment><source>Source</source><target>Target</target></segment></unit>`),
+      doc(`<unit id="a"><segment><source>Source</source><target>Target</target></segment><ignorable><source>i</source></ignorable></unit>`),
+      doc(`<unit id="a" name="x"><segment><source>Source</source><target>Target</target></segment></unit>`),
+      doc(`<unit id="a"><segment xml:space="preserve"><source>Source</source><target>Target</target></segment></unit>`),
+      doc(unit('a', '<target>Tap <ph id="1"/> here</target>')),
+      doc(unit('a', '<target>Target</target>') + '<notes><note>file note</note></notes>'),
+      `<xliff version="2.0" srcLang="en"><file id="f">${unit('a')}<extra/></file></xliff>`,
+    ];
+    for (const text of refused) expect(parseXliff(text)).toEqual({rows:[],rejected:1,skipped:0});
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
-    const v2 = `<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f"><unit id="a"><segment><source>Source</source><target>Target</target></segment></unit></file></xliff>`;
-    for (const text of [v2, `<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
+    for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
     }
   });

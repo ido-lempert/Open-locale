@@ -1,0 +1,9 @@
+# 1438: Import the XLIFF 2.0 subset
+
+- Developer: Add a second reader for `version="2.0"` documents, routed before the 1.2 version guard. It walks `file` (id required), `unit` (id required, unique) and exactly one `segment` per unit, and reads plain `source` and `target`. Every other element, attribute or shape rejects the whole document: notes, ignorable content, metadata, originalData, several segments, unknown root/file/unit/segment attributes, inline markup, stray content between records. CDATA in source and target is decoded like 1.2. `trgLang` is checked against the import locale, and a unit without a target is skipped rather than wiping a stored value. Export stays XLIFF 1.2.
+- Product: modern toolchains emit XLIFF 2.0, which used to be rejected outright. A 2.0 catalog now imports the same way a 1.2 one does, with the same skip and locale rules. The one test that used a 2.0 document as its example of an unsupported dialect now uses 2.1, because 2.0 is supported. Coverage row 17 stays partial and now says 1.2 plus a strict 2.0 subset.
+- Designer: No UI change. The editor and the import preview show the same fields for a 2.0 catalog as for 1.2.
+- Security: The 2.0 reader is fail-closed: unknown attributes and elements reject the document instead of being dropped, entity and DTD refusal is shared with 1.2, and a rejected document writes nothing. No new dependency.
+- QA/integration: The new test failed with the 2.0 route disabled and passes now. Both uncached production builds, 772 API tests (19 skipped), 847 real formats HTTP/PostgreSQL checks, 168 editor Chrome checks and five docs checks passed. Real HTTP runs confirmed a preview proposing one translation with one unit skipped and nothing written, a 2.1 document refused with no change, and an import that saved only the translated segment.
+
+Source: [XLIFF 2.0 specification](https://docs.oasis-open.org/xliff/xliff-core/v2.0/os/xliff-core-v2.0-os.html).

@@ -1072,6 +1072,21 @@ msgstr "Do not replace"` };
     unitText(inlineExport, 'xliff.inline').includes('<source></source>') &&
     unitText(inlineExport, 'xliff.inline').includes('<target>Open <x id="1"/> now &amp; <ph id="2" ctype="image"/></target>'),
     JSON.stringify(unitText(inlineExport, 'xliff.inline')));
+  const xliff20 = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f1">' +
+    '<unit id="xliff.v2"><segment><source>Source</source><target>Translated 2.0</target></segment></unit>' +
+    '<unit id="xliff.v2.empty"><segment><source>Source</source></segment></unit></file></xliff>';
+  const before20 = await emptySourceExport();
+  const preview20 = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: xliff20 } });
+  check('XLIFF 2.0 preview proposes one translation and skips the unit without a target', preview20.status === 201 &&
+    preview20.json?.translationsUpserted === 1 && preview20.json?.untranslatedSkipped === 1 &&
+    JSON.stringify(await emptySourceExport()) === JSON.stringify(before20), JSON.stringify(preview20.json));
+  const refused21 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: xliff20.replace('version="2.0"', 'version="2.1"') } });
+  check('XLIFF 2.1 is still refused and writes nothing', refused21.status === 400 &&
+    JSON.stringify(await emptySourceExport()) === JSON.stringify(before20), String(refused21.status));
+  const write20 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: xliff20 } });
+  const after20 = await emptySourceExport();
+  check('XLIFF 2.0 import saves the translated segment and leaves the targetless unit alone', write20.status === 201 &&
+    after20['xliff.v2'] === 'Translated 2.0' && after20['xliff.v2.empty'] === undefined);
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));
@@ -2667,14 +2682,14 @@ msgstr "Do not replace"` };
       saved.status === 201 && saved.json?.keysCreated === 1 && after.json?.[key] === paddedValue);
   }
 
-  const wrongVersion = { xliff: `<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en" trgLang="he"><file id="f"><unit id="real"><segment><source>old</source><target>new</target></segment></unit></file></xliff>` };
+  const wrongVersion = { xliff: `<xliff version="2.1" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en" trgLang="he"><file id="f"><unit id="real"><segment><source>old</source><target>new</target></segment></unit></file></xliff>` };
   const beforeWrong = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const runsBeforeWrong = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
   const wrongPreview = await call(`${xliffCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: wrongVersion });
   const wrongImport = await call(`${xliffCommentBase}/import/en`, { token: at, method: 'POST', body: wrongVersion });
   const afterWrong = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const runsAfterWrong = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
-  check('XLIFF 2.0 rejects preview and import without a successful empty receipt or import run', wrongPreview.status === 400 &&
+  check('XLIFF 2.1 rejects preview and import without a successful empty receipt or import run', wrongPreview.status === 400 &&
     wrongImport.status === 400 && [wrongPreview,wrongImport].every(r=>r.json?.code==='XLIFF_CATALOG_REJECTED') && String(wrongImport.json.message).includes('XLIFF 1.2') && JSON.stringify(beforeWrong) === JSON.stringify(afterWrong) &&
     Array.isArray(runsBeforeWrong) && runsBeforeWrong.length > 0 && JSON.stringify(runsBeforeWrong) === JSON.stringify(runsAfterWrong));
 
