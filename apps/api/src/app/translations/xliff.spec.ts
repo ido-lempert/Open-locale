@@ -461,11 +461,21 @@ describe('XLIFF 1.2 interchange', () => {
       doc(`<unit id="a"><segment><source>Source</source><target>Target</target></segment><ignorable><source>i</source></ignorable></unit>`),
       doc(`<unit id="a" name="x"><segment><source>Source</source><target>Target</target></segment></unit>`),
       doc(`<unit id="a"><segment xml:space="preserve"><source>Source</source><target>Target</target></segment></unit>`),
-      doc(unit('a', '<target>Tap <ph id="1"/> here</target>')),
+      doc(unit('a', '<target>Tap <ph id="1" dataRef="d1"/> here</target>')),
+      doc(unit('a', '<target>Tap <pc id="1" dataRef="d1">code</pc> here</target>')),
+      doc(unit('a', '<target>Open <pc id="1">never closed</target>')),
+      doc(unit('a', '<target>a <sc id="1"/> b</target>')),
+      doc(unit('a', '<target>a <sc id="1"/> b <ec startRef="2"/></target>')),
       doc(unit('a', '<target>Target</target>') + '<notes><note>file note</note></notes>'),
       `<xliff version="2.0" srcLang="en"><file id="f">${unit('a')}<extra/></file></xliff>`,
     ];
     for (const text of refused) expect(parseXliff(text)).toEqual({rows:[],rejected:1,skipped:0});
+    // Inline codes without a data reference are kept as markup and written back.
+    const coded = 'Tap <ph id="1"/> <pc id="2">bold</pc> <sc id="3"/>here<ec startRef="3"/>';
+    expect(parseXliff(doc(unit('a', `<target>${coded}</target>`)), 'he')).toEqual({rows:[['a', coded]], rejected:0, skipped:0});
+    const exported20 = toXliff20([['a', 'Source', coded]], 'en', 'he');
+    expect(exported20).toContain(`<target>${coded}</target>`);
+    expect(parseXliff(exported20, 'he')).toEqual({rows:[['a', coded]], rejected:0, skipped:0});
   });
 
   it('rejects other declared dialects instead of reporting an empty import', () => {

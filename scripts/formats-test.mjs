@@ -1113,6 +1113,18 @@ msgstr "Do not replace"` };
   const round20 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: export20 } });
   check('XLIFF 2.0 export re-imports with no changed translation', round20.status === 201 &&
     round20.json?.translationsUpserted === 0 && round20.json?.unchangedSkipped >= 2, JSON.stringify(round20.json));
+  const doc20 = (target) => '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' +
+    `<unit id="xliff.code20"><segment><source>Tap</source><target>${target}</target></segment></unit></file></xliff>`;
+  const coded20 = 'Tap <ph id="1"/> <pc id="2">bold</pc> <sc id="3"/>here<ec startRef="3"/>';
+  const code20 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20(coded20) } });
+  const code20Flat = await emptySourceExport();
+  check('XLIFF 2.0 keeps inline codes as translation text', code20.status === 201 && code20Flat['xliff.code20'] === coded20, JSON.stringify(code20Flat['xliff.code20']));
+  const code20Out = await (await fetch(`${API}${P}/export/he/xliff?version=2.0`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF 2.0 export writes the codes back as markup', code20Out.includes(`<target>${coded20}</target>`), '');
+  const code20Round = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: code20Out } });
+  check('XLIFF 2.0 code export re-imports unchanged', code20Round.status === 201 && code20Round.json?.translationsUpserted === 0, JSON.stringify(code20Round.json));
+  const code20DataRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20('Tap <ph id="1" dataRef="d1"/> here') } });
+  check('XLIFF 2.0 refuses a code with a data reference', code20DataRef.status === 400 && code20DataRef.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(code20DataRef.json));
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

@@ -77,8 +77,8 @@ export function toXliff20(rows: XliffExportRow[], sourceLanguage: string, target
   const units = rows
     .map(([k, source, target]) =>
       `    <unit id="${escapeXmlAttribute(k)}">\n      <segment>\n` +
-      `        <source>${escapeXmlText(source)}</source>\n` +
-      (target === undefined ? '' : `        <target>${escapeXmlText(target)}</target>\n`) +
+      `        <source>${escapeXliff20Text(source)}</source>\n` +
+      (target === undefined ? '' : `        <target>${escapeXliff20Text(target)}</target>\n`) +
       `      </segment>\n    </unit>`,
     )
     .join('\n');
@@ -90,12 +90,48 @@ export function toXliff20(rows: XliffExportRow[], sourceLanguage: string, target
 }
 const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // XLIFF 2.0 is read as a second, equally strict subset: file/unit/segment with a
-// single segment per unit, plain source and target text, no inline markup.
+// single segment per unit, plain source and target text, and inline codes
+// <pc id="N">...</pc>, <sc id="N"/>, <ec startRef="N"/> and <ph id="N"/>. A code
+// that carries a data reference is refused, because the original data it points
+// at is not stored.
 const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns']);
 const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original']);
 const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id']);
 const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['state']);
 const XLIFF_20_TEXT_ATTRIBUTES = new Set<string>();
+const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+id="[0-9]+"[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+id="[0-9]+"[ \t]*\/>|<ec[ \t]+startRef="[0-9]+"[ \t]*\/>|<ph[ \t]+id="[0-9]+"[ \t]*\/>`;
+const XLIFF_20_INLINE_TOKEN = new RegExp(`^${XLIFF_20_INLINE_TOKEN_SOURCE}$`);
+const XLIFF_20_INLINE_TOKEN_ALL = new RegExp(XLIFF_20_INLINE_TOKEN_SOURCE, 'g');
+const isXliff20InlineToken = (token: string) => XLIFF_20_INLINE_TOKEN.test(token);
+
+// <pc> wraps translation text and must close; a start code and its end code must
+// name the same id, in order.
+function xliff20Balanced(value: string): boolean {
+  const starts = [...value.matchAll(/<sc[ \t]+id="([0-9]+)"/g)].map((m) => m[1]);
+  const ends = [...value.matchAll(/<ec[ \t]+startRef="([0-9]+)"/g)].map((m) => m[1]);
+  if (starts.join(',') !== ends.join(',')) return false;
+  let depth = 0;
+  for (const token of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
+    if (token[0].startsWith('</pc')) depth--;
+    else if (token[0].startsWith('<pc')) depth++;
+    if (depth < 0) return false;
+  }
+  return depth === 0;
+}
+
+// Keep 2.0 inline codes as markup on export; an unbalanced wrapper is escaped
+// instead of written as broken markup.
+function escapeXliff20Text(value: string): string {
+  const keepMarkup = xliff20Balanced(value);
+  let out = '';
+  let last = 0;
+  for (const token of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
+    out += escapeXmlText(value.slice(last, token.index));
+    out += !keepMarkup && /^<\/?pc\b/.test(token[0]) ? escapeXmlText(token[0]) : token[0];
+    last = token.index + token[0].length;
+  }
+  return out + escapeXmlText(value.slice(last));
+}
 const UNIT_RE = /<trans-unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/trans-unit[ \t\r\n]*>)/g;
 const GROUP_BOUNDARY = /<\/?group(?=[ \t\r\n/>]|$)/;
 const MAX_GROUP_DEPTH = 100;
@@ -360,11 +396,13 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       if (!segmentAttrs) return { rows: [], rejected: 1, skipped: 0 };
       const segmentBody = segment[2] ?? '';
       if (!hasDirectXmlRecords(segmentBody, 'source', 'target')) return { rows: [], rejected: 1, skipped: 0 };
-      const source = readXmlTextElement(segmentBody, 'source', XLIFF_20_TEXT_ATTRIBUTES, true);
-      const target = readXmlTextElement(segmentBody, 'target', XLIFF_20_TEXT_ATTRIBUTES, true);
+      const source = readXmlTextElement(segmentBody, 'source', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);
+      const target = readXmlTextElement(segmentBody, 'target', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);
       if (source == null) return { rows: [], rejected: 1, skipped: 0 };
+      if (!xliff20Balanced(source.value)) return { rows: [], rejected: 1, skipped: 0 };
       if (target === undefined) { skipped++; continue; }
       if (target === null) return { rows: [], rejected: 1, skipped: 0 };
+      if (!xliff20Balanced(target.value)) return { rows: [], rejected: 1, skipped: 0 };
       // Anything else beside source and target inside the segment is unsupported.
       if (!between.test(segmentBody.slice(0, source.span[0])) ||
           !between.test(segmentBody.slice(source.span[1], target.span[0])) ||
