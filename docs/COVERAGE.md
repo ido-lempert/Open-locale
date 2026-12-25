@@ -27,7 +27,7 @@ Totals: **22 FULL / 7 PARTIAL / 1 MISSING**.
 | 14 | 1 | Glossary with forbidden variants | FULL | |
 | 15 | 1 | QA checks | FULL | |
 | 16 | 1 | Activity log | FULL | |
-| 17 | 1 | More formats: PO, XLIFF, Android, iOS, stringsdict, CSV, ARB, RESX | PARTIAL | All listed formats import and export, but XLIFF (1.2 and a strict 2.0 subset) and RESX use a strict lexical subset (XLIFF keeps only empty `<x/>`/`<ph/>` placeholders, isolated `<it/>` tags and balanced `<g>` wrappers, no other inline markup; no full XML validation; valid numeric character references are decoded). Qt Linguist .ts (single context, source text as the key, plural messages rejected) and Laravel-style PHP arrays (single-quoted pairs only) and Apple XML plists (one dict of key/string pairs) import and export too. Far fewer than Lokalise's 30+ formats. |
+| 17 | 1 | More formats: PO, XLIFF, Android, iOS, stringsdict, CSV, ARB, RESX | PARTIAL | All listed formats import and export, but XLIFF (1.2 and a strict 2.0 subset) and RESX use a strict lexical subset (XLIFF keeps only empty `<x/>`/`<ph/>` placeholders, isolated `<it/>` tags and balanced `<g>` wrappers, no other inline markup; no full XML validation; valid numeric character references are decoded). Qt Linguist .ts (single context, source text as the key, lupdate metadata tolerated, unknown message elements and plural messages rejected) and Laravel-style PHP arrays (single-quoted pairs only) and Apple XML plists (one dict of key/string pairs) import and export too. Far fewer than Lokalise's 30+ formats. |
 | 18 | 2 | Review workflow: custom statuses and review queues | FULL | |
 | 19 | 2 | Public REST API v1, OpenAPI, scoped tokens | FULL | |
 | 20 | 2 | Webhooks with signed payloads | FULL | |

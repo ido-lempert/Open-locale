@@ -35,6 +35,23 @@ describe('Qt Linguist .ts interchange', () => {
     expect(rejected).toBe(3);
   });
 
+  it('accepts and ignores lupdate metadata inside a message', () => {
+    const { rows, rejected } = parseQtTs(doc(
+      '    <message>\n        <location filename="main.cpp" line="42"/>\n        <source>Hello</source>\n' +
+      '        <comment>Shown on the start screen</comment>\n        <extracomment>Translator note</extracomment>\n' +
+      '        <translatorcomment>keep it short</translatorcomment>\n        <oldsource>Hi</oldsource>\n' +
+      '        <translation>Bonjour</translation>\n    </message>\n'));
+    expect(rejected).toBe(0);
+    expect(rows).toEqual([['Hello', 'Bonjour']]);
+  });
+
+  it('rejects a message that carries an element outside the known set', () => {
+    const { rows, rejected } = parseQtTs(doc(
+      '    <message>\n        <source>A</source>\n        <weird/>\n        <translation>One</translation>\n    </message>\n'));
+    expect(rows).toEqual([]);
+    expect(rejected).toBe(1);
+  });
+
   it('rejects plural forms, unknown attributes and DTD entities outright', () => {
     expect(parseQtTs(doc(
       '    <message numerus="yes">\n        <source>Files</source>\n        <translation><numerusform>Fichiers</numerusform></translation>\n    </message>\n')).rejected).toBe(1);

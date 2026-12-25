@@ -79,6 +79,14 @@ export function parseQtTs(text: string): { rows: [string, string][]; rejected: n
       // <translation type="unfinished"/> or an empty body is an untranslated
       // message: it is skipped, not imported as an empty translation.
       if (!value) continue;
+      // lupdate writes <location>, <comment>, <extracomment>, <translatorcomment>
+      // and <oldsource> next to the pair. They are metadata: dropped here, and
+      // the only thing a message may carry besides its source and translation.
+      const metadata = body
+        .replace(/<source>[\s\S]*?<\/source[ \t\r\n]*>/, '')
+        .replace(/<translation([^<>]*)>[\s\S]*?<\/translation[ \t\r\n]*>/, '')
+        .replace(/<(location|comment|extracomment|translatorcomment|oldsource)([ \t\r\n][^<>]*)?(\/>|>[\s\S]*?<\/\1[ \t\r\n]*>)/g, '');
+      if (metadata.replace(/\s+/g, '') !== '') { rejected++; continue; }
       if (rows.some(([existing]) => existing === key)) { rejected++; continue; }
       rows.push([key, value]);
     }

@@ -3318,6 +3318,17 @@ msgstr "Do not replace"` };
   const phpBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { php: "<?php return [ 'a' => ['nested'] ];" } });
   check('PHP nested arrays reject the whole file', phpBad.status === 400 && phpBad.json.code === 'PHP_CATALOG_REJECTED', JSON.stringify(phpBad.json));
 
+  // lupdate-style Qt .ts: location and comment metadata are dropped, not rejected.
+  const qtMeta = '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE TS>\n<TS version="2.1" language="he">\n<context>\n    <name>Main</name>\n' +
+    '    <message>\n        <location filename="main.cpp" line="42"/>\n        <source>qt.meta</source>\n' +
+    '        <comment>Shown on the start screen</comment>\n        <translation>שלום מטא</translation>\n    </message>\n</context>\n</TS>\n';
+  const impQtMeta = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: qtMeta } });
+  const qtMetaHe = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('QT import drops lupdate location and comment metadata', impQtMeta.status === 201 && qtMetaHe['qt.meta'] === 'שלום מטא', JSON.stringify({ imp: impQtMeta.json, value: qtMetaHe['qt.meta'] }));
+
+  const qtUnknown = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: '<TS version="2.1"><context><name>X</name><message><source>qt.weird</source><weird/><translation>x</translation></message></context></TS>' } });
+  check('QT unknown child elements reject the message', qtUnknown.status === 400 && qtUnknown.json.code === 'QT_CATALOG_REJECTED', JSON.stringify(qtUnknown.json));
+
   // Apple plist: import, export, round-trip and the subset rejection.
   const plistIn = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n' +
     '\t<key>plist.greeting</key>\n\t<string>שלום</string>\n\t<key>plist.empty</key>\n\t<string></string>\n</dict>\n</plist>\n';
