@@ -478,6 +478,50 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(exported20, 'he')).toEqual({rows:[['a', coded]], rejected:0, skipped:0});
   });
 
+  const annotated20 = (location: string, attr: string, value: string) => {
+    const text = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he">' +
+      '<file id="f"><unit id="earlier"><segment><source>a</source><target>first</target></segment></unit>' +
+      '<unit id="key"><segment><source>source</source><target> \t kept\r\n &#13; </target></segment></unit></file></xliff>';
+    const attribute = ` ${attr}="${value}"`;
+    switch (location) {
+      case 'root': return text.replace('<xliff ', `<xliff${attribute} `);
+      case 'file': return text.replace('<file ', `<file${attribute} `);
+      case 'unit': return text.replace('<unit id="key">', `<unit id="key"${attribute}>`);
+      case 'source': return text.replace('<source>source', `<source${attribute}>source`);
+      case 'target': return text.replace('<target> \t', `<target${attribute}> \t`);
+      default: throw new Error(`Unsupported test location: ${location}`);
+    }
+  };
+
+  it('accepts standard XLIFF 2.0 whitespace annotations without trimming text', () => {
+    for (const location of ['root','file','unit','source','target']) {
+      for (const mode of ['preserve','default','pre&#115;erve']) {
+        expect(parseXliff(annotated20(location,'xml:space',mode), 'he')).toEqual({
+          rows: [['earlier','first'],['key',' \t kept\n \r ']], rejected: 0, skipped: 0,
+        });
+      }
+    }
+  });
+
+  it('rejects an unsupported XLIFF 2.0 whitespace mode without returning siblings', () => {
+    for (const location of ['root','file','unit','source','target']) {
+      expect(parseXliff(annotated20(location,'xml:space','strip'), 'he')).toEqual({
+        rows: [], rejected: 1, skipped: 0, invalidWhitespaceMode: true,
+      });
+    }
+  });
+
+  it('confirms explicit 2.0 source and target languages without changing stored values', () => {
+    const text = annotated20('target','xml:lang','h&#101;').replace('<source>source','<source xml:lang="EN">source');
+    expect(parseXliff(text,'he')).toEqual({ rows: [['earlier','first'],['key',' \t kept\n \r ']], rejected: 0, skipped: 0 });
+    expect(parseXliff(text.replace('xml:lang="EN"','xml:lang="fr"'),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    expect(parseXliff(text.replace(' trgLang="he"',''),'he').rejected).toBe(0); // legacy omitted trgLang
+    const mismatch = text.replace('xml:lang="h&#101;"','xml:lang="fr"');
+    for (const locale of ['he',undefined]) {
+      expect(parseXliff(mismatch,locale)).toEqual({ rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'target' });
+    }
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });

@@ -1167,6 +1167,22 @@ msgstr "Do not replace"` };
   check('XLIFF 2.0 refuses an entire import if a reference only exists in another unit', otherUnitRef.status === 400 && otherUnitRef.json?.code === 'XLIFF_CATALOG_REJECTED' && !(refName in await emptySourceExport()), JSON.stringify(otherUnitRef.json));
   const code20DataRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20('Tap <ph id="1" dataRef="d1"/> here') } });
   check('XLIFF 2.0 refuses a code whose data reference is absent from its unit', code20DataRef.status === 400 && code20DataRef.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(code20DataRef.json));
+  {
+    const spaceFixture = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he" xml:space="preserve">' +
+      '<file id="f" xml:space="default"><unit id="xliff.code20.metadata.before"><segment><source>Tap</source><target>First</target></segment></unit>' +
+      '<unit id="xliff.code20.metadata" xml:space="preserve"><segment><source xml:lang="en" xml:space="default">Source</source>' +
+      '<target xml:lang="HE" xml:space="preserve"> \t kept\r\n &#13; </target></segment></unit></file></xliff>';
+    const good = await call(`${P}/import/he?branch=xliff-codes`, { token: at, method: 'POST', body: { xliff: spaceFixture } });
+    const scoped = await (await fetch(`${API}${P}/export/he?flat=true&branch=xliff-codes`, { headers:{Authorization:`Bearer ${at}`} })).json();
+    check('XLIFF 2.0 stores exact whitespace with standard xml:space and matching xml:lang', good.status===201 &&
+      scoped['xliff.code20.metadata']===' \t kept\n \r ', JSON.stringify(scoped['xliff.code20.metadata']));
+    const wrongSpace = await call(`${P}/import/he`, {token:at,method:'POST',body:{xliff:spaceFixture.replace('xml:lang="HE" xml:space="preserve"','xml:lang="HE" xml:space="strip"')}});
+    const wrongLang = await call(`${P}/import/he?dryRun=true`, {token:at,method:'POST',body:{xliff:spaceFixture.replace('xml:lang="HE"','xml:lang="fr"')}});
+    check('unsupported XLIFF 2.0 xml:space rejects the whole catalog with the whitespace code', wrongSpace.status===400 &&
+      wrongSpace.json?.code==='XLIFF_WHITESPACE_MODE_REJECTED' && !('xliff.code20.metadata.before' in await emptySourceExport()), JSON.stringify(wrongSpace.json));
+    check('mismatched XLIFF 2.0 target xml:lang rejects even in preview', wrongLang.status===400 &&
+      wrongLang.json?.code==='XLIFF_TARGET_LOCALE_MISMATCH', JSON.stringify(wrongLang.json));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));
