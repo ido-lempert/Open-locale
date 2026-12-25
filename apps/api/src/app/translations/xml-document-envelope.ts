@@ -2,7 +2,7 @@ import { readXmlAttributes } from './xml-attributes';
 
 // Check the envelope before extracting rows. Callers strip comments and reject
 // DTDs first. This does not validate the inner XML or apply an XML schema.
-export function readXmlDocumentEnvelope(text: string, name: 'xliff' | 'root' | 'resources', allowEmptyRoot = false) {
+export function readXmlDocumentEnvelope(text: string, name: 'xliff' | 'root' | 'resources' | 'TS', allowEmptyRoot = false) {
   const prefix = String.raw`^\uFEFF?[ \t\r\n]*(?:<\?[^<>]*?\?>[ \t\r\n]*)*`;
   const root = new RegExp(`${prefix}<${name}(?=[ \\t\\r\\n/>])([^<>]*)>`).exec(text);
   if (!root) return null;

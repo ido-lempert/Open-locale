@@ -3282,6 +3282,26 @@ msgstr "Do not replace"` };
   check('bundle import skips the locked key per locale, others land', heImp.failed === 1 && p2HeLocked['yaml.title'] === 'My App ✓' /* the write path reports counts only; the reason text is covered by the dry-run preview legs */ && p2HeLocked['plain'] === 'changed for bundle legs', JSON.stringify({ failed: heImp.failed, title: p2HeLocked['yaml.title'], plain: p2HeLocked['plain'] }));
   await call(`${P2}/tasks/${p2LockTask.json.id}`, { token: at, method: 'PATCH', body: { status: 'DONE' } });
 
+  // Qt Linguist .ts: import, export, round-trip and the plural rejection.
+  const qtIn = '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE TS>\n<TS version="2.1" language="he">\n<context>\n    <name>Main</name>\n' +
+    '    <message>\n        <source>qt.greeting</source>\n        <translation>שלום</translation>\n    </message>\n' +
+    '    <message>\n        <source>qt.unfinished</source>\n        <translation type="unfinished"></translation>\n    </message>\n' +
+    '</context>\n</TS>\n';
+  const impQt = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: qtIn } });
+  check('QT import accepts source/translation pairs and skips unfinished', impQt.status === 201 && impQt.json.translationsUpserted === 1, JSON.stringify(impQt.json));
+  const qtHe = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('QT import keys by source text', qtHe['qt.greeting'] === 'שלום' && qtHe['qt.unfinished'] === undefined, JSON.stringify({ g: qtHe['qt.greeting'], u: qtHe['qt.unfinished'] }));
+  const qtRes = await fetch(`${API}${P}/export/he/qt`, { headers: { Authorization: `Bearer ${at}` } });
+  const qtOut = await qtRes.text();
+  check('QT export content-type and document shape',
+    (qtRes.headers.get('content-type') || '').includes('xml') && qtOut.includes('<TS version="2.1" language="he">') &&
+    qtOut.includes('<source>qt.greeting</source>') && qtOut.includes('<translation>שלום</translation>'),
+    qtOut.split('\n').filter((l) => l.includes('qt.greeting')).join(' | '));
+  const qtRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: qtOut } });
+  check('QT export-import round-trip is stable', qtRound.status === 201 && qtRound.json.unchangedSkipped >= 1, JSON.stringify(qtRound.json));
+  const qtPlural = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: '<TS version="2.1"><context><name>X</name><message numerus="yes"><source>files</source><translation><numerusform>fichiers</numerusform></translation></message></context></TS>' } });
+  check('QT plural messages reject the whole file', qtPlural.status === 400 && qtPlural.json.code === 'QT_CATALOG_REJECTED', JSON.stringify(qtPlural.json));
+
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });
   const p2MainPre = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

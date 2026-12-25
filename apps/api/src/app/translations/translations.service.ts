@@ -21,6 +21,7 @@ import { toTmx } from './tmx';
 import { parseXliff, toXliff, toXliff20, type XliffExportRow } from './xliff';
 import { parseResx, toResx } from './resx';
 import { parseProperties, toProperties } from './properties';
+import { parseQtTs, toQtTs } from './qt-ts';
 import { parseArb, toArb } from './arb';
 import { parseYaml, toYaml } from './yaml';
 import { parseIosStrings, toIosStrings } from './ios-strings';
@@ -603,6 +604,11 @@ export class TranslationsService {
     return toArb(rows, plurals, locale);
   }
 
+  async exportQtTs(userId: string, projectId: string, locale: string, branch?: unknown) {
+    const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
+    return toQtTs(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), locale);
+  }
+
   async exportYaml(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     return toYaml(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), locale);
@@ -629,6 +635,7 @@ export class TranslationsService {
       xliff: { ext: '.xlf', run: (l) => this.exportXliff(userId, projectId, l, branch) },
       resx: { ext: '.resx', run: (l) => this.exportResx(userId, projectId, l, branch) },
       properties: { ext: '.properties', run: (l) => this.exportProperties(userId, projectId, l, branch, encoding) },
+      qt: { ext: '.ts', run: (l) => this.exportQtTs(userId, projectId, l, branch) },
       arb: { ext: '.arb', run: (l) => this.exportArb(userId, projectId, l, branch) },
       yaml: { ext: '.yaml', run: (l) => this.exportYaml(userId, projectId, l, branch) },
     };
@@ -681,6 +688,7 @@ export class TranslationsService {
       xliff: { ext: '.xlf', run: (l, t) => this.importXliff(userId, projectId, l, t, branch) },
       resx: { ext: '.resx', run: (l, t) => this.importResx(userId, projectId, l, t, branch) },
       properties: { ext: '.properties', run: (l, t) => this.importProperties(userId, projectId, l, t, branch) },
+      qt: { ext: '.ts', run: (l, t) => this.importQtTs(userId, projectId, l, t, branch) },
       arb: { ext: '.arb', run: (l, t) => this.importArb(userId, projectId, l, t, branch) },
       yaml: { ext: '.yaml', run: (l, t) => this.importYaml(userId, projectId, l, t, branch) },
     };
@@ -824,6 +832,14 @@ export class TranslationsService {
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
+    if (dto.qt != null) {
+      const { rows, rejected } = parseQtTs(dto.qt);
+      if (rejected > 0) {
+        throw new BadRequestException({ statusCode: 400, code: 'QT_CATALOG_REJECTED',
+          message: `${rejected} Qt .ts message(s) rejected: plural forms, obsolete or vanished messages, duplicate sources and unknown elements are not supported` });
+      }
+      return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
+    }
     if (dto.arb != null) {
       const { rows, plurals, rejected, duplicateTopLevelNames, localeError } = parseArb(dto.arb, locale);
       if (localeError) {
@@ -935,7 +951,7 @@ export class TranslationsService {
     if (dto.entries != null) {
       return { entries: dto.entries, untranslatedSkipped: 0 };
     }
-    throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, xliff, properties, arb, yaml or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, xliff, properties, qt, arb, yaml or resx');
   }
 
   // YAML parsing needs the target locale for its locale-root rule, so it is
@@ -1043,6 +1059,19 @@ export class TranslationsService {
   async importArb(userId: string, projectId: string, locale: string, arb: string, branch?: string) {
     const parsed = this.parseImport({ arb }, locale);
     return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
+  }
+
+  async importQtTs(userId: string, projectId: string, locale: string, text: string, branch?: string) {
+    const { rows, rejected } = parseQtTs(text);
+    if (rejected > 0) {
+      throw new BadRequestException({
+        message: `${rejected} Qt .ts message(s) rejected: plural forms, obsolete or vanished messages, duplicate sources and unknown elements are not supported`,
+        code: 'QT_CATALOG_REJECTED',
+        rows: rows.length,
+        rejected,
+      });
+    }
+    return this.importJson(userId, projectId, locale, Object.fromEntries(rows), branch);
   }
 
   async importYaml(userId: string, projectId: string, locale: string, yaml: string, branch?: string) {
@@ -1165,7 +1194,7 @@ export class TranslationsService {
     }
     // Preview and commit must select the same parser. Reject ambiguity before
     // either dispatch path can parse a body, take a snapshot or create a run.
-    const formats: (keyof ImportJsonDto)[] = ['entries', 'csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
+    const formats: (keyof ImportJsonDto)[] = ['entries', 'csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'qt', 'arb', 'yaml'];
     if (formats.filter(format => dto[format] != null).length > 1) {
       throw new BadRequestException('Provide only one import format');
     }

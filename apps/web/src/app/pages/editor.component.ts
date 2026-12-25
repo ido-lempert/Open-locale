@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffEquivalenceModeRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection, YamlDirectiveRejection } from '../api.service';
+import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, QtCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffEquivalenceModeRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection, YamlDirectiveRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -172,6 +172,7 @@ interface CellState {
             <option value="xliff">XLIFF</option>
             <option value="resx">RESX (.NET)</option>
             <option value="properties">Java properties</option>
+            <option value="qt">Qt Linguist .ts</option>
             <option value="arb">ARB (Flutter)</option>
             <option value="yaml">YAML</option>
             <option value="ios">iOS strings</option>
@@ -562,7 +563,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   branch = signal('main'); branches = signal<BranchInfo[]>([]); newBranch = signal('');
   mergePreviewLoading = signal(false); mergePending = signal(false);
   private mergeGeneration = 0; private mergePreviewKeysGeneration = -1;
-  mergePreview = signal<{ branchId: string; from: string; lines: string[]; previewAt: string } | null>(null); ioFormat = signal<'json' | 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx'>('json');
+  mergePreview = signal<{ branchId: string; from: string; lines: string[]; previewAt: string } | null>(null); ioFormat = signal<'json' | 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'arb' | 'yaml' | 'resx'>('json');
   ioFormatTouched = signal(false);
   exportPending = signal(false); exportErrorMessage = signal(''); exportNotice = signal('');
   xliffVersion = signal<'1.2' | '2.0'>('1.2');
@@ -1628,8 +1629,8 @@ export class EditorComponent implements OnInit, OnDestroy {
           type = 'text/csv'; ext = 'csv';
         } else {
           content = await this.api.exportText(this.projectId, scope.locale, fmt, scope.branch, scope.encoding, scope.xliffVersion);
-          type = fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict' ? 'text/xml' : fmt === 'arb' ? 'application/json' : fmt === 'yaml' ? 'text/yaml' : 'text/plain';
-          ext = fmt === 'android' ? 'xml' : fmt === 'po' ? 'po' : fmt === 'pot' ? 'pot' : fmt === 'xliff' ? 'xlf' : fmt === 'properties' ? 'properties' : fmt === 'arb' ? 'arb' : fmt === 'yaml' ? 'yaml' : fmt === 'resx' ? 'resx' : fmt === 'stringsdict' ? 'stringsdict' : 'strings';
+          type = fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict' || fmt === 'qt' ? 'text/xml' : fmt === 'arb' ? 'application/json' : fmt === 'yaml' ? 'text/yaml' : 'text/plain';
+          ext = fmt === 'android' ? 'xml' : fmt === 'po' ? 'po' : fmt === 'pot' ? 'pot' : fmt === 'xliff' ? 'xlf' : fmt === 'properties' ? 'properties' : fmt === 'qt' ? 'ts' : fmt === 'arb' ? 'arb' : fmt === 'yaml' ? 'yaml' : fmt === 'resx' ? 'resx' : fmt === 'stringsdict' ? 'stringsdict' : 'strings';
         }
         blob = new Blob([content], { type }); filename = `${scope.slug}.${scope.locale}${scope.csvMode ? '.raw' : ''}.${ext}`;
         message = `${fmt === 'xliff' ? `XLIFF ${scope.xliffVersion ?? '1.2'}` : this.labelFor(fmt)} exported for ${scope.locale} on branch ${scope.branch}.${fmt === 'csv' ? (scope.csvMode ? ' Raw for interchange. Do not open in a spreadsheet.' : ' Spreadsheet-safe.') : scope.encoding ? ' ASCII Java escapes.' : ''}`;
@@ -1667,7 +1668,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     finally { if (!this.destroyed) this.exportPending.set(false); }
   }
   labelFor(fmt: IoFormat): string {
-    return fmt === 'json' ? 'JSON' : fmt === 'csv' ? 'CSV' : fmt === 'android' ? 'Android XML' : fmt === 'po' ? 'PO (gettext)' : fmt === 'pot' ? 'POT (gettext template)' : fmt === 'xliff' ? 'XLIFF' : fmt === 'properties' ? 'Java properties' : fmt === 'arb' ? 'ARB (Flutter)' : fmt === 'yaml' ? 'YAML' : fmt === 'resx' ? 'RESX (.NET)' : fmt === 'stringsdict' ? 'iOS .stringsdict' : 'iOS strings';
+    return fmt === 'json' ? 'JSON' : fmt === 'csv' ? 'CSV' : fmt === 'android' ? 'Android XML' : fmt === 'po' ? 'PO (gettext)' : fmt === 'pot' ? 'POT (gettext template)' : fmt === 'xliff' ? 'XLIFF' : fmt === 'properties' ? 'Java properties' : fmt === 'qt' ? 'Qt Linguist .ts' : fmt === 'arb' ? 'ARB (Flutter)' : fmt === 'yaml' ? 'YAML' : fmt === 'resx' ? 'RESX (.NET)' : fmt === 'stringsdict' ? 'iOS .stringsdict' : 'iOS strings';
   }
   formatLabel(): string {
     return this.ioFormat() === 'xliff' ? `XLIFF ${this.xliffVersion()}` : this.labelFor(this.ioFormat());
@@ -1757,7 +1758,7 @@ export class EditorComponent implements OnInit, OnDestroy {
       }
       const payload = fmt === 'json' ? { entries: jsonEntries }
         : fmt === 'csv' ? { csv: text }
-        : fmt === 'android' ? { xml: text } : fmt === 'po' ? { po: text } : fmt === 'pot' ? { pot: text } : fmt === 'xliff' ? { xliff: text } : fmt === 'properties' ? { properties: text } : fmt === 'arb' ? { arb: text } : fmt === 'yaml' ? { yaml: text } : fmt === 'resx' ? { resx: text } : fmt === 'stringsdict' ? { stringsdict: text } : { strings: text };
+        : fmt === 'android' ? { xml: text } : fmt === 'po' ? { po: text } : fmt === 'pot' ? { pot: text } : fmt === 'xliff' ? { xliff: text } : fmt === 'properties' ? { properties: text } : fmt === 'qt' ? { qt: text } : fmt === 'arb' ? { arb: text } : fmt === 'yaml' ? { yaml: text } : fmt === 'resx' ? { resx: text } : fmt === 'stringsdict' ? { stringsdict: text } : { strings: text };
       submitted = true;
       const res = await this.api.importPayload(this.projectId, scope.locale, payload, scope.branch, dryRun);
       if (!this.importScopeCurrent(scope)) return;
@@ -1941,6 +1942,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && fmt === 'csv' && error instanceof CsvCatalogRejection) {
           this.notice.set('');
           this.error.set('CSV file rejected. No changes were made. Use two columns, key and value, with unique keys. Check that quotes are closed and double quotes inside a quoted field.');
+          return;
+        }
+        if (submitted && fmt === 'qt' && error instanceof QtCatalogRejection) {
+          this.notice.set('');
+          this.error.set('Qt .ts file rejected. No changes were made. Remove plural (numerus) messages, obsolete or vanished messages, duplicate sources and unknown elements.');
           return;
         }
         if (submitted && fmt === 'properties' && error instanceof PropertiesCatalogRejection) {

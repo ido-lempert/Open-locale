@@ -292,6 +292,12 @@ export class CsvCatalogRejection extends Error {
   constructor() { super('The server rejected the CSV catalog before writing'); }
 }
 
+export class QtCatalogRejection extends Error {
+  constructor() {
+    super('Qt .ts rejected');
+  }
+}
+
 export class PropertiesCatalogRejection extends Error {
   constructor() { super('The server rejected the .properties catalog before writing'); }
 }
@@ -329,7 +335,7 @@ function isImportEntries(value: unknown): boolean {
 }
 
 const xmlImportFields = ['xml', 'stringsdict', 'xliff', 'resx'];
-const textImportFields = ['csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'properties', 'arb', 'yaml', 'resx'];
+const textImportFields = ['csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'properties', 'qt', 'arb', 'yaml', 'resx'];
 
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
@@ -664,7 +670,7 @@ export class ApiService {
     requireExportRepresentation(res, representation);
     return res.blob();
   }
-  async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx', branch?: string, encoding?: 'ascii', xliffVersion?: '2.0') {
+  async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'arb' | 'yaml' | 'resx', branch?: string, encoding?: 'ascii', xliffVersion?: '2.0') {
     const versionQuery = kind === 'xliff' && xliffVersion === '2.0' ? `${exportQuery(branch, encoding) ? '&' : '?'}version=2.0` : '';
     const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${exportQuery(branch, encoding)}${versionQuery}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
@@ -717,6 +723,7 @@ export class ApiService {
         if (body.code === 'ARB_CATALOG_REJECTED' && typeof payload['arb'] === 'string') return new ArbCatalogRejection();
         if (body.code === 'CSV_CATALOG_REJECTED' && typeof payload['csv'] === 'string') return new CsvCatalogRejection();
         if (body.code === 'PROPERTIES_CATALOG_REJECTED' && typeof payload['properties'] === 'string') return new PropertiesCatalogRejection();
+        if (body.code === 'QT_CATALOG_REJECTED' && typeof payload['qt'] === 'string') return new QtCatalogRejection();
         if (body.code === 'GETTEXT_CHARSET_REJECTED' && (typeof payload['po'] === 'string' || typeof payload['pot'] === 'string')) return new GettextCharsetRejection();
         if (body.code === 'GETTEXT_CATALOG_REJECTED' && (typeof payload['po'] === 'string' || typeof payload['pot'] === 'string')) return new GettextCatalogRejection();
         if (body.code === 'PO_PLURAL_REJECTED' && typeof payload['po'] === 'string') return new PoPluralRejection();
