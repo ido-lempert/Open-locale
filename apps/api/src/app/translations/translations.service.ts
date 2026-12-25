@@ -913,7 +913,7 @@ export class TranslationsService {
       }
       if (rejected > 0) {
         throw new BadRequestException({ statusCode: 400, code: 'RESX_CATALOG_REJECTED',
-          message: `${rejected} RESX data row(s) rejected: a missing <root>, a malformed metadata or assembly section, inline markup inside a value, and duplicate or missing names are not supported. A resource with a non-string type or a MIME declaration is skipped as non-translatable, and metadata sections and assembly aliases are ignored as file annotation` });
+          message: `${rejected} RESX data row(s) rejected: a missing <root>, a malformed or nested metadata or assembly section, inline markup inside a value, and duplicate or missing names are not supported. A resource with a non-string type or a MIME declaration is skipped as non-translatable, and direct root metadata sections and assembly aliases are ignored as file annotation` });
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
     }

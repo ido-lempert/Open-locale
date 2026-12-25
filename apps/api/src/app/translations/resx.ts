@@ -102,12 +102,13 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     }
   }
   text = document.body;
-  // A <metadata> section or an <assembly> alias is annotation: strip the whole
-  // element so its contents cannot be read as resources, and refuse anything
-  // left over, which means the element was malformed.
+  // Verify scope on the intact tree: stripping an annotation first could
+  // erase markup inside a resource value, or hide an invalid nested record.
+  if (!hasDirectXmlRecords(text, 'data', 'metadata', 'assembly')) return { rows, rejected: 1 };
+  // Only direct root annotations reach this point. Keep their contents out
+  // of the translation scan.
   text = text.replace(DOCUMENT_METADATA_RE, '');
-  if (/<(?:metadata|assembly)(?=[ \t\r\n/>])/.test(text)) return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
-  if (!hasDirectXmlRecords(text, 'data')) return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
+  if (/<(?:metadata|assembly)(?=[ \t\r\n/>])/.test(text)) return { rows, rejected: 1 };
   const boundaries = trackXmlRecordBoundaries(text, 'data');
   const seen = new Set<string>();
   for (const m of text.matchAll(DATA_RE)) {

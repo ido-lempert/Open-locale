@@ -174,6 +174,21 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx('<data name="k"><value>v</value></data>').rejected).toBe(1);
   });
 
+  it('does not erase nested annotations before checking the root scope and value markup', () => {
+    const valid = '<data name="sibling"><value>Keep</value></data>';
+    for (const invalid of [
+      '<data name="k"><value>Before<metadata/>After</value></data>',
+      '<data name="k"><value>Before<assembly/>After</value></data>',
+      '<data name="k"><value>Text</value><metadata/></data>',
+      '<resheader name="version"><value>2.0</value><assembly/></resheader>',
+      '<metadata name="annotation"><data name="nested"><value>Not a row</value></data></metadata>',
+    ]) {
+      expect(parseResx(`<root>${valid}${invalid}</root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+    expect(parseResx(`<root><metadata name="note"><value>Design note</value></metadata><assembly alias="System.Drawing" name="System.Drawing"/>${valid}</root>`))
+      .toEqual({ rows: [['sibling','Keep']], rejected: 0 });
+  });
+
   it('ignores metadata sections and assembly aliases as file annotation', () => {
     const row = '<data name="label"><value>Saved</value></data>';
     for (const section of ['<metadata/>','<assembly/>','<metadata />','<assembly></assembly>']) {

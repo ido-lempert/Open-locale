@@ -2646,6 +2646,19 @@ msgstr "Do not replace"` };
     '<root><data name="k"><value>v</value></data><metadata><value name="x">y</value></root>' } });
   check('RESX refuses a malformed metadata section', resxMalformedMetadata.status === 400 &&
     resxMalformedMetadata.json?.code === 'RESX_CATALOG_REJECTED', JSON.stringify(resxMalformedMetadata.json));
+  {
+    const nested = '<root><data name="resx.annotation.sibling"><value>Never write this sibling</value></data>' +
+      '<data name="schema.title"><value>Before<metadata/>After</value></data></root>';
+    const read = () => call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+    const before = await read();
+    const preview = await call(`${resxCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:{resx:nested}});
+    const write = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:{resx:nested}});
+    const after = await read();
+    check('RESX rejects a nested annotation in translation text without writing any sibling',
+      [preview,write].every(r=>r.status===400 && r.json?.code==='RESX_CATALOG_REJECTED') &&
+      before.status===200 && before.json?.['schema.title']==='  Account & Billing  ' && after.status===200 &&
+      JSON.stringify(before.json)===JSON.stringify(after.json), JSON.stringify(write.json));
+  }
   check('RESX still rejects a different namespace URI on the schema prefix', resxUnsupportedNamespace.status===400 &&
     resxUnsupportedNamespace.json?.code==='RESX_CATALOG_REJECTED' &&
     (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json?.['schema.title']==='  Account & Billing  ');
