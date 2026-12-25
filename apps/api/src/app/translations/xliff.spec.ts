@@ -631,6 +631,32 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('keeps CDATA in unit-local original data as text with preserved whitespace', () => {
+    const data = data20('<data id="d1" xml:space="preserve">before> <![CDATA[\r\n <code attr="x">&lt;x&gt;</code> \t]]>&#13; after </data>');
+    const stored = '<ph id="1" equiv="before&gt; \n &lt;code attr=&quot;x&quot;&gt;&amp;lt;x&amp;gt;&lt;/code&gt; \t&#13; after "/>';
+    const ph = '<ph id="1" dataRef="d1"/>';
+    const expected = { rows: [['a', stored]], rejected: 0, skipped: 0 };
+    expect(parseXliff(root20(unit20('a', data, ph, ph)), 'he')).toEqual(expected);
+    const output = toXliff20([['a', stored, stored]], 'en', 'he');
+    expect(output).toContain('<data id="d1">before&gt; \n &lt;code attr=&quot;x&quot;&gt;&amp;lt;x&amp;gt;&lt;/code&gt; \t&#13; after </data>');
+    expect(output).not.toContain('<code');
+    expect(parseXliff(output, 'he')).toEqual(expected);
+  });
+
+  it('does not generalize originalData CDATA or whitespace metadata beyond the supported text item', () => {
+    const ph = '<ph id="1" dataRef="d1"/>';
+    for (const bad of [
+      unit20('a', data20('<data id="d1" xml:space="default">x</data>'), ph),
+      unit20('a', data20('<data id="d1" dir="rtl">x</data>'), ph),
+      unit20('a', data20('<data id="d1"><cp hex="41"/></data>'), ph),
+      unit20('a', data20('<data id="d1">before]]>after</data>'), ph),
+      unit20('a', data20('<data id="d1"><![CDATA[bad\u0001text]]></data>'), ph),
+      unit20('a', data20('<![CDATA[<data id="d1">x</data>]]>'), ph),
+    ]) {
+      expect(parseXliff(root20(bad), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('escapes an invalid stored payload and its wrapper together on export', () => {
     const value = '<pc id="1" equiv="&unknown;">text</pc>';
     const exported = toXliff20([['a', 'Tap', value]], 'en', 'he');

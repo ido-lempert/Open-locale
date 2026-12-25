@@ -129,6 +129,7 @@ function xliff20Balanced(value: string): boolean {
 
 const XLIFF_20_TRIVIA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*$/;
 const XLIFF_20_ORIGINAL_DATA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*<originalData[ \t\r\n]*>([\s\S]*?)<\/originalData[ \t\r\n]*>/;
+const XLIFF_20_DATA_ATTRIBUTES = new Set(['id', 'xml:space']);
 const XLIFF_20_DATA_ITEM_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/data[ \t\r\n]*>)/g;
 const XLIFF_20_CODE_ELEMENT_RE = /<(pc|sc|ec|ph)(?=[ \t\r\n/>])([^<>]*)>/g;
 const XLIFF_20_REF_ATTRIBUTES = new Set(['id', 'startRef', 'dataRef', 'dataRefStart', 'dataRefEnd']);
@@ -148,11 +149,15 @@ function readOriginalData(body: string): { rest: string; codes?: Map<string, str
   const codes = new Map<string, string>();
   const inner = match[1];
   for (const item of inner.matchAll(XLIFF_20_DATA_ITEM_RE)) {
-    const attributes = readXmlAttributes(item[1]);
+    const attributes = readXmlAttributes(item[1], XLIFF_20_DATA_ATTRIBUTES);
     const id = xmlUnescape(attributes?.get('id') ?? '');
-    const data = item[2] ?? '';
-    if (!/^[A-Za-z0-9_.:-]+$/.test(id) || attributes?.size !== 1 || codes.has(id) || !isXliff20DataText(data)) return null;
-    codes.set(id, data.replace(/\r\n?/g, '\n').replace(/"/g, '&quot;'));
+    const space = attributes?.get('xml:space');
+    // Normalize raw XML line ends, quotes and legal literal greater-than signs
+    // before storing the lexical XML text inside a token attribute.
+    const data = (item[2] ?? '').replace(/\r\n?/g, '\n').replace(/"/g, '&quot;').replace(/>/g, '&gt;');
+    if (!/^[A-Za-z0-9_.:-]+$/.test(id) || !attributes || (space !== undefined && xmlUnescape(space) !== 'preserve') ||
+        codes.has(id) || !isXliff20DataText(data)) return null;
+    codes.set(id, data);
   }
   if (codes.size === 0 || !XLIFF_20_TRIVIA_RE.test(inner.replace(XLIFF_20_DATA_ITEM_RE, ''))) return null;
   return { rest: body.slice(match[0].length), codes };
@@ -528,9 +533,9 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       while (path[unit] === 'group') unit++;
       if (hasFile && unit > firstChild && path.length === unit + 1 && path[unit] === 'note') return true;
     }
-    if (hasFile && path[unit] === 'unit') {
-      return path.length === unit + 3 && path[unit + 1] === 'segment' &&
-        (path[unit + 2] === 'source' || path[unit + 2] === 'target');
+    if (hasFile && path[unit] === 'unit' && path.length === unit + 3) {
+      return (path[unit + 1] === 'segment' && (path[unit + 2] === 'source' || path[unit + 2] === 'target')) ||
+        (path[unit + 1] === 'originalData' && path[unit + 2] === 'data');
     }
     return path.length === unit + 2 && path[unit] === 'trans-unit' &&
       (path[unit + 1] === 'source' || path[unit + 1] === 'target' || path[unit + 1] === 'note');

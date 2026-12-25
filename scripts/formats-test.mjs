@@ -1145,6 +1145,22 @@ msgstr "Do not replace"` };
     refOut.split('\n').filter((l) => l.includes('dataRef') || l.includes('originalData')).join(' | '));
   const refRound = await call(`${P}/import/he?branch=xliff-codes`, { token: at, method: 'POST', body: { xliff: refOut } });
   check('XLIFF 2.0 data reference round trip is stable', refRound.status === 201 && refRound.json?.translationsUpserted === 0, JSON.stringify(refRound.json));
+  {
+    const cdataKey = 'xliff.code20.cdata';
+    const cdataPayload = '<data id="d1" xml:space="preserve">before> <![CDATA[ <b title="quote">&lt;literal&gt;</b> \t]]>after </data>';
+    const cdataStored = '<ph id="1" equiv="before&gt;  &lt;b title=&quot;quote&quot;&gt;&amp;lt;literal&amp;gt;&lt;/b&gt; \tafter "/>';
+    const cdataImport = await call(`${P}/import/he?branch=xliff-codes`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(cdataKey, phRef, cdataPayload)) } });
+    const cdataFlat = await (await fetch(`${API}${P}/export/he?flat=true&branch=xliff-codes`, { headers: { Authorization: `Bearer ${at}` } })).json();
+    check('XLIFF 2.0 originalData saves CDATA as literal text without trimming whitespace', cdataImport.status === 201 && cdataFlat[cdataKey] === cdataStored, JSON.stringify(cdataFlat[cdataKey]));
+    const cdataExport = await (await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`, { headers: { Authorization: `Bearer ${at}` } })).text();
+    const cdataRound = await call(`${P}/import/he?branch=xliff-codes`, { token: at, method: 'POST', body: { xliff: cdataExport } });
+    check('XLIFF 2.0 rewrites CDATA as safe text and reimport leaves saved values unchanged',
+      cdataExport.includes('before&gt;  &lt;b title=&quot;quote&quot;&gt;&amp;lt;literal&amp;gt;&lt;/b&gt; \tafter ') &&
+      cdataRound.status === 201 && cdataRound.json?.translationsUpserted === 0, JSON.stringify(cdataRound.json));
+    const invalidDataSpace = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(cdataKey, phRef, cdataPayload.replace('preserve','default'))) } });
+    check('XLIFF 2.0 rejects a data whitespace mode other than preserve before writing', invalidDataSpace.status === 400 &&
+      invalidDataSpace.json?.code === 'XLIFF_CATALOG_REJECTED' && !(cdataKey in await emptySourceExport()), JSON.stringify(invalidDataSpace.json));
+  }
   const refMissing = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, '<data id="d1">&lt;b&gt;</data>')) } });
   check('XLIFF 2.0 refuses a paired code whose end reference has no item', refMissing.status === 400 && refMissing.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(refMissing.json));
   const otherUnitRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, pairedData) + refUnit(phName, phRef)) } });
