@@ -2006,7 +2006,7 @@ try {
     fixture.id = 'discovery-fixture';
     fixture.textContent = 'Welcome back to the host page';
     document.body.appendChild(fixture);
-    const handle = OpenLocaleEmbed.init({ iframe: document.querySelector('#ol'), clickRoot: false, discover: true, markKeys: true });
+    const handle = OpenLocaleEmbed.init({ iframe: document.querySelector('#ol'), discover: true, markKeys: true });
     return !!handle && handle.discoverText !== undefined;
   });
   const discMarked = await page.waitForFunction(() => document.querySelector('#discovery-fixture')?.getAttribute('data-ol-key') === 'home.welcome', { timeout: 8000 })
@@ -2015,6 +2015,23 @@ try {
   check('discovery marks page text the frame reports as a saved translation', discStarted && discFrameReady && discMarked && discReplies > 0,
     JSON.stringify({ discStarted, discMarked, discReplies }));
   await page.screenshot({ path: join(SHOTS, 'host-discovery.png') });
+  await page.evaluate(() => {
+    const fixture = document.createElement('p');
+    fixture.id = 'reveal-fixture';
+    fixture.textContent = 'Welcome back to the host page';
+    document.body.appendChild(fixture);
+  });
+  await page.click('#reveal-fixture');
+  const revealSelected = await discFrame.waitForFunction(() => !!document.querySelector('li.hl'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const revealMarked = await page.waitForFunction(() => document.querySelector('#reveal-fixture')?.getAttribute('data-ol-key') === 'home.welcome', { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const revealRow = await discFrame.$eval('li.hl code', el => el.textContent).catch(() => '');
+  const revealStatus = await discFrame.$eval('#host-selection-status', el => el.textContent).catch(() => '');
+  check('clicking page text with no key selects its matching saved translation', revealSelected && revealMarked &&
+    revealRow === 'home.welcome' && revealStatus.includes('Selected from host page: home.welcome'),
+    JSON.stringify({ revealSelected, revealMarked, revealRow, revealStatus }));
+  await page.screenshot({ path: join(SHOTS, 'host-reveal.png') });
 
 
 

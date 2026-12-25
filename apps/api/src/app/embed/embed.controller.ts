@@ -178,6 +178,7 @@ const HOST_JS = `(() => {
       if (!disposed && iframe.contentWindow) iframe.contentWindow.postMessage(Object.assign({ source: 'open-locale-host' }, msg), target);
     };
     const stopPings = () => { if (timer !== null) clearInterval(timer); timer = null; };
+    let pendingReveal = null;
     const onMessage = (event) => {
       if (event.source !== iframe.contentWindow) return;
       if (event.origin !== target) return;
@@ -185,6 +186,15 @@ const HOST_JS = `(() => {
       if (typeof d !== 'object' || d === null || d.source !== 'open-locale-embed' || typeof d.type !== 'string') return;
       if (d.type === 'ol:pong') { ready = true; stopPings(); discoverText(); }
       if (d.type === 'ol:discovered') { applyDiscovered(d.matches); }
+      if (d.type === 'ol:revealed') {
+        const el = pendingReveal;
+        pendingReveal = null;
+        if (d.found && el && el.isConnected && typeof d.key === 'string' && d.key.length && d.key.length <= 500 &&
+            el.textContent.trim().length <= 200 && !el.hasAttribute('data-ol-key')) {
+          el.setAttribute('data-ol-key', d.key);
+          syncMarkers();
+        }
+      }
       if (d.type === 'ol:paused' || d.type === 'ol:resumed') {
         const validReason = d.reason === 'locale-unavailable' || (d.type === 'ol:paused' && d.reason === 'branch-unavailable');
         if (!validReason || Object.keys(d).length !== 3) return;
@@ -225,7 +235,15 @@ const HOST_JS = `(() => {
       const boundary = path.indexOf(clickTarget);
       if (boundary < 0) return;
       const marker = path.slice(0, boundary + 1).find(node => node instanceof Element && node.hasAttribute('data-ol-key'));
-      if (marker) highlightKey(marker.getAttribute('data-ol-key'));
+      if (marker) { highlightKey(marker.getAttribute('data-ol-key')); return; }
+      // No key on this element yet: let the frame say whether its text is a
+      // saved translation. Read-only; the click never writes.
+      if (!discover) return;
+      const clicked = path.find(node => node instanceof Element);
+      const text = clicked && clicked.textContent ? clicked.textContent.trim() : '';
+      if (!text || text.length > 200) return;
+      pendingReveal = clicked;
+      send({ type: 'ol:reveal', text });
     };
     // Multiple independent iframes can request the same presentational style.
     // Mark elements whose entire text is one mapped value. Skip anything that
@@ -1408,12 +1426,26 @@ const FRAME_JS = `(() => {
     if (d.source !== 'open-locale-host') return false;
     if (d.type === 'ol:ping') return keys.length === 2;
     if (d.type === 'ol:highlight') return typeof d.key === 'string' && d.key.length > 0 && d.key.length <= 500 && keys.length === 3;
+    if (d.type === 'ol:reveal') return typeof d.text === 'string' && d.text.trim().length > 0 && d.text.length <= 200 && keys.length === 3;
     if (d.type === 'ol:discover') {
       const candidates = d.candidates;
       return keys.length === 3 && Array.isArray(candidates) && candidates.length > 0 && candidates.length <= 200 &&
         candidates.every((t) => typeof t === 'string' && t.length > 0 && t.length <= 200);
     }
     return false;
+  };
+  // Shared by key clicks and text reveals so both land on the same row.
+  const selectKey = (key) => {
+    const li = key && document.querySelector('li[data-key-id="' + CSS.escape(key.id) + '"]');
+    if (!li) return false;
+    if (li.hidden) clearKeyFilters('Filter cleared to show the selected key.');
+    for (const highlighted of root.querySelectorAll('li.hl')) highlighted.classList.remove('hl');
+    li.classList.add('hl');
+    const status = document.getElementById('host-selection-status');
+    const announcement = 'Selected from host page: ' + key.name;
+    if (status && status.textContent !== announcement) status.textContent = announcement;
+    li.scrollIntoView({ block: 'nearest' });
+    return true;
   };
   let highlightSequence = 0;
   let displayedHighlight = 0;
@@ -1460,20 +1492,23 @@ const FRAME_JS = `(() => {
       reply({ type: 'ol:pong', keys: state.keys.length, branch: state.branch, locale: state.editLocale });
     } else if (event.data.type === 'ol:highlight') {
       const key = state.keys.find((k) => k.name === event.data.key);
-      const li = key && document.querySelector('li[data-key-id="' + CSS.escape(key.id) + '"]');
       // Report each match as before, but an older completed read must not
       // undo a newer selection that the editor already displayed.
-      if (li && selection > displayedHighlight) {
+      if (key && selection > displayedHighlight) {
         displayedHighlight = selection;
-        if (li.hidden) clearKeyFilters('Filter cleared to show the selected key.');
-        for (const highlighted of root.querySelectorAll('li.hl')) highlighted.classList.remove('hl');
-        li.classList.add('hl');
-        const status = document.getElementById('host-selection-status');
-        const announcement = 'Selected from host page: ' + key.name;
-        if (status && status.textContent !== announcement) status.textContent = announcement;
-        li.scrollIntoView({ block: 'nearest' });
+        selectKey(key);
       }
       reply({ type: 'ol:highlighted', key: event.data.key, found: !!key });
+    } else if (event.data.type === 'ol:reveal') {
+      // A click on page text that carries no key yet: answer with the key whose
+      // saved value matches exactly, and select it like a keyed click.
+      const text = event.data.text.trim();
+      const key = state.keys.find((k) => {
+        const saved = tFor(k);
+        return saved && typeof saved.value === 'string' && saved.value.trim() === text;
+      });
+      if (key) selectKey(key);
+      reply({ type: 'ol:revealed', text, key: key ? key.name : null, found: !!key });
     } else if (event.data.type === 'ol:discover') {
       const wanted = new Set(event.data.candidates.map((t) => t.trim()).filter(Boolean));
       const matches = [];

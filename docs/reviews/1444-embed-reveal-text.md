@@ -1,0 +1,9 @@
+# 1444: Click page text that has no key and open its translation
+
+- Developer: the host sends `ol:reveal` with the clicked element's trimmed text (1-200 characters) when the click lands on an element that carries no key and discovery is on. The frame validates the shape, revalidates the project like every host message, finds the key whose saved value in the current locale equals that text, selects its row and replies `{type:'ol:revealed', text, key, found}`. Selection moved into one `selectKey` helper shared with the key-click path, so both land on the same row, clear a hiding filter and set the same status line. On a found reply the host marks the clicked element, so the next click takes the key path.
+- Product: a visitor-mode click on page copy that has no `data-ol-key` now opens its translation in the editor, which completes discovery: find it, click it, edit it. Coverage row 26 stays partial because editing still happens in the frame, not over the page.
+- Designer: the row arrives with the same highlight and the "Selected from host page" status as a keyed click, and the clicked element gets the dashed outline once matched. Capture: the frame with the selected row and both matching host paragraphs outlined.
+- Security: read-only; the host can ask whether a text is a saved translation but cannot write. Bounded text, strict message shape, direct-parent and allowlisted-origin rules unchanged, and the reply carries only the key name for an exact match plus the text the host sent.
+- QA/integration: 773 API tests (19 skipped), 209 real Chrome in-context checks and five docs checks passed, plus the uncached API build. The new check failed with the frame replying `found:false` and passes now; it clicks a real element on the host page and asserts the selected row, the status line and the marked attribute.
+
+Source: [embed protocol review 0030](0030-incontext-embed.md).
