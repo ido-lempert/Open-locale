@@ -3318,6 +3318,24 @@ msgstr "Do not replace"` };
   const phpBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { php: "<?php return [ 'a' => ['nested'] ];" } });
   check('PHP nested arrays reject the whole file', phpBad.status === 400 && phpBad.json.code === 'PHP_CATALOG_REJECTED', JSON.stringify(phpBad.json));
 
+  // Apple plist: import, export, round-trip and the subset rejection.
+  const plistIn = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n' +
+    '\t<key>plist.greeting</key>\n\t<string>שלום</string>\n\t<key>plist.empty</key>\n\t<string></string>\n</dict>\n</plist>\n';
+  const impPlist = await call(`${P}/import/he`, { token: at, method: 'POST', body: { plist: plistIn } });
+  check('PLIST import accepts key/string pairs and keeps empty values', impPlist.status === 201 && impPlist.json.translationsUpserted === 2, JSON.stringify(impPlist.json));
+  const plistHe = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('PLIST import maps keys and empty values', plistHe['plist.greeting'] === 'שלום' && plistHe['plist.empty'] === '', JSON.stringify({ g: plistHe['plist.greeting'], e: plistHe['plist.empty'] }));
+  const plistRes = await fetch(`${API}${P}/export/he/plist`, { headers: { Authorization: `Bearer ${at}` } });
+  const plistOut = await plistRes.text();
+  check('PLIST export shape',
+    (plistRes.headers.get('content-type') || '').includes('xml') && plistOut.includes('<plist version="1.0">') &&
+    plistOut.includes('<key>plist.greeting</key>') && plistOut.includes('<string>שלום</string>'),
+    plistOut.split('\n').filter((l) => l.includes('plist.greeting')).join(' | '));
+  const plistRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { plist: plistOut } });
+  check('PLIST export-import round-trip is stable', plistRound.status === 201 && plistRound.json.unchangedSkipped >= 2, JSON.stringify(plistRound.json));
+  const plistBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { plist: '<plist version="1.0"><dict><key>a</key><array><string>b</string></array></dict></plist>' } });
+  check('PLIST nested arrays reject the whole file', plistBad.status === 400 && plistBad.json.code === 'PLIST_CATALOG_REJECTED', JSON.stringify(plistBad.json));
+
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });
   const p2MainPre = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

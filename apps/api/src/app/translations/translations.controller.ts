@@ -113,6 +113,13 @@ export class TranslationsController {
     return content;
   }
 
+  @Get('export/:locale/plist')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'application/xml; charset=utf-8')
+  exportPlist(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
+    return this.translations.exportPlist(user.userId, projectId, locale, branch);
+  }
+
   @Get('export/:locale/php')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/plain; charset=utf-8')
@@ -187,6 +194,7 @@ export class TranslationsController {
     if (dto.properties != null) return this.translations.importProperties(user.userId, projectId, locale, dto.properties, query.branch);
     if (dto.qt != null) return this.translations.importQtTs(user.userId, projectId, locale, dto.qt, query.branch);
     if (dto.php != null) return this.translations.importPhp(user.userId, projectId, locale, dto.php, query.branch);
+    if (dto.plist != null) return this.translations.importPlist(user.userId, projectId, locale, dto.plist, query.branch);
     if (dto.arb != null) return this.translations.importArb(user.userId, projectId, locale, dto.arb, query.branch);
     if (dto.yaml != null) return this.translations.importYaml(user.userId, projectId, locale, dto.yaml, query.branch);
     if (dto.csv != null) return this.translations.importCsv(user.userId, projectId, locale, dto.csv, query.branch);
@@ -194,6 +202,6 @@ export class TranslationsController {
     if (dto.strings != null) return this.translations.importIos(user.userId, projectId, locale, dto.strings, query.branch);
     if (dto.stringsdict != null) return this.translations.importStringsdict(user.userId, projectId, locale, dto.stringsdict, query.branch);
     if (dto.entries != null) return this.translations.importJson(user.userId, projectId, locale, dto.entries, query.branch);
-    throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, pot, xliff, properties, qt, php, arb, yaml or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, pot, xliff, properties, qt, php, plist, arb, yaml or resx');
   }
 }
