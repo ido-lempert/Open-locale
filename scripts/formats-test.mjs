@@ -1297,6 +1297,28 @@ msgstr "Do not replace"` };
       !('xliff.protected20' in after) && !('xliff.explicit20' in after) && !('xliff.source-only20' in after) &&
       after['xliff.saved20']==='Save the override',JSON.stringify(written.json));
   }
+  {
+    const grouped20 = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' +
+      '<group id="outer" name="Menu" translate="no"><unit id="xliff.code20.data"><segment><source>Tap</source><target>Do not update</target></segment></unit>' +
+      '<group id="inner" translate="yes" xml:space="preserve"><unit id="xliff.grouped20"><segment><source>Tap</source><target><![CDATA[ <Tap> ]]></target></segment></unit></group>' +
+      '<unit id="xliff.group-protected20"><segment><source>Tap</source><target>Do not add</target></segment></unit></group></file></xliff>';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const readBranch = async () => (await fetch(`${API}${P}/export/he?flat=true&branch=xliff-codes`,{headers:{Authorization:`Bearer ${at}`}})).json();
+    const before = await readBranch();
+    const preview = await call(`${scope}&dryRun=true`,{token:at,method:'POST',body:{xliff:grouped20}});
+    const afterPreview = await readBranch();
+    const written = await call(scope,{token:at,method:'POST',body:{xliff:grouped20}});
+    const after = await readBranch();
+    check('XLIFF 2.0 nested groups keep unit keys and protect inherited no units in preview and import',
+      [preview,written].every(r=>r.status===201&&r.json?.nonTranslatableSkipped===2&&r.json?.translationsUpserted===1) &&
+      JSON.stringify(afterPreview)===JSON.stringify(before) && after['xliff.grouped20']===' <Tap> ' &&
+      typeof before['xliff.code20.data']==='string' && after['xliff.code20.data']===before['xliff.code20.data'] &&
+      !('xliff.group-protected20' in after),JSON.stringify(written.json));
+    const malformed = grouped20.replace('id="inner"','id="outer"');
+    const bad = await call(scope,{token:at,method:'POST',body:{xliff:malformed}});
+    check('duplicate group IDs reject XLIFF 2.0 without importing or changing any units', bad.status===400 &&
+      bad.json?.code==='XLIFF_CATALOG_REJECTED' && JSON.stringify(await readBranch())===JSON.stringify(after),JSON.stringify(bad.json));
+  }
   const truncatedXliff = '<xliff version="1.2"><file><body>' +
     '<trans-unit id="xliff.incomplete"><source>Source</source><target>Do not save</target></trans-unit></body></file>';
   const beforeTruncatedXliff = await emptySourceExport();

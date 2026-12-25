@@ -438,6 +438,54 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | typeof IN
   return groups.length === 1 ? units : null;
 }
 
+const XLIFF_20_GROUP_ATTRIBUTES = new Set(['id', 'name', 'translate', 'xml:space']);
+
+// Accept only units and plain structural groups at each level. The lexical
+// balance check also catches crossed boundaries inside a group or unit.
+function readXliff20Units(text: string, fileTranslate: string): XliffUnit[] | typeof INVALID_WHITESPACE_MODE | null {
+  if (!hasDirectXmlRecords(text)) return null;
+  const units: XliffUnit[] = [];
+  const groupIds = new Set<string>();
+  const translationScopes = [fileTranslate];
+  const unit = /<unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/unit[ \t\r\n]*>)/y;
+  const group = /<(\/?)group(?=[ \t\r\n/>])([^<>]*?)>/y;
+  const spacing = /(?:[ \t\r\n]|<\?[^<>]*?\?>)+/y;
+  let cursor = 0;
+  while (cursor < text.length) {
+    spacing.lastIndex = cursor;
+    if (spacing.exec(text)) { cursor = spacing.lastIndex; continue; }
+    const inheritedTranslate = translationScopes[translationScopes.length - 1];
+    unit.lastIndex = cursor;
+    const next = unit.exec(text);
+    if (next) {
+      units.push({ attributes: next[1], body: next[2], inheritedTranslate });
+      cursor = unit.lastIndex;
+      continue;
+    }
+    group.lastIndex = cursor;
+    const matched = group.exec(text);
+    if (!matched) return null;
+    const [, close, tail] = matched;
+    if (close) {
+      if (translationScopes.length === 1 || tail.trim() !== '') return null;
+      translationScopes.pop();
+    } else {
+      const empty = tail.endsWith('/');
+      const attrs = readXmlAttributes(empty ? tail.slice(0, -1) : tail, XLIFF_20_GROUP_ATTRIBUTES);
+      if (!attrs || translationScopes.length > MAX_GROUP_DEPTH) return null;
+      if (!hasValidXmlWhitespaceMode(attrs)) return INVALID_WHITESPACE_MODE;
+      const id = xmlUnescape(attrs.get('id') ?? '');
+      if (!/^[A-Za-z0-9_.:-]+$/.test(id) || groupIds.has(id)) return null;
+      groupIds.add(id);
+      const translate = xmlUnescape(attrs.get('translate') ?? inheritedTranslate);
+      if (translate !== 'yes' && translate !== 'no') return null;
+      if (!empty) translationScopes.push(translate);
+    }
+    cursor = group.lastIndex;
+  }
+  return translationScopes.length === 1 ? units : null;
+}
+
 // XLIFF 2.0 subset reader. Every construct outside the subset rejects the
 // document instead of being dropped: notes, ignorable content, metadata,
 // several segments per unit, and unsupported markup and attributes fail closed. An empty target still counts as a translation.
@@ -475,24 +523,21 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
     // backward compatibility, but never merge legacy and unit-local tables.
     const legacy = readOriginalData(file[2] ?? '');
     if (!legacy) return { rows: [], rejected: 1, skipped: 0 };
-    const fileBody = legacy.rest;
-    if (!hasDirectXmlRecords(fileBody, 'unit')) return { rows: [], rejected: 1, skipped: 0 };
-    const unitBoundaries = trackXmlRecordBoundaries(fileBody, 'unit');
-    let unitEnd = 0;
-    for (const unit of fileBody.matchAll(/<unit(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/unit[ \t\r\n]*>)/g)) {
-      if (!between.test(fileBody.slice(unitEnd, unit.index))) return { rows: [], rejected: 1, skipped: 0 };
-      unitEnd = unit.index + unit[0].length;
-      unitBoundaries.consume(unit[2] !== undefined);
-      const unitAttrs = readXmlAttributes(unit[1].endsWith('/') ? unit[1].slice(0, -1) : unit[1], XLIFF_20_UNIT_ATTRIBUTES);
+    const units = readXliff20Units(legacy.rest, fileTranslate);
+    if (units === INVALID_WHITESPACE_MODE) return whitespaceModeRejected();
+    if (!units) return { rows: [], rejected: 1, skipped: 0 };
+    for (const unit of units) {
+      const tail = unit.attributes;
+      const unitAttrs = readXmlAttributes(tail.endsWith('/') ? tail.slice(0, -1) : tail, XLIFF_20_UNIT_ATTRIBUTES);
       const id = unitAttrs?.get('id');
       if (!unitAttrs || !id) return { rows: [], rejected: 1, skipped: 0 };
       if (!hasValidXmlWhitespaceMode(unitAttrs)) return whitespaceModeRejected();
-      const translate = xmlUnescape(unitAttrs.get('translate') ?? fileTranslate);
+      const translate = xmlUnescape(unitAttrs.get('translate') ?? unit.inheritedTranslate);
       if (translate !== 'yes' && translate !== 'no') return { rows: [], rejected: 1, skipped: 0 };
       const key = xmlUnescape(id);
       if (seen.has(key)) return { rows: [], rejected: 1, skipped: 0 };
       seen.add(key);
-      const original = readOriginalData(unit[2] ?? '');
+      const original = readOriginalData(unit.body ?? '');
       if (!original || (legacy.codes && original.codes)) return { rows: [], rejected: 1, skipped: 0 };
       const unitBody = original.rest;
       const segments = [...unitBody.matchAll(/<segment(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/segment[ \t\r\n]*>)/g)];
@@ -529,7 +574,6 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       else if (target === undefined) skipped++;
       else rows.push([key, decodeXmlElementText(target.value)]);
     }
-    if (!unitBoundaries.allConsumed() || !between.test(fileBody.slice(unitEnd))) return { rows: [], rejected: 1, skipped: 0 };
   }
   if (!fileBoundaries.allConsumed() || !between.test(text.slice(end))) return { rows: [], rejected: 1, skipped: 0 };
   return { rows, rejected: 0, skipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
@@ -552,9 +596,11 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       while (path[unit] === 'group') unit++;
       if (hasFile && unit > firstChild && path.length === unit + 1 && path[unit] === 'note') return true;
     }
-    if (hasFile && path[unit] === 'unit' && path.length === unit + 3) {
-      return (path[unit + 1] === 'segment' && (path[unit + 2] === 'source' || path[unit + 2] === 'target')) ||
-        (path[unit + 1] === 'originalData' && path[unit + 2] === 'data');
+    let unit20 = 2;
+    while (path[unit20] === 'group') unit20++;
+    if (hasFile && path[unit20] === 'unit' && path.length === unit20 + 3) {
+      return (path[unit20 + 1] === 'segment' && (path[unit20 + 2] === 'source' || path[unit20 + 2] === 'target')) ||
+        (path[unit20 + 1] === 'originalData' && path[unit20 + 2] === 'data');
     }
     return path.length === unit + 2 && path[unit] === 'trans-unit' &&
       (path[unit + 1] === 'source' || path[unit + 1] === 'target' || path[unit + 1] === 'note');

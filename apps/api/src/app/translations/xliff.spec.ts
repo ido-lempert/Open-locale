@@ -551,6 +551,45 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('reads nested XLIFF 2.0 groups without renaming keys and inherits the nearest translate mode', () => {
+    const first = '<file id="f"><group id="outer" name="UI screens" translate="no" xml:space="preserve">' +
+      protectedUnit20('hidden') + '<group id="same"/><group id="inner" translate="yes">' + protectedUnit20('same') +
+      protectedUnit20('own-no','no') + '</group>' + protectedUnit20('also-hidden') + '</group>' +
+      protectedUnit20('after') + '</file>';
+    const second = '<file id="other"><group id="outer">' + protectedUnit20('other-file') + '</group></file>';
+    expect(parseXliff(protectedDoc20(first + second),'he')).toEqual({
+      rows: [['same','new text'],['after','new text'],['other-file','new text']], rejected: 0, skipped: 0, nonTranslatableSkipped: 3,
+    });
+  });
+
+  it('recognizes direct XLIFF 2.0 original-data and target CDATA in a grouped unit', () => {
+    const grouped = '<file id="f"><group id="one"><group id="two"><unit id="x">' +
+      '<originalData><data id="d1"><![CDATA[<x>]]></data></originalData><segment><source>Tap</source>' +
+      '<target><![CDATA[Before <x> ]]><ph id="1" dataRef="d1"/></target></segment></unit></group></group></file>';
+    expect(parseXliff(protectedDoc20(grouped),'he')).toEqual({
+      rows: [['x','Before <x> <ph id="1" equiv="&lt;x&gt;"/>']], rejected: 0, skipped: 0,
+    });
+  });
+
+  it('rejects duplicate, hidden, invalid or overly deep XLIFF 2.0 groups before returning any unit', () => {
+    const good = protectedUnit20('good');
+    for (const bad of [
+      '<group/>', '<group id=""/>', '<group id="x" translate="maybe"/>', '<group id="x" type="ignored"/>',
+      '<group id="x"/><group id="&#120;"/>', '<group id="x"><notes/></group>',
+      '<group id="x"><wrapper>' + protectedUnit20('hidden') + '</wrapper></group>',
+      '<wrapper><group id="x">' + protectedUnit20('hidden') + '</group></wrapper>',
+      '<group id="x">' + protectedUnit20('good') + '</group>',
+      '<group id="x"><unit id="inner"><group id="inside"/></unit></group>',
+      '<group id="x"><group id="y"></group>',
+      Array.from({length:101},(_,n)=>`<group id="g${n}">`).join('') + '</group>'.repeat(101),
+    ]) {
+      expect(parseXliff(protectedDoc20(`<file id="f">${good}${bad}</file>`),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    expect(parseXliff(protectedDoc20(`<file id="f">${good}<group id="x" xml:space="strip"/></file>`),'he')).toEqual({
+      rows: [], rejected: 1, skipped: 0, invalidWhitespaceMode: true,
+    });
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
