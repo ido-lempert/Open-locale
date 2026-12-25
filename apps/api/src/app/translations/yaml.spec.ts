@@ -239,6 +239,20 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('---\nen: {}\n...\n', 'en')).toEqual({ rows: [], rejected: 0 });
   });
 
+  it('accepts an explicit YAML 1.2 declaration before a single marked map', () => {
+    const doc = '\uFEFF# comment\r\n%YAML 1.2 # version\r\n# preamble\r\n\r\n--- # begin\r\nen:\r\n  title: "  Exact  "\r\n  literal: |-\r\n    %YAML 1.2\r\n...\r\n';
+    expect(parseYaml(doc,'en')).toEqual({rows:[['title','  Exact  '],['literal','%YAML 1.2']],rejected:0});
+    expect(parseYaml('%YAML 1.2\n---\nen: {}\n...\n','en')).toEqual({rows:[],rejected:0});
+  });
+
+  it('rejects missing markers, repeated or misplaced declarations, and unsupported YAML directives atomically', () => {
+    const files=['%YAML 1.2\na: b\n','%YAML 1.2\n','%YAML 1.2\n%YAML 1.2\n---\na: b\n',
+      '%YAML 1.1\n---\na: b\n','%YAML 2.0\n---\na: b\n','%TAG !example! tag:example.invalid,2020:translations/\n---\na: b\n',
+      '---\n%YAML 1.2\na: b\n','a: b\n%YAML 1.2\n---\nc: d\n','  %YAML 1.2\n---\na: b\n','%YAML 1.2#unseparated\n---\na: b\n'];
+    for (const doc of files) expect(parseYaml(doc)).toEqual({rows:[],rejected:1});
+    expect(parseYaml('"%YAML 1.2": "directive-looking key"\n')).toEqual({rows:[['%YAML 1.2','directive-looking key']],rejected:0});
+  });
+
   it('rejects misplaced, repeated, indented and inline document markers', () => {
     const badDocuments = ['a: b\n---\nc: d\n', '---\n---\na: b\n', 'a: b\n...\nc: d\n',
       'a: b\n...\n...\n', '...\na: b\n', '---\n...\n', '  ---\na: b\n', 'a: b\n  ...\n',

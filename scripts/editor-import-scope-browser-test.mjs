@@ -64,6 +64,25 @@ try {
     await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));
     await page.screenshot({path:'/downloads/editor-folded-yaml-preview.png'});
   }
+  const declaredYamlState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
+  const beforeDeclaredYaml=await declaredYamlState();
+  for (const [size,width,height,newKeys] of [['desktop',1280,900,0],['mobile',390,844,2]]){
+    await page.setViewport({width,height});
+    const declaredResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`&&new URL(r.url()).searchParams.get('dryRun')==='true');
+    const declaredYaml='%YAML 1.2 # catalog version\r\n---\r\nen:\r\n  alpha: false\r\n'+(newKeys?'  yaml.version-label: "  Exact  "\r\n  yaml.second-label: yes\r\n':'')+'...\r\n';
+    await page.evaluate(text=>{
+      const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+      data.items.add(new File([text],'versioned.yaml',{type:'text/plain'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+    },declaredYaml);
+    const receipt=await declaredResponse;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+    const declaredNotice=receipt.status()===201&&await page.$eval('.notice',(e,n)=>e.textContent.includes(`would create ${n} keys, update ${n+1} translation`)&&
+      e.textContent.includes('0 unchanged')&&e.textContent.includes('nothing imported'),newKeys).catch(()=>false);
+    check(`YAML 1.2 declaration previews plain strings without writing (${size})`,declaredNotice&&await declaredYamlState()===beforeDeclaredYaml);
+    if(declaredNotice){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:`/downloads/editor-yaml-versioned-${size}.png`});}
+  }
+  await page.setViewport({width:1280,height:900});
+
   const beforeYamlSeparators = JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
   const yamlSeparatorsResponse = page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');
   await page.evaluate(()=>{

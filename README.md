@@ -4728,9 +4728,10 @@ Formats496/SDK830/permissions50/tokens48/API37/350 pass.
 ### YAML single-document markers
 A YAML translation map may start with a standalone `---` line and end with
 a standalone `...` line. Either marker can be omitted, and both can carry a
-trailing comment separated by whitespace. Multiple documents, indented or
-inline markers, and directives are rejected; no rows from such a file are
-applied. Export still writes one unmarked map.
+trailing comment separated by whitespace. A single `%YAML 1.2` declaration
+may appear before the opening `---` marker. It does not enable scalar typing.
+Other directives or versions, multiple documents, and indented or inline
+markers are rejected before writes. Export still writes one unmarked map.
 
 
 ### YAML multiline translations

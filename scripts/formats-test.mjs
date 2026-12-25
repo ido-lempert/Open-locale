@@ -2095,6 +2095,21 @@ msgstr "Do not replace"` };
   const multipleDocsAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML second document rejects the whole import without writes', multipleDocs.status === 400 && JSON.stringify(multipleDocsAfter) === JSON.stringify(markerImportAfter));
 
+  const yamlDeclared = '%YAML 1.2 # version\r\n---\r\nen:\r\n  yaml.versioned: "  Exact  "\r\n  version-looking: false\r\n...\r\n';
+  const yamlDeclaredState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async part=>(await call(`${yamlQuotedBase}/${part}`,{token:at})).json)));
+  const yamlDeclaredBefore=await yamlDeclaredState();
+  const yamlDeclaredPreview=await call(`${yamlQuotedBase}/import/en?dryRun=true`,{token:at,method:'POST',body:{yaml:yamlDeclared}});
+  check('YAML 1.2 declaration previews a single marked map without writing',yamlDeclaredPreview.status===201&&
+    yamlDeclaredPreview.json?.keysCreated===2&&yamlDeclaredPreview.json?.translationsUpserted===2&&await yamlDeclaredState()===yamlDeclaredBefore);
+  const invalidYamlDeclared = ['%YAML 1.1\n---\n', '%YAML 1.2\n', '%YAML 1.2\n%TAG !local! tag:example.invalid,2020:translations/\n---\n'];
+  const yamlDeclaredRejects=await Promise.all(invalidYamlDeclared.map(prefix=>call(`${yamlQuotedBase}/import/en`,{token:at,method:'POST',body:{yaml:prefix+'never-created: literal\n'}})));
+  check('unsupported YAML declarations, other directives and missing opening markers do not write',
+    yamlDeclaredRejects.every(r=>r.status===400&&r.json?.code==='YAML_CATALOG_REJECTED')&&await yamlDeclaredState()===yamlDeclaredBefore);
+  const yamlDeclaredWrite=await call(`${yamlQuotedBase}/import/en`,{token:at,method:'POST',body:{yaml:yamlDeclared}});
+  const yamlDeclaredAfter=(await call(`${yamlQuotedBase}/export/en?flat=true`,{token:at})).json;
+  check('YAML version declaration preserves padded and boolean-looking values as exact strings',yamlDeclaredWrite.status===201&&
+    yamlDeclaredAfter['yaml.versioned']==='  Exact  '&&yamlDeclaredAfter['version-looking']==='false');
+
   const commentTokenYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'comment.anchor: first # &anchor\ncomment.alias: second # *alias\ncomment.tag: third # !tag\n' } });
   const commentTokenAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML unsupported-looking plain comment text is ignored', commentTokenYaml.status === 201 && commentTokenAfter['comment.anchor'] === 'first' && commentTokenAfter['comment.alias'] === 'second' && commentTokenAfter['comment.tag'] === 'third');
