@@ -13,7 +13,7 @@ import { AutomationsService } from '../automations/automations.service';
 import { TasksService } from '../tasks/tasks.service';
 import { flattenJson, parseBundleJson, unflattenJson } from './json-flatten';
 import type { ImportJsonDto } from './dto';
-import { parseCsv, toCsv } from './csv';
+import { csvPluralRows, parseCsv, splitCsvPlurals, toCsv } from './csv';
 import { hasAndroidNonPositionalSubstitutions, isAndroidResourceName, parseAndroidXml, toAndroidXml } from './android-xml';
 import { parseStringsdict, toStringsdict } from './stringsdict';
 import { importSlotCategories, parsePluralFormsHeader, parsePo, toPo, toPot } from './po';
@@ -430,7 +430,22 @@ export class TranslationsService {
     if (mode !== undefined && typeof mode !== 'string') {
       throw new BadRequestException('mode must be a single string');
     }
-    return toCsv(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), { spreadsheetSafe: mode !== 'raw' });
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
+    const pluralTranslations = await this.prisma.translation.findMany({
+      where: { projectId, localeCode: locale, key: { branchId: b.id, isPlural: true } },
+      include: { key: true },
+    });
+    const forms = new Map<string, Record<string, string>>();
+    for (const t of pluralTranslations) {
+      const stored = t.pluralForms as Record<string, string> | null;
+      if (stored && Object.keys(stored).length > 0) forms.set(t.key.name, stored);
+    }
+    const { rows: pluralRows, names } = csvPluralRows(forms, pluralCategories(locale) || []);
+    const rows: [string, string][] = [
+      ...Object.entries(flat).filter(([name]) => !names.has(name)),
+      ...pluralRows,
+    ].sort(([a], [b2]) => a.localeCompare(b2));
+    return toCsv(rows, { spreadsheetSafe: mode !== 'raw' });
   }
 
   async exportAndroid(userId: string, projectId: string, locale: string, branch?: unknown) {
@@ -932,7 +947,23 @@ export class TranslationsService {
           message: 'Duplicate CSV key' });
         names.add(name);
       }
-      return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
+      const split = splitCsvPlurals(rows, locale ? pluralCategories(locale) || [] : []);
+      if (split.ambiguous.length > 0) {
+        throw new BadRequestException({ statusCode: 400, code: 'CSV_PLURAL_AMBIGUOUS',
+          message: `${split.ambiguous[0]} appears both as a plain row and as plural rows` });
+      }
+      if (split.incomplete.length > 0) {
+        throw new BadRequestException({ statusCode: 400, code: 'CSV_PLURAL_INCOMPLETE',
+          message: `${split.incomplete[0]} has plural rows but no "other" row, which holds the stored value` });
+      }
+      if (Object.keys(split.plurals).length === 0) {
+        return { entries: Object.fromEntries(split.entries), untranslatedSkipped: 0 };
+      }
+      return {
+        entries: { ...Object.fromEntries(split.entries), ...Object.fromEntries(Object.entries(split.plurals).map(([name, f]) => [name, f.other])) },
+        untranslatedSkipped: 0,
+        plurals: split.plurals,
+      };
     }
     if (dto.xml != null) {
       this.assertXmlImportCharacters(dto.xml);
@@ -1153,7 +1184,8 @@ export class TranslationsService {
   }
 
   async importCsv(userId: string, projectId: string, locale: string, csv: string, branch?: string) {
-    return this.importJson(userId, projectId, locale, this.parseImport({ csv }).entries, branch);
+    const parsed = this.parseImport({ csv }, locale);
+    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
   }
 
   // Dry-run preview: the same parsing, grant, locale and lock rules as a real

@@ -1,4 +1,4 @@
-import { parseCsv, toCsv } from './csv';
+import { csvPluralRows, parseCsv, splitCsvPlurals, toCsv } from './csv';
 
 describe('csv', () => {
   it('round-trips plain and special values', () => {
@@ -73,5 +73,45 @@ describe('csv', () => {
     // delimiter/quote/newline breakout stays one field through roundtrip
     const nasty: [string, string][] = [['k,nasty', 'x,"y\n=d']];
     expect(parseCsv(toCsv(nasty)).rows).toEqual(nasty);
+  });
+
+  it('writes one row per reachable plural category and groups them back', () => {
+    const forms = new Map<string, Record<string, string>>([
+      ['files', { one: 'קובץ', two: 'שניים', other: 'קבצים' }],
+      ['seats', { other: 'מושבים' }],
+      ['empty', {}],
+    ]);
+    const { rows, names } = csvPluralRows(forms, ['one', 'two', 'other']);
+    expect(rows).toEqual([
+      ['files[one]', 'קובץ'],
+      ['files[two]', 'שניים'],
+      ['files[other]', 'קבצים'],
+      ['seats[other]', 'מושבים'],
+    ]);
+    expect([...names]).toEqual(['files', 'seats']);
+    const split = splitCsvPlurals(rows, ['one', 'two', 'other']);
+    expect(split.entries).toEqual([]);
+    expect(split.plurals).toEqual({ files: { one: 'קובץ', two: 'שניים', other: 'קבצים' }, seats: { other: 'מושבים' } });
+    expect(split.ambiguous).toEqual([]);
+    expect(split.incomplete).toEqual([]);
+    // The same rows survive a real CSV round trip.
+    expect(splitCsvPlurals(parseCsv(toCsv(rows)).rows, ['one', 'two', 'other']).plurals).toEqual(split.plurals);
+  });
+
+  it('leaves a bracket key alone when the locale cannot reach the category', () => {
+    const rows: [string, string][] = [['price[usd]', '5'], ['files[few]', 'x'], ['plain', 'y']];
+    const en = splitCsvPlurals(rows, ['one', 'other']);
+    expect(en.entries).toEqual(rows);
+    expect(en.plurals).toEqual({});
+    const ru = splitCsvPlurals(rows, ['one', 'few', 'many', 'other']);
+    expect(ru.plurals).toEqual({ 'files': { few: 'x' } });
+    expect(ru.entries).toEqual([['price[usd]', '5'], ['plain', 'y']]);
+    expect(ru.incomplete).toEqual(['files']);
+  });
+
+  it('reports a key that is both a plain row and a plural group', () => {
+    const split = splitCsvPlurals([['files', 'x'], ['files[other]', 'y']], ['one', 'other']);
+    expect(split.ambiguous).toEqual(['files']);
+    expect(split.incomplete).toEqual([]);
   });
 });

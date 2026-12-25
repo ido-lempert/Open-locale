@@ -55,3 +55,48 @@ export function parseCsv(text: string): { rows: [string, string][]; rejected: nu
   if (rows.length && rows[0][0] === 'key' && rows[0][1] === 'value') rows.shift();
   return { rows, rejected };
 }
+
+// Plural keys travel as one row per CLDR category the locale can reach:
+// 'name[one]', 'name[two]', 'name[other]'. The suffix only marks a category
+// when the target locale can reach it, so a key that genuinely ends in
+// brackets stays a plain key. A key with no stored form exports as a plain row
+// from its value, so every exported file re-imports.
+export function csvPluralRows(
+  plurals: Map<string, Record<string, string>>,
+  categories: string[],
+): { rows: [string, string][]; names: Set<string> } {
+  const rows: [string, string][] = [];
+  const names = new Set<string>();
+  for (const [key, forms] of plurals) {
+    const present = categories.filter((c) => typeof forms[c] === 'string' && forms[c] !== '');
+    if (!present.length) continue;
+    names.add(key);
+    for (const c of present) rows.push([`${key}[${c}]`, forms[c]]);
+  }
+  return { rows, names };
+}
+
+export function splitCsvPlurals(
+  rows: [string, string][],
+  categories: string[],
+): { entries: [string, string][]; plurals: Record<string, Record<string, string>>; ambiguous: string[]; incomplete: string[] } {
+  const entries: [string, string][] = [];
+  const plurals: Record<string, Record<string, string>> = {};
+  for (const [key, value] of rows) {
+    const marked = /^(.+)\[([a-z]+)\]$/.exec(key);
+    if (marked && categories.includes(marked[2])) {
+      const record = Object.prototype.hasOwnProperty.call(plurals, marked[1]) ? plurals[marked[1]] : (plurals[marked[1]] = {});
+      record[marked[2]] = value;
+      continue;
+    }
+    entries.push([key, value]);
+  }
+  const plain = new Set(entries.map(([key]) => key));
+  const names = Object.keys(plurals);
+  return {
+    entries,
+    plurals,
+    ambiguous: names.filter((name) => plain.has(name)),
+    incomplete: names.filter((name) => !plurals[name].other),
+  };
+}

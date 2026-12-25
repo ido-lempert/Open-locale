@@ -253,6 +253,23 @@ try {
   const roundtrip = await (await fetch(`${API}${P}/export/en/csv?mode=raw`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('raw export-import roundtrip is lossless', roundtrip === rawText);
 
+  // CSV plurals: one row per CLDR category the locale can reach.
+  const csvPluralIn = 'key,value\r\ncsv.files[one],קובץ\r\ncsv.files[two],שניים\r\ncsv.files[other],קבצים\r\n';
+  const impCsvPlural = await call(`${P}/import/he`, { token: at, method: 'POST', body: { csv: csvPluralIn } });
+  const csvPluralFlat = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('CSV plural rows import as one plural key', impCsvPlural.status === 201 && impCsvPlural.json.translationsUpserted === 1 && csvPluralFlat['csv.files'] === 'קבצים', JSON.stringify(impCsvPlural.json));
+  const csvPluralOut = await (await fetch(`${API}${P}/export/he/csv?mode=raw`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('CSV export writes one row per category',
+    ['csv.files[one],קובץ', 'csv.files[two],שניים', 'csv.files[other],קבצים'].every((row) => csvPluralOut.split('\r\n').includes(row)),
+    csvPluralOut.split('\r\n').filter((l) => l.includes('csv.files')).join(' | '));
+  await call(`${P}/import/he`, { token: at, method: 'POST', body: { csv: csvPluralOut } });
+  const csvPluralRound = await (await fetch(`${API}${P}/export/he/csv?mode=raw`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('CSV plural export-import roundtrip is lossless', csvPluralRound === csvPluralOut);
+  const csvAmbiguous = await call(`${P}/import/he`, { token: at, method: 'POST', body: { csv: 'csv.files,plain\r\ncsv.files[other],x\r\n' } });
+  check('CSV key that is both plain and plural rejects', csvAmbiguous.status === 400 && csvAmbiguous.json.code === 'CSV_PLURAL_AMBIGUOUS', JSON.stringify(csvAmbiguous.json));
+  const csvIncomplete = await call(`${P}/import/he`, { token: at, method: 'POST', body: { csv: 'csv.only[one],x\r\n' } });
+  check('CSV plural group without an other row rejects', csvIncomplete.status === 400 && csvIncomplete.json.code === 'CSV_PLURAL_INCOMPLETE', JSON.stringify(csvIncomplete.json));
+
   // Android XML round-trip + rejection
   const xmlIn = [
     '<?xml version="1.0" encoding="utf-8"?>',
