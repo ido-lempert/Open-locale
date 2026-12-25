@@ -1,7 +1,8 @@
 // XLIFF 1.2 interchange. Subset: same-locale <file> sections with plain
 // <trans-unit> entries and optional grouping in the <body>. The id is the key.
-// Inline markup is limited to empty placeholders <x id="N"/> and <ph id="N"/>
-// and balanced <g id="N">...</g> wrappers, optionally with a ctype token, in
+// Inline markup is limited to empty placeholders <x id="N"/>, <ph id="N"/> and
+// isolated tags <it id="N"/> (optional pos) and balanced <g id="N">...</g>
+// wrappers, optionally with a ctype token, in
 // <source> or <target>. Their written form is stored as translation text and
 // re-emitted as markup on export. Every other inline construct (<mrk>,
 // <bpt>/<ept>, <it>, non-empty <ph>, extra attributes, unbalanced group tags)
@@ -66,11 +67,11 @@ const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
 const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier', 'phase-name', 'equiv-trans', 'resname']);
 const NOTE_ATTRIBUTES = new Set(['xml:lang', 'from', 'priority', 'annotates']);
 const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)/g;
-// One inline token as it may be written: an empty placeholder, a group opening
-// tag, or a group closing tag. The id is numeric and ctype a bare token, so a
-// stored token can never carry markup or an attribute of its own.
+// One inline token as it may be written: an empty placeholder, an isolated tag,
+// a group opening tag, or a group closing tag. The id is numeric and ctype a
+// bare token, so a stored token can never carry markup or an attribute of its own.
 const INLINE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?`;
-const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>`;
+const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<it[ \t]+${INLINE_ID_SOURCE}(?:[ \t]+pos="(?:open|close)")?[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>`;
 const INLINE_TOKEN = new RegExp(`^${INLINE_TOKEN_SOURCE}$`);
 const INLINE_TOKEN_ALL = new RegExp(INLINE_TOKEN_SOURCE, 'g');
 const isInlineToken = (token: string) => INLINE_TOKEN.test(token);
@@ -88,7 +89,7 @@ function groupsBalanced(value: string): boolean {
 }
 
 // Unsupported constructs that must never be dropped silently.
-const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|bpt|ept|it|sub|prop|context-group|count-group)\b|<note[-.:]/;
+const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|bpt|ept|sub|prop|context-group|count-group)\b|<note[-.:]/;
 
 // Accept only complete, direct, plain-text notes. A note is annotation
 // metadata, never a source, translation, or instruction for the importer.
@@ -136,7 +137,7 @@ function unwrapUnitContainer(text: string, tag: 'file' | 'body') {
 function hasInlineOutside(body: string, spans: [number, number][]): boolean {
   let masked = body;
   for (const [start, end] of [...spans].sort((a, b) => b[0] - a[0])) masked = masked.slice(0, start) + masked.slice(end);
-  return /<(?:\/?g|x|ph)\b/.test(masked);
+  return /<(?:\/?g|x|ph|it)\b/.test(masked);
 }
 
 function readFileSections(text: string) {

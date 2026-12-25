@@ -315,8 +315,9 @@ YAML accepts spaces or tabs before a quoted key's colon, between a key's colon
 and its value, and before a trailing comment. Use spaces for indentation. Comments and trailing padding
 on plain values are not stored. Quoted values preserve interior whitespace and
 literal `#`. [Review1330](docs/reviews/1330-yaml-tab-separators.md).
-XLIFF imports keep empty inline placeholders `<x id="1"/>` and `<ph id="1"/>`
-plus balanced `<g id="1">...</g>` wrappers (with an optional `ctype`) as
+XLIFF imports keep empty inline placeholders `<x id="1"/>`, `<ph id="1"/>` and
+isolated `<it id="1"/>` tags plus balanced `<g id="1">...</g>` wrappers (with an
+optional `ctype`, and `pos` on an isolated tag) as
 translation text and export them as markup again; a group tag that is not
 balanced inside its own value, and any other inline construct, still rejects
 the unit. A colon followed by nonbreaking, narrow nonbreaking, or other typographic

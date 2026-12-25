@@ -1072,6 +1072,9 @@ msgstr "Do not replace"` };
     unitText(inlineExport, 'xliff.inline').includes('<source></source>') &&
     unitText(inlineExport, 'xliff.inline').includes('<target>Open <x id="1"/> now &amp; <ph id="2" ctype="image"/></target>'),
     JSON.stringify(unitText(inlineExport, 'xliff.inline')));
+  const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
+  check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
+    JSON.stringify(isolatedPreview.json));
   const groupTarget = 'Open <g id="1">bold <x id="1"/> text</g> now';
   const groupPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('Open <g id="1">bold</g> now', groupTarget) } });
   const groupState = await emptySourceExport();

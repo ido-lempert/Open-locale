@@ -49,6 +49,11 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(wrap('Click <x id="1"/>', value))).toEqual({rows:[['k', value]],rejected:0,skipped:0});
     expect(parseXliff(wrap('s','<x id="1" />')).rows).toEqual([['k','<x id="1" />']]);
     expect(parseXliff(wrap('s','a <g id="1">bold</g> b')).rows).toEqual([['k','a <g id="1">bold</g> b']]);
+    expect(parseXliff(wrap('s','line <it id="3"/> break <it id="4" ctype="x" pos="close"/>')))
+      .toEqual({rows:[['k','line <it id="3"/> break <it id="4" ctype="x" pos="close"/>']],rejected:0,skipped:0});
+    for (const target of ['<it/>','<it id="3" pos="middle"/>','<it id="3">x</it>']) {
+      expect(parseXliff(wrap('s', target))).toEqual({rows:[],rejected:1,skipped:0});
+    }
     for (const target of ['<ph id="1">text</ph>','<x id="1" equiv-text="&lt;b&gt;"/>',
       '<x id="x"/>','<x id="1">content</x>','<mrk mtype="x">m</mrk>','<bpt id="1">&lt;b&gt;</bpt>',
       '<g id="1">open only','close only</g>','<g ctype="x">no id</g>']) {
