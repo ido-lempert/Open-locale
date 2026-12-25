@@ -4731,7 +4731,10 @@ a standalone `...` line. Either marker can be omitted, and both can carry a
 trailing comment separated by whitespace. A single `%YAML 1.2` declaration
 may appear before the opening `---` marker. It does not enable scalar typing.
 Other directives or versions, multiple documents, and indented or inline
-markers are rejected before writes. Export still writes one unmarked map.
+markers are rejected before writes. For a rejected declaration, re-export as
+YAML 1.2 with no other directives, or use a file without a declaration. A ZIP
+import reports the affected locale and can still import valid locales. Export
+still writes one unmarked map.
 
 
 ### YAML multiline translations

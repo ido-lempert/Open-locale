@@ -216,7 +216,9 @@ function readBlockScalar(lines: string[], start: number, limit: number, parentIn
 
 const LOCALE_SHAPE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
-export function parseYaml(text: string, localeRoot?: string): { rows: [string, string][]; rejected: number } {
+const directiveRejected = () => ({ rows: [], rejected: 1, invalidDirective: true as const });
+
+export function parseYaml(text: string, localeRoot?: string): { rows: [string, string][]; rejected: number; invalidDirective?: true } {
   let rows: [string, string][] = [];
   let rejected = 0;
   const seen = new Set<string>();
@@ -245,7 +247,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     if (content === '' || content.startsWith('#')) continue;
     if (content.startsWith('%')) {
       if (indentation || yamlVersionDeclared || documentStarted || sawContent || documentEnded ||
-          !/^%YAML[ \t]+1\.2(?:[ \t]+(?:#.*)?)?$/.test(line)) return { rows: [], rejected: 1 };
+          !/^%YAML[ \t]+1\.2(?:[ \t]+(?:#.*)?)?$/.test(line)) return directiveRejected();
       // This exact directive only describes the input; never change scalar typing.
       yamlVersionDeclared = true;
       continue;
@@ -255,7 +257,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       documentStarted = true;
       continue;
     }
-    if (yamlVersionDeclared && !documentStarted) return { rows: [], rejected: 1 };
+    if (yamlVersionDeclared && !documentStarted) return directiveRejected();
     if (marker === '...' && sawContent && !documentEnded) {
       documentEnded = true;
       continue;
@@ -351,7 +353,7 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     rows.push([flat, value]);
     scalarIndent = indent;
   }
-  if (yamlVersionDeclared && !documentStarted) return { rows: [], rejected: 1 };
+  if (yamlVersionDeclared && !documentStarted) return directiveRejected();
   if (documentStarted && !sawContent) rejected++;
   while (stack.length > 0) {
     const frame = stack.pop()!;

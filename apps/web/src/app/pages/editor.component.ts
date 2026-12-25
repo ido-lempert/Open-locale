@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffEquivalenceModeRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection } from '../api.service';
+import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffEquivalenceModeRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection, YamlDirectiveRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1844,6 +1844,11 @@ export class EditorComponent implements OnInit, OnDestroy {
         if (submitted && fmt === 'pot' && error instanceof PotTemplateRejection) {
           this.notice.set('');
           this.error.set('This POT template contains translations. Use PO for translated catalogs, or leave translation values empty for POT. No changes were made.');
+          return;
+        }
+        if (submitted && fmt === 'yaml' && error instanceof YamlDirectiveRejection) {
+          this.notice.set('');
+          this.error.set('YAML declaration rejected. No changes were made. Use no declaration, or put one %YAML 1.2 line before a standalone --- line. Re-export without any other directives, then preview the corrected file.');
           return;
         }
         if (submitted && fmt === 'yaml' && error instanceof YamlCatalogRejection) {

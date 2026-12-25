@@ -2104,7 +2104,7 @@ msgstr "Do not replace"` };
   const invalidYamlDeclared = ['%YAML 1.1\n---\n', '%YAML 1.2\n', '%YAML 1.2\n%TAG !local! tag:example.invalid,2020:translations/\n---\n'];
   const yamlDeclaredRejects=await Promise.all(invalidYamlDeclared.map(prefix=>call(`${yamlQuotedBase}/import/en`,{token:at,method:'POST',body:{yaml:prefix+'never-created: literal\n'}})));
   check('unsupported YAML declarations, other directives and missing opening markers do not write',
-    yamlDeclaredRejects.every(r=>r.status===400&&r.json?.code==='YAML_CATALOG_REJECTED')&&await yamlDeclaredState()===yamlDeclaredBefore);
+    yamlDeclaredRejects.every(r=>r.status===400&&r.json?.code==='YAML_DIRECTIVE_REJECTED'&&r.json.message==='Use at most one %YAML 1.2 declaration before a standalone --- line. Other directives or versions are not supported.')&&await yamlDeclaredState()===yamlDeclaredBefore);
   const yamlDeclaredWrite=await call(`${yamlQuotedBase}/import/en`,{token:at,method:'POST',body:{yaml:yamlDeclared}});
   const yamlDeclaredAfter=(await call(`${yamlQuotedBase}/export/en?flat=true`,{token:at})).json;
   check('YAML version declaration preserves padded and boolean-looking values as exact strings',yamlDeclaredWrite.status===201&&
@@ -2805,6 +2805,18 @@ msgstr "Do not replace"` };
 
   const zipSource = execFileSync('node_modules/.bin/esbuild', ['apps/api/src/app/translations/zip.ts', '--bundle', '--platform=node', '--format=esm'], { encoding: 'utf8' });
   const { buildZip: buildFixtureZip } = await import('data:text/javascript;base64,'+Buffer.from(zipSource).toString('base64'));
+  const yamlDirectiveZip=buildFixtureZip([
+    {name:'he.yaml',data:Buffer.from('%YAML 1.1\n---\nhe:\n  yaml.directive-rejected: never persisted\n')},
+    {name:'en.yaml',data:Buffer.from('%YAML 1.2\n---\nen:\n  yaml.directive-neighbor: "  Neighbor  "\n')},
+  ]);
+  const yamlDirectiveZipBefore=await emptySourceExport();
+  const yamlDirectiveZipResponse=await fetch(`${API}${P}/import-bundle/yaml`,{method:'POST',headers:{Authorization:`Bearer ${at}`,'Content-Type':'application/zip'},body:yamlDirectiveZip});
+  const yamlDirectiveZipReceipt=await yamlDirectiveZipResponse.json();
+  check('YAML ZIP explains the refused locale declaration and imports a separately valid locale',yamlDirectiveZipResponse.status===201&&
+    yamlDirectiveZipReceipt.failedLocales?.length===1&&yamlDirectiveZipReceipt.failedLocales[0].locale==='he'&&yamlDirectiveZipReceipt.failedLocales[0].status===400&&
+    yamlDirectiveZipReceipt.failedLocales[0].error==='Use at most one %YAML 1.2 declaration before a standalone --- line. Other directives or versions are not supported.'&&
+    yamlDirectiveZipReceipt.imported?.[0]?.locale==='en'&&JSON.stringify(await emptySourceExport())===JSON.stringify(yamlDirectiveZipBefore)&&
+    (await call(`${P}/export/en?flat=true`,{token:at})).json?.['yaml.directive-neighbor']==='  Neighbor  ');
   const resxModeZip=buildFixtureZip([
     {name:'he.resx',data:Buffer.from(resxModeFixture('value','private-mode'))},
     {name:'en.resx',data:Buffer.from('<root><data name="resx.mode-neighbor" xml:space="default"><value>  Neighbor  </value></data></root>')},

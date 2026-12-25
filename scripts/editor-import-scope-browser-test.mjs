@@ -956,6 +956,31 @@ try {
   await pickYaml('previewFile','en:\n  alpha: |-\n    corrected first line\n    corrected second line\n');
   await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   check('corrected literal YAML previews without reload', !await page.$('.error') && await page.$eval('.notice',e=>e.textContent.includes('update 1 translation') && e.textContent.includes('nothing imported')) && await yamlState()===beforeYamlRejection);
+  for(const [picker,text,width,height,size] of [
+    ['previewFile','%YAML 1.1 # private file fixture\n---\nen:\n  alpha: never preview\n',1280,900,'desktop'],
+    ['importFile','%YAML 1.2 # private file fixture\nen:\n  alpha: never import\n',390,844,'mobile'],
+  ]){
+    await page.setViewport({width,height});
+    const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`&&
+      (new URL(r.url()).searchParams.get('dryRun')==='true')===(picker==='previewFile'));
+    await pickYaml(picker,text);
+    const response=await waiting;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
+    const fixed=await page.$eval('.error',e=>{
+      e.scrollIntoView({block:'center'});const bounds=e.getBoundingClientRect();
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('one %YAML 1.2 line before a standalone --- line')&&
+        !e.textContent.includes('private file fixture')&&bounds.left>=0&&bounds.right<=innerWidth&&bounds.top>=0&&bounds.bottom<=innerHeight;
+    });
+    const declaredRejected=response.status()===400&&(await response.json()).code==='YAML_DIRECTIVE_REJECTED'&&fixed&&
+      !await page.$('[name=retryKeys]')&&await yamlState()===beforeYamlRejection;
+    check(`YAML ${picker} gives fixed declaration guidance without changing stored data (${size})`,declaredRejected);
+    if(declaredRejected)await page.screenshot({path:`/downloads/editor-yaml-directive-help-${size}.png`});
+  }
+  await pickYaml('previewFile','%YAML 1.2\n---\nen:\n  alpha: Corrected text\n  yaml.directive-help: Another string\n');
+  await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+  const recoveredDirective=await page.$eval('.notice',e=>e.textContent.includes('would create 1 key, update 2 translations, 0 unchanged')&&e.textContent.includes('nothing imported')).catch(()=>false);
+  check('corrected YAML declaration previews at the same editor scope without a reload or write',recoveredDirective&&await yamlState()===beforeYamlRejection);
+  if(recoveredDirective){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:'/downloads/editor-yaml-directive-help-corrected.png'});}
   await page.select('[name=ioFormat]','ios');
   const iosBeforeRejected=await yamlState();
   const pickIos=(picker,text)=>page.evaluate(({picker,text})=>{

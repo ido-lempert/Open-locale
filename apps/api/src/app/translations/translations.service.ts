@@ -940,7 +940,11 @@ export class TranslationsService {
   // YAML parsing needs the target locale for its locale-root rule, so it is
   // split out of parseImport (which is locale-agnostic for every other format).
   private parseYamlEntries(dto: ImportJsonDto, locale?: string) {
-    const { rows, rejected } = parseYaml(dto.yaml!, locale);
+    const { rows, rejected, invalidDirective } = parseYaml(dto.yaml!, locale);
+    if (invalidDirective) {
+      throw new BadRequestException({ statusCode: 400, code: 'YAML_DIRECTIVE_REJECTED',
+        message: 'Use at most one %YAML 1.2 declaration before a standalone --- line. Other directives or versions are not supported.' });
+    }
     if (rejected > 0) {
       throw new BadRequestException({ statusCode: 400, code: 'YAML_CATALOG_REJECTED',
         message: `${rejected} YAML ${rejected === 1 ? 'line' : 'lines'} rejected: use one YAML map with optional standalone document markers. Multiple documents, misplaced markers, lists, flow collections, anchors/aliases/tags, malformed blocks, bare null keys, duplicates, bad escapes and a root key naming a different locale are not supported` });

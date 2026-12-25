@@ -249,7 +249,7 @@ describe('YAML interchange (Rails-style subset)', () => {
     const files=['%YAML 1.2\na: b\n','%YAML 1.2\n','%YAML 1.2\n%YAML 1.2\n---\na: b\n',
       '%YAML 1.1\n---\na: b\n','%YAML 2.0\n---\na: b\n','%TAG !example! tag:example.invalid,2020:translations/\n---\na: b\n',
       '---\n%YAML 1.2\na: b\n','a: b\n%YAML 1.2\n---\nc: d\n','  %YAML 1.2\n---\na: b\n','%YAML 1.2#unseparated\n---\na: b\n'];
-    for (const doc of files) expect(parseYaml(doc)).toEqual({rows:[],rejected:1});
+    for (const doc of files) expect(parseYaml(doc)).toEqual({rows:[],rejected:1,invalidDirective:true});
     expect(parseYaml('"%YAML 1.2": "directive-looking key"\n')).toEqual({rows:[['%YAML 1.2','directive-looking key']],rejected:0});
   });
 

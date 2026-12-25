@@ -1,4 +1,4 @@
-import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, XliffCatalogRejection, XliffEquivalenceModeRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection } from './api.service';
+import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, CsvCatalogRejection, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PropertiesCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, XliffCatalogRejection, XliffEquivalenceModeRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection, YamlDirectiveRejection } from './api.service';
 
 describe('POT import rejection identity', () => {
   const code = 'POT_TRANSLATIONS_NOT_ALLOWED';
@@ -37,6 +37,25 @@ describe('YAML catalog rejection identity', () => {
     const result = new ApiService().importPayload('project','en',payload,'main',false);
     if (classified) await expect(result).rejects.toBeInstanceOf(YamlCatalogRejection);
     else await expect(result).rejects.not.toBeInstanceOf(YamlCatalogRejection);
+  });
+});
+
+
+describe('YAML directive rejection identity', () => {
+  const code = 'YAML_DIRECTIVE_REJECTED';
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    [400, {yaml:'fixture'}, {code}, true],
+    [400, {yaml:'fixture'}, {message:code}, false],
+    [400, {yaml:'fixture'}, {code:'YAML_CATALOG_REJECTED'}, false],
+    [400, {pot:'fixture'}, {code}, false],
+    [500, {yaml:'fixture'}, {code}, false],
+  ])('requires the expected status, YAML payload and dedicated code (HTTP %s)', async (status, payload, body, classified) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>body});
+    const result = new ApiService().importPayload('project','en',payload,'main',false);
+    if (classified) await expect(result).rejects.toBeInstanceOf(YamlDirectiveRejection);
+    else await expect(result).rejects.not.toBeInstanceOf(YamlDirectiveRejection);
   });
 });
 

@@ -224,6 +224,10 @@ export class PotTemplateRejection extends Error {
   constructor() { super('The server rejected a POT template with translations before writing'); }
 }
 
+export class YamlDirectiveRejection extends Error {
+  constructor() { super('The server rejected a YAML declaration before writing'); }
+}
+
 export class YamlCatalogRejection extends Error {
   constructor() { super('The server rejected the YAML catalog before writing'); }
 }
@@ -693,6 +697,7 @@ export class ApiService {
       (status, body) => {
         if (status !== 400 || typeof body !== 'object' || body === null || !('code' in body)) return undefined;
         if (body.code === 'POT_TRANSLATIONS_NOT_ALLOWED' && typeof payload['pot'] === 'string') return new PotTemplateRejection();
+        if (body.code === 'YAML_DIRECTIVE_REJECTED' && typeof payload['yaml'] === 'string') return new YamlDirectiveRejection();
         if (body.code === 'YAML_CATALOG_REJECTED' && typeof payload['yaml'] === 'string') return new YamlCatalogRejection();
         if (body.code === 'IOS_STRINGS_CATALOG_REJECTED' && typeof payload['strings'] === 'string') return new IosStringsCatalogRejection();
         if (body.code === 'RESX_WHITESPACE_MODE_REJECTED' && typeof payload['resx'] === 'string') return new ResxWhitespaceModeRejection();
