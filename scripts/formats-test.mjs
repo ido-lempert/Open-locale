@@ -1123,8 +1123,24 @@ msgstr "Do not replace"` };
   check('XLIFF 2.0 export writes the codes back as markup', code20Out.includes(`<target>${coded20}</target>`), '');
   const code20Round = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: code20Out } });
   check('XLIFF 2.0 code export re-imports unchanged', code20Round.status === 201 && code20Round.json?.translationsUpserted === 0, JSON.stringify(code20Round.json));
+  // A data reference resolves against the file's <originalData>; the branch keeps
+  // the extra key out of the project's main scope.
+  await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'xliff-codes' } });
+  const refDoc = (target, data) => '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' +
+    `<originalData>${data}</originalData><unit id="xliff.code20.data"><segment><source>Tap</source><target>${target}</target></segment></unit></file></xliff>`;
+  const refStored = 'Tap <pc id="1" equiv="&lt;b&gt;">bold</pc> here';
+  const refImport = await call(`${P}/import/he?branch=xliff-codes`, { token: at, method: 'POST', body: { xliff: refDoc('Tap <pc id="1" dataRef="d1">bold</pc> here', '<data id="d1">&lt;b&gt;</data>') } });
+  const refFlat = await (await fetch(`${API}${P}/export/he?flat=true&branch=xliff-codes`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('XLIFF 2.0 resolves a data reference into the stored token', refImport.status === 201 && refFlat['xliff.code20.data'] === refStored, JSON.stringify(refFlat['xliff.code20.data']));
+  const refOut = await (await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF 2.0 export rebuilds originalData and points the code at it', refOut.includes('<originalData>') &&
+    refOut.includes('<data id="d1">&lt;b&gt;</data>') && refOut.includes('<pc id="1" dataRef="d1">bold</pc>'), refOut.split('\n').filter((l) => l.includes('dataRef') || l.includes('originalData')).join(' | '));
+  const refRound = await call(`${P}/import/he?branch=xliff-codes`, { token: at, method: 'POST', body: { xliff: refOut } });
+  check('XLIFF 2.0 data reference round trip is stable', refRound.status === 201 && refRound.json?.translationsUpserted === 0, JSON.stringify(refRound.json));
+  const refMissing = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc('Tap <pc id="1" dataRef="d9">x</pc> here', '<data id="d1">&lt;b&gt;</data>') } });
+  check('XLIFF 2.0 refuses a data reference with no item', refMissing.status === 400 && refMissing.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(refMissing.json));
   const code20DataRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20('Tap <ph id="1" dataRef="d1"/> here') } });
-  check('XLIFF 2.0 refuses a code with a data reference', code20DataRef.status === 400 && code20DataRef.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(code20DataRef.json));
+  check('XLIFF 2.0 refuses a code whose data reference is absent from the file', code20DataRef.status === 400 && code20DataRef.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(code20DataRef.json));
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

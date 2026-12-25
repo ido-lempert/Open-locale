@@ -74,18 +74,24 @@ const XLIFF_12_NAMESPACE = 'urn:oasis:names:tc:xliff:document:1.2';
 // export re-imports unchanged. Inline 1.2 tokens are escaped as text because
 // the 2.0 reader does not accept them.
 export function toXliff20(rows: XliffExportRow[], sourceLanguage: string, targetLanguage: string): string {
+  // Codes are collected across the file, then written once as <originalData>.
+  const codes: string[] = [];
   const units = rows
-    .map(([k, source, target]) =>
-      `    <unit id="${escapeXmlAttribute(k)}">\n      <segment>\n` +
-      `        <source>${escapeXliff20Text(source)}</source>\n` +
-      (target === undefined ? '' : `        <target>${escapeXliff20Text(target)}</target>\n`) +
-      `      </segment>\n    </unit>`,
-    )
+    .map(([k, source, target]) => {
+      const sourceText = escapeXliff20Text(source, codes);
+      const targetText = target === undefined ? undefined : escapeXliff20Text(target, codes);
+      return `    <unit id="${escapeXmlAttribute(k)}">\n      <segment>\n` +
+        `        <source>${sourceText}</source>\n` +
+        (targetText === undefined ? '' : `        <target>${targetText}</target>\n`) +
+        `      </segment>\n    </unit>`;
+    })
     .join('\n');
+  const originalData = codes.length === 0 ? '' :
+    '    <originalData>\n' + codes.map((code, index) => `      <data id="d${index + 1}">${code}</data>`).join('\n') + '\n    </originalData>\n';
   return (
     `<?xml version="1.0" encoding="utf-8"?>\n` +
     `<xliff xmlns="${XLIFF_20_NAMESPACE}" version="2.0" srcLang="${escapeXmlAttribute(sourceLanguage)}" trgLang="${escapeXmlAttribute(targetLanguage)}">\n` +
-    `  <file id="open-locale">\n${units}\n  </file>\n</xliff>\n`
+    `  <file id="open-locale">\n${originalData}${units}\n  </file>\n</xliff>\n`
   );
 }
 const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
@@ -99,7 +105,8 @@ const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original']);
 const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id']);
 const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['state']);
 const XLIFF_20_TEXT_ATTRIBUTES = new Set<string>();
-const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+id="[0-9]+"[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+id="[0-9]+"[ \t]*\/>|<ec[ \t]+startRef="[0-9]+"[ \t]*\/>|<ph[ \t]+id="[0-9]+"[ \t]*\/>`;
+const XLIFF_20_CODE_ATTRIBUTES = String.raw`id="[0-9]+"(?:[ \t]+equiv="[^"<>]*")?`;
+const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ATTRIBUTES}[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ATTRIBUTES}[ \t]*\/>|<ec[ \t]+startRef="[0-9]+"[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ATTRIBUTES}[ \t]*\/>`;
 const XLIFF_20_INLINE_TOKEN = new RegExp(`^${XLIFF_20_INLINE_TOKEN_SOURCE}$`);
 const XLIFF_20_INLINE_TOKEN_ALL = new RegExp(XLIFF_20_INLINE_TOKEN_SOURCE, 'g');
 const isXliff20InlineToken = (token: string) => XLIFF_20_INLINE_TOKEN.test(token);
@@ -119,16 +126,69 @@ function xliff20Balanced(value: string): boolean {
   return depth === 0;
 }
 
-// Keep 2.0 inline codes as markup on export; an unbalanced wrapper is escaped
-// instead of written as broken markup.
-function escapeXliff20Text(value: string): string {
+// <originalData> holds the markup a code references. Pull it out of the file
+// body and index it by id; anything malformed rejects the document.
+const XLIFF_20_ORIGINAL_DATA_RE = /<originalData(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/originalData[ \t\r\n]*>)/;
+const XLIFF_20_DATA_ITEM_RE = /<data(?=[ \t\r\n/>])([^<>]*?)>([\s\S]*?)<\/data[ \t\r\n]*>/g;
+const XLIFF_20_CODE_ELEMENT_RE = /<(pc|sc|ph)([ \t]+[^<>]*?)?(\/?)>/g;
+
+function readOriginalData(body: string): { rest: string; codes: Map<string, string> } | null {
+  const match = XLIFF_20_ORIGINAL_DATA_RE.exec(body);
+  if (!match) return { rest: body, codes: new Map() };
+  if ((match[1] ?? '').trim() !== '') return null;
+  const codes = new Map<string, string>();
+  const inner = match[2] ?? '';
+  for (const item of inner.matchAll(XLIFF_20_DATA_ITEM_RE)) {
+    const attributes = readXmlAttributes(item[1]);
+    const id = attributes?.get('id');
+    if (!id || attributes.size !== 1 || codes.has(id) || /[<>]/.test(item[2])) return null;
+    codes.set(id, item[2]);
+  }
+  if (inner.replace(XLIFF_20_DATA_ITEM_RE, '').trim() !== '') return null;
+  return { rest: body.slice(0, match.index) + body.slice(match.index + match[0].length), codes };
+}
+
+// A code that names a data item keeps that item's markup the way 1.2 codes do:
+// in an escaped `equiv` attribute on the stored token, so the stored text still
+// carries no raw markup of its own.
+function resolveXliff20Codes(body: string, codes: Map<string, string>): string | null {
+  let out = '';
+  let cursor = 0;
+  for (const element of body.matchAll(XLIFF_20_CODE_ELEMENT_RE)) {
+    const attributes = (element[2] ?? '').trim();
+    const reference = /^id="([0-9]+)"[ \t]+dataRef="([^"]+)"$/.exec(attributes);
+    if (!reference) continue;
+    const code = codes.get(reference[2]);
+    if (code === undefined) return null;
+    out += body.slice(cursor, element.index);
+    const selfClosing = element[3] === '/' ? '/' : '';
+    out += `<${element[1]} id="${reference[1]}" equiv="${code.replace(/&/g, '&amp;')}"${selfClosing}>`;
+    cursor = element.index! + element[0].length;
+  }
+  return cursor === 0 ? body : out + body.slice(cursor);
+}
+
+// On export the stored codes become an <originalData> block again and each
+// token points at it, which is the shape other tools write and read.
+function escapeXliff20Text(value: string, codes: string[]): string {
   const keepMarkup = xliff20Balanced(value);
   let out = '';
   let last = 0;
   for (const token of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
+    const written = token[0];
+    let emitted = written;
+    if (!keepMarkup && /^<\/?pc\b/.test(written)) {
+      emitted = escapeXmlText(written);
+    } else if (keepMarkup) {
+      const code = /^<(pc|sc|ph)[ \t]+id="([0-9]+)"[ \t]+equiv="([^"<>]*)"[ \t]*(\/?)>$/.exec(written);
+      if (code) {
+        codes.push(code[3]);
+        emitted = `<${code[1]} id="${code[2]}" dataRef="d${codes.length}"${code[4] ? '/' : ''}>`;
+      }
+    }
     out += escapeXmlText(value.slice(last, token.index));
-    out += !keepMarkup && /^<\/?pc\b/.test(token[0]) ? escapeXmlText(token[0]) : token[0];
-    last = token.index + token[0].length;
+    out += emitted;
+    last = token.index + written.length;
   }
   return out + escapeXmlText(value.slice(last));
 }
@@ -372,7 +432,9 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
     fileBoundaries.consume(file[2] !== undefined);
     const fileAttrs = readXmlAttributes(file[1].endsWith('/') ? file[1].slice(0, -1) : file[1], XLIFF_20_FILE_ATTRIBUTES);
     if (!fileAttrs || !fileAttrs.get('id')) return { rows: [], rejected: 1, skipped: 0 };
-    const fileBody = file[2] ?? '';
+    const original = readOriginalData(file[2] ?? '');
+    if (!original) return { rows: [], rejected: 1, skipped: 0 };
+    const fileBody = original.rest;
     if (!hasDirectXmlRecords(fileBody, 'unit')) return { rows: [], rejected: 1, skipped: 0 };
     const unitBoundaries = trackXmlRecordBoundaries(fileBody, 'unit');
     let unitEnd = 0;
@@ -394,7 +456,9 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
           !between.test(unitBody.slice(segment.index + segment[0].length))) return { rows: [], rejected: 1, skipped: 0 };
       const segmentAttrs = readXmlAttributes(segment[1].endsWith('/') ? segment[1].slice(0, -1) : segment[1], XLIFF_20_SEGMENT_ATTRIBUTES);
       if (!segmentAttrs) return { rows: [], rejected: 1, skipped: 0 };
-      const segmentBody = segment[2] ?? '';
+      const resolved = resolveXliff20Codes(segment[2] ?? '', original.codes);
+      if (resolved === null) return { rows: [], rejected: 1, skipped: 0 };
+      const segmentBody = resolved;
       if (!hasDirectXmlRecords(segmentBody, 'source', 'target')) return { rows: [], rejected: 1, skipped: 0 };
       const source = readXmlTextElement(segmentBody, 'source', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);
       const target = readXmlTextElement(segmentBody, 'target', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);

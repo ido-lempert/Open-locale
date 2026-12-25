@@ -571,4 +571,23 @@ describe('XLIFF 1.2 interchange', () => {
     }
     expect(parseXliff(wrap('<![CDATA[<bpt id="1">x</bpt>]]>')).rows).toEqual([['k', '<bpt id="1">x</bpt>']]);
   });
+
+  it('resolves 2.0 data references and rebuilds originalData on export', () => {
+    const doc = (target: string, data: string) =>
+      '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' +
+      `<originalData>${data}</originalData><unit id="a"><segment><source>Tap</source><target>${target}</target></segment></unit></file></xliff>`;
+    const data = '<data id="d1">&lt;b&gt;</data><data id="d2">&lt;i&gt;</data>';
+    const target = 'Tap <pc id="1" dataRef="d1">bold</pc> <sc id="2" dataRef="d2"/>here<ec startRef="2"/>';
+    const stored = 'Tap <pc id="1" equiv="&lt;b&gt;">bold</pc> <sc id="2" equiv="&lt;i&gt;"/>here<ec startRef="2"/>';
+    expect(parseXliff(doc(target, data), 'he')).toEqual({ rows: [['a', stored]], rejected: 0, skipped: 0 });
+    const exported = toXliff20([['a', 'Tap', stored]], 'en', 'he');
+    expect(exported).toContain('<originalData>');
+    expect(exported).toContain('<data id="d1">&lt;b&gt;</data>');
+    expect(exported).toContain('<data id="d2">&lt;i&gt;</data>');
+    expect(exported).toContain('<pc id="1" dataRef="d1">bold</pc>');
+    expect(parseXliff(exported, 'he')).toEqual({ rows: [['a', stored]], rejected: 0, skipped: 0 });
+    // A reference with no data item rejects, and so does a malformed block.
+    expect(parseXliff(doc('Tap <pc id="1" dataRef="d9">x</pc>', data), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    expect(parseXliff(doc('Tap', '<data id="d1">&lt;b&gt;</data><data id="d1">dup</data>'), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
 });
