@@ -680,7 +680,7 @@ export class TranslationsService {
   // endpoints; the json entry is the flat map pretty-printed (the flat
   // endpoint body is the same map, serialized without whitespace).
   async exportBundle(userId: string, projectId: string, format: string, branch?: unknown, mode?: unknown, encoding?: unknown): Promise<{ zip: Buffer; filename: string }> {
-    const exporters: Record<string, { ext: string; run: (locale: string) => Promise<string> }> = {
+    const exporters: Record<string, { ext: string; run: (locale: string) => Promise<string | Buffer> }> = {
       json: { ext: '.json', run: async (l) => JSON.stringify(await this.exportJson(userId, projectId, l, true, branch), null, 2) + '\n' },
       // Same default as the single-locale CSV export: spreadsheet-safe.
       // mode=raw opts into the lossless variant explicitly.
@@ -698,6 +698,7 @@ export class TranslationsService {
       plist: { ext: '.plist', run: (l) => this.exportPlist(userId, projectId, l, branch) },
       arb: { ext: '.arb', run: (l) => this.exportArb(userId, projectId, l, branch) },
       yaml: { ext: '.yaml', run: (l) => this.exportYaml(userId, projectId, l, branch) },
+      xlsx: { ext: '.xlsx', run: (l) => this.exportXlsx(userId, projectId, l, branch) },
     };
     const exporter = Object.prototype.hasOwnProperty.call(exporters, format) ? exporters[format] : undefined;
     if (!exporter) throw new BadRequestException(`Unknown bundle format ${format}; expected one of ${Object.keys(exporters).join(', ')}`);
@@ -714,7 +715,9 @@ export class TranslationsService {
     const locales = project.locales.map((l) => l.code).sort((a, b) => a.localeCompare(b));
     const entries = [] as { name: string; data: Buffer }[];
     for (const locale of locales) {
-      entries.push({ name: zipSafeName(locale) + exporter.ext, data: Buffer.from(await exporter.run(locale), 'utf8') });
+      const content = await exporter.run(locale);
+      // Text formats go in as UTF-8; the .xlsx entry is the workbook's own bytes.
+      entries.push({ name: zipSafeName(locale) + exporter.ext, data: typeof content === 'string' ? Buffer.from(content, 'utf8') : content });
     }
     let zip: Buffer;
     try {
@@ -753,6 +756,7 @@ export class TranslationsService {
       plist: { ext: '.plist', run: (l, t) => this.importPlist(userId, projectId, l, t, branch) },
       arb: { ext: '.arb', run: (l, t) => this.importArb(userId, projectId, l, t, branch) },
       yaml: { ext: '.yaml', run: (l, t) => this.importYaml(userId, projectId, l, t, branch) },
+      xlsx: { ext: '.xlsx', run: (l, t) => this.importXlsx(userId, projectId, l, t, branch) },
     };
     const importer = Object.prototype.hasOwnProperty.call(importers, format) ? importers[format] : undefined;
     if (!importer) throw new BadRequestException(`Unknown bundle format ${format}; expected one of ${Object.keys(importers).join(', ')}`);
@@ -794,7 +798,12 @@ export class TranslationsService {
       const bomUtf16FormatLabel = format === 'ios' ? 'iOS strings' : format === 'xliff' ? 'XLIFF' : format === 'resx' ? 'RESX' : format === 'android' ? 'Android XML' : format === 'stringsdict' ? 'iOS .stringsdict' : null;
       const encoding = bomUtf16FormatLabel && (little || big) ? (little ? 'utf-16le' : 'utf-16be') : 'utf-8';
       let text: string;
-      try {
+      if (format === 'xlsx') {
+        // A workbook entry is binary; the importer takes it base64-encoded the
+        // same way the single-file route does.
+        if (entry.data.length > 1_500_000) { failedLocales.push({ locale, status: 413, error: 'entry exceeds the 1,500,000 byte per-workbook limit' }); continue; }
+        text = entry.data.toString('base64');
+      } else try {
         // Preserve each UTF-8 parser's BOM policy; for UTF-16 imports, use
         // the BOM to choose byte order and let the decoder consume it.
         text = new TextDecoder(encoding, { fatal: true, ignoreBOM: encoding === 'utf-8' }).decode(entry.data);

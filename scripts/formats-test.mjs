@@ -2965,6 +2965,17 @@ msgstr "Do not replace"` };
     xlsxBack.status === 201 && xlsxBack.json.failed === 0 && xlsxBackFlat['xlsx.title'] === 'גיליון' && xlsxBackFlat['xlsx.files'] === 'קבצים',
     JSON.stringify(xlsxBack.json));
   check('XLSX export is denied across teams', (await fetch(`${API}${P}/export/he/xlsx`, { headers: { Authorization: `Bearer ${bt}` } })).status === 404);
+  const xlsxBundleRes = await fetch(`${API}${P}/export-bundle/xlsx`, { headers: { Authorization: `Bearer ${at}` } });
+  const xlsxBundleBytes = Buffer.from(await xlsxBundleRes.arrayBuffer());
+  const xlsxBundle = readZip(xlsxBundleBytes);
+  check('xlsx bundle entry byte-equals the single-locale export',
+    xlsxBundle.get('he.xlsx')?.equals(xlsxBytes) && xlsxBundle.has('en.xlsx'), [...xlsxBundle.keys()].join(','));
+  const xlsxBundleImport = await fetch(`${API}${P2}/import-bundle/xlsx`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: xlsxBundleBytes });
+  const xlsxBundleReceipt = await xlsxBundleImport.json();
+  const p2Flat = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('xlsx bundle import applies every locale',
+    xlsxBundleImport.status === 201 && (xlsxBundleReceipt.failedLocales ?? []).length === 0 && xlsxBundleReceipt.imported?.length === 2 && p2Flat['xlsx.title'] === 'גיליון',
+    JSON.stringify({ imported: xlsxBundleReceipt.imported?.length, failed: xlsxBundleReceipt.failedLocales }));
   const resxModeZip=buildFixtureZip([
     {name:'he.resx',data:Buffer.from(resxModeFixture('value','private-mode'))},
     {name:'en.resx',data:Buffer.from('<root><data name="resx.mode-neighbor" xml:space="default"><value>  Neighbor  </value></data></root>')},
