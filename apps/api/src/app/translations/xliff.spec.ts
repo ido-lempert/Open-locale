@@ -55,10 +55,16 @@ describe('XLIFF 1.2 interchange', () => {
       expect(parseXliff(wrap('s', target))).toEqual({rows:[],rejected:1,skipped:0});
     }
     for (const target of ['<ph id="1">text</ph>','<x id="1" equiv-text="&lt;b&gt;"/>',
-      '<x id="x"/>','<x id="1">content</x>','<mrk mtype="x">m</mrk>','<bpt id="1">&lt;b&gt;</bpt>',
+      '<x id="x"/>','<x id="1">content</x>','<bpt id="1">&lt;b&gt;</bpt>',
+      '<mrk>no mtype</mrk>','<mrk mtype="x">open only','close only</mrk>',
+      '<mrk mtype="x" comment="y">extra attribute</mrk>',
       '<g id="1">open only','close only</g>','<g ctype="x">no id</g>']) {
       expect(parseXliff(wrap('s', target))).toEqual({rows:[],rejected:1,skipped:0});
     }
+    // Balanced <mrk> wrappers are translation text, and nest with <g>.
+    const marked = 'A <mrk mtype="term">term</mrk> and <g id="1"><mrk mtype="x-qa">both</mrk></g> end';
+    expect(parseXliff(wrap('s', marked))).toEqual({rows:[['k', marked]],rejected:0,skipped:0});
+    expect(toXliff([['k', 's', marked]], 'en', 'he')).toContain(`<target>${marked}</target>`);
     // A placeholder outside source and target is not translation text.
     expect(parseXliff('<xliff><trans-unit id="k"><x id="1"/><source>s</source><target>t</target></trans-unit></xliff>'))
       .toEqual({rows:[],rejected:1,skipped:0});
@@ -215,7 +221,7 @@ describe('XLIFF 1.2 interchange', () => {
 
   it('rejects inline markup outside the accepted inline subset', () => {
     const text = `<?xml version="1.0"?><xliff version="1.2"><file><body>
-      <trans-unit id="a"><source>he<mrk mtype="x">llo</mrk></source><target>x</target></trans-unit>
+      <trans-unit id="a"><source>he<bpt id="1">&lt;b&gt;</bpt>llo</source><target>x</target></trans-unit>
       <trans-unit id="b"><source>ok</source><target>va<x/>l</target></trans-unit>
     </body></file></xliff>`;
     const back = parseXliff(text);
