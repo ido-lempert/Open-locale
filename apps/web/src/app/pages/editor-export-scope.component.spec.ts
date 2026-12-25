@@ -30,13 +30,13 @@ describe('captured export continuation',()=>{
   const c=make(api);
   c.onFormatPick('properties'); c.onPropertiesEncodingPick('ascii');
   const pending=c.exportFile();
-  expect(api.exportText).toHaveBeenCalledWith('p','en','properties','main','ascii');
+  expect(api.exportText).toHaveBeenCalledWith('p','en','properties','main','ascii',undefined);
   c.onPropertiesEncodingPick('utf8'); held.resolve('late ASCII'); await pending;
   expect(click).not.toHaveBeenCalled(); expect(c.exportNotice()).toBe('');
   c.onPropertiesEncodingPick('ascii'); await c.exportBundleFile();
   expect(api.exportBundle).toHaveBeenCalledWith('p','properties','main','ascii');
   c.onFormatPick('po'); await c.exportFile();
-  expect(api.exportText).toHaveBeenLastCalledWith('p','en','po','main',undefined);
+  expect(api.exportText).toHaveBeenLastCalledWith('p','en','po','main',undefined,undefined);
  });
  it('changing CSV mode discards a pending raw download and changing formats resets safe mode',async()=>{
   const held=wait();
@@ -58,11 +58,22 @@ describe('captured export continuation',()=>{
    const handoff=()=> (c as any).exportXliffHandoffFile();
    await handoff(); expect(api.exportXliffHandoff).not.toHaveBeenCalled();
    c.onIoLocalePick('fr'); await handoff();
-   expect(api.exportXliffHandoff).toHaveBeenCalledWith('p','fr','main');
+   expect(api.exportXliffHandoff).toHaveBeenCalledWith('p','fr','main',undefined);
    expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('test.fr.for-translation.xlf');
    expect(c.exportNotice()).toContain('Source-only');
-   await c.exportFile(); expect(api.exportText).toHaveBeenCalledWith('p','fr','xliff','main',undefined);
+   await c.exportFile(); expect(api.exportText).toHaveBeenCalledWith('p','fr','xliff','main',undefined,undefined);
    c.onFormatPick('po'); await handoff(); expect(api.exportXliffHandoff).toHaveBeenCalledTimes(1);
+ });
+ it('sends the chosen XLIFF version on the file and handoff exports',async()=>{
+   const api={exportXliffHandoff:jest.fn().mockResolvedValue('<xliff/>'),exportText:jest.fn().mockResolvedValue('<xliff/>')};
+   const c=make(api); c.project.set({slug:'test',baseLocale:'en'} as any); c.onFormatPick('xliff'); c.onIoLocalePick('fr');
+   expect(c.xliffVersion()).toBe('1.2'); expect(c.formatLabel()).toBe('XLIFF 1.2');
+   c.xliffVersion.set('2.0');
+   expect(c.formatLabel()).toBe('XLIFF 2.0');
+   await c.exportFile(); expect(api.exportText).toHaveBeenLastCalledWith('p','fr','xliff','main',undefined,'2.0');
+   expect(c.exportNotice()).toContain('XLIFF 2.0 document');
+   await c.exportXliffHandoffFile(); expect(api.exportXliffHandoff).toHaveBeenLastCalledWith('p','fr','main','2.0');
+   c.onFormatPick('po'); expect(c.formatLabel()).toBe('PO (gettext)');
  });
  it('a blocked XLIFF handoff offers regular XLIFF or base-locale JSON without downloading',async()=>{
    const c=make({exportXliffHandoff:jest.fn().mockRejectedValue(new ExportRequestError(422))});

@@ -664,17 +664,19 @@ export class ApiService {
     requireExportRepresentation(res, representation);
     return res.blob();
   }
-  async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx', branch?: string, encoding?: 'ascii') {
-    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${exportQuery(branch, encoding)}`, {
+  async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx', branch?: string, encoding?: 'ascii', xliffVersion?: '2.0') {
+    const versionQuery = kind === 'xliff' && xliffVersion === '2.0' ? `${exportQuery(branch, encoding) ? '&' : '?'}version=2.0` : '';
+    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${exportQuery(branch, encoding)}${versionQuery}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
     if (!res.ok) return rejectExport(res, kind);
     requireExportRepresentation(res, encoding);
     return res.text();
   }
-  async exportXliffHandoff(projectId: string, locale: string, branch?: string) {
+  async exportXliffHandoff(projectId: string, locale: string, branch?: string, xliffVersion?: '2.0') {
     const query = new URLSearchParams({ includeUntranslated: 'true' });
     if (branch) query.set('branch', branch);
+    if (xliffVersion === '2.0') query.set('version', '2.0');
     const res = await fetch(`${this.base}/projects/${projectId}/export/${encodeURIComponent(locale)}/xliff?${query}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });

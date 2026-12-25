@@ -253,10 +253,10 @@ try {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, text,picker);
   const deniedPreview = page.waitForResponse(res => res.url().includes(`/api${P}/import/en`) && new URL(res.url()).searchParams.get('dryRun') === 'true');
-  await pickXliff('<xliff version="2.0"><file id="one"><unit id="alpha"><segment><source>Original</source><target>Replacement</target></segment></unit></file></xliff>');
+  await pickXliff('<xliff version="2.1"><file id="one"><unit id="alpha"><segment><source>Original</source><target>Replacement</target></segment></unit></file></xliff>');
   const rejected = await deniedPreview;
   await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.error')?.textContent.includes('plain-text XLIFF 1.2'));
-  check('real XLIFF 2.0 preview gets fixed actionable guidance and does not change keys or import runs', rejected.status() === 400 &&
+  check('real XLIFF 2.1 preview gets fixed actionable guidance and does not change keys or import runs', rejected.status() === 400 &&
     (await rejected.json()).code === 'XLIFF_CATALOG_REJECTED' &&
     await page.$eval('.error', e => e.textContent.includes('No changes were made') && e.textContent.includes('unique unit IDs') && !e.textContent.includes('element(s) rejected')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore && (await call(`${P}/imports`, null, token)).length === xliffRuns);
@@ -266,6 +266,31 @@ try {
   await page.$eval('.error', e => e.scrollIntoView({ block: 'center' }));
   await page.screenshot({ path: '/downloads/editor-xliff-preview-error-mobile.png' });
   await page.setViewport({ width: 1280, height: 900 });
+  const accepted20 = page.waitForResponse(res => res.url().includes(`/api${P}/import/en`) && new URL(res.url()).searchParams.get('dryRun') === 'true');
+  await pickXliff('<xliff version="2.0" srcLang="en" trgLang="en"><file id="one"><unit id="alpha"><segment><source>Original</source><target>Replacement 2.0</target></segment></unit></file></xliff>');
+  const ok20 = await accepted20;
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice'));
+  check('real XLIFF 2.0 preview is accepted and proposes one update', ok20.status() === 201 &&
+    (await ok20.json()).translationsUpserted === 1 &&
+    await page.$eval('.notice', e => e.textContent.includes('would create 0 keys, update 1 translation')));
+
+  const versionOptions = await page.$eval('[name=xliffExportVersion]', e => [...e.options].map(o => o.value).join(',')).catch(() => '');
+  const sent20 = page.waitForRequest(req => req.url().includes('/export/') && req.url().includes('version=2.0'));
+  await page.select('[name=xliffExportVersion]', '2.0');
+  await page.click('[name=exportFile]');
+  await sent20;
+  await page.waitForFunction(() => document.querySelector('[name=exportNotice]')?.textContent.includes('XLIFF 2.0 exported'));
+  check('XLIFF version choice offers 1.2 and 2.0 and the export asks for 2.0', versionOptions === '1.2,2.0' &&
+    await page.$eval('[name=exportFile]', e => e.textContent.includes('Export XLIFF 2.0')) &&
+    await page.$eval('[name=exportNotice]', e => e.textContent.includes('XLIFF 2.0 exported')));
+  for (const [size, width, height] of [['desktop', 1280, 900], ['mobile', 390, 844]]) {
+    await page.setViewport({ width, height });
+    await page.$eval('[name=xliffExportVersion]', e => e.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: `/downloads/editor-xliff-version-${size}.png` });
+  }
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.select('[name=xliffExportVersion]', '1.2');
+
   await pickXliff(`<xliff version="1.2"><file><body><trans-unit id="alpha"><source>Original</source><target state="translated">Replacement</target></trans-unit></body></file></xliff>`);
   await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('XLIFF 1.2'));
   check('corrected single-section 1.2 preview shows one proposed update without changing the stored text', await page.$eval('.notice', e =>

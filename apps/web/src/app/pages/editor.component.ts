@@ -196,6 +196,14 @@ interface CellState {
           @if (ioFormat() === 'csv' && csvExportMode() === 'raw') {
             <div class="csv-note" name="csvRawWarning" id="csvExportGuidance" role="status"><strong>Do not open raw CSV in a spreadsheet.</strong> Raw files are for interchange. A spreadsheet may interpret some saved values as formulas.</div>
           }
+          @if (ioFormat() === 'xliff') {
+            <label class="export-encoding">XLIFF version
+              <select name="xliffExportVersion" [ngModel]="xliffVersion()" (ngModelChange)="xliffVersion.set($event)" aria-describedby="xliffVersionGuidance">
+                <option value="1.2">1.2 (default)</option>
+                <option value="2.0">2.0</option>
+              </select>
+            </label>
+          }
           <button name="exportFile" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportFile()">Export {{ formatLabel() }}</button>
           @if (ioFormat() === 'xliff' && ioLocale() !== p.baseLocale) {
             <button type="button" name="exportXliffHandoff" aria-describedby="xliffHandoffGuidance" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportXliffHandoffFile()">Export XLIFF for translation</button>
@@ -212,6 +220,7 @@ interface CellState {
           }
           @if (ioFormat() === 'xliff') {
             <div class="muted csv-note" name="xliffWhitespaceGuidance">XLIFF files ask translation tools to keep spaces, tabs, and line breaks in saved text.</div>
+            <div class="muted csv-note" id="xliffVersionGuidance">XLIFF 2.0 writes one segment per unit with srcLang and trgLang. Choose 1.2 for tools that expect the older dialect. Both exports omit keys without a saved translation unless you use Export XLIFF for translation.</div>
           }
           @if (ioFormat() === 'yaml') {
             <p class="muted csv-note" id="yamlImportGuidance">YAML imports one map of text values. Use <code>|</code> to keep line breaks or <code>&gt;</code> to join wrapped lines. If the file has a locale at the top, select that same locale below.</p>
@@ -556,6 +565,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   mergePreview = signal<{ branchId: string; from: string; lines: string[]; previewAt: string } | null>(null); ioFormat = signal<'json' | 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'arb' | 'yaml' | 'resx'>('json');
   ioFormatTouched = signal(false);
   exportPending = signal(false); exportErrorMessage = signal(''); exportNotice = signal('');
+  xliffVersion = signal<'1.2' | '2.0'>('1.2');
   exportError = computed(() => this.exportErrorMessage() !== '');
   private exportGeneration = 0;
   importWritePending = signal(false);
@@ -1585,10 +1595,12 @@ export class EditorComponent implements OnInit, OnDestroy {
     const scope = { generation: this.exportGeneration, projectGeneration: this.projectGeneration,
       branch: this.branch(), locale: this.ioLocale(), format: this.ioFormat(), slug: this.project()?.slug ?? 'export',
       encoding: kind !== 'tmx' && fmt === 'properties' && this.propertiesEncoding() === 'ascii' ? 'ascii' as const : undefined,
-      csvMode: kind !== 'tmx' && fmt === 'csv' && this.csvExportMode() === 'raw' ? 'raw' as const : undefined };
+      csvMode: kind !== 'tmx' && fmt === 'csv' && this.csvExportMode() === 'raw' ? 'raw' as const : undefined,
+      xliffVersion: kind !== 'tmx' && fmt === 'xliff' && this.xliffVersion() === '2.0' ? '2.0' as const : undefined };
     const current = () => !this.destroyed && scope.generation === this.exportGeneration
       && scope.projectGeneration === this.projectGeneration && scope.branch === this.branch()
-      && scope.locale === this.ioLocale() && scope.format === this.ioFormat();
+      && scope.locale === this.ioLocale() && scope.format === this.ioFormat()
+      && scope.xliffVersion === (fmt === 'xliff' && this.xliffVersion() === '2.0' ? '2.0' : undefined);
     this.exportPending.set(true); this.exportErrorMessage.set(''); this.exportNotice.set('');
     try {
       let blob: Blob, filename: string, message: string;
@@ -1597,10 +1609,10 @@ export class EditorComponent implements OnInit, OnDestroy {
         filename = `${scope.slug}-${fmt}${scope.csvMode ? '-raw' : ''}.zip`;
         message = `All locales exported as one zip (${this.labelFor(fmt)}${fmt === 'csv' ? (scope.csvMode ? ', raw for interchange' : ', spreadsheet-safe') : scope.encoding ? ', ASCII escapes' : ''}, branch ${scope.branch}).`;
       } else if (kind === 'xliff-handoff') {
-        const content = await this.api.exportXliffHandoff(this.projectId, scope.locale, scope.branch);
+        const content = await this.api.exportXliffHandoff(this.projectId, scope.locale, scope.branch, scope.xliffVersion);
         blob = new Blob([content], { type: 'application/x-xliff+xml' });
         filename = `${scope.slug}.${scope.locale}.for-translation.xlf`;
-        message = `XLIFF exported for translation into ${scope.locale} on branch ${scope.branch}. Source-only entries are included when available.`;
+        message = `XLIFF ${scope.xliffVersion ?? '1.2'} exported for translation into ${scope.locale} on branch ${scope.branch}. Source-only entries are included when available.`;
       } else if (kind === 'tmx') {
         const content = await this.api.exportTmx(this.projectId, scope.locale);
         blob = new Blob([content], { type: 'application/x-tmx+xml' });
@@ -1615,12 +1627,12 @@ export class EditorComponent implements OnInit, OnDestroy {
           content = await this.api.exportCsv(this.projectId, scope.locale, scope.csvMode, scope.branch);
           type = 'text/csv'; ext = 'csv';
         } else {
-          content = await this.api.exportText(this.projectId, scope.locale, fmt, scope.branch, scope.encoding);
+          content = await this.api.exportText(this.projectId, scope.locale, fmt, scope.branch, scope.encoding, scope.xliffVersion);
           type = fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict' ? 'text/xml' : fmt === 'arb' ? 'application/json' : fmt === 'yaml' ? 'text/yaml' : 'text/plain';
           ext = fmt === 'android' ? 'xml' : fmt === 'po' ? 'po' : fmt === 'pot' ? 'pot' : fmt === 'xliff' ? 'xlf' : fmt === 'properties' ? 'properties' : fmt === 'arb' ? 'arb' : fmt === 'yaml' ? 'yaml' : fmt === 'resx' ? 'resx' : fmt === 'stringsdict' ? 'stringsdict' : 'strings';
         }
         blob = new Blob([content], { type }); filename = `${scope.slug}.${scope.locale}${scope.csvMode ? '.raw' : ''}.${ext}`;
-        message = `${this.labelFor(fmt)} exported for ${scope.locale} on branch ${scope.branch}.${fmt === 'csv' ? (scope.csvMode ? ' Raw for interchange. Do not open in a spreadsheet.' : ' Spreadsheet-safe.') : scope.encoding ? ' ASCII Java escapes.' : ''}`;
+        message = `${fmt === 'xliff' ? `XLIFF ${scope.xliffVersion ?? '1.2'}` : this.labelFor(fmt)} exported for ${scope.locale} on branch ${scope.branch}.${fmt === 'csv' ? (scope.csvMode ? ' Raw for interchange. Do not open in a spreadsheet.' : ' Spreadsheet-safe.') : scope.encoding ? ' ASCII Java escapes.' : ''}`;
       }
       if (!current()) return;
       const url = URL.createObjectURL(blob);
@@ -1658,7 +1670,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     return fmt === 'json' ? 'JSON' : fmt === 'csv' ? 'CSV' : fmt === 'android' ? 'Android XML' : fmt === 'po' ? 'PO (gettext)' : fmt === 'pot' ? 'POT (gettext template)' : fmt === 'xliff' ? 'XLIFF 1.2' : fmt === 'properties' ? 'Java properties' : fmt === 'arb' ? 'ARB (Flutter)' : fmt === 'yaml' ? 'YAML' : fmt === 'resx' ? 'RESX (.NET)' : fmt === 'stringsdict' ? 'iOS .stringsdict' : 'iOS strings';
   }
   formatLabel(): string {
-    return this.labelFor(this.ioFormat());
+    return this.ioFormat() === 'xliff' ? `XLIFF ${this.xliffVersion()}` : this.labelFor(this.ioFormat());
   }
   onFormatPick(fmt: IoFormat) {
     this.invalidateExport();
