@@ -1995,6 +1995,10 @@ try {
   const discProject = (await call('/projects', { jwt, method: 'POST', body: { name: 'Discovery fixture', slug: `discovery-${Date.now()}`, locales: ['en', 'fr'] } })).json.id;
   const discKey = (await call(`/projects/${discProject}/keys`, { jwt, method: 'POST', body: { name: 'home.welcome' } })).json.id;
   await call(`/projects/${discProject}/keys/${discKey}/translations`, { jwt, method: 'PUT', body: { locale: 'fr', value: 'Welcome back to the host page', expectedVersion: 0 } });
+  // A key with only a base-locale value: a page rendered in fr would show this
+  // text untranslated, and discovery must still name its key.
+  const baseKey = (await call(`/projects/${discProject}/keys`, { jwt, method: 'POST', body: { name: 'home.tagline' } })).json.id;
+  await call(`/projects/${discProject}/keys/${baseKey}/translations`, { jwt, method: 'PUT', body: { locale: 'en', value: 'Made for the base locale', expectedVersion: 0 } });
   await call(`/projects/${discProject}`, { jwt, method: 'PATCH', body: { embedOrigins: [HOST1] } });
   await page.goto(`${HOST1}/?pid=${discProject}&fq=${encodeURIComponent('?locale=fr')}`, { waitUntil: 'networkidle0' });
   const discFrame = page.frames().find(f => f.url().includes(`/embed/projects/${discProject}`));
@@ -2007,6 +2011,7 @@ try {
     fixture.textContent = 'Welcome back to the host page';
     document.body.appendChild(fixture);
     const handle = OpenLocaleEmbed.init({ iframe: document.querySelector('#ol'), discover: true, markKeys: true });
+    window.__discoveryHandle = handle;
     return !!handle && handle.discoverText !== undefined;
   });
   const discMarked = await page.waitForFunction(() => document.querySelector('#discovery-fixture')?.getAttribute('data-ol-key') === 'home.welcome', { timeout: 8000 })
@@ -2015,6 +2020,27 @@ try {
   check('discovery marks page text the frame reports as a saved translation', discStarted && discFrameReady && discMarked && discReplies > 0,
     JSON.stringify({ discStarted, discMarked, discReplies }));
   await page.screenshot({ path: join(SHOTS, 'host-discovery.png') });
+  await page.evaluate(() => {
+    const clicked = document.createElement('p');
+    clicked.id = 'reveal-base-fixture';
+    clicked.textContent = 'Made for the base locale';
+    document.body.appendChild(clicked);
+  });
+  await page.click('#reveal-base-fixture');
+  const baseRevealed = await page.waitForFunction(() => document.querySelector('#reveal-base-fixture')?.getAttribute('data-ol-key') === 'home.tagline', { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  check('a click on base-locale page text opens the key it belongs to', baseRevealed, JSON.stringify({ baseRevealed }));
+  await page.evaluate(() => {
+    const fixture = document.createElement('p');
+    fixture.id = 'base-fixture';
+    fixture.textContent = 'Made for the base locale';
+    document.body.appendChild(fixture);
+    window.__discoveryHandle.discoverText();
+  });
+  const baseMarked = await page.waitForFunction(() => document.querySelector('#base-fixture')?.getAttribute('data-ol-key') === 'home.tagline', { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  check('discovery also names the key when the page shows base-locale text', baseMarked, JSON.stringify({ baseMarked }));
+  await page.screenshot({ path: join(SHOTS, 'host-discovery-base.png') });
   await page.evaluate(() => {
     const fixture = document.createElement('p');
     fixture.id = 'reveal-fixture';

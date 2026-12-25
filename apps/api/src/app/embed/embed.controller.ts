@@ -773,6 +773,12 @@ const FRAME_JS = `(() => {
     return confirmEditLocale(fresh);
   };
   const tFor = (k) => (k.translations || []).find((t) => t.localeCode === state.editLocale);
+  // Page text can match the base locale too: a page rendered in a locale with no
+  // saved translation still shows the source text, and that text names its key.
+  const baseTextFor = (k) => {
+    const row = (k.translations || []).find((t) => t.localeCode === state.project.baseLocale);
+    return row && typeof row.value === 'string' ? row.value.trim() : '';
+  };
   const identityForKey = key => {
     const saved = tFor(key);
     return saved ? { version: saved.version || 0, rowId: saved.rowId || null } : { version: 0, rowId: null };
@@ -1813,17 +1819,26 @@ const FRAME_JS = `(() => {
       const key = state.keys.find((k) => {
         const saved = tFor(k);
         return saved && typeof saved.value === 'string' && saved.value.trim() === text;
-      });
+      }) || state.keys.find((k) => baseTextFor(k) === text);
       if (key) selectKey(key);
       reply({ type: 'ol:revealed', text, key: key ? key.name : null, found: !!key });
     } else if (event.data.type === 'ol:discover') {
       const wanted = new Set(event.data.candidates.map((t) => t.trim()).filter(Boolean));
       const matches = [];
+      const matched = new Set();
       for (const key of state.keys) {
         if (matches.length >= 200) break;
         const saved = tFor(key);
         const value = saved && typeof saved.value === 'string' ? saved.value.trim() : '';
-        if (value && wanted.has(value)) matches.push({ key: key.name, text: value });
+        if (value && wanted.has(value)) { matches.push({ key: key.name, text: value }); matched.add(key.name); }
+      }
+      // A page rendered in a locale with no saved translation shows the base
+      // text; match that too, after every current-locale match has been taken.
+      for (const key of state.keys) {
+        if (matches.length >= 200) break;
+        if (matched.has(key.name)) continue;
+        const value = baseTextFor(key);
+        if (value && wanted.has(value)) matches.push({ key: key.name, text: value, fromBase: true });
       }
       reply({ type: 'ol:discovered', matches });
     }
