@@ -3,6 +3,10 @@
 Status: shipped on `main`. Row 17, XLIFF subset. Option A from the options note
 the parent chose.
 
+Correction: milestone 1471 replaces the nonstandard output documented below.
+Milestone 1470 passed an internal round trip, not external interoperability. See
+[the follow-up review](1471-xliff20-unit-data.md).
+
 ## What changed
 
 - `apps/api/src/app/translations/xliff.ts`: the 2.0 reader pulls the file's
@@ -11,8 +15,8 @@ the parent chose.
   token, the same place 1.2 codes keep their markup. The stored text therefore
   still carries no raw markup of its own.
 - On export the codes in a value become one `<originalData>` block for the file
-  and each token points at it with `dataRef`, which is the shape other tools
-  write and read.
+  and each token points at it with `dataRef`. This output was specific to Open-locale, not the
+  shape required by OASIS.
 - Rejections: a `dataRef` with no matching item, a malformed or duplicate
   `<originalData>` item, and a code whose stored form does not match the accepted
   grammar. Nothing is dropped silently.

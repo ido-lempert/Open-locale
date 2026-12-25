@@ -14,7 +14,7 @@
 // Units without a <target> are untranslated and skipped (not rejected):
 // importing a source-only file must not wipe stored values.
 
-import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute, hasUnresolvableEntity } from './xml-entities';
+import { decodeXmlElementText, decodeXmlEntities, escapeXmlText, escapeXmlAttribute, hasUnresolvableEntity, isXmlChar } from './xml-entities';
 import { escapeXmlCdata } from './xml-cdata';
 import { hasValidXmlWhitespaceMode, readXmlAttributes } from './xml-attributes';
 import { readXmlTextElement } from './xml-text-element';
@@ -74,40 +74,41 @@ const XLIFF_12_NAMESPACE = 'urn:oasis:names:tc:xliff:document:1.2';
 // export re-imports unchanged. Inline 1.2 tokens are escaped as text because
 // the 2.0 reader does not accept them.
 export function toXliff20(rows: XliffExportRow[], sourceLanguage: string, targetLanguage: string): string {
-  // Codes are collected across the file, then written once as <originalData>.
-  const codes: string[] = [];
   const units = rows
     .map(([k, source, target]) => {
+      const codes = new Map<string, string>();
       const sourceText = escapeXliff20Text(source, codes);
       const targetText = target === undefined ? undefined : escapeXliff20Text(target, codes);
-      return `    <unit id="${escapeXmlAttribute(k)}">\n      <segment>\n` +
+      const originalData = codes.size === 0 ? '' : '      <originalData>\n' +
+        [...codes.entries()].map(([code, id]) => `        <data id="${id}">${code}</data>`).join('\n') +
+        '\n      </originalData>\n';
+      return `    <unit id="${escapeXmlAttribute(k)}">\n${originalData}      <segment>\n` +
         `        <source>${sourceText}</source>\n` +
         (targetText === undefined ? '' : `        <target>${targetText}</target>\n`) +
         `      </segment>\n    </unit>`;
     })
     .join('\n');
-  const originalData = codes.length === 0 ? '' :
-    '    <originalData>\n' + codes.map((code, index) => `      <data id="d${index + 1}">${code}</data>`).join('\n') + '\n    </originalData>\n';
   return (
     `<?xml version="1.0" encoding="utf-8"?>\n` +
     `<xliff xmlns="${XLIFF_20_NAMESPACE}" version="2.0" srcLang="${escapeXmlAttribute(sourceLanguage)}" trgLang="${escapeXmlAttribute(targetLanguage)}">\n` +
-    `  <file id="open-locale">\n${originalData}${units}\n  </file>\n</xliff>\n`
+    `  <file id="open-locale">\n${units}\n  </file>\n</xliff>\n`
   );
 }
 const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // XLIFF 2.0 is read as a second, equally strict subset: file/unit/segment with a
 // single segment per unit, plain source and target text, and inline codes
-// <pc id="N">...</pc>, <sc id="N"/>, <ec startRef="N"/> and <ph id="N"/>. A code
-// that carries a data reference is refused, because the original data it points
-// at is not stored.
+// <pc id="N">...</pc>, <sc id="N"/>, <ec startRef="N"/> and <ph id="N"/>.
+// Supported data references are resolved against their owning unit and stored
+// as escaped payloads on the existing translation tokens.
 const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns']);
 const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original']);
 const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id']);
 const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['state']);
 const XLIFF_20_TEXT_ATTRIBUTES = new Set<string>();
-const XLIFF_20_CODE_ATTRIBUTES = String.raw`id="[0-9]+"(?:[ \t]+equiv="[^"<>]*")?`;
-const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ATTRIBUTES}[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ATTRIBUTES}[ \t]*\/>|<ec[ \t]+startRef="[0-9]+"[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ATTRIBUTES}[ \t]*\/>`;
-const XLIFF_20_INLINE_TOKEN = new RegExp(`^${XLIFF_20_INLINE_TOKEN_SOURCE}$`);
+const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
+const XLIFF_20_CODE_ID = String.raw`id="[0-9]+"`;
+const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}(?:[ \t]+equivEnd="[^"<>]*")?[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ec[ \t]+startRef="[0-9]+"${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>`;
+const XLIFF_20_INLINE_TOKEN = new RegExp(`^(?:${XLIFF_20_INLINE_TOKEN_SOURCE})$`);
 const XLIFF_20_INLINE_TOKEN_ALL = new RegExp(XLIFF_20_INLINE_TOKEN_SOURCE, 'g');
 const isXliff20InlineToken = (token: string) => XLIFF_20_INLINE_TOKEN.test(token);
 
@@ -126,65 +127,94 @@ function xliff20Balanced(value: string): boolean {
   return depth === 0;
 }
 
-// <originalData> holds the markup a code references. Pull it out of the file
-// body and index it by id; anything malformed rejects the document.
-const XLIFF_20_ORIGINAL_DATA_RE = /<originalData(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/originalData[ \t\r\n]*>)/;
-const XLIFF_20_DATA_ITEM_RE = /<data(?=[ \t\r\n/>])([^<>]*?)>([\s\S]*?)<\/data[ \t\r\n]*>/g;
-const XLIFF_20_CODE_ELEMENT_RE = /<(pc|sc|ph)([ \t]+[^<>]*?)?(\/?)>/g;
+const XLIFF_20_TRIVIA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*$/;
+const XLIFF_20_ORIGINAL_DATA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*<originalData[ \t\r\n]*>([\s\S]*?)<\/originalData[ \t\r\n]*>/;
+const XLIFF_20_DATA_ITEM_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/data[ \t\r\n]*>)/g;
+const XLIFF_20_CODE_ELEMENT_RE = /<(pc|sc|ec|ph)(?=[ \t\r\n/>])([^<>]*)>/g;
+const XLIFF_20_REF_ATTRIBUTES = new Set(['id', 'startRef', 'dataRef', 'dataRefStart', 'dataRefEnd']);
+const XLIFF_20_REF_NAMES = ['dataRef', 'dataRefStart', 'dataRefEnd'] as const;
 
-function readOriginalData(body: string): { rest: string; codes: Map<string, string> } | null {
-  const match = XLIFF_20_ORIGINAL_DATA_RE.exec(body);
-  if (!match) return { rest: body, codes: new Map() };
-  if ((match[1] ?? '').trim() !== '') return null;
-  const codes = new Map<string, string>();
-  const inner = match[2] ?? '';
-  for (const item of inner.matchAll(XLIFF_20_DATA_ITEM_RE)) {
-    const attributes = readXmlAttributes(item[1]);
-    const id = attributes?.get('id');
-    if (!id || attributes.size !== 1 || codes.has(id) || /[<>]/.test(item[2])) return null;
-    codes.set(id, item[2]);
-  }
-  if (inner.replace(XLIFF_20_DATA_ITEM_RE, '').trim() !== '') return null;
-  return { rest: body.slice(0, match.index) + body.slice(match.index + match[0].length), codes };
+// Contents must be simple XML text. The stored payload is its lexical XML
+// form, with raw quotes escaped so they cannot end a stored attribute.
+function isXliff20DataText(value: string): boolean {
+  if (/[<>]/.test(value) || hasUnresolvableEntity(value)) return false;
+  for (const char of value) if (!isXmlChar(char.codePointAt(0)!)) return false;
+  return true;
 }
 
-// A code that names a data item keeps that item's markup the way 1.2 codes do:
-// in an escaped `equiv` attribute on the stored token, so the stored text still
-// carries no raw markup of its own.
-function resolveXliff20Codes(body: string, codes: Map<string, string>): string | null {
+function readOriginalData(body: string): { rest: string; codes?: Map<string, string> } | null {
+  const match = XLIFF_20_ORIGINAL_DATA_RE.exec(body);
+  if (!match) return { rest: body };
+  const codes = new Map<string, string>();
+  const inner = match[1];
+  for (const item of inner.matchAll(XLIFF_20_DATA_ITEM_RE)) {
+    const attributes = readXmlAttributes(item[1]);
+    const id = xmlUnescape(attributes?.get('id') ?? '');
+    const data = item[2] ?? '';
+    if (!/^[A-Za-z0-9_.:-]+$/.test(id) || attributes?.size !== 1 || codes.has(id) || !isXliff20DataText(data)) return null;
+    codes.set(id, data.replace(/\r\n?/g, '\n').replace(/"/g, '&quot;'));
+  }
+  if (codes.size === 0 || !XLIFF_20_TRIVIA_RE.test(inner.replace(XLIFF_20_DATA_ITEM_RE, ''))) return null;
+  return { rest: body.slice(match[0].length), codes };
+}
+
+function resolveXliff20Codes(body: string, codes: ReadonlyMap<string, string> | undefined, legacy: boolean): string | null {
   let out = '';
   let cursor = 0;
   for (const element of body.matchAll(XLIFF_20_CODE_ELEMENT_RE)) {
-    const attributes = (element[2] ?? '').trim();
-    const reference = /^id="([0-9]+)"[ \t]+dataRef="([^"]+)"$/.exec(attributes);
-    if (!reference) continue;
-    const code = codes.get(reference[2]);
-    if (code === undefined) return null;
-    out += body.slice(cursor, element.index);
-    const selfClosing = element[3] === '/' ? '/' : '';
-    out += `<${element[1]} id="${reference[1]}" equiv="${code.replace(/&/g, '&amp;')}"${selfClosing}>`;
+    const [, name, tail] = element;
+    const selfClosing = tail.endsWith('/');
+    const attributes = readXmlAttributes(selfClosing ? tail.slice(0, -1) : tail, XLIFF_20_REF_ATTRIBUTES);
+    if (!attributes || !XLIFF_20_REF_NAMES.some(ref => attributes.has(ref))) continue;
+    const idAttr = name === 'ec' ? 'startRef' : 'id';
+    const id = attributes.get(idAttr);
+    if (!id || !/^[0-9]+$/.test(id) || attributes.has(name === 'ec' ? 'id' : 'startRef') || selfClosing === (name === 'pc')) return null;
+    const allowedRefs = name === 'pc' && !legacy ? ['dataRefStart', 'dataRefEnd'] : ['dataRef'];
+    let token = `<${name} ${idAttr}="${id}"`;
+    for (const attr of XLIFF_20_REF_NAMES) {
+      const ref = attributes.get(attr);
+      if (ref === undefined) continue;
+      if (!allowedRefs.includes(attr)) return null;
+      const data = codes?.get(xmlUnescape(ref));
+      if (data === undefined) return null;
+      token += ` ${attr === 'dataRefEnd' ? 'equivEnd' : 'equiv'}="${data.replace(/&/g, '&amp;')}"`;
+    }
+    out += body.slice(cursor, element.index) + token + (selfClosing ? '/>' : '>');
     cursor = element.index! + element[0].length;
   }
   return cursor === 0 ? body : out + body.slice(cursor);
 }
 
-// On export the stored codes become an <originalData> block again and each
-// token points at it, which is the shape other tools write and read.
-function escapeXliff20Text(value: string, codes: string[]): string {
-  const keepMarkup = xliff20Balanced(value);
+// Share identical payloads within a unit (including source and target), never
+// across units. A legacy pc `equiv` now exports as the standard start reference.
+const XLIFF_20_STORED_CODE_RE = /^<(pc|sc|ec|ph)[ \t]+((?:id|startRef)="[0-9]+")((?:[ \t]+equiv(?:End)?="[^"<>]*")*)[ \t]*(\/?)>$/;
+const XLIFF_20_STORED_PAYLOAD_RE = /[ \t]+(equiv(?:End)?)="([^"]*)"/g;
+
+function readStoredXliff20Code(token: string) {
+  const code = XLIFF_20_STORED_CODE_RE.exec(token);
+  return code?.[3] ? { name: code[1], id: code[2], end: code[4], payloads: [...code[3].matchAll(XLIFF_20_STORED_PAYLOAD_RE)] } : undefined;
+}
+
+function escapeXliff20Text(value: string, codes: Map<string, string>): string {
+  const tokens = [...value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)].map(token => ({ token, code: readStoredXliff20Code(token[0]) }));
+  const keepMarkup = xliff20Balanced(value) && tokens.every(({ code }) => code?.payloads.every(payload => isXliff20DataText(payload[2])) ?? true);
+  if (!keepMarkup) return escapeXmlText(value);
   let out = '';
   let last = 0;
-  for (const token of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
+  for (const { token, code } of tokens) {
     const written = token[0];
     let emitted = written;
-    if (!keepMarkup && /^<\/?pc\b/.test(written)) {
-      emitted = escapeXmlText(written);
-    } else if (keepMarkup) {
-      const code = /^<(pc|sc|ph)[ \t]+id="([0-9]+)"[ \t]+equiv="([^"<>]*)"[ \t]*(\/?)>$/.exec(written);
-      if (code) {
-        codes.push(code[3]);
-        emitted = `<${code[1]} id="${code[2]}" dataRef="d${codes.length}"${code[4] ? '/' : ''}>`;
-      }
+    if (code) {
+      const refs = code.payloads.map(([, attr, data]) => {
+        let id = codes.get(data);
+        if (id === undefined) {
+          id = `d${codes.size + 1}`;
+          codes.set(data, id);
+        }
+        const name = code.name !== 'pc' ? 'dataRef' : attr === 'equivEnd' ? 'dataRefEnd' : 'dataRefStart';
+        return ` ${name}="${id}"`;
+      });
+      emitted = `<${code.name} ${code.id}${refs.join('')}${code.end}>`;
     }
     out += escapeXmlText(value.slice(last, token.index));
     out += emitted;
@@ -405,8 +435,7 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | typeof IN
 
 // XLIFF 2.0 subset reader. Every construct outside the subset rejects the
 // document instead of being dropped: notes, ignorable content, metadata,
-// originalData, several segments per unit, inline markup and unknown
-// attributes all fail closed. An empty target still counts as a translation.
+// several segments per unit, and unsupported markup and attributes fail closed. An empty target still counts as a translation.
 function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expectedTargetLanguage?: string): {
   rows: [string, string][]; rejected: number; skipped: number; targetLanguageMismatch?: 'file' | 'target';
 } {
@@ -423,7 +452,7 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
   }
   if (!hasDirectXmlRecords(text, 'file')) return { rows, rejected: 1, skipped: 0 };
   const fileBoundaries = trackXmlRecordBoundaries(text, 'file');
-  const between = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*$/;
+  const between = XLIFF_20_TRIVIA_RE;
   const seen = new Set<string>();
   let end = 0;
   for (const file of text.matchAll(/<file(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/file[ \t\r\n]*>)/g)) {
@@ -432,9 +461,11 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
     fileBoundaries.consume(file[2] !== undefined);
     const fileAttrs = readXmlAttributes(file[1].endsWith('/') ? file[1].slice(0, -1) : file[1], XLIFF_20_FILE_ATTRIBUTES);
     if (!fileAttrs || !fileAttrs.get('id')) return { rows: [], rejected: 1, skipped: 0 };
-    const original = readOriginalData(file[2] ?? '');
-    if (!original) return { rows: [], rejected: 1, skipped: 0 };
-    const fileBody = original.rest;
+    // Early Open-locale exports put this block on the file. Read those for
+    // backward compatibility, but never merge legacy and unit-local tables.
+    const legacy = readOriginalData(file[2] ?? '');
+    if (!legacy) return { rows: [], rejected: 1, skipped: 0 };
+    const fileBody = legacy.rest;
     if (!hasDirectXmlRecords(fileBody, 'unit')) return { rows: [], rejected: 1, skipped: 0 };
     const unitBoundaries = trackXmlRecordBoundaries(fileBody, 'unit');
     let unitEnd = 0;
@@ -448,7 +479,9 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       const key = xmlUnescape(id);
       if (seen.has(key)) return { rows: [], rejected: 1, skipped: 0 };
       seen.add(key);
-      const unitBody = unit[2] ?? '';
+      const original = readOriginalData(unit[2] ?? '');
+      if (!original || (legacy.codes && original.codes)) return { rows: [], rejected: 1, skipped: 0 };
+      const unitBody = original.rest;
       const segments = [...unitBody.matchAll(/<segment(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/segment[ \t\r\n]*>)/g)];
       if (segments.length !== 1 || !hasDirectXmlRecords(unitBody, 'segment')) return { rows: [], rejected: 1, skipped: 0 };
       const segment = segments[0];
@@ -456,21 +489,20 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
           !between.test(unitBody.slice(segment.index + segment[0].length))) return { rows: [], rejected: 1, skipped: 0 };
       const segmentAttrs = readXmlAttributes(segment[1].endsWith('/') ? segment[1].slice(0, -1) : segment[1], XLIFF_20_SEGMENT_ATTRIBUTES);
       if (!segmentAttrs) return { rows: [], rejected: 1, skipped: 0 };
-      const resolved = resolveXliff20Codes(segment[2] ?? '', original.codes);
+      const resolved = resolveXliff20Codes(segment[2] ?? '', original.codes ?? legacy.codes, legacy.codes !== undefined);
       if (resolved === null) return { rows: [], rejected: 1, skipped: 0 };
       const segmentBody = resolved;
       if (!hasDirectXmlRecords(segmentBody, 'source', 'target')) return { rows: [], rejected: 1, skipped: 0 };
       const source = readXmlTextElement(segmentBody, 'source', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);
       const target = readXmlTextElement(segmentBody, 'target', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);
-      if (source == null) return { rows: [], rejected: 1, skipped: 0 };
-      if (!xliff20Balanced(source.value)) return { rows: [], rejected: 1, skipped: 0 };
-      if (target === undefined) { skipped++; continue; }
-      if (target === null) return { rows: [], rejected: 1, skipped: 0 };
-      if (!xliff20Balanced(target.value)) return { rows: [], rejected: 1, skipped: 0 };
-      // Anything else beside source and target inside the segment is unsupported.
+      if (source == null || target === null || !xliff20Balanced(source.value)) return { rows: [], rejected: 1, skipped: 0 };
+      // Whitespace is allowed around source and optional target, no other content.
       if (!between.test(segmentBody.slice(0, source.span[0])) ||
-          !between.test(segmentBody.slice(source.span[1], target.span[0])) ||
-          !between.test(segmentBody.slice(target.span[1]))) return { rows: [], rejected: 1, skipped: 0 };
+          !between.test(segmentBody.slice(source.span[1], target?.span[0])) ||
+          (target && (!between.test(segmentBody.slice(target.span[1])) || !xliff20Balanced(target.value)))) {
+        return { rows: [], rejected: 1, skipped: 0 };
+      }
+      if (target === undefined) { skipped++; continue; }
       rows.push([key, decodeXmlElementText(target.value)]);
     }
     if (!unitBoundaries.allConsumed() || !between.test(fileBody.slice(unitEnd))) return { rows: [], rejected: 1, skipped: 0 };

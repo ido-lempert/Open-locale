@@ -572,22 +572,69 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(wrap('<![CDATA[<bpt id="1">x</bpt>]]>')).rows).toEqual([['k', '<bpt id="1">x</bpt>']]);
   });
 
-  it('resolves 2.0 data references and rebuilds originalData on export', () => {
-    const doc = (target: string, data: string) =>
-      '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' +
-      `<originalData>${data}</originalData><unit id="a"><segment><source>Tap</source><target>${target}</target></segment></unit></file></xliff>`;
-    const data = '<data id="d1">&lt;b&gt;</data><data id="d2">&lt;i&gt;</data>';
-    const target = 'Tap <pc id="1" dataRef="d1">bold</pc> <sc id="2" dataRef="d2"/>here<ec startRef="2"/>';
-    const stored = 'Tap <pc id="1" equiv="&lt;b&gt;">bold</pc> <sc id="2" equiv="&lt;i&gt;"/>here<ec startRef="2"/>';
-    expect(parseXliff(doc(target, data), 'he')).toEqual({ rows: [['a', stored]], rejected: 0, skipped: 0 });
+  const root20 = (files: string) =>
+    '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' + files + '</file></xliff>';
+  const data20 = (items: string) => `<originalData>${items}</originalData>`;
+  const unit20 = (id: string, data: string, target: string, source = 'Tap') =>
+    `<unit id="${id}">${data}<segment><source>${source}</source><target>${target}</target></segment></unit>`;
+
+  it('resolves unit-local originalData, including both sides of paired codes', () => {
+    const bold = data20('<data id="d1">&lt;b class="x"&gt;</data><data id="d2">&lt;/b&gt;</data><data id="d3">{0}</data>');
+    const italic = data20('<data id="d1">&lt;i&gt;</data><data id="d2">&lt;/i&gt;</data>');
+    const paired = 'Tap <pc dataRefEnd="d2" id="1" dataRefStart="d1">bold</pc> <ph id="2" dataRef="d3"/>';
+    const split = 'Tap <sc id="1" dataRef="d1"/>here<ec dataRef="d2" startRef="1"/>';
+    const storedBold = 'Tap <pc id="1" equiv="&lt;b class=&quot;x&quot;&gt;" equivEnd="&lt;/b&gt;">bold</pc> <ph id="2" equiv="{0}"/>';
+    const storedItalic = 'Tap <sc id="1" equiv="&lt;i&gt;"/>here<ec startRef="1" equiv="&lt;/i&gt;"/>';
+    const expected = { rows: [['a', storedBold], ['b', storedItalic]], rejected: 0, skipped: 0 };
+    expect(parseXliff(root20(unit20('a', bold, paired, paired) + unit20('b', italic, split, split)), 'he')).toEqual(expected);
+    const exported = toXliff20([['a', storedBold, storedBold], ['b', storedItalic, storedItalic]], 'en', 'he');
+    expect(exported).toMatch(/<unit id="a">\s*<originalData>/);
+    expect(exported).toMatch(/<unit id="b">\s*<originalData>/);
+    expect(exported.match(/<data id="d1">/g)).toHaveLength(2); // reused in each unit, shared by source/target
+    expect(exported).toContain('<data id="d1">&lt;b class=&quot;x&quot;&gt;</data>');
+    expect(exported).toContain('<data id="d1">&lt;i&gt;</data>');
+    expect(exported).toContain('<pc id="1" dataRefStart="d1" dataRefEnd="d2">bold</pc>');
+    expect(exported).toContain('<ph id="2" dataRef="d3"/>');
+    expect(exported).toContain('<sc id="1" dataRef="d1"/>here<ec startRef="1" dataRef="d2"/>');
+    expect(parseXliff(exported, 'he')).toEqual(expected);
+  });
+
+  it('reads early Open-locale exports but re-exports legacy stored pc tokens using dataRefStart', () => {
+    const data = data20('<data id="d1">&lt;b&gt;</data>');
+    const legacyTarget = '<pc id="1" dataRef="d1">bold</pc>';
+    const stored = '<pc id="1" equiv="&lt;b&gt;">bold</pc>';
+    const expected = { rows: [['a', stored]], rejected: 0, skipped: 0 };
+    expect(parseXliff(root20(data + unit20('a', '', legacyTarget)), 'he')).toEqual(expected);
     const exported = toXliff20([['a', 'Tap', stored]], 'en', 'he');
-    expect(exported).toContain('<originalData>');
-    expect(exported).toContain('<data id="d1">&lt;b&gt;</data>');
-    expect(exported).toContain('<data id="d2">&lt;i&gt;</data>');
-    expect(exported).toContain('<pc id="1" dataRef="d1">bold</pc>');
-    expect(parseXliff(exported, 'he')).toEqual({ rows: [['a', stored]], rejected: 0, skipped: 0 });
-    // A reference with no data item rejects, and so does a malformed block.
-    expect(parseXliff(doc('Tap <pc id="1" dataRef="d9">x</pc>', data), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
-    expect(parseXliff(doc('Tap', '<data id="d1">&lt;b&gt;</data><data id="d1">dup</data>'), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    expect(exported).toMatch(/<unit id="a">\s*<originalData>/);
+    expect(exported).toContain('<pc id="1" dataRefStart="d1">bold</pc>');
+    expect(parseXliff(exported, 'he')).toEqual(expected);
+  });
+
+  it('rejects out-of-unit, missing and malformed XLIFF 2.0 original data references', () => {
+    const data = data20('<data id="d1">&lt;b&gt;</data>');
+    for (const bad of [
+      unit20('a', data, 'Tap') + unit20('b', '', '<ph id="1" dataRef="d1"/>'),
+      unit20('a', data, '<pc id="1" dataRefStart="d1" dataRefEnd="missing">x</pc>'),
+      unit20('a', data, '<pc id="1" dataRef="d1">x</pc>'),
+      unit20('a', data, '<ph id="1" dataRefEnd="d1"/>'),
+      unit20('a', data, '<ph id="1" dataRef="d1"/>', '<ph id="1" dataRef="missing"/>'),
+      unit20('a', data20('<data id="d1">x</data><data id="d&#49;">y</data>'), 'Tap'),
+      unit20('a', data20('<data id="d1">&unknown;</data>'), 'Tap'),
+      unit20('a', data20('<data id="d1"><bad/></data>'), 'Tap'),
+      unit20('a', data20(''), 'Tap'),
+      unit20('a', data + data, 'Tap'),
+      unit20('a', '', 'Tap') + data,
+      data + unit20('a', data, 'Tap'),
+    ]) {
+      expect(parseXliff(root20(bad), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
+  it('escapes an invalid stored payload and its wrapper together on export', () => {
+    const value = '<pc id="1" equiv="&unknown;">text</pc>';
+    const exported = toXliff20([['a', 'Tap', value]], 'en', 'he');
+    expect(exported).not.toContain('<originalData>');
+    expect(parseXliff(exported, 'he')).toEqual({ rows: [['a', value]], rejected: 0, skipped: 0 });
   });
 });
