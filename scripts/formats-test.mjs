@@ -3302,6 +3302,22 @@ msgstr "Do not replace"` };
   const qtPlural = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: '<TS version="2.1"><context><name>X</name><message numerus="yes"><source>files</source><translation><numerusform>fichiers</numerusform></translation></message></context></TS>' } });
   check('QT plural messages reject the whole file', qtPlural.status === 400 && qtPlural.json.code === 'QT_CATALOG_REJECTED', JSON.stringify(qtPlural.json));
 
+  // PHP array: import, export, round-trip and the subset rejection.
+  const phpIn = "<?php\n\nreturn [\n    'php.greeting' => 'שלום',\n    'php.quote' => 'it\\'s',\n];\n";
+  const impPhp = await call(`${P}/import/he`, { token: at, method: 'POST', body: { php: phpIn } });
+  check('PHP import accepts single-quoted pairs', impPhp.status === 201 && impPhp.json.translationsUpserted === 2, JSON.stringify(impPhp.json));
+  const phphe = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('PHP import unescapes quotes', phphe['php.quote'] === "it's" && phphe['php.greeting'] === 'שלום', JSON.stringify({ q: phphe['php.quote'] }));
+  const phpRes = await fetch(`${API}${P}/export/he/php`, { headers: { Authorization: `Bearer ${at}` } });
+  const phpOut = await phpRes.text();
+  check('PHP export shape and escaping',
+    phpOut.startsWith('<?php') && phpOut.includes("'php.greeting' => 'שלום',") && phpOut.includes("'php.quote' => 'it\\'s',"),
+    phpOut.split('\n').filter((l) => l.includes('php.quote')).join(' | '));
+  const phpRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { php: phpOut } });
+  check('PHP export-import round-trip is stable', phpRound.status === 201 && phpRound.json.unchangedSkipped >= 2, JSON.stringify(phpRound.json));
+  const phpBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { php: "<?php return [ 'a' => ['nested'] ];" } });
+  check('PHP nested arrays reject the whole file', phpBad.status === 400 && phpBad.json.code === 'PHP_CATALOG_REJECTED', JSON.stringify(phpBad.json));
+
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });
   const p2MainPre = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

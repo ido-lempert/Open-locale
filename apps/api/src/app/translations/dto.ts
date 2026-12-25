@@ -58,6 +58,9 @@ export class ImportJsonDto {
   qt?: string;
 
   @IsOptional() @IsString() @MaxLength(2_000_000)
+  php?: string;
+
+  @IsOptional() @IsString() @MaxLength(2_000_000)
   arb?: string;
 
   @IsOptional() @IsString() @MaxLength(2_000_000)

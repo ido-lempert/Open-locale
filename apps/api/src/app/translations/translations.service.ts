@@ -22,6 +22,7 @@ import { parseXliff, toXliff, toXliff20, type XliffExportRow } from './xliff';
 import { parseResx, toResx } from './resx';
 import { parseProperties, toProperties } from './properties';
 import { parseQtTs, toQtTs } from './qt-ts';
+import { parsePhpArray, toPhpArray } from './php-array';
 import { parseArb, toArb } from './arb';
 import { parseYaml, toYaml } from './yaml';
 import { parseIosStrings, toIosStrings } from './ios-strings';
@@ -604,6 +605,11 @@ export class TranslationsService {
     return toArb(rows, plurals, locale);
   }
 
+  async exportPhp(userId: string, projectId: string, locale: string, branch?: unknown) {
+    const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
+    return toPhpArray(Object.entries(flat));
+  }
+
   async exportQtTs(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     return toQtTs(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), locale);
@@ -636,6 +642,7 @@ export class TranslationsService {
       resx: { ext: '.resx', run: (l) => this.exportResx(userId, projectId, l, branch) },
       properties: { ext: '.properties', run: (l) => this.exportProperties(userId, projectId, l, branch, encoding) },
       qt: { ext: '.ts', run: (l) => this.exportQtTs(userId, projectId, l, branch) },
+      php: { ext: '.php', run: (l) => this.exportPhp(userId, projectId, l, branch) },
       arb: { ext: '.arb', run: (l) => this.exportArb(userId, projectId, l, branch) },
       yaml: { ext: '.yaml', run: (l) => this.exportYaml(userId, projectId, l, branch) },
     };
@@ -689,6 +696,7 @@ export class TranslationsService {
       resx: { ext: '.resx', run: (l, t) => this.importResx(userId, projectId, l, t, branch) },
       properties: { ext: '.properties', run: (l, t) => this.importProperties(userId, projectId, l, t, branch) },
       qt: { ext: '.ts', run: (l, t) => this.importQtTs(userId, projectId, l, t, branch) },
+      php: { ext: '.php', run: (l, t) => this.importPhp(userId, projectId, l, t, branch) },
       arb: { ext: '.arb', run: (l, t) => this.importArb(userId, projectId, l, t, branch) },
       yaml: { ext: '.yaml', run: (l, t) => this.importYaml(userId, projectId, l, t, branch) },
     };
@@ -832,6 +840,14 @@ export class TranslationsService {
       }
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
+    if (dto.php != null) {
+      const { rows, rejected } = parsePhpArray(dto.php);
+      if (rejected > 0) {
+        throw new BadRequestException({ statusCode: 400, code: 'PHP_CATALOG_REJECTED',
+          message: `${rejected} PHP array entry or file rejected: only single-quoted key => value pairs at the top level are supported` });
+      }
+      return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
+    }
     if (dto.qt != null) {
       const { rows, rejected } = parseQtTs(dto.qt);
       if (rejected > 0) {
@@ -951,7 +967,7 @@ export class TranslationsService {
     if (dto.entries != null) {
       return { entries: dto.entries, untranslatedSkipped: 0 };
     }
-    throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, xliff, properties, qt, arb, yaml or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, xliff, properties, qt, php, arb, yaml or resx');
   }
 
   // YAML parsing needs the target locale for its locale-root rule, so it is
@@ -1059,6 +1075,19 @@ export class TranslationsService {
   async importArb(userId: string, projectId: string, locale: string, arb: string, branch?: string) {
     const parsed = this.parseImport({ arb }, locale);
     return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
+  }
+
+  async importPhp(userId: string, projectId: string, locale: string, text: string, branch?: string) {
+    const { rows, rejected } = parsePhpArray(text);
+    if (rejected > 0) {
+      throw new BadRequestException({
+        message: `${rejected} PHP array entry or file rejected: only single-quoted key => value pairs at the top level are supported`,
+        code: 'PHP_CATALOG_REJECTED',
+        rows: rows.length,
+        rejected,
+      });
+    }
+    return this.importJson(userId, projectId, locale, Object.fromEntries(rows), branch);
   }
 
   async importQtTs(userId: string, projectId: string, locale: string, text: string, branch?: string) {
@@ -1194,7 +1223,7 @@ export class TranslationsService {
     }
     // Preview and commit must select the same parser. Reject ambiguity before
     // either dispatch path can parse a body, take a snapshot or create a run.
-    const formats: (keyof ImportJsonDto)[] = ['entries', 'csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'qt', 'arb', 'yaml'];
+    const formats: (keyof ImportJsonDto)[] = ['entries', 'csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'resx', 'properties', 'qt', 'php', 'arb', 'yaml'];
     if (formats.filter(format => dto[format] != null).length > 1) {
       throw new BadRequestException('Provide only one import format');
     }
