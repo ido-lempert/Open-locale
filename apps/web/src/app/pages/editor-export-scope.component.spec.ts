@@ -71,7 +71,7 @@ describe('captured export continuation',()=>{
    c.xliffVersion.set('2.0');
    expect(c.formatLabel()).toBe('XLIFF 2.0');
    await c.exportFile(); expect(api.exportText).toHaveBeenLastCalledWith('p','fr','xliff','main',undefined,'2.0');
-   expect(c.exportNotice()).toContain('XLIFF 2.0 document');
+   expect(c.exportNotice()).toContain('XLIFF 2.0 exported');
    await c.exportXliffHandoffFile(); expect(api.exportXliffHandoff).toHaveBeenLastCalledWith('p','fr','main','2.0');
    c.onFormatPick('po'); expect(c.formatLabel()).toBe('PO (gettext)');
  });

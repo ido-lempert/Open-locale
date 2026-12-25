@@ -2699,7 +2699,7 @@ msgstr "Do not replace"` };
   const afterWrong = (await call(`${xliffCommentBase}/export/en?flat=true`, { token: at })).json;
   const runsAfterWrong = (await call(`${xliffCommentBase}/imports`, { token: at })).json;
   check('XLIFF 2.1 rejects preview and import without a successful empty receipt or import run', wrongPreview.status === 400 &&
-    wrongImport.status === 400 && [wrongPreview,wrongImport].every(r=>r.json?.code==='XLIFF_CATALOG_REJECTED') && String(wrongImport.json.message).includes('XLIFF 1.2') && JSON.stringify(beforeWrong) === JSON.stringify(afterWrong) &&
+    wrongImport.status === 400 && [wrongPreview,wrongImport].every(r=>r.json?.code==='XLIFF_CATALOG_REJECTED') && String(wrongImport.json.message).includes('plain-text XLIFF document') && JSON.stringify(beforeWrong) === JSON.stringify(afterWrong) &&
     Array.isArray(runsBeforeWrong) && runsBeforeWrong.length > 0 && JSON.stringify(runsBeforeWrong) === JSON.stringify(runsAfterWrong));
 
   const wrongLanguage = { xliff: '<xliff version="1.2"><file target-language="he"><body>' +

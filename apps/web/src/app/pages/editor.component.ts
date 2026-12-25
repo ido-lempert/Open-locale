@@ -169,7 +169,7 @@ interface CellState {
             <option value="android">Android XML</option>
             <option value="po">PO (gettext)</option>
             <option value="pot">POT (gettext template)</option>
-            <option value="xliff">XLIFF 1.2</option>
+            <option value="xliff">XLIFF</option>
             <option value="resx">RESX (.NET)</option>
             <option value="properties">Java properties</option>
             <option value="arb">ARB (Flutter)</option>
@@ -1667,7 +1667,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     finally { if (!this.destroyed) this.exportPending.set(false); }
   }
   labelFor(fmt: IoFormat): string {
-    return fmt === 'json' ? 'JSON' : fmt === 'csv' ? 'CSV' : fmt === 'android' ? 'Android XML' : fmt === 'po' ? 'PO (gettext)' : fmt === 'pot' ? 'POT (gettext template)' : fmt === 'xliff' ? 'XLIFF 1.2' : fmt === 'properties' ? 'Java properties' : fmt === 'arb' ? 'ARB (Flutter)' : fmt === 'yaml' ? 'YAML' : fmt === 'resx' ? 'RESX (.NET)' : fmt === 'stringsdict' ? 'iOS .stringsdict' : 'iOS strings';
+    return fmt === 'json' ? 'JSON' : fmt === 'csv' ? 'CSV' : fmt === 'android' ? 'Android XML' : fmt === 'po' ? 'PO (gettext)' : fmt === 'pot' ? 'POT (gettext template)' : fmt === 'xliff' ? 'XLIFF' : fmt === 'properties' ? 'Java properties' : fmt === 'arb' ? 'ARB (Flutter)' : fmt === 'yaml' ? 'YAML' : fmt === 'resx' ? 'RESX (.NET)' : fmt === 'stringsdict' ? 'iOS .stringsdict' : 'iOS strings';
   }
   formatLabel(): string {
     return this.ioFormat() === 'xliff' ? `XLIFF ${this.xliffVersion()}` : this.labelFor(this.ioFormat());
@@ -1900,7 +1900,7 @@ export class EditorComponent implements OnInit, OnDestroy {
         }
         if (submitted && fmt === 'xliff' && error instanceof XliffCatalogRejection) {
           this.notice.set('');
-          this.error.set('XLIFF file rejected. No changes were made. Use plain-text XLIFF 1.2 with unique unit IDs and no inline markup. Keep groups inside the body.');
+          this.error.set('XLIFF file rejected. No changes were made. Use a plain-text XLIFF 1.2 or 2.0 document with one target locale and unique unit IDs. Keep groups inside the body and remove other unsupported wrappers.');
           return;
         }
         if (submitted && fmt === 'stringsdict' && error instanceof IosStringsdictCatalogRejection) {
@@ -1952,7 +1952,7 @@ export class EditorComponent implements OnInit, OnDestroy {
         this.notice.set('');
         if (!submitted) this.error.set('File could not be parsed in the selected format. Nothing was sent.');
         else if (dryRun) {
-          const hint = fmt === 'xliff' ? ' Use plain-text XLIFF 1.2 with one target locale and unique unit IDs. Keep groups inside the body and remove other unsupported wrappers.'
+          const hint = fmt === 'xliff' ? ' Use a plain-text XLIFF 1.2 or 2.0 document with one target locale and unique unit IDs. Keep groups inside the body and remove other unsupported wrappers.'
             : fmt === 'android' ? ' Put <string> and <plurals> directly inside <resources>.'
             : fmt === 'resx' ? ' Put <data> directly inside <root> and <value> directly inside <data>.'
             : '';

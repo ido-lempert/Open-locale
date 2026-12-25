@@ -255,7 +255,7 @@ try {
   const deniedPreview = page.waitForResponse(res => res.url().includes(`/api${P}/import/en`) && new URL(res.url()).searchParams.get('dryRun') === 'true');
   await pickXliff('<xliff version="2.1"><file id="one"><unit id="alpha"><segment><source>Original</source><target>Replacement</target></segment></unit></file></xliff>');
   const rejected = await deniedPreview;
-  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.error')?.textContent.includes('plain-text XLIFF 1.2'));
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.error')?.textContent.includes('plain-text XLIFF 1.2 or 2.0'));
   check('real XLIFF 2.1 preview gets fixed actionable guidance and does not change keys or import runs', rejected.status() === 400 &&
     (await rejected.json()).code === 'XLIFF_CATALOG_REJECTED' &&
     await page.$eval('.error', e => e.textContent.includes('No changes were made') && e.textContent.includes('unique unit IDs') && !e.textContent.includes('element(s) rejected')) &&
@@ -292,7 +292,7 @@ try {
   await page.select('[name=xliffExportVersion]', '1.2');
 
   await pickXliff(`<xliff version="1.2"><file><body><trans-unit id="alpha"><source>Original</source><target state="translated">Replacement</target></trans-unit></body></file></xliff>`);
-  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('XLIFF 1.2'));
+  await page.waitForFunction(() => !document.querySelector('[name=importPending]') && document.querySelector('.notice')?.textContent.includes('(XLIFF, en, branch main)'));
   check('corrected single-section 1.2 preview shows one proposed update without changing the stored text', await page.$eval('.notice', e =>
     e.textContent.includes('would create 0 keys, update 1 translation, 0 unchanged')) && !(await page.$('.error')) &&
     JSON.stringify(await call(`${P}/keys`, null, token)) === xliffBefore);
@@ -1222,7 +1222,7 @@ try {
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
     const fixed=await page.$eval('.error',e=>{
       e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
-      return e.textContent.includes('No changes were made')&&e.textContent.includes('plain-text XLIFF 1.2')&&
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('plain-text XLIFF 1.2 or 2.0')&&
         e.textContent.includes('unique unit IDs')&&!e.textContent.includes('Private catalog value')&&box.left>=0&&box.right<=innerWidth;
     });
     check(`XLIFF ${picker} gives confirmed catalog guidance without reloading (${size})`,response.status()===400&&

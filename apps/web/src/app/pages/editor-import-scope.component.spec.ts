@@ -130,7 +130,7 @@ describe('single-file import captured scope',()=>{
    const api={importPayload:jest.fn().mockRejectedValue(new Error('PRIVATE')),listKeys:jest.fn()}, c=make(api);
    c.onFormatPick('xliff');
    await c.previewFile(event(Promise.resolve('<xliff version="2.0"></xliff>'),'input.xlf'));
-   expect(c.error()).toContain('plain-text XLIFF 1.2');
+   expect(c.error()).toContain('plain-text XLIFF 1.2 or 2.0');
    expect(c.error()).toContain('one target locale');
    expect(c.error()).not.toContain('PRIVATE');
    expect(c.notice()).toBe('');
