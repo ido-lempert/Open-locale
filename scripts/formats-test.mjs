@@ -2933,6 +2933,27 @@ msgstr "Do not replace"` };
     yamlDirectiveZipReceipt.failedLocales[0].error==='Use at most one %YAML 1.2 declaration before a standalone --- line. Other directives or versions are not supported.'&&
     yamlDirectiveZipReceipt.imported?.[0]?.locale==='en'&&JSON.stringify(await emptySourceExport())===JSON.stringify(yamlDirectiveZipBefore)&&
     (await call(`${P}/export/en?flat=true`,{token:at})).json?.['yaml.directive-neighbor']==='  Neighbor  ');
+
+  // XLSX import: Key/Value columns, shared and inline strings, plural rows.
+  const xlsxBook = buildFixtureZip([
+    { name: 'xl/workbook.xml', data: Buffer.from('<workbook><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>') },
+    { name: 'xl/_rels/workbook.xml.rels', data: Buffer.from('<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>') },
+    { name: 'xl/sharedStrings.xml', data: Buffer.from('<sst><si><t>Key</t></si><si><t>Value</t></si><si><t>xlsx.title</t></si><si><t>גיליון</t></si></sst>') },
+    { name: 'xl/worksheets/sheet1.xml', data: Buffer.from('<worksheet><sheetData>' +
+      '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>' +
+      '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>' +
+      '<row r="3"><c r="A3" t="inlineStr"><is><t>xlsx.files[other]</t></is></c><c r="B3" t="inlineStr"><is><t>קבצים</t></is></c></row>' +
+      '</sheetData></worksheet>') },
+  ]);
+  const xlsxImport = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xlsx: xlsxBook.toString('base64') } });
+  const xlsxFlat = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('XLSX import reads shared and inline strings', xlsxImport.status === 201 && xlsxImport.json.translationsUpserted === 2 && xlsxFlat['xlsx.title'] === 'גיליון' && xlsxFlat['xlsx.files'] === 'קבצים', JSON.stringify(xlsxImport.json));
+  const xlsxCsv = await (await fetch(`${API}${P}/export/he/csv?mode=raw`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLSX plural row becomes a plural key', xlsxCsv.includes('xlsx.files[other],קבצים'), xlsxCsv.split('\r\n').filter((l) => l.includes('xlsx.files')).join(' | '));
+  const xlsxNotZip = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xlsx: Buffer.from('nope').toString('base64') } });
+  check('XLSX body that is not a zip rejects', xlsxNotZip.status === 400 && xlsxNotZip.json.code === 'XLSX_CATALOG_REJECTED', JSON.stringify(xlsxNotZip.json));
+  const xlsxNoHeader = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xlsx: buildFixtureZip([{ name: 'xl/worksheets/sheet1.xml', data: Buffer.from('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>name</t></is></c></row></sheetData></worksheet>') }]).toString('base64') } });
+  check('XLSX sheet without the Key,Value header rejects', xlsxNoHeader.status === 400 && xlsxNoHeader.json.code === 'XLSX_CATALOG_REJECTED', JSON.stringify(xlsxNoHeader.json));
   const resxModeZip=buildFixtureZip([
     {name:'he.resx',data:Buffer.from(resxModeFixture('value','private-mode'))},
     {name:'en.resx',data:Buffer.from('<root><data name="resx.mode-neighbor" xml:space="default"><value>  Neighbor  </value></data></root>')},

@@ -30,6 +30,10 @@ export class ImportJsonDto {
   @IsOptional() @IsString() @MaxLength(2_000_000)
   csv?: string;
 
+  // Base64 of an .xlsx file: binary input, so it rides as one JSON field.
+  @IsOptional() @IsString() @MaxLength(2_000_000)
+  xlsx?: string;
+
   @IsOptional() @IsString() @MaxLength(2_000_000)
   xml?: string;
 

@@ -22,6 +22,7 @@ import { parseXliff, toXliff, toXliff20, type XliffExportRow } from './xliff';
 import { parseResx, toResx } from './resx';
 import { parseProperties, toProperties } from './properties';
 import { parseQtTs, pluralCategories, toQtTs } from './qt-ts';
+import { parseXlsx } from './xlsx';
 import { parsePhpArray, toPhpArray } from './php-array';
 import { parsePlist, toPlist } from './plist';
 import { parseArb, toArb } from './arb';
@@ -818,6 +819,28 @@ export class TranslationsService {
   // Single parse dispatch for every import format. The write path and the
   // dry-run preview share it, so both see identical parsing and identical
   // 400 rejections, in the same order (parse errors before grant checks).
+  // CSV and XLSX share one row shape (key, value) and one plural convention
+  // (name[category]), so they share the grouping and its two rejections.
+  private entriesFromKeyValueRows(rows: [string, string][], locale: string | undefined, label: 'CSV' | 'XLSX') {
+    const split = splitCsvPlurals(rows, locale ? pluralCategories(locale) || [] : []);
+    if (split.ambiguous.length > 0) {
+      throw new BadRequestException({ statusCode: 400, code: `${label}_PLURAL_AMBIGUOUS`,
+        message: `${split.ambiguous[0]} appears both as a plain row and as plural rows` });
+    }
+    if (split.incomplete.length > 0) {
+      throw new BadRequestException({ statusCode: 400, code: `${label}_PLURAL_INCOMPLETE`,
+        message: `${split.incomplete[0]} has plural rows but no "other" row, which holds the stored value` });
+    }
+    if (Object.keys(split.plurals).length === 0) {
+      return { entries: Object.fromEntries(split.entries), untranslatedSkipped: 0 };
+    }
+    return {
+      entries: { ...Object.fromEntries(split.entries), ...Object.fromEntries(Object.entries(split.plurals).map(([name, f]) => [name, f.other])) },
+      untranslatedSkipped: 0,
+      plurals: split.plurals,
+    };
+  }
+
   private parseImport(dto: ImportJsonDto, locale?: string): { entries: Record<string, unknown>; untranslatedSkipped: number; nonTranslatableSkipped?: number; plurals?: Record<string, Record<string, string>> } {
     if (dto.pot != null) {
       const { rows, pluralEntries, rejected, duplicateIds, invalidCharset } = parsePo(dto.pot);
@@ -947,23 +970,31 @@ export class TranslationsService {
           message: 'Duplicate CSV key' });
         names.add(name);
       }
-      const split = splitCsvPlurals(rows, locale ? pluralCategories(locale) || [] : []);
-      if (split.ambiguous.length > 0) {
-        throw new BadRequestException({ statusCode: 400, code: 'CSV_PLURAL_AMBIGUOUS',
-          message: `${split.ambiguous[0]} appears both as a plain row and as plural rows` });
+      return this.entriesFromKeyValueRows(rows, locale, 'CSV');
+    }
+    if (dto.xlsx != null) {
+      const parsed = parseXlsx(Buffer.from(dto.xlsx, 'base64'));
+      if (parsed.error === 'zip') {
+        throw new BadRequestException({ statusCode: 400, code: 'XLSX_CATALOG_REJECTED',
+          message: 'The .xlsx body is not a readable spreadsheet: send the file base64-encoded in the xlsx field, uncompressed' });
       }
-      if (split.incomplete.length > 0) {
-        throw new BadRequestException({ statusCode: 400, code: 'CSV_PLURAL_INCOMPLETE',
-          message: `${split.incomplete[0]} has plural rows but no "other" row, which holds the stored value` });
+      if (parsed.error === 'workbook') {
+        throw new BadRequestException({ statusCode: 400, code: 'XLSX_CATALOG_REJECTED',
+          message: 'The .xlsx workbook has no worksheet to read' });
       }
-      if (Object.keys(split.plurals).length === 0) {
-        return { entries: Object.fromEntries(split.entries), untranslatedSkipped: 0 };
+      if (parsed.error === 'header') {
+        throw new BadRequestException({ statusCode: 400, code: 'XLSX_CATALOG_REJECTED',
+          message: 'The first row of the sheet must be the header Key,Value' });
       }
-      return {
-        entries: { ...Object.fromEntries(split.entries), ...Object.fromEntries(Object.entries(split.plurals).map(([name, f]) => [name, f.other])) },
-        untranslatedSkipped: 0,
-        plurals: split.plurals,
-      };
+      if (parsed.rejected > 0) {
+        throw new BadRequestException({ statusCode: 400, code: 'XLSX_CATALOG_REJECTED',
+          message: `${parsed.rejected} spreadsheet row(s) rejected: a row needs a key in column A, and a cell may not point at a missing shared string` });
+      }
+      if (parsed.duplicate) {
+        throw new BadRequestException({ statusCode: 400, code: 'XLSX_CATALOG_REJECTED',
+          message: 'Duplicate key in the sheet' });
+      }
+      return this.entriesFromKeyValueRows(parsed.rows, locale, 'XLSX');
     }
     if (dto.xml != null) {
       this.assertXmlImportCharacters(dto.xml);
@@ -1038,7 +1069,7 @@ export class TranslationsService {
     if (dto.entries != null) {
       return { entries: dto.entries, untranslatedSkipped: 0 };
     }
-    throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, xliff, properties, qt, php, plist, arb, yaml or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, qt, php, plist, arb, yaml or resx');
   }
 
   // YAML parsing needs the target locale for its locale-root rule, so it is
@@ -1181,6 +1212,11 @@ export class TranslationsService {
 
   async importYaml(userId: string, projectId: string, locale: string, yaml: string, branch?: string) {
     return this.importJson(userId, projectId, locale, this.parseYamlEntries({ yaml }, locale), branch);
+  }
+
+  async importXlsx(userId: string, projectId: string, locale: string, xlsx: string, branch?: string) {
+    const parsed = this.parseImport({ xlsx }, locale);
+    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
   }
 
   async importCsv(userId: string, projectId: string, locale: string, csv: string, branch?: string) {

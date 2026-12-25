@@ -198,10 +198,11 @@ export class TranslationsController {
     if (dto.arb != null) return this.translations.importArb(user.userId, projectId, locale, dto.arb, query.branch);
     if (dto.yaml != null) return this.translations.importYaml(user.userId, projectId, locale, dto.yaml, query.branch);
     if (dto.csv != null) return this.translations.importCsv(user.userId, projectId, locale, dto.csv, query.branch);
+    if (dto.xlsx != null) return this.translations.importXlsx(user.userId, projectId, locale, dto.xlsx, query.branch);
     if (dto.xml != null) return this.translations.importAndroid(user.userId, projectId, locale, dto.xml, query.branch);
     if (dto.strings != null) return this.translations.importIos(user.userId, projectId, locale, dto.strings, query.branch);
     if (dto.stringsdict != null) return this.translations.importStringsdict(user.userId, projectId, locale, dto.stringsdict, query.branch);
     if (dto.entries != null) return this.translations.importJson(user.userId, projectId, locale, dto.entries, query.branch);
-    throw new BadRequestException('Provide entries (JSON), csv, xml, strings, stringsdict, po, pot, xliff, properties, qt, php, plist, arb, yaml or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, pot, xliff, properties, qt, php, plist, arb, yaml or resx');
   }
 }
