@@ -351,7 +351,7 @@ const textImportFields = ['csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', '
 
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
-  constructor(readonly representation: ExportRepresentation | 'xliff-handoff') { super('The server did not confirm the requested export representation'); }
+  constructor(readonly representation: ExportRepresentation | 'xliff-handoff' | 'xliff-2.0') { super('The server did not confirm the requested export representation'); }
 }
 
 const exportQuery = (branch?: string, representation?: ExportRepresentation) => {
@@ -363,6 +363,15 @@ const requireExportRepresentation = (res: Response, representation?: ExportRepre
   const header = representation === 'ascii' ? 'X-OpenLocale-Properties-Encoding' : 'X-OpenLocale-CSV-Mode';
   if (representation && res.headers.get(header) !== representation) throw new ExportRepresentationError(representation);
 };
+
+async function readConfirmedXliff20(res: Response): Promise<string> {
+  if (res.headers.get('X-OpenLocale-XLIFF-Version') !== '2.0' ||
+      res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/x-xliff+xml') {
+    throw new ExportRepresentationError('xliff-2.0');
+  }
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await res.arrayBuffer()); }
+  catch { throw new ExportRepresentationError('xliff-2.0'); }
+}
 
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -683,13 +692,15 @@ export class ApiService {
     return res.blob();
   }
   async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'php' | 'plist' | 'arb' | 'yaml' | 'resx', branch?: string, encoding?: 'ascii', xliffVersion?: '2.0') {
-    const versionQuery = kind === 'xliff' && xliffVersion === '2.0' ? `${exportQuery(branch, encoding) ? '&' : '?'}version=2.0` : '';
-    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${exportQuery(branch, encoding)}${versionQuery}`, {
+    const query = exportQuery(branch, encoding);
+    const explicitly20 = kind === 'xliff' && xliffVersion === '2.0';
+    const versionQuery = explicitly20 ? `${query ? '&' : '?'}version=2.0` : '';
+    const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${query}${versionQuery}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
     if (!res.ok) return rejectExport(res, kind);
     requireExportRepresentation(res, encoding);
-    return res.text();
+    return explicitly20 ? readConfirmedXliff20(res) : res.text();
   }
   async exportXliffHandoff(projectId: string, locale: string, branch?: string, xliffVersion?: '2.0') {
     const query = new URLSearchParams({ includeUntranslated: 'true' });
@@ -700,7 +711,7 @@ export class ApiService {
     });
     if (!res.ok) throw new ExportRequestError(res.status);
     if (res.headers.get('X-OpenLocale-XLIFF-Include-Untranslated') !== 'true') throw new ExportRepresentationError('xliff-handoff');
-    return res.text();
+    return xliffVersion === '2.0' ? readConfirmedXliff20(res) : res.text();
   }
   async exportTmx(projectId: string, locale: string) {
     const res = await fetch(`${this.base}/projects/${projectId}/tm/${encodeURIComponent(locale)}/tmx`, {

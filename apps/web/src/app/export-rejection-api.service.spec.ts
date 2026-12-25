@@ -1,4 +1,5 @@
-import { AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, ApiService, ArbReservedKeyExportError, ExportRequestError } from './api.service';
+import { TextDecoder as NodeTextDecoder } from 'node:util';
+import { AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, ApiService, ArbReservedKeyExportError, ExportRepresentationError, ExportRequestError } from './api.service';
 
 describe('ARB export rejection identity', () => {
   const originalFetch = globalThis.fetch;
@@ -54,5 +55,50 @@ describe('Android XML positional export rejection', () => {
     if (recognized) await expect(result).rejects.toBeInstanceOf(AndroidXmlExportPositionalError);
     else await expect(result).rejects.not.toBeInstanceOf(AndroidXmlExportPositionalError);
     await expect(result).rejects.not.toThrow('private fixture text');
+  });
+});
+
+describe('XLIFF 2.0 browser export confirmation', () => {
+  const originalFetch = globalThis.fetch;
+  const originalDecoder = globalThis.TextDecoder;
+  const text = '\uFEFF<xliff version="2.0">Olá</xliff>';
+  const version = 'X-OpenLocale-XLIFF-Version';
+  const handoff = 'X-OpenLocale-XLIFF-Include-Untranslated';
+  const valid = {[version]: '2.0', [handoff]: 'true', 'content-type': 'application/x-xliff+xml; charset=utf-8'};
+  beforeEach(() => { Object.assign(globalThis, {TextDecoder: NodeTextDecoder}); });
+  afterEach(() => { globalThis.fetch = originalFetch; Object.assign(globalThis, {TextDecoder: originalDecoder}); });
+  function fixture(headers: Record<string,string>, bytes = Uint8Array.from(Buffer.from(text))) {
+    const arrayBuffer = jest.fn().mockResolvedValue(bytes.buffer);
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:true, headers:{get: (key: string) => headers[key] ?? null},
+      text: async () => text, arrayBuffer});
+    return {api: new ApiService(), arrayBuffer};
+  }
+  it('requests the named branch version and uses both receipts for the handoff', async () => {
+    const {api} = fixture(valid);
+    await expect(api.exportText('p','he','xliff','release/one',undefined,'2.0')).resolves.toBe(text);
+    expect(globalThis.fetch).toHaveBeenLastCalledWith('/api/projects/p/export/he/xliff?branch=release%2Fone&version=2.0', expect.anything());
+    await expect(api.exportXliffHandoff('p','he','release/one','2.0')).resolves.toBe(text);
+    expect(globalThis.fetch).toHaveBeenLastCalledWith('/api/projects/p/export/he/xliff?includeUntranslated=true&branch=release%2Fone&version=2.0', expect.anything());
+  });
+  it('blocks a response without a version receipt before reading the body', async () => {
+    const {api,arrayBuffer} = fixture({[handoff]:'true','content-type':'application/x-xliff+xml'});
+    await expect(api.exportText('p','he','xliff','main',undefined,'2.0')).rejects.toMatchObject({representation:'xliff-2.0'});
+    await expect(api.exportXliffHandoff('p','he','main','2.0')).rejects.toMatchObject({representation:'xliff-2.0'});
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    await expect(api.exportXliffHandoff('p','he','main')).resolves.toBe(text);
+  });
+  it('requires the handoff receipt independently of the 2.0 confirmation', async () => {
+    const {api} = fixture({[version]:'2.0','content-type':'application/x-xliff+xml'});
+    await expect(api.exportXliffHandoff('p','he','main','2.0')).rejects.toMatchObject({representation:'xliff-handoff'});
+  });
+  it('refuses mismatched versions, incorrect MIME and malformed UTF-8 for an explicit 2.0 request', async () => {
+    for (const [headers, bytes] of [
+      [{...valid,[version]:'1.2'}, undefined],
+      [{...valid,'content-type':'text/html'}, undefined],
+      [valid, Uint8Array.from([0xff])],
+    ] as const) {
+      const {api} = fixture(headers, bytes);
+      await expect(api.exportText('p','he','xliff','main',undefined,'2.0')).rejects.toBeInstanceOf(ExportRepresentationError);
+    }
   });
 });

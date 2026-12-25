@@ -232,6 +232,46 @@ try {
       window.__downloads.at(-1).filename==='sync-browser.he.for-translation.xlf')&&
     await page.evaluate(n=>window.__downloads.length===n+2,xlfCount));
   page.removeAllListeners('request');await page.setRequestInterception(false);
+  await page.select('[name=xliffExportVersion]','2.0');
+  const prior20 = await page.evaluate(()=>window.__downloads.length);
+  await page.setRequestInterception(true);
+  page.on('request',req=>req.url().includes('/export/he/xliff?') && new URL(req.url()).searchParams.get('version')==='2.0'
+    ? req.respond({status:200,contentType:'application/x-xliff+xml',headers:{'X-OpenLocale-XLIFF-Include-Untranslated':'true'},body:'<xliff version="1.2"></xliff>'})
+    : req.continue());
+  for (const control of ['[name=exportFile]',button]) {
+    await page.click(control);
+    await page.waitForFunction(n=>!document.querySelector('[name=exportPending]') &&
+      (document.querySelector('[name=exportError]') || window.__downloads.length>n),{timeout:5000},prior20);
+    check(`XLIFF 2.0 ${control===button?'handoff':'file'} will not download a 1.2 response without a version receipt`,
+      await page.evaluate(n=>window.__downloads.length===n && !document.querySelector('[name=exportNotice]') &&
+        document.querySelector('[name=exportError]')?.textContent.includes('choose XLIFF 1.2'),prior20));
+  }
+  await page.setViewport({width:390,height:844});
+  await page.$eval('[name=exportError]',e=>{e.scrollIntoView({block:'center'});window.scrollBy(0,-100);});
+  check('the missing-version recovery hint fits the mobile viewport',await page.$eval('[name=exportError]',e=>{
+    const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+  }));
+  await page.screenshot({path:'/downloads/editor-xliff20-unconfirmed-mobile.png'});
+  page.removeAllListeners('request');await page.setRequestInterception(false);
+  await page.select('[name=xliffExportVersion]','1.2');
+  check('changing the XLIFF version clears the prior version error',!await page.$('[name=exportError]'));
+  await page.select('[name=xliffExportVersion]','2.0');
+  await page.setViewport({width:1280,height:900});
+  const ready20=page.waitForResponse(r=>r.url().includes('/export/he/xliff?')&&new URL(r.url()).searchParams.get('version')==='2.0');
+  await page.click(button);
+  const response20=await ready20;
+  await page.waitForFunction(n=>window.__downloads.length===n+1,{timeout:5000},prior20);
+  check('real XLIFF 2.0 handoff confirms both selections and downloads its source-only unit',
+    response20.headers()['x-openlocale-xliff-version']==='2.0' && response20.headers()['x-openlocale-xliff-include-untranslated']==='true' &&
+    await page.evaluate(async()=>{
+      const text=await window.__downloads.at(-1).blob.text();
+      const doc=new DOMParser().parseFromString(text,'application/xml');
+      const unit=doc.querySelector('unit[id="xliff.handoff"]');
+      return doc.documentElement.getAttribute('version')==='2.0' &&
+        unit?.querySelector('source')?.textContent===' \tBase text\n for translation  ' && !unit.querySelector('target');
+    }));
+  await page.$eval('[name=exportNotice]',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-xliff20-confirmed-desktop.png'});
   await call(`${P}/import/en`,{entries:{'@fixture-note':'Fixture text'}},token);
   const selectedBeforeArb = 'en';
   await page.select('[name=ioLocale]',selectedBeforeArb);
@@ -239,6 +279,7 @@ try {
   const arbDownloadCount = await page.evaluate(()=>window.__downloads.length);
   for (const [control,size,width,height] of [['exportFile','desktop',1280,900],['exportBundle','mobile',390,844]]) {
     await page.setViewport({width,height});
+    await page.$eval(`[name=${control}]`,el=>el.scrollIntoView({block:'center'}));
     const reply=page.waitForResponse(r=>r.url().includes(control==='exportFile'?'/export/en/arb':'/export-bundle/arb'));
     await page.click(`[name=${control}]`);
     const response=await reply;

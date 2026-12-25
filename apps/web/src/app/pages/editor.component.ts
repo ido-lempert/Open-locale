@@ -201,7 +201,7 @@ interface CellState {
           }
           @if (ioFormat() === 'xliff') {
             <label class="export-encoding">XLIFF version
-              <select name="xliffExportVersion" [ngModel]="xliffVersion()" (ngModelChange)="xliffVersion.set($event)" aria-describedby="xliffVersionGuidance">
+              <select name="xliffExportVersion" [ngModel]="xliffVersion()" (ngModelChange)="onXliffVersionPick($event)" aria-describedby="xliffVersionGuidance">
                 <option value="1.2">1.2 (default)</option>
                 <option value="2.0">2.0</option>
               </select>
@@ -222,8 +222,8 @@ interface CellState {
             <div class="muted csv-note" id="csvExportGuidance">Spreadsheet-safe CSV adds protective prefixes to formula-like values. Reimporting it keeps those prefixes. Choose Raw for lossless interchange.</div>
           }
           @if (ioFormat() === 'xliff') {
-            <div class="muted csv-note" name="xliffWhitespaceGuidance">XLIFF files ask translation tools to keep spaces, tabs, and line breaks in saved text.</div>
-            <div class="muted csv-note" id="xliffVersionGuidance">XLIFF 2.0 writes one segment per unit with srcLang and trgLang. Choose 1.2 for tools that expect the older dialect. Both exports omit keys without a saved translation unless you use Export XLIFF for translation.</div>
+            <div class="muted csv-note" name="xliffWhitespaceGuidance">XLIFF 1.2 asks translation tools to keep spaces, tabs, and line breaks in saved text.</div>
+            <div class="muted csv-note" id="xliffVersionGuidance">The version applies to single-file exports. ZIP exports always use XLIFF 1.2.</div>
           }
           @if (ioFormat() === 'yaml') {
             <p class="muted csv-note" id="yamlImportGuidance">YAML imports one map of text values. Use <code>|</code> to keep line breaks or <code>&gt;</code> to join wrapped lines. If the file has a locale at the top, select that same locale below.</p>
@@ -1585,6 +1585,11 @@ export class EditorComponent implements OnInit, OnDestroy {
     this.propertiesEncoding.set(value);
     this.invalidateExport();
   }
+  onXliffVersionPick(value: unknown) {
+    if ((value !== '1.2' && value !== '2.0') || this.xliffVersion() === value) return;
+    this.xliffVersion.set(value);
+    this.invalidateExport();
+  }
   async exportBundleFile() { await this.downloadExport('bundle'); }
   async exportTmxFile() { await this.downloadExport('tmx'); }
   async exportFile() { await this.downloadExport('file'); }
@@ -1595,22 +1600,24 @@ export class EditorComponent implements OnInit, OnDestroy {
   }
   private async downloadExport(kind: 'file' | 'bundle' | 'tmx' | 'xliff-handoff', fmt = this.ioFormat()) {
     if (this.destroyed || this.exportPending()) return;
+    const selectedXliffVersion = () => fmt === 'xliff' && (kind === 'file' || kind === 'xliff-handoff') &&
+      this.xliffVersion() === '2.0' ? '2.0' as const : undefined;
     const scope = { generation: this.exportGeneration, projectGeneration: this.projectGeneration,
       branch: this.branch(), locale: this.ioLocale(), format: this.ioFormat(), slug: this.project()?.slug ?? 'export',
       encoding: kind !== 'tmx' && fmt === 'properties' && this.propertiesEncoding() === 'ascii' ? 'ascii' as const : undefined,
       csvMode: kind !== 'tmx' && fmt === 'csv' && this.csvExportMode() === 'raw' ? 'raw' as const : undefined,
-      xliffVersion: kind !== 'tmx' && fmt === 'xliff' && this.xliffVersion() === '2.0' ? '2.0' as const : undefined };
+      xliffVersion: selectedXliffVersion() };
     const current = () => !this.destroyed && scope.generation === this.exportGeneration
       && scope.projectGeneration === this.projectGeneration && scope.branch === this.branch()
       && scope.locale === this.ioLocale() && scope.format === this.ioFormat()
-      && scope.xliffVersion === (fmt === 'xliff' && this.xliffVersion() === '2.0' ? '2.0' : undefined);
+      && scope.xliffVersion === selectedXliffVersion();
     this.exportPending.set(true); this.exportErrorMessage.set(''); this.exportNotice.set('');
     try {
       let blob: Blob, filename: string, message: string;
       if (kind === 'bundle') {
         blob = await this.api.exportBundle(this.projectId, fmt, scope.branch, scope.csvMode ?? scope.encoding);
         filename = `${scope.slug}-${fmt}${scope.csvMode ? '-raw' : ''}.zip`;
-        message = `All locales exported as one zip (${this.labelFor(fmt)}${fmt === 'csv' ? (scope.csvMode ? ', raw for interchange' : ', spreadsheet-safe') : scope.encoding ? ', ASCII escapes' : ''}, branch ${scope.branch}).`;
+        message = `All locales exported as one zip (${fmt === 'xliff' ? 'XLIFF 1.2' : this.labelFor(fmt)}${fmt === 'csv' ? (scope.csvMode ? ', raw for interchange' : ', spreadsheet-safe') : scope.encoding ? ', ASCII escapes' : ''}, branch ${scope.branch}).`;
       } else if (kind === 'xliff-handoff') {
         const content = await this.api.exportXliffHandoff(this.projectId, scope.locale, scope.branch, scope.xliffVersion);
         blob = new Blob([content], { type: 'application/x-xliff+xml' });
@@ -1662,7 +1669,9 @@ export class EditorComponent implements OnInit, OnDestroy {
               ? 'The server did not confirm raw CSV. No file was downloaded. Choose spreadsheet-safe to try again.'
               : error.representation === 'xliff-handoff'
                 ? 'The server did not confirm an XLIFF export for translation. No file was downloaded. Try again or choose regular XLIFF.'
-                : 'The server did not confirm ASCII properties. No file was downloaded. Choose UTF-8 to try again.'
+                : error.representation === 'xliff-2.0'
+                  ? 'The server did not confirm a valid XLIFF 2.0 download. No file was downloaded. Try again or choose XLIFF 1.2.'
+                  : 'The server did not confirm ASCII properties. No file was downloaded. Choose UTF-8 to try again.'
             : 'Export unavailable. Check your access or connection, then try again.';
         this.exportErrorMessage.set(message);
       }

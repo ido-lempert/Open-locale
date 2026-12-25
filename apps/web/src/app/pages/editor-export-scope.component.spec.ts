@@ -1,4 +1,4 @@
-import { ExportRequestError } from '../api.service';
+import { ExportRepresentationError, ExportRequestError } from '../api.service';
 import { EditorComponent } from './editor.component';
 const wait=()=>{let resolve!:(v:any)=>void,reject!:(e:Error)=>void;const promise=new Promise<any>((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 const make=(api:any)=>new EditorComponent(api,{snapshot:{paramMap:{get:()=> 'p'}}} as any);
@@ -74,6 +74,26 @@ describe('captured export continuation',()=>{
    expect(c.exportNotice()).toContain('XLIFF 2.0 exported');
    await c.exportXliffHandoffFile(); expect(api.exportXliffHandoff).toHaveBeenLastCalledWith('p','fr','main','2.0');
    c.onFormatPick('po'); expect(c.formatLabel()).toBe('PO (gettext)');
+ });
+ it('a 2.0 receipt error blocks the download and clears on choosing 1.2',async()=>{
+   const c=make({exportText:jest.fn().mockRejectedValueOnce(new ExportRepresentationError('xliff-2.0')).mockResolvedValue('<xliff/>')});
+   c.onFormatPick('xliff'); c.onXliffVersionPick('2.0'); await c.exportFile();
+   expect(c.exportErrorMessage()).toContain('No file was downloaded. Try again or choose XLIFF 1.2.');
+   expect(click).not.toHaveBeenCalled();
+   c.onXliffVersionPick('1.2'); expect(c.exportErrorMessage()).toBe('');
+   await c.exportFile(); expect(click).toHaveBeenCalledTimes(1);
+ });
+ it('changing the version away and back discards a pending export',async()=>{
+   const held=wait(),c=make({exportText:jest.fn().mockReturnValue(held.promise)});
+   c.onFormatPick('xliff'); c.onXliffVersionPick('2.0'); const pending=c.exportFile();
+   c.onXliffVersionPick('1.2'); c.onXliffVersionPick('2.0'); held.resolve('<xliff/>'); await pending;
+   expect(click).not.toHaveBeenCalled(); expect(c.exportNotice()).toBe('');
+ });
+ it('the 2.0 picker does not suppress the 1.2 ZIP or TMX downloads',async()=>{
+   const c=make({exportBundle:jest.fn().mockResolvedValue(new Blob(['zip'])),exportTmx:jest.fn().mockResolvedValue('<tmx/>')});
+   c.onFormatPick('xliff'); c.onXliffVersionPick('2.0'); await c.exportBundleFile();
+   expect(c.exportNotice()).toContain('XLIFF 1.2'); await c.exportTmxFile();
+   expect(c.exportNotice()).toContain('TMX 1.4'); expect(click).toHaveBeenCalledTimes(2);
  });
  it('a blocked XLIFF handoff offers regular XLIFF or base-locale JSON without downloading',async()=>{
    const c=make({exportXliffHandoff:jest.fn().mockRejectedValue(new ExportRequestError(422))});
