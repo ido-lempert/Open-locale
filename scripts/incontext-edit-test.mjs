@@ -1961,6 +1961,38 @@ try {
         !await firstFrame.$('#refresh-saved:not([hidden])') && !await firstFrame.$('#edit-shortcut:not([hidden])') &&
         await firstFrame.$eval('li[data-key-id] .save',el=>el.disabled) && writes.length===1 && reads.length===3);
     }
+  const textMapResult = await page.evaluate(() => {
+    const value = 'Welcome back to the host page';
+    const host = document.createElement('div');
+    host.id = 'text-map-fixture';
+    const make = (tag, text, attrs = {}) => { const el = document.createElement(tag); el.textContent = text; for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
+    const exact = make('p', value);
+    const padded = make('p', `  ${value}  `);
+    const mixed = make('p', '');
+    const bold = document.createElement('b');
+    bold.textContent = value;
+    mixed.append(bold);
+    const taken = make('p', value, { 'data-ol-key': 'existing.key' });
+    host.append(exact, padded, mixed, taken);
+    document.body.appendChild(host);
+    const iframe = document.querySelector('#ol');
+    let refused = '';
+    try { OpenLocaleEmbed.init({ iframe, textMap: { 'dup.one': value, 'dup.two': value } }); } catch (e) { refused = e.message; }
+    OpenLocaleEmbed.init({ iframe, clickRoot: false, markKeys: true, textMap: { 'hero.title': value } });
+    return {
+      exact: exact.getAttribute('data-ol-key'), padded: padded.getAttribute('data-ol-key'),
+      mixed: mixed.getAttribute('data-ol-key'), inner: bold.getAttribute('data-ol-key'), taken: taken.getAttribute('data-ol-key'),
+      refused, marked: document.querySelectorAll('#text-map-fixture [data-ol-key]').length,
+      styled: !!document.getElementById('ol-host-marks'),
+    };
+  });
+  check('host text map marks whole-text elements only and refuses duplicate texts',
+    textMapResult.exact === 'hero.title' && textMapResult.padded === 'hero.title' && textMapResult.mixed === null &&
+    textMapResult.taken === 'existing.key' && textMapResult.inner === 'hero.title' && textMapResult.refused.includes('textMap') &&
+    textMapResult.marked === 4 && textMapResult.styled, JSON.stringify(textMapResult));
+  await page.$eval('#text-map-fixture', el => el.scrollIntoView({ block: 'center' }));
+  await page.screenshot({ path: join(SHOTS, 'host-text-map.png') });
+
     page.off('request',trackEmptyProject);
   }
 

@@ -136,16 +136,38 @@ const HOST_JS = `(() => {
       document.head.appendChild(markerStyle);
     }
   };
-  const init = ({ iframe, markKeys: markOnInit, clickRoot = document }) => {
+  // A host may hand over its own text-to-key map. Nothing is fetched and no
+  // project data reaches the page: the site supplies the pairs it already
+  // renders, and only elements whose whole text matches exactly are marked.
+  const readTextMap = (textMap) => {
+    if (!textMap || typeof textMap !== 'object' || Array.isArray(textMap)) return null;
+    const pairs = Object.entries(textMap);
+    if (!pairs.length || pairs.length > 500) return null;
+    const map = new Map();
+    for (const [key, text] of pairs) {
+      if (typeof key !== 'string' || typeof text !== 'string') return null;
+      if (!key.length || key.length > 500 || !text.trim() || text.length > 500) return null;
+      if (map.has(text)) return null;
+      map.set(text, key);
+    }
+    return map;
+  };
+  const init = ({ iframe, markKeys: markOnInit, clickRoot = document, textMap = null, textRoot = document.body }) => {
     if (!iframe || !iframe.contentWindow) throw new Error('OpenLocaleEmbed.init: an iframe element is required');
     const existing = active.get(iframe);
     if (existing) {
       if (typeof markOnInit === 'boolean') existing.markKeys(markOnInit);
+      if (textMap !== null) existing.setTextMap(textMap);
       return existing;
     }
     if (clickRoot !== false && clickRoot !== document &&
         (!(clickRoot instanceof Element) || clickRoot.ownerDocument !== document)) {
       throw new Error('OpenLocaleEmbed.init: clickRoot must be a host document element or false');
+    }
+    let keyMap = textMap === null ? null : readTextMap(textMap);
+    if (textMap !== null && !keyMap) throw new Error('OpenLocaleEmbed.init: textMap must map at most 500 distinct texts to keys');
+    if (!(textRoot instanceof Element) || textRoot.ownerDocument !== document) {
+      throw new Error('OpenLocaleEmbed.init: textRoot must be a host document element');
     }
     const clickTarget = clickRoot === false ? null : clickRoot;
     const target = new URL(iframe.src, location.href).origin;
@@ -205,6 +227,25 @@ const HOST_JS = `(() => {
       if (marker) highlightKey(marker.getAttribute('data-ol-key'));
     };
     // Multiple independent iframes can request the same presentational style.
+    // Mark elements whose entire text is one mapped value. Skip anything that
+    // already carries a key, embedded editors, and elements with child nodes.
+    const applyTextMap = () => {
+      if (disposed || !keyMap) return 0;
+      let marked = 0;
+      const elements = textRoot.querySelectorAll('*');
+      const limit = Math.min(elements.length, 5000);
+      for (let i = 0; i < limit; i++) {
+        const el = elements[i];
+        if (el.hasAttribute('data-ol-key') || /^(SCRIPT|STYLE|TEXTAREA|IFRAME|NOSCRIPT)$/.test(el.tagName)) continue;
+        if (el.childNodes.length !== 1 || el.firstChild.nodeType !== 3) continue;
+        const key = keyMap.get(el.textContent.trim());
+        if (!key) continue;
+        el.setAttribute('data-ol-key', key);
+        marked++;
+      }
+      if (marked) syncMarkers();
+      return marked;
+    };
     const markKeys = (on) => {
       if (disposed) return 0;
       if (on) markOwners.add(iframe); else markOwners.delete(iframe);
@@ -223,12 +264,20 @@ const HOST_JS = `(() => {
       markOwners.delete(iframe);
       syncMarkers();
     };
-    const handle = { send, highlightKey, reconnect, isReady: () => ready, markKeys, destroy };
+    // A later map replaces the earlier one; an invalid map is refused whole.
+    const setTextMap = (map) => {
+      const parsed = readTextMap(map);
+      if (!parsed) throw new Error('OpenLocaleEmbed.init: textMap must map at most 500 distinct texts to keys');
+      keyMap = parsed;
+      return applyTextMap();
+    };
+    const handle = { send, highlightKey, reconnect, isReady: () => ready, markKeys, applyTextMap, setTextMap, destroy };
     active.set(iframe, handle);
     window.addEventListener('message', onMessage);
     iframe.addEventListener('load', startPings);
     clickTarget?.addEventListener('click', onClick, true);
     startPings(); // init may run after the iframe already loaded
+    applyTextMap();
     if (markOnInit === true) markKeys(true);
     return handle;
   };
