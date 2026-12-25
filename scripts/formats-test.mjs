@@ -1773,23 +1773,25 @@ msgstr "Do not replace"` };
   check('RESX preview accepts a corrected XML-decoded mode without changing server state',correctedResxMode.status===201 &&
     correctedResxMode.json?.translationsUpserted===2&&await resxModeState()===beforeResxMode);
   const resxBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
-  const resxTyped = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.bin" type="System.Drawing.Bitmap, System.Drawing"><value>QkFTRTY0</value></data><data name="resx.ok"><value>must not land</value></data></root>' } });
+  const resxTyped = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.bin" type="System.Drawing.Bitmap, System.Drawing"><value>QkFTRTY0</value></data></root>' } });
   const resxAfterTyped = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
-  check('RESX typed resource rejected (400) and leaves keys unchanged', resxTyped.status === 400 && JSON.stringify(resxBefore) === JSON.stringify(resxAfterTyped) && resxAfterTyped['resx.ok'] === undefined, String(resxTyped.status));
+  check('RESX skips a typed resource as non-translatable and leaves keys unchanged', resxTyped.status === 201 &&
+    resxTyped.json.nonTranslatableSkipped === 1 && JSON.stringify(resxBefore) === JSON.stringify(resxAfterTyped) && resxAfterTyped['resx.bin'] === undefined,
+    JSON.stringify(resxTyped.json));
   const resxDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.title"><value>1</value></data><data name="resx.title"><value>2</value></data></root>' } });
   check('RESX duplicate name rejected (400)', resxDup.status === 400, String(resxDup.status));
-  const resxMeta = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><metadata><data name="resx.m"><value>v</value></data></metadata></root>' } });
-  check('RESX metadata section rejected (400)', resxMeta.status === 400, String(resxMeta.status));
+  const resxMeta = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><metadata><value name="resx.m">v</value></metadata></root>' } });
+  check('RESX ignores a metadata section and writes nothing', resxMeta.status === 201 &&
+    resxMeta.json.translationsUpserted === 0 && resxMeta.json.keysCreated === 0, JSON.stringify(resxMeta.json));
   const beforeEmptyResxSections = await call(`${P}/export/he?flat=true`,{token:at});
   const beforeEmptyResxRuns = await call(`${P}/imports`,{token:at});
   for (const name of ['metadata','assembly']) {
     const body={resx:`<root><data name="resx.title"><value>Do not replace</value></data><${name}/></root>`};
     const preview=await call(`${P}/import/he?dryRun=true`,{token:at,method:'POST',body});
-    const write=await call(`${P}/import/he`,{token:at,method:'POST',body});
-    check(`RESX preview and import reject self-closing ${name} without writes or history`,
-      [preview,write].every(r=>r.status===400&&String(r.json?.message).includes('metadata/assembly')) &&
+    check(`RESX preview ignores a self-closing ${name} section and keeps the row`,
+      preview.status===201 && preview.json?.translationsUpserted===1 &&
       JSON.stringify((await call(`${P}/export/he?flat=true`,{token:at})).json)===JSON.stringify(beforeEmptyResxSections.json) &&
-      JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(beforeEmptyResxRuns.json));
+      JSON.stringify((await call(`${P}/imports`,{token:at})).json)===JSON.stringify(beforeEmptyResxRuns.json), JSON.stringify(preview.json));
   }
 
   const resxDtd = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<!DOCTYPE root [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]><root><data name="resx.xxe"><value>&xxe;</value></data></root>' } });
@@ -2484,7 +2486,9 @@ msgstr "Do not replace"` };
     resx: `<root><data name="quoted.key" type = 'Unsupported'><value>not a string resource</value></data></root>`,
   } });
   const quotedAfterInvalid = (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json;
-  check('RESX typed attributes reject the preview despite different quoting and spacing', invalidQuoted.status === 400 && quotedAfterInvalid['quoted.key'] === quotedValues['quoted.key']);
+  check('RESX preview skips a typed attribute however it is quoted or spaced', invalidQuoted.status === 201 &&
+    invalidQuoted.json?.nonTranslatableSkipped === 1 && invalidQuoted.json?.translationsUpserted === 0 &&
+    quotedAfterInvalid['quoted.key'] === quotedValues['quoted.key'], JSON.stringify(invalidQuoted.json));
 
   const resxTypedString = {resx:'<root><data name="declared.string" type="System.String, mscorlib">' +
     '<value>  Exact &amp; saved  </value></data><data name="declared.empty" type="System.String"><value/></data></root>'};
@@ -2502,8 +2506,9 @@ msgstr "Do not replace"` };
     '<data name="declared.other" type="System.Int32, mscorlib"><value>123</value></data></root>'};
   const otherTypeResult = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:otherTypeDocument});
   const afterOtherType = (await call(`${resxCommentBase}/export/en?flat=true`,{token:at})).json;
-  check('RESX rejects a non-string sibling without writing the valid declared string',otherTypeResult.status===400 &&
-    JSON.stringify(afterOtherType)===JSON.stringify(afterTypedWrite));
+  check('RESX imports the valid declared string and skips its non-string sibling',otherTypeResult.status===201 &&
+    otherTypeResult.json?.nonTranslatableSkipped===1 && afterOtherType['declared.string']==='Do not write' &&
+    afterOtherType['declared.other']===undefined);
 
   const twoValues = '<root><data name="quoted.key"><value>first</value><value>second</value></data></root>';
   const duplicateValuePreview = await call(`${resxCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { resx: twoValues } });
@@ -2525,6 +2530,18 @@ msgstr "Do not replace"` };
     schemaAfterWrite.json?.['schema.title']==='  Account & Billing  ' && !Object.hasOwn(schemaAfterWrite.json,'data'));
   const resxUnsupportedNamespace = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST',
     body: { resx: '<root xmlns:xsd="urn:other"><data name="schema.title"><value>Do not save</value></data></root>' } });
+  const resxVisual = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { resx:
+    '<root><assembly alias="System.Drawing" name="System.Drawing, Version=4.0.0.0"/>' +
+    '<data name="resx.label" xml:space="preserve"><value>שמור</value></data>' +
+    '<data name="resx.icon" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64"><value>AAABAAEA</value></data>' +
+    '<metadata><value name="$this.FileName">Form1.resx</value></metadata></root>' } });
+  check('RESX preview keeps the strings of a Visual Studio file and skips its typed resource', resxVisual.status === 201 &&
+    resxVisual.json.dryRun === true && resxVisual.json.translationsUpserted === 1 && resxVisual.json.nonTranslatableSkipped === 1,
+    JSON.stringify(resxVisual.json));
+  const resxMalformedMetadata = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx:
+    '<root><data name="k"><value>v</value></data><metadata><value name="x">y</value></root>' } });
+  check('RESX refuses a malformed metadata section', resxMalformedMetadata.status === 400 &&
+    resxMalformedMetadata.json?.code === 'RESX_CATALOG_REJECTED', JSON.stringify(resxMalformedMetadata.json));
   check('RESX still rejects a different namespace URI on the schema prefix', resxUnsupportedNamespace.status===400 &&
     resxUnsupportedNamespace.json?.code==='RESX_CATALOG_REJECTED' &&
     (await call(`${resxCommentBase}/export/en?flat=true`, { token: at })).json?.['schema.title']==='  Account & Billing  ');

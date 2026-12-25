@@ -3,8 +3,12 @@
 // emitted on export for tool compatibility and ignored on import, as are
 // plain <comment> children: neither survives a round trip.
 // An allowlisted System.String declaration is treated exactly like an untyped
-// string. Other types, any MIME declaration, <metadata>, assembly references
-// and inner markup inside <value> are rejected, not silently dropped. CDATA in a direct string <value> or <comment> is literal text. The reader is a lexical scan, not an XML parser: it has
+// string. An entry with any other type or a MIME declaration is not a
+// translation (a bitmap, an icon, a file reference): it is skipped and counted
+// apart, the way other formats count non-translatable entries. <metadata>
+// sections and <assembly> aliases describe the resource file, not a
+// translation: they are ignored on import and never emitted. Inner markup
+// inside <value> is rejected, not silently dropped. CDATA in a direct string <value> or <comment> is literal text. The reader is a lexical scan, not an XML parser: it has
 // no DTD or entity processing at all, so anything that would require it is
 // rejected fail-closed rather than resolved or left literal: any DOCTYPE or
 // ENTITY declaration rejects the whole document, and any entity reference
@@ -43,7 +47,8 @@ export function toResx(rows: [string, string][]): string {
 }
 
 const DATA_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/data[ \t\r\n]*>)/g;
-const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space', 'type']);
+const STRING_RESOURCE_ATTRIBUTES = new Set(['name', 'xml:space', 'type', 'mimetype']);
+const DOCUMENT_METADATA_RE = /<(metadata|assembly)(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/\1[ \t\r\n]*>)/g;
 // These literals describe ordinary text. Never resolve an assembly or use
 // type conversion, file references, or deserialization to interpret them.
 const STRING_TYPES = new Set([
@@ -65,12 +70,13 @@ function isValidResourceComment(body: string): boolean {
 
 const whitespaceModeRejected = () => ({rows: [], rejected: 1, invalidWhitespaceMode: true as const});
 
-export function parseResx(text: string): { rows: [string, string][]; rejected: number; invalidWhitespaceMode?: true } {
+export function parseResx(text: string): { rows: [string, string][]; rejected: number; nonTranslatableSkipped?: number; invalidWhitespaceMode?: true } {
   const rows: [string, string][] = [];
   let rejected = 0;
+  let nonTranslatableSkipped = 0;
   const withEscapedCdata = escapeXmlCdata(text, path =>
     path.length === 3 && path[0] === 'root' && path[1] === 'data' && (path[2] === 'value' || path[2] === 'comment'));
-  if (withEscapedCdata === null) return { rows, rejected: 1 };
+  if (withEscapedCdata === null) return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   text = withEscapedCdata;
   // Disabled resources inside XML comments are not translations.
   text = text.replace(/<!--([\s\S]*?)-->/g, (_comment, body: string) => {
@@ -78,29 +84,30 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     return '';
   });
   if (text.includes('<!--') || text.includes('-->')) rejected++;
-  if (rejected > 0) return { rows, rejected };
+  if (rejected > 0) return { rows, rejected, nonTranslatableSkipped };
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) {
     // DTDs are outside the subset and would change parsing semantics (entity
     // expansion, external resolution): reject the document outright.
-    return { rows, rejected: 1 };
+    return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   }
   const document = readXmlDocumentEnvelope(text, 'root');
-  if (!document) return { rows, rejected: 1 };
+  if (!document) return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   if (!hasValidXmlWhitespaceMode(document.attributes)) return whitespaceModeRejected();
   for (const [name, value] of document.attributes) {
     // Schema-only prefixes may be declared here instead of on the ignored
     // schema element. Never resolve a namespace URI or accept a default namespace.
     if (name === 'xmlns' || (name.startsWith('xmlns:') &&
         ((name !== 'xmlns:xsd' && name !== 'xmlns:xs') || xmlUnescape(value) !== XML_SCHEMA_NAMESPACE))) {
-      return { rows, rejected: 1 };
+      return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
     }
   }
   text = document.body;
-  if (!hasDirectXmlRecords(text, 'data')) return { rows, rejected: 1 };
-  if (/<(?:metadata|assembly)(?=[ \t\r\n/>])/.test(text)) {
-    // <metadata> sections and assembly aliases are outside the subset.
-    return { rows, rejected: 1 };
-  }
+  // A <metadata> section or an <assembly> alias is annotation: strip the whole
+  // element so its contents cannot be read as resources, and refuse anything
+  // left over, which means the element was malformed.
+  text = text.replace(DOCUMENT_METADATA_RE, '');
+  if (/<(?:metadata|assembly)(?=[ \t\r\n/>])/.test(text)) return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
+  if (!hasDirectXmlRecords(text, 'data')) return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   const boundaries = trackXmlRecordBoundaries(text, 'data');
   const seen = new Set<string>();
   for (const m of text.matchAll(DATA_RE)) {
@@ -111,7 +118,11 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     if (!hasValidXmlWhitespaceMode(attributes)) return whitespaceModeRejected();
     const name = attributes?.get('name');
     const type = attributes?.get('type');
-    if (!name || (type !== undefined && !STRING_TYPES.has(xmlUnescape(type)))) { rejected++; continue; }
+    if (!name) { rejected++; continue; }
+    if (attributes?.get('mimetype') !== undefined || (type !== undefined && !STRING_TYPES.has(xmlUnescape(type)))) {
+      nonTranslatableSkipped++;
+      continue;
+    }
     const key = xmlUnescape(name);
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
@@ -120,6 +131,6 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     if (!hasValidXmlWhitespaceMode(value.attributes)) return whitespaceModeRejected();
     rows.push([key, decodeXmlElementText(value.value)]);
   }
-  if (!boundaries.allConsumed()) return { rows: [], rejected: 1 };
-  return { rows, rejected };
+  if (!boundaries.allConsumed()) return { rows: [], rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
+  return { rows, rejected, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
 }

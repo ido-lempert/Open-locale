@@ -94,17 +94,25 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(plain)).toEqual({rows,rejected:0});
   });
 
-  it('rejects every non-allowlisted type and MIME declaration, even when the resource text looks plain', () => {
+  it('skips every non-allowlisted type and MIME declaration instead of importing its text', () => {
     for (const attrs of ['type=""','type="System.Int32, mscorlib"','type="System.String, Example.Assembly"',
-      'type="System.String" type="System.String"','type="System.String" mimetype="text/plain"']) {
-      expect(parseResx(`<root><data name="k" ${attrs}><value>123</value></data></root>`)).toEqual({rows:[],rejected:1});
+      'type="System.String" mimetype="text/plain"']) {
+      expect(parseResx(`<root><data name="k" ${attrs}><value>123</value></data></root>`)).toEqual({rows:[],rejected:0,nonTranslatableSkipped:1});
     }
+    // A repeated attribute is still a malformed element, not a skipped resource.
+    expect(parseResx('<root><data name="k" type="System.String" type="System.String"><value>123</value></data></root>'))
+      .toEqual({rows:[],rejected:1});
   });
 
   it('rejects ambiguous or unsupported resource attributes regardless of quoting', () => {
-    for (const attrs of [`name="k" type = 'Unsupported'`, `name="k" mimetype = 'binary'`, `name="k" name='other'`, `other:name="k"`, `name="k" xml:space`]) {
+    for (const attrs of [`name="k" name='other'`, `other:name="k"`, `name="k" xml:space`]) {
       expect(parseResx(`<root><data ${attrs}><value>v</value></data></root>`)).toEqual({ rows: [], rejected: 1 });
     }
+    // Quoted and spaced the same way, these two describe a non-string resource.
+    expect(parseResx(`<root><data name="k" type = 'Unsupported'><value>v</value></data></root>`))
+      .toEqual({ rows: [], rejected: 0, nonTranslatableSkipped: 1 });
+    expect(parseResx(`<root><data name="k" mimetype = 'binary'><value>v</value></data></root>`))
+      .toEqual({ rows: [], rejected: 0, nonTranslatableSkipped: 1 });
   });
 
   it('exports attribute whitespace and carriage returns as XML character references', () => {
@@ -166,20 +174,26 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx('<data name="k"><value>v</value></data>').rejected).toBe(1);
   });
 
-  it('rejects unsupported sections even when they are written as empty tags', () => {
+  it('ignores metadata sections and assembly aliases as file annotation', () => {
     const row = '<data name="label"><value>Saved</value></data>';
     for (const section of ['<metadata/>','<assembly/>','<metadata />','<assembly></assembly>']) {
-      expect(parseResx(`<root>${row}${section}</root>`)).toEqual({rows:[],rejected:1});
+      expect(parseResx(`<root>${row}${section}</root>`)).toEqual({rows:[['label','Saved']],rejected:0});
     }
+    expect(parseResx(`<root><assembly alias="System.Drawing" name="System.Drawing, Version=4.0.0.0"/>${row}</root>`))
+      .toEqual({rows:[['label','Saved']],rejected:0});
+    // Contents of a metadata section are never read as resources.
+    expect(parseResx('<root><metadata><value name="$this.FileName">Form1.resx</value></metadata>' + row + '</root>'))
+      .toEqual({rows:[['label','Saved']],rejected:0});
+    // A malformed section is still refused.
+    expect(parseResx(`<root>${row}<metadata><value name="x">y</value></root>`)).toEqual({rows:[],rejected:1});
     expect(parseResx(`<root>${row}<data name="literal"><value>&lt;assembly/&gt;</value></data></root>`))
       .toEqual({rows:[['label','Saved'],['literal','<assembly/>']],rejected:0});
   });
-  it('rejects typed/binary resources, metadata and assembly aliases', () => {
-    const typed = `<root><data name="img" type="System.Drawing.Bitmap, System.Drawing"><value>base64...</value></data></root>`;
-    expect(parseResx(typed).rows).toEqual([]);
-    expect(parseResx(typed).rejected).toBe(1);
-    expect(parseResx('<root><metadata><data name="k"><value>v</value></data></metadata></root>').rejected).toBe(1);
-    expect(parseResx('<root><assembly alias="x" name="Lib"/><data name="k"><value>v</value></data></root>').rejected).toBe(1);
+  it('skips typed and binary resources without losing the strings beside them', () => {
+    const doc = '<root><data name="label"><value>Saved</value></data>' +
+      '<data name="img" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64"><value>base64...</value></data>' +
+      '<data name="icon" type="System.Resources.ResXFileRef, System.Windows.Forms"><value>icon.ico;System.Drawing.Icon</value></data></root>';
+    expect(parseResx(doc)).toEqual({rows:[['label','Saved']],rejected:0,nonTranslatableSkipped:2});
   });
 
   it('rejects DOCTYPE and ENTITY declarations outright (no resolution, no literal passthrough)', () => {
