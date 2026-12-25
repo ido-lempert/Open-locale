@@ -160,6 +160,24 @@ try {
   }
   await page.setViewport({width:1280,height:900});
 
+  const valueTypographyBefore=await declaredYamlState();
+  for(const [size,width,height,n] of [['desktop',1280,900,1],['mobile',390,844,4]]){
+    await page.setViewport({width,height});
+    const typographyResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`&&new URL(r.url()).searchParams.get('dryRun')==='true');
+    const typographyDoc=['en:','  alpha: Original',...Array.from({length:n},(_,i)=>`  typographic.${i}: Time :${['\u00a0','\u202f','\u2003'][i%3]}noon # not stored`),''].join('\n');
+    await page.evaluate(text=>{
+      const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+      data.items.add(new File([text],'typography.yaml',{type:'text/plain'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+    },typographyDoc);
+    const receipt=await typographyResponse;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+    const validNotice=receipt.status()===201&&await page.$eval('.notice',(e,n)=>e.textContent.includes(`would create ${n} key${n===1?'':'s'}, update ${n} translation${n===1?'':'s'}, 1 unchanged`)&&
+      e.textContent.includes('nothing imported'),n).catch(()=>false);
+    check(`YAML preview accepts colon punctuation followed by typographic spacing (${size})`,validNotice&&await declaredYamlState()===valueTypographyBefore);
+    if(validNotice){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:`/downloads/editor-yaml-value-typography-${size}.png`});}
+  }
+  await page.setViewport({width:1280,height:900});
+
   const beforeYamlSpaces = JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
   const yamlSpacesResponse = page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');
   await page.evaluate(()=>{

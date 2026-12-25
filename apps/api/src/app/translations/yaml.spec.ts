@@ -271,6 +271,12 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('a: https://example.invalid/path\nb: a:b\nc: "inner: value"\nd: plain # comment: text\n')).toEqual({ rows: [['a', 'https://example.invalid/path'], ['b', 'a:b'], ['c', 'inner: value'], ['d', 'plain']], rejected: 0 });
   });
 
+  it('keeps colons followed by non-ASCII typographic spaces inside plain YAML values', () => {
+    const text = 'fr:\n  hour: Heure :\u00a012 h\n  stock: Disponibilité :\u202fen stock\n  morning: Heure :\u2003matin # translator note\n';
+    expect(parseYaml(text,'fr')).toEqual({rows:[['hour','Heure :\u00a012 h'],['stock','Disponibilité :\u202fen stock'],['morning','Heure :\u2003matin']],rejected:0});
+    expect(parseYaml('a: label:\u000bbad').rejected).toBe(1);
+  });
+
   it('keeps literal colons in plain keys and requires a real mapping separator', () => {
     const text = [
       'en:',

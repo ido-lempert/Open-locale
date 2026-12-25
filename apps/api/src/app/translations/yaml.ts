@@ -144,6 +144,7 @@ function unquote(text: string): string | null {
 const FORBIDDEN_PLAIN_START = /^(?:!|&|\*|\{|\[|\||>|@|`|-\s)/;
 const FORBIDDEN_ANYWHERE_RE = /(^|\s)(?:&\w+|\*\w+|![\w!])|^\s*\.\.\.\s*$/;
 
+const INVALID_RAW_SCALAR_CHAR = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]/u;
 const EMPTY_MAP = /^\{[ \t]*\}(?:[ \t]+(?:#[\s\S]*)?)?$/;
 
 // Optional explicit indent and chomping indicator, in either YAML order.
@@ -197,7 +198,7 @@ function readBlockScalar(lines: string[], start: number, limit: number, parentIn
   let lastTextEnd = 0;
   for (let i = start; i < end; i++) {
     const text = lines[i].slice(indent ?? widestLeadingBlank);
-    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]/u.test(text)) return { next: end, value: null };
+    if (INVALID_RAW_SCALAR_CHAR.test(text)) return { next: end, value: null };
     content.push(text);
     if (text.length) lastTextEnd = content.length;
   }
@@ -351,7 +352,9 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
       let end = comment < 0 ? rest.length : comment;
       while (end > 0 && (rest[end - 1] === ' ' || rest[end - 1] === '\t')) end--;
       value = rest.slice(0, end);
-      if (FORBIDDEN_PLAIN_START.test(value) || FORBIDDEN_ANYWHERE_RE.test(value) || /:(?:\s|$)/.test(value)) { rejected++; continue; }
+      // Only YAML separator space can make the colon a mapping token.
+      if (INVALID_RAW_SCALAR_CHAR.test(value) || FORBIDDEN_PLAIN_START.test(value) ||
+          FORBIDDEN_ANYWHERE_RE.test(value) || /:(?:[ \t]|$)/.test(value)) { rejected++; continue; }
     }
     if (seen.has(flat)) { rejected++; continue; }
     seen.add(flat);

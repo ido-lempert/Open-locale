@@ -315,7 +315,9 @@ YAML accepts spaces or tabs before a quoted key's colon, between a key's colon
 and its value, and before a trailing comment. Use spaces for indentation. Comments and trailing padding
 on plain values are not stored. Quoted values preserve interior whitespace and
 literal `#`. [Review1330](docs/reviews/1330-yaml-tab-separators.md).
-A plain YAML key can contain a colon without a following space, for example
+A colon followed by nonbreaking, narrow nonbreaking, or other typographic
+spaces remains text inside a plain YAML value, unlike a colon followed by a
+normal space or tab. A plain YAML key can contain a colon without a following space, for example
 `dialog:open: Open dialog`. The final colon and space separate the value. Quote
 keys that contain `: ` or ` #`. A colon in a trailing comment does not start a
 translation entry. [Review1331](docs/reviews/1331-yaml-plain-key-colons.md).

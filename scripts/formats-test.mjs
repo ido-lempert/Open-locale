@@ -2160,6 +2160,22 @@ msgstr "Do not replace"` };
     check(`YAML plain colon ${label} rejects without writes`, colonYaml.status === 400 && JSON.stringify(colonAfter) === JSON.stringify(foldedExport));
   }
 
+  const valueSpacingProject=(await call('/projects',{token:at,method:'POST',body:{name:'YAML value typography',slug:'yaml-value-typography',locales:['fr']}})).json;
+  const valueSpacingPath=`/projects/${valueSpacingProject.id}`;
+  const valueSpacingState=async()=>JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(async part=>(await call(`${valueSpacingPath}/${part}`,{token:at})).json)));
+  const valueSpacingBefore=await valueSpacingState();
+  const valueSpacingDoc={yaml:'fr:\n  hours: Heure :\u00a012 h\n  status: Disponible :\u202fen stock # translator note\n  label: Appel :\u2003matin\n'};
+  const valueSpacingPreview=await call(`${valueSpacingPath}/import/fr?dryRun=true`,{token:at,method:'POST',body:valueSpacingDoc});
+  check('YAML previews colon punctuation followed by typographic spaces as plain target text without writing',
+    valueSpacingPreview.status===201&&valueSpacingPreview.json?.keysCreated===3&&valueSpacingPreview.json?.translationsUpserted===3&&await valueSpacingState()===valueSpacingBefore);
+  const valueSpacingControl=await call(`${valueSpacingPath}/import/fr`,{token:at,method:'POST',body:{yaml:'fr:\n  title: never saved\n  bad: label:\u000bbad\n'}});
+  check('YAML still rejects a control character after a colon and does not write neighboring entries',
+    valueSpacingControl.status===400&&valueSpacingControl.json?.code==='YAML_CATALOG_REJECTED'&&await valueSpacingState()===valueSpacingBefore);
+  const valueSpacingWrite=await call(`${valueSpacingPath}/import/fr`,{token:at,method:'POST',body:valueSpacingDoc});
+  const valueSpacingAfter=(await call(`${valueSpacingPath}/export/fr?flat=true`,{token:at})).json;
+  check('YAML imports nonbreaking, narrow nonbreaking and em spaces after literal colons exactly',valueSpacingWrite.status===201&&
+    valueSpacingAfter.hours==='Heure :\u00a012 h'&&valueSpacingAfter.status==='Disponible :\u202fen stock'&&valueSpacingAfter.label==='Appel :\u2003matin');
+
   const mapCommentYaml = await call(`${yamlQuotedBase}/import/en`, { token: at, method: 'POST', body: { yaml: 'commentmap: # context\n  child: value\n' } });
   const mapCommentAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML comment-only map opener retains child path', mapCommentYaml.status === 201 && mapCommentAfter['commentmap.child'] === 'value' && !Object.hasOwn(mapCommentAfter, 'commentmap'));
