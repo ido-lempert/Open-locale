@@ -98,6 +98,7 @@ const OVERLAY_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.4re
 textarea{width:100%;box-sizing:border-box;min-height:4.5rem;font:inherit}
 .row{display:flex;gap:.4rem;align-items:center;margin-top:.35rem}
 button{font:inherit;padding:.2rem .6rem}
+.src{margin:.15rem 0 .35rem;color:#4b5563;font-size:.85rem;white-space:pre-wrap}
 `;
 
 // Overlay editor. Reads the key and locale from its own query string, loads the
@@ -121,6 +122,10 @@ const OVERLAY_JS = `(() => {
   let pageLocale = locale;
   let currentLocale = locale;
   let locales = [];
+  // The key's text in the project's base locale, shown above the field so a
+  // translator sees what is being translated without leaving the page.
+  let sourceLocale = '';
+  let source = '';
   let keyId = '';
   let pending = false;
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -142,6 +147,7 @@ const OVERLAY_JS = `(() => {
   const render = (message) => {
     root.innerHTML =
       '<div class="row"><span class="key">' + esc(keyName) + '</span>' + localePicker() + '</div>' +
+      (source && currentLocale !== sourceLocale ? '<p class="src" id="src">' + esc(source) + '</p>' : '') +
       (message ? '<p class="error">' + esc(message) + '</p>' : '') +
       '<textarea id="v" autofocus aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
       '<div class="row"><button id="s">Save</button><button id="c">Cancel</button><span class="muted" id="st"></span></div>';
@@ -160,6 +166,10 @@ const OVERLAY_JS = `(() => {
       if (!key) { render('This key no longer exists.'); return; }
       keyId = key.id;
       const row = (key.translations || []).find((t) => t.localeCode === currentLocale);
+      const baseRow = sourceLocale && sourceLocale !== currentLocale
+        ? (key.translations || []).find((t) => t.localeCode === sourceLocale)
+        : null;
+      source = baseRow && typeof baseRow.value === 'string' ? baseRow.value : '';
       saved = { value: row && typeof row.value === 'string' ? row.value : '', version: (row && row.version) || 0 };
       render('');
     } catch (e) {
@@ -198,13 +208,16 @@ const OVERLAY_JS = `(() => {
       const project = await api('/projects/' + projectId);
       const origins = project && Array.isArray(project.embedOrigins) ? project.embedOrigins : [];
       if (!origins.includes(event.origin)) { parentOrigin = null; render('This host page is not allowlisted for editing.'); return; }
+      sourceLocale = project && typeof project.baseLocale === 'string' ? project.baseLocale : '';
       const codes = project && Array.isArray(project.locales)
         ? project.locales.map((l) => l && l.code).filter((c) => typeof c === 'string' && c)
         : [];
       locales = codes.includes(pageLocale) ? codes : [pageLocale].concat(codes.filter((c) => c !== pageLocale));
       parentOrigin = event.origin;
       // The picker only exists once the project's locales are known, so redraw.
-      if (locales.length > 1) render('');
+      // The picker and the source line need the project's locales and base
+      // locale, which arrive here; reload so both are drawn with fresh values.
+      if (locales.length > 1 || sourceLocale) load();
       post({ type: 'ol:overlay-ready', key: keyName, locale: currentLocale });
     } catch {
       parentOrigin = null;

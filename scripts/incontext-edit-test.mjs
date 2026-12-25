@@ -2092,8 +2092,11 @@ try {
     if (!placedFrame) await new Promise(r => setTimeout(r, 250));
   }
   await placedFrame.waitForSelector('#v', { timeout: 8000 });
-  await placedFrame.$eval('#v', el => { el.value = 'Inline edit'; });
-  await placedFrame.click('#s');
+  await new Promise(r => setTimeout(r, 300));
+  await placedFrame.evaluate(() => {
+    document.querySelector('#v').value = 'Inline edit';
+    document.querySelector('#s').click();
+  });
   const closedAfterSave = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
     .then(() => true).catch(() => false);
   const hostText = await page.$eval('#reveal-fixture', el => el.textContent);
@@ -2112,7 +2115,18 @@ try {
     if (!cancelFrame) await new Promise(r => setTimeout(r, 250));
   }
   await cancelFrame.waitForSelector('#c', { timeout: 8000 });
-  await cancelFrame.click('#c');
+  // The handshake reloads the frame once, which detaches cached handles; click
+  // through the document instead of through an element handle.
+  let cancelClicked = false;
+  for (let i = 0; i < 40 && !cancelClicked; i++) {
+    cancelClicked = await cancelFrame.evaluate(() => {
+      const button = document.querySelector('#c');
+      if (!button) return false;
+      button.click();
+      return true;
+    }).catch(() => false);
+    if (!cancelClicked) await new Promise(r => setTimeout(r, 150));
+  }
   const cancelled = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
     .then(() => true).catch(() => false);
   const afterCancelText = await page.$eval('#reveal-fixture', el => el.textContent);
@@ -2121,6 +2135,10 @@ try {
 
   // The overlay's own picker saves a different locale and never paints the page.
   await call(`/projects/${discProject}/locales`, { jwt, method: 'POST', body: { code: 'de' } });
+  const enRow = (await call(`/projects/${discProject}/keys`, { jwt })).json
+    .find(k => k.id === discKey)?.translations?.find(t => t.localeCode === 'en');
+  await call(`/projects/${discProject}/keys/${discKey}/translations`, { jwt, method: 'PUT',
+    body: { locale: 'en', value: 'Welcome back to the host page', expectedVersion: enRow?.version || 0 } });
   await page.click('#reveal-fixture');
   await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
   let switchFrame = null;
@@ -2131,6 +2149,10 @@ try {
   }
   await switchFrame.waitForSelector('#l', { timeout: 8000 });
   const pickerCodes = await switchFrame.$$eval('#l option', els => els.map(e => e.value));
+  const sourceShown = await switchFrame.$eval('#src', el => el.textContent).catch(() => null);
+  check('the overlay shows the key text in the base locale for context',
+    sourceShown === 'Welcome back to the host page' && pickerCodes.includes('en'),
+    JSON.stringify({ sourceShown, pickerCodes }));
   await switchFrame.evaluate(() => {
     const picker = document.querySelector('#l');
     picker.value = 'de';
