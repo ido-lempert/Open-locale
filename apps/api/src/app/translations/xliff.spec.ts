@@ -522,6 +522,35 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  const protectedUnit20 = (id: string, mode = '', target = '<target>new text</target>') =>
+    `<unit id="${id}"${mode ? ` translate="${mode}"` : ''}><segment><source>source</source>${target}</segment></unit>`;
+  const protectedDoc20 = (files: string) =>
+    `<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he">${files}</xliff>`;
+
+  it('honors inherited XLIFF 2.0 translation protection and explicit unit overrides', () => {
+    const protectedFile = `<file id="protected" translate="n&#111;">${protectedUnit20('inherited')}${protectedUnit20('protected-source','','')}` +
+      `${protectedUnit20('override','yes')}</file>`;
+    const normalFile = `<file id="normal">${protectedUnit20('protected','no')}${protectedUnit20('normal')}${protectedUnit20('source-only','','')}</file>`;
+    expect(parseXliff(protectedDoc20(protectedFile + normalFile), 'he')).toEqual({
+      rows: [['override','new text'],['normal','new text']], rejected: 0, skipped: 1, nonTranslatableSkipped: 3,
+    });
+  });
+
+  it('still validates protected XLIFF 2.0 units and rejects a malformed catalog without earlier siblings', () => {
+    const okay = protectedUnit20('x');
+    for (const bad of [
+      `<file id="bad" translate="NO">${protectedUnit20('b')}</file>`,
+      `<file id="bad">${protectedUnit20('b','sometimes')}</file>`,
+      `<file id="bad" translate="no">${protectedUnit20('b','','<target><ph id="1" dataRef="missing"/></target>')}</file>`,
+      `<file id="bad" translate="no">${protectedUnit20('x')}</file>`,
+      `<file id="bad" translate="no">${protectedUnit20('b','','<target xml:lang="fr"/>')}</file>`,
+    ]) {
+      const found = parseXliff(protectedDoc20(`<file id="okay">${okay}</file>` + bad), 'he');
+      expect(found).toMatchObject({ rows: [], rejected: 1, skipped: 0 });
+      expect(found.nonTranslatableSkipped).toBeUndefined();
+    }
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });

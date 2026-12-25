@@ -101,8 +101,8 @@ const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // Supported data references are resolved against their owning unit and stored
 // as escaped payloads on the existing translation tokens.
 const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns', 'xml:space']);
-const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original', 'xml:space']);
-const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id', 'xml:space']);
+const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original', 'xml:space', 'translate']);
+const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id', 'xml:space', 'translate']);
 const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['state']);
 const XLIFF_20_TEXT_ATTRIBUTES = new Set(['xml:space', 'xml:lang']);
 const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
@@ -442,10 +442,11 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | typeof IN
 // document instead of being dropped: notes, ignorable content, metadata,
 // several segments per unit, and unsupported markup and attributes fail closed. An empty target still counts as a translation.
 function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expectedTargetLanguage?: string): {
-  rows: [string, string][]; rejected: number; skipped: number; targetLanguageMismatch?: 'file' | 'target'; invalidWhitespaceMode?: true;
+  rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target'; invalidWhitespaceMode?: true;
 } {
   const rows: [string, string][] = [];
   let skipped = 0;
+  let nonTranslatableSkipped = 0;
   for (const name of rootAttrs.keys()) if (!XLIFF_20_ROOT_ATTRIBUTES.has(name)) return { rows, rejected: 1, skipped: 0 };
   if (!hasValidXmlWhitespaceMode(rootAttrs)) return whitespaceModeRejected();
   const srcLang = xmlUnescape(rootAttrs.get('srcLang') ?? '').toLowerCase();
@@ -468,6 +469,8 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
     const fileAttrs = readXmlAttributes(file[1].endsWith('/') ? file[1].slice(0, -1) : file[1], XLIFF_20_FILE_ATTRIBUTES);
     if (!fileAttrs || !fileAttrs.get('id')) return { rows: [], rejected: 1, skipped: 0 };
     if (!hasValidXmlWhitespaceMode(fileAttrs)) return whitespaceModeRejected();
+    const fileTranslate = xmlUnescape(fileAttrs.get('translate') ?? 'yes');
+    if (fileTranslate !== 'yes' && fileTranslate !== 'no') return { rows: [], rejected: 1, skipped: 0 };
     // Early Open-locale exports put this block on the file. Read those for
     // backward compatibility, but never merge legacy and unit-local tables.
     const legacy = readOriginalData(file[2] ?? '');
@@ -484,6 +487,8 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       const id = unitAttrs?.get('id');
       if (!unitAttrs || !id) return { rows: [], rejected: 1, skipped: 0 };
       if (!hasValidXmlWhitespaceMode(unitAttrs)) return whitespaceModeRejected();
+      const translate = xmlUnescape(unitAttrs.get('translate') ?? fileTranslate);
+      if (translate !== 'yes' && translate !== 'no') return { rows: [], rejected: 1, skipped: 0 };
       const key = xmlUnescape(id);
       if (seen.has(key)) return { rows: [], rejected: 1, skipped: 0 };
       seen.add(key);
@@ -513,19 +518,21 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       if (!hasValidXmlWhitespaceMode(source.attributes) || !hasValidXmlWhitespaceMode(target?.attributes)) return whitespaceModeRejected();
       const sourceLang = source.attributes.get('xml:lang');
       if (sourceLang !== undefined && xmlUnescape(sourceLang).toLowerCase() !== srcLang) return { rows: [], rejected: 1, skipped: 0 };
-      if (target === undefined) { skipped++; continue; }
-      const targetLang = target.attributes.get('xml:lang');
+      const targetLang = target?.attributes.get('xml:lang');
       // Keep accepting older files without trgLang if they do not make a
       // conflicting explicit per-target language declaration.
       if (targetLang !== undefined && xmlUnescape(targetLang).toLowerCase() !== (declared ?? expected)) {
         return { rows: [], rejected: 1, skipped: 0, targetLanguageMismatch: 'target' };
       }
-      rows.push([key, decodeXmlElementText(target.value)]);
+      // Keep counting protected units separately even when no target was supplied.
+      if (translate === 'no') nonTranslatableSkipped++;
+      else if (target === undefined) skipped++;
+      else rows.push([key, decodeXmlElementText(target.value)]);
     }
     if (!unitBoundaries.allConsumed() || !between.test(fileBody.slice(unitEnd))) return { rows: [], rejected: 1, skipped: 0 };
   }
   if (!fileBoundaries.allConsumed() || !between.test(text.slice(end))) return { rows: [], rejected: 1, skipped: 0 };
-  return { rows, rejected: 0, skipped };
+  return { rows, rejected: 0, skipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
 }
 
 export function parseXliff(text: string, expectedTargetLanguage?: string): {
