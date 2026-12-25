@@ -2201,6 +2201,40 @@ try {
   check('cancelling the overlay closes it without touching the page text', cancelled && afterCancelText === 'Inline edit',
     JSON.stringify({ cancelled, afterCancelText }));
 
+  // Stepping to the next key on the page edits a different element.
+  await page.click('#reveal-fixture');
+  await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
+  let nextFrame = null;
+  for (let i = 0; i < 40 && !nextFrame; i++) {
+    const open = page.frames().filter(f => f.url().includes('/embed/overlay/'));
+    nextFrame = open[open.length - 1] || null;
+    if (!nextFrame) await new Promise(r => setTimeout(r, 250));
+  }
+  const nextButtonReady = await nextFrame.waitForSelector('#n', { timeout: 8000 }).then(() => true).catch(() => false);
+  const firstKey = nextButtonReady ? await nextFrame.$eval('.key', el => el.textContent) : null;
+  for (let step = 0; step < 4; step++) {
+    if (await nextFrame.$eval('.key', el => el.textContent) === 'home.tagline') break;
+    await nextFrame.evaluate(() => document.querySelector('#n').click());
+    await new Promise(r => setTimeout(r, 400));
+  }
+  const steppedTo = await nextFrame.$eval('.key', el => el.textContent).then(t => t === 'home.tagline').catch(() => false);
+  await new Promise(r => setTimeout(r, 400));
+  await page.screenshot({ path: join(SHOTS, 'host-overlay-next-key.png') });
+  await nextFrame.evaluate(() => {
+    document.querySelector('#v').value = 'Tagline von der Seite';
+    document.querySelector('#s').click();
+  });
+  const steppedClosed = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const taglineText = await page.$eval('#reveal-base-fixture', el => el.textContent);
+  const taglineRow = (await call(`/projects/${discProject}/keys`, { jwt })).json
+    .find(k => k.id === baseKey)?.translations?.find(t => t.localeCode === 'fr')?.value;
+  const welcomeKept = await page.$eval('#reveal-fixture', el => el.textContent);
+  check('Next key moves the overlay to another key on the page and writes its element',
+    nextButtonReady && firstKey === 'home.welcome' && steppedTo && steppedClosed && taglineText === 'Tagline von der Seite' &&
+    taglineRow === 'Tagline von der Seite' && welcomeKept === 'Inline edit',
+    JSON.stringify({ firstKey, steppedTo, steppedClosed, taglineText, taglineRow, welcomeKept }));
+
   // The overlay's own picker saves a different locale and never paints the page.
   await call(`/projects/${discProject}/locales`, { jwt, method: 'POST', body: { code: 'de' } });
   const enRow = (await call(`/projects/${discProject}/keys`, { jwt })).json

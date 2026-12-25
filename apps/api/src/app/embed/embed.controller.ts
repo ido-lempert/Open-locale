@@ -111,7 +111,9 @@ const OVERLAY_JS = `(() => {
   const script = document.currentScript;
   const projectId = script && script.dataset ? script.dataset.projectId : '';
   const query = new URLSearchParams(location.search);
-  const keyName = query.get('key') || '';
+  let keyName = query.get('key') || '';
+  let pageKeys = [];
+  let pendingContext = null;
   const locale = query.get('locale') || '';
   const branch = query.get('branch') || 'main';
   let token = localStorage.getItem(TOKEN_KEY) || null;
@@ -158,6 +160,7 @@ const OVERLAY_JS = `(() => {
       (message ? '<p class="error">' + esc(message) + '</p>' : '') +
       '<textarea id="v" autofocus aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
       '<div class="row"><button id="s">Save</button><button id="c">Cancel</button>' +
+      (pageKeys.length > 1 ? '<button id="n">Next key</button>' : '') +
       '<span class="muted" id="st"></span><span class="muted" id="hint">Ctrl+Enter saves</span></div>' +
       (latest ? '<div class="row"><button id="o">Overwrite with mine</button><button id="k">Keep latest</button></div>' : '');
     document.getElementById('v').value = draft;
@@ -175,6 +178,16 @@ const OVERLAY_JS = `(() => {
     }
     const picker = document.getElementById('l');
     if (picker) picker.addEventListener('change', () => { currentLocale = picker.value; load(); });
+    const next = document.getElementById('n');
+    if (next) {
+      next.addEventListener('click', () => {
+        const at = pageKeys.indexOf(keyName);
+        const following = pageKeys[(at + 1) % pageKeys.length] || '';
+        if (!following || following === keyName) return;
+        keyName = following;
+        load();
+      });
+    }
     // The host gives the frame a fixed height; ask for more when the content
     // needs it, so a conflict banner never hides the buttons under the fold.
     const field = document.getElementById('v');
@@ -253,7 +266,18 @@ const OVERLAY_JS = `(() => {
   window.addEventListener('message', async (event) => {
     if (event.source !== window.parent) return;
     const d = event.data;
-    if (typeof d !== 'object' || d === null || d.source !== 'open-locale-host' || d.type !== 'ol:overlay-hello') return;
+    if (typeof d !== 'object' || d === null || d.source !== 'open-locale-host') return;
+    if (d.type === 'ol:overlay-context') {
+      const keys = Array.isArray(d.keys) ? d.keys.filter((k) => typeof k === 'string' && k.length > 0 && k.length <= 500) : [];
+      // It can arrive in the same turn as the hello, before the handshake has
+      // named the parent origin; hold it until the origin is trusted.
+      if (!parentOrigin) { pendingContext = { origin: event.origin, keys }; return; }
+      if (event.origin !== parentOrigin) return;
+      pageKeys = keys.slice(0, 200);
+      if (pageKeys.length > 1) render('');
+      return;
+    }
+    if (d.type !== 'ol:overlay-hello') return;
     try {
       const project = await api('/projects/' + projectId);
       const origins = project && Array.isArray(project.embedOrigins) ? project.embedOrigins : [];
@@ -264,6 +288,10 @@ const OVERLAY_JS = `(() => {
         : [];
       locales = codes.includes(pageLocale) ? codes : [pageLocale].concat(codes.filter((c) => c !== pageLocale));
       parentOrigin = event.origin;
+      if (pendingContext) {
+        if (pendingContext.origin === parentOrigin) pageKeys = pendingContext.keys.slice(0, 200);
+        pendingContext = null;
+      }
       // The picker only exists once the project's locales are known, so redraw.
       // The picker and the source line need the project's locales and base
       // locale, which arrive here; reload so both are drawn with fresh values.
@@ -414,7 +442,20 @@ const HOST_JS = `(() => {
       if (overlayFrame && event.source && event.source === overlayFrame.contentWindow) {
         if (event.origin !== overlayOrigin.origin) return;
         if (d.type === 'ol:overlay-saved') {
-          const el = overlayTarget;
+          // The overlay may have moved to another key on the page, so prefer the
+          // element that carries the saved key.
+          let keyed = null;
+          if (typeof d.key === 'string' && d.key) {
+            if (overlayTarget && overlayTarget.isConnected && overlayTarget.getAttribute('data-ol-key') === d.key) {
+              keyed = overlayTarget;
+            } else if (clickTarget) {
+              const marked = clickTarget.querySelectorAll('[data-ol-key]');
+              for (let i = 0; i < marked.length; i++) {
+                if (marked[i].getAttribute('data-ol-key') === d.key) { keyed = marked[i]; break; }
+              }
+            }
+          }
+          const el = keyed || overlayTarget;
           // A picker move inside the overlay saves a different locale. The page
           // shows one locale, so only that locale's text may reach it.
           const sameLocale = typeof d.locale === 'string' && d.locale === overlayKeyLocale;
@@ -527,8 +568,24 @@ const HOST_JS = `(() => {
       frame.src = new URL('/embed/overlay/' + encodeURIComponent(overlayProject), src.origin).toString() + '?' + params;
       frame.style.cssText = 'position:fixed;left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height +
         'px;border:1px solid #111827;border-radius:4px;background:#fff;z-index:2147483000;box-shadow:0 6px 24px rgba(0,0,0,.18)';
+      const pageKeys = [];
+      const seenKeys = new Set();
+      if (clickTarget) {
+        const marked = clickTarget.querySelectorAll('[data-ol-key]');
+        for (let i = 0; i < marked.length && pageKeys.length < 200; i++) {
+          const value = marked[i].getAttribute('data-ol-key');
+          if (!value || seenKeys.has(value)) continue;
+          seenKeys.add(value);
+          pageKeys.push(value);
+        }
+      }
       frame.addEventListener('load', () => {
-        try { frame.contentWindow.postMessage({ source: 'open-locale-host', type: 'ol:overlay-hello' }, src.origin); } catch {}
+        try {
+          frame.contentWindow.postMessage({ source: 'open-locale-host', type: 'ol:overlay-hello' }, src.origin);
+          if (pageKeys.length > 1) {
+            frame.contentWindow.postMessage({ source: 'open-locale-host', type: 'ol:overlay-context', keys: pageKeys }, src.origin);
+          }
+        } catch {}
       });
       overlayFrame = frame;
       overlayTarget = el;
