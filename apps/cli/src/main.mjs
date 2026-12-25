@@ -74,7 +74,7 @@ const opt = (name, dflt) => {
 
 const commandFlags = {
   push: { values: ['--locale', '--branch', '--format'], switches: ['--dry-run', '--fail-on-skipped'] },
-  pull: { values: ['--locale', '--branch', '--format', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat', '--ascii', '--raw-csv', '--include-untranslated'] },
+  pull: { values: ['--locale', '--branch', '--format', '--xliff-version', '-o', '--o'], switches: ['--all', '--no-clobber', '--flat', '--ascii', '--raw-csv', '--include-untranslated'] },
   keys: { values: ['--search', '--branch'], switches: [] },
   locales: { values: [], switches: [] },
   tmx: { values: ['--locale', '-o', '--o'], switches: ['--no-clobber'] },
@@ -400,6 +400,9 @@ async function pull() {
   const ascii = args.includes('--ascii');
   const rawCsv = args.includes('--raw-csv');
   const includeUntranslated = args.includes('--include-untranslated');
+  const xliffVersion = opt('xliff-version');
+  if (xliffVersion !== undefined && (format !== 'xliff' || all)) fail('--xliff-version is only supported for single-locale XLIFF pull');
+  if (xliffVersion !== undefined && xliffVersion !== '2.0') fail('--xliff-version must be 2.0; omit it for XLIFF 1.2');
   if (includeUntranslated && (format !== 'xliff' || all)) fail('--include-untranslated is only supported for single-locale XLIFF pull');
   if (rawCsv && format !== 'csv') fail('--raw-csv is only supported for CSV pull');
   if (ascii && format !== 'properties') fail('--ascii is only supported for properties pull');
@@ -410,14 +413,16 @@ async function pull() {
   if (!FORMATS.has(format)) fail(`unknown format ${format} (${[...FORMATS].join('|')})`);
   const { project } = config();
   const branch = branchQuery();
-  const option = flat ? 'flat=true' : ascii ? 'encoding=ascii' : rawCsv ? 'mode=raw' : includeUntranslated ? 'includeUntranslated=true' : '';
+  const option = [flat && 'flat=true', ascii && 'encoding=ascii', rawCsv && 'mode=raw',
+    includeUntranslated && 'includeUntranslated=true', xliffVersion && 'version=2.0'].filter(Boolean).join('&');
   const scope = option ? `${branch}${branch ? '&' : '?'}${option}` : branch;
   const confirmRawCsv = res => {
     if (rawCsv && res.headers.get('X-OpenLocale-CSV-Mode') !== 'raw') {
       fail('API did not confirm raw CSV; check that the server supports --raw-csv');
     }
   };
-  const exportLabel = rawCsv ? 'raw CSV (interchange only; do not open in a spreadsheet)' : includeUntranslated ? 'XLIFF for translation' : format;
+  const exportLabel = rawCsv ? 'raw CSV (interchange only; do not open in a spreadsheet)' :
+    xliffVersion ? `XLIFF 2.0${includeUntranslated ? ' for translation' : ''}` : includeUntranslated ? 'XLIFF for translation' : format;
   if (all) {
     if (locale) fail('pull --all exports every locale into one zip; drop --locale');
     if (!out) fail('pull --all needs -o <file.zip> (binary output)');
@@ -435,18 +440,21 @@ async function pull() {
   const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${scope}`, { raw: true });
   if (!res.ok) fail(`export -> ${res.status}`);
   confirmRawCsv(res);
-  if (includeUntranslated) {
-    if (res.headers.get('X-OpenLocale-XLIFF-Include-Untranslated') !== 'true') {
-      fail('API did not confirm the XLIFF export for translation; check that the server supports --include-untranslated');
-    }
+  if (xliffVersion && res.headers.get('X-OpenLocale-XLIFF-Version') !== xliffVersion) {
+    fail('API did not confirm XLIFF 2.0; check that the server supports --xliff-version 2.0');
+  }
+  if (includeUntranslated && res.headers.get('X-OpenLocale-XLIFF-Include-Untranslated') !== 'true') {
+    fail('API did not confirm the XLIFF export for translation; check that the server supports --include-untranslated');
+  }
+  if (xliffVersion || includeUntranslated) {
     const mime = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
     if (mime !== 'application/x-xliff+xml') fail('API did not return the expected XLIFF text');
   }
   // Forward export bytes, including a BOM if present, without a UTF-8 decode/re-encode.
   const bytes = await readExport(res);
-  if (includeUntranslated) {
+  if (xliffVersion || includeUntranslated) {
     try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-    catch { fail('XLIFF export for translation is not valid UTF-8'); }
+    catch { fail('XLIFF export is not valid UTF-8'); }
   }
   if (format === 'json') validateJsonExport(bytes, flat);
   if (ascii) requireAsciiProperties(bytes);
@@ -644,6 +652,7 @@ const usage = `open-locale <command>
   pull --locale <code> --flat           export single-locale JSON with literal dotted keys
   pull --format properties --ascii     escape Unicode for Java (single locale or --all)
   pull --format xliff --locale <code> --include-untranslated  include saved source text for keys with no target
+  pull --format xliff --locale <code> --xliff-version 2.0     request XLIFF 2.0 (default 1.2)
   pull --format csv --raw-csv          lossless interchange CSV; do not open in a spreadsheet
   pull with -o and --no-clobber         refuse to overwrite an existing file
   ota-list                               list retained OTA publications as JSON

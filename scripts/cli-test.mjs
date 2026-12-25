@@ -418,6 +418,21 @@ try {
   // read-only enforcement through the CLI
   const roTok = await call('/auth/tokens', { jwt, method: 'POST', body: { name: 'cli-ro', scopes: ['read'] } });
   writeFileSync(join(workDir, 'open-locale.json'), JSON.stringify({ url: `http://127.0.0.1:${API_PORT}`, token: roTok.json.token, project: proj.json.id }));
+  const xliff20Args = [...handoffArgs,'--xliff-version','2.0'];
+  const cli20Handoff = cli([...xliff20Args,'--include-untranslated','-o','handoff20.xlf'],workDir);
+  const cli20Text = cli(xliff20Args,workDir);
+  const cli20File = existsSync(join(workDir,'handoff20.xlf')) ? readFileSync(join(workDir,'handoff20.xlf')) : Buffer.alloc(0);
+  const cli20Unit = cli20File.toString('utf8').split('<unit id="cli.source.only">')[1]?.split('</unit>')[0];
+  const api20Handoff = await fetch(`${API}/projects/${proj.json.id}/export/he/xliff?branch=${handoffBranch}&version=2.0&includeUntranslated=true`,
+    {headers:{'X-Api-Key':roTok.json.token}});
+  const cli20Expected = Buffer.from(await api20Handoff.arrayBuffer());
+  check('read-only CLI XLIFF 2.0 confirms both handoff options and writes the exact API bytes',
+    cli20Handoff.status===0 && cli20Handoff.out.includes('XLIFF 2.0 for translation') &&
+    api20Handoff.status===200 && cli20File.equals(cli20Expected) &&
+    cli20Unit?.includes('<source>Base &amp; ready</source>') && !cli20Unit?.includes('<target'));
+  check('CLI XLIFF 2.0 without the handoff option leaves out source-only units and 1.2 stays the default',
+    cli20Text.status===0 && cli20Text.out.includes('version="2.0" srcLang="en" trgLang="he"') &&
+    !cli20Text.out.includes('cli.source.only') && ordinaryXliff.status===0 && ordinaryXliff.out.includes('<xliff version="1.2"'));
   const metadataBefore = cli(['locales'],workDir);
   const localeAdded = await call(`/projects/${proj.json.id}/locales`,{jwt,method:'POST',body:{code:'pt-BR'}});
   const metadataAfter = cli(['locales'],workDir);

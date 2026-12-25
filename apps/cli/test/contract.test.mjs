@@ -1052,6 +1052,48 @@ test('XLIFF pull can request an exact, confirmed source-only handoff without cha
   assert.equal(await read('keep.xlf'),'previous text');
 });
 
+test('XLIFF 2.0 pull requires a version receipt before replacing a file or writing stdout', async t => {
+  const text = '\uFEFF<?xml version="1.0"?>\n<xliff version="2.0"><file id="f"><unit id="title"><segment><source>Olá 世界</source></segment></unit></file></xliff>\n';
+  const mime = 'application/x-xliff+xml; charset=utf-8';
+  const versionHeader = 'X-OpenLocale-XLIFF-Version';
+  const handoffHeader = 'X-OpenLocale-XLIFF-Include-Untranslated';
+  const receipt = {'Content-Type': mime, [versionHeader]: '2.0'};
+  let variant = {body: text, headers: receipt};
+  const {run, read, readBytes, write, requests} = await fixture(t, () => ({status:200, ...variant}));
+  const base = ['pull','--format','xliff','--locale','pt-BR','--branch','release/one','--xliff-version','2.0'];
+  assert.deepEqual(await run(base), {code:0, stdout:text, stderr:''});
+  assert.equal(requests[0].path, '/api/projects/env-project/export/pt-BR/xliff?branch=release%2Fone&version=2.0');
+  assert.equal(requests[0].method, 'GET');
+  assert.equal((await run([...base,'-o','keep.xlf'])).code, 0);
+  assert.deepEqual(await readBytes('keep.xlf'), Buffer.from(text));
+  await write('keep.xlf', 'previous text');
+  variant = {body:'<xliff version="1.2"/>',headers:{'Content-Type': mime}};
+  const unconfirmed = await run(base);
+  assertFailure(unconfirmed, /did not confirm XLIFF 2\.0/);
+  assert.equal(unconfirmed.stdout, '');
+  assertFailure(await run([...base,'-o','keep.xlf']), /did not confirm XLIFF 2\.0/);
+  assert.equal(await read('keep.xlf'), 'previous text');
+  variant = {body:text,headers:{...receipt, [versionHeader]:'1.2'}};
+  assertFailure(await run(base), /did not confirm XLIFF 2\.0/);
+  variant = {body:'<html/>',headers:{...receipt, 'Content-Type':'text/html'}};
+  assertFailure(await run(base), /expected XLIFF text/);
+  variant = {body:Buffer.from([0xff]),headers:receipt};
+  assertFailure(await run([...base,'-o','keep.xlf']), /not valid UTF-8/);
+  assert.equal(await read('keep.xlf'), 'previous text');
+  variant = {body:text,headers:receipt};
+  assertFailure(await run([...base,'--include-untranslated']), /did not confirm the XLIFF export for translation/);
+  variant = {body:text,headers:{...receipt, [handoffHeader]:'true'}};
+  assert.deepEqual(await run([...base,'--include-untranslated']), {code:0, stdout:text, stderr:''});
+  assert.equal(requests.at(-1).path, '/api/projects/env-project/export/pt-BR/xliff?branch=release%2Fone&includeUntranslated=true&version=2.0');
+  const count = requests.length;
+  assertFailure(await run(['pull','--format','csv','--locale','he','--xliff-version','2.0']), /only.*single-locale XLIFF/);
+  assertFailure(await run(['pull','--format','xliff','--all','-o','bundle.zip','--xliff-version','2.0']), /only.*single-locale XLIFF/);
+  assertFailure(await run([...base.slice(0,-1),'1.2']), /must be 2\.0/);
+  assertFailure(await run(base.slice(0,-1)), /needs a value/);
+  assertFailure(await run([...base,'--xliff-version','2.0']), /may only be specified once/);
+  assert.equal(requests.length, count);
+});
+
 test('bundle pull rejects inconsistent store-only ZIP records before replacing a file', async t=>{
   const {archive,centralOffset,payloadStart}=storeZipFixture('he.json','{}',0xa3a6bf43);
   let body=archive;
