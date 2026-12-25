@@ -177,6 +177,8 @@ const OVERLAY_JS = `(() => {
     if (picker) picker.addEventListener('change', () => { currentLocale = picker.value; load(); });
     // The host gives the frame a fixed height; ask for more when the content
     // needs it, so a conflict banner never hides the buttons under the fold.
+    const field = document.getElementById('v');
+    if (field) field.focus();
     requestAnimationFrame(() => {
       const height = Math.ceil(document.body.scrollHeight || 0);
       if (height > 0) post({ type: 'ol:overlay-resize', height });
@@ -469,10 +471,15 @@ const HOST_JS = `(() => {
     let overlayFrame = null;
     let overlayTarget = null;
     let overlayKeyLocale = '';
+    let overlayReturnFocus = null;
     const hideOverlay = () => {
+      const returnTo = overlayReturnFocus;
       if (overlayFrame) overlayFrame.remove();
       overlayFrame = null;
       overlayTarget = null;
+      overlayReturnFocus = null;
+      // Keyboard users land back on the text they were editing, not on body.
+      if (returnTo && returnTo.isConnected && typeof returnTo.focus === 'function') returnTo.focus();
     };
     const openOverlay = (el, key) => {
       if (disposed || !overlayOn || !overlayProject || typeof key !== 'string' || !key) return false;
@@ -500,7 +507,12 @@ const HOST_JS = `(() => {
       });
       overlayFrame = frame;
       overlayTarget = el;
+      // The click target, not document.activeElement: a plain paragraph does not
+      // take focus on click, so the return target must be the element itself.
+      overlayReturnFocus = el;
+      if (el && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
       document.body.appendChild(frame);
+      frame.focus?.();
       return true;
     };
     const onClick = (ev) => {

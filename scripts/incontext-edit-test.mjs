@@ -2110,6 +2110,8 @@ try {
   // must never clip its own content.
   const placementClipped = await placedFrame.evaluate(() => document.body.scrollHeight > window.innerHeight + 1).catch(() => true);
   const placedFit = await placedFrame.evaluate(() => ({ client: document.documentElement.clientHeight, scroll: document.body.scrollHeight })).catch(() => null);
+  const focusInField = await placedFrame.evaluate(() => document.activeElement?.id === 'v').catch(() => false);
+  await page.screenshot({ path: join(SHOTS, 'host-overlay-focus.png') });
   await placedFrame.evaluate(() => {
     document.querySelector('#v').value = 'Inline edit';
     document.querySelector('#s').click();
@@ -2117,12 +2119,14 @@ try {
   const closedAfterSave = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
     .then(() => true).catch(() => false);
   const hostText = await page.$eval('#reveal-fixture', el => el.textContent);
+  const focusBack = await page.evaluate(() => document.activeElement?.id === 'reveal-fixture');
   const inlineRow = await rowOf();
   check('a click opens the overlay over the element and its save updates the page text', overlayOpened && overlayPlacement &&
     (overlayPlacement.below || overlayPlacement.above) && overlayPlacement.inView &&
     overlayPlacement.title === 'Edit home.welcome' && closedAfterSave && !placementClipped && placedFit && Math.abs(placedFit.client - placedFit.scroll) <= 2 &&
+    focusInField && focusBack &&
     hostText === 'Inline edit' && inlineRow?.value === 'Inline edit',
-    JSON.stringify({ overlayOpened, overlayPlacement, closedAfterSave, placementClipped, placedFit, hostText, value: inlineRow?.value }));
+    JSON.stringify({ overlayOpened, overlayPlacement, closedAfterSave, placementClipped, placedFit, focusInField, focusBack, hostText, value: inlineRow?.value }));
   await page.screenshot({ path: join(SHOTS, 'host-inline-edit.png') });
   await page.click('#reveal-fixture');
   await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
