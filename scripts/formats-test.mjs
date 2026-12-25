@@ -3299,8 +3299,37 @@ msgstr "Do not replace"` };
     qtOut.split('\n').filter((l) => l.includes('qt.greeting')).join(' | '));
   const qtRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: qtOut } });
   check('QT export-import round-trip is stable', qtRound.status === 201 && qtRound.json.unchangedSkipped >= 1, JSON.stringify(qtRound.json));
-  const qtPlural = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: '<TS version="2.1"><context><name>X</name><message numerus="yes"><source>files</source><translation><numerusform>fichiers</numerusform></translation></message></context></TS>' } });
-  check('QT plural messages reject the whole file', qtPlural.status === 400 && qtPlural.json.code === 'QT_CATALOG_REJECTED', JSON.stringify(qtPlural.json));
+  const qtBadPlural = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: '<TS version="2.1"><context><name>X</name><message numerus="yes"><source>qt.count.bad</source><translation><numerusform>a</numerusform><numerusform>b</numerusform></translation></message></context></TS>' } });
+  check('QT numerus form count must match the locale', qtBadPlural.status === 400 && qtBadPlural.json.code === 'QT_CATALOG_REJECTED', JSON.stringify(qtBadPlural.json));
+  // Hebrew carries one/two/other in CLDR order; the stored value is "other".
+  const qtNumerus = '<?xml version="1.0" encoding="utf-8"?>\n<TS version="2.1" language="he">\n<context>\n    <name>Main</name>\n' +
+    '    <message numerus="yes">\n        <source>qt.count.files</source>\n        <translation>\n' +
+    '            <numerusform>קובץ אחד</numerusform>\n            <numerusform>שני קבצים</numerusform>\n' +
+    '            <numerusform>קבצים</numerusform>\n' +
+    '        </translation>\n    </message>\n</context>\n</TS>\n';
+  const impQtNumerus = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: qtNumerus } });
+  check('QT numerus import accepts one form per CLDR category', impQtNumerus.status === 201 && impQtNumerus.json.translationsUpserted === 1, JSON.stringify(impQtNumerus.json));
+  const qtNumFlat = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('QT numerus import stores the other form as the value', qtNumFlat['qt.count.files'] === 'קבצים', JSON.stringify({ v: qtNumFlat['qt.count.files'] }));
+  const qtNumOut = await (await fetch(`${API}${P}/export/he/qt`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const qtNumAt = qtNumOut.indexOf('<message numerus="yes">\n        <source>qt.count.files</source>');
+  const qtNumMsg = qtNumAt < 0 ? '' : qtNumOut.slice(qtNumAt, qtNumOut.indexOf('</message>', qtNumAt));
+  const qtNumForms = [...qtNumMsg.matchAll(/<numerusform>(.*?)<\/numerusform>/g)].map((m) => m[1]);
+  check('QT export writes one numerusform per category in CLDR order',
+    JSON.stringify(qtNumForms) === JSON.stringify(['קובץ אחד', 'שני קבצים', 'קבצים']),
+    JSON.stringify({ forms: qtNumForms, msg: qtNumMsg }));
+  const qtNumRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: qtNumOut } });
+  check('QT numerus export-import round-trip is stable', qtNumRound.status === 201 && qtNumRound.json.failed === 0 && qtNumRound.json.translationsUpserted === 0, JSON.stringify(qtNumRound.json));
+  // A plural key holding only some categories cannot be a Qt numerus message:
+  // it exports as a plain entry so the file always re-imports.
+  const impPartial = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xml: '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <plurals name="qt.count.partial">\n        <item quantity="other">חלקי</item>\n    </plurals>\n</resources>\n' } });
+  const qtPartialOut = await (await fetch(`${API}${P}/export/he/qt`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const qtPartialMsg = qtPartialOut.slice(qtPartialOut.indexOf('qt.count.partial') - 60);
+  check('QT export falls back to a plain entry when a category is missing',
+    !qtPartialMsg.slice(0, qtPartialMsg.indexOf('</message>')).includes('numerus="yes"') && qtPartialMsg.includes('<translation>חלקי</translation>'),
+    JSON.stringify({ imp: impPartial.json, msg: qtPartialMsg.slice(0, qtPartialMsg.indexOf('</message>')) }));
+  const qtPartialRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { qt: qtPartialOut } });
+  check('QT export with a partial plural still re-imports clean', qtPartialRound.status === 201, JSON.stringify(qtPartialRound.json));
 
   // PHP array: import, export, round-trip and the subset rejection.
   const phpIn = "<?php\n\nreturn [\n    'php.greeting' => 'שלום',\n    'php.quote' => 'it\\'s',\n];\n";

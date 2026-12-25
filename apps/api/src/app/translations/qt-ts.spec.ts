@@ -52,9 +52,12 @@ describe('Qt Linguist .ts interchange', () => {
     expect(rejected).toBe(1);
   });
 
-  it('rejects plural forms, unknown attributes and DTD entities outright', () => {
+  it('rejects a numerus form count that does not match the locale, unknown attributes and DTD entities', () => {
+    const fr = parseQtTs(doc(
+      '    <message numerus="yes">\n        <source>files</source>\n        <translation>\n            <numerusform>fichier</numerusform>\n            <numerusform>fichiers</numerusform>\n        </translation>\n    </message>\n'));
+    expect(fr).toEqual({ rows: [], plurals: [['files', { one: 'fichier', other: 'fichiers' }]], rejected: 0 });
     expect(parseQtTs(doc(
-      '    <message numerus="yes">\n        <source>Files</source>\n        <translation><numerusform>Fichiers</numerusform></translation>\n    </message>\n')).rejected).toBe(1);
+      '    <message numerus="yes">\n        <source>files</source>\n        <translation><numerusform>only one</numerusform></translation>\n    </message>\n')).rejected).toBe(1);
     expect(parseQtTs(doc(
       '    <message>\n        <source>A</source>\n        <translation>One</translation>\n    </message>\n', ' version="2.1" bogus="1"')).rejected).toBe(1);
     expect(parseQtTs('<!DOCTYPE TS [<!ENTITY x "y">]>\n<TS version="2.1"></TS>').rejected).toBe(1);
@@ -66,6 +69,6 @@ describe('Qt Linguist .ts interchange', () => {
     const text = toQtTs(rows, 'fr');
     expect(text).toContain('<TS version="2.1" language="fr">');
     expect(text).toContain('<source>a &amp; b</source>');
-    expect(parseQtTs(text)).toEqual({ rows, rejected: 0 });
+    expect(parseQtTs(text)).toEqual({ rows, plurals: [], rejected: 0 });
   });
 });

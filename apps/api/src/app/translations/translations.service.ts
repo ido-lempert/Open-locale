@@ -21,7 +21,7 @@ import { toTmx } from './tmx';
 import { parseXliff, toXliff, toXliff20, type XliffExportRow } from './xliff';
 import { parseResx, toResx } from './resx';
 import { parseProperties, toProperties } from './properties';
-import { parseQtTs, toQtTs } from './qt-ts';
+import { parseQtTs, pluralCategories, toQtTs } from './qt-ts';
 import { parsePhpArray, toPhpArray } from './php-array';
 import { parsePlist, toPlist } from './plist';
 import { parseArb, toArb } from './arb';
@@ -617,8 +617,27 @@ export class TranslationsService {
   }
 
   async exportQtTs(userId: string, projectId: string, locale: string, branch?: unknown) {
-    const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
-    return toQtTs(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), locale);
+    await this.projectForLocaleExport(userId, projectId, locale);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
+    const translations = await this.prisma.translation.findMany({
+      where: { projectId, localeCode: locale, key: { branchId: b.id } },
+      include: { key: true },
+      orderBy: { key: { name: 'asc' } },
+    });
+    const categories = pluralCategories(locale) || [];
+    const rows: [string, string][] = [];
+    const plurals: [string, Record<string, string>][] = [];
+    for (const t of translations) {
+      const forms = t.pluralForms as Record<string, string> | null;
+      const complete = categories.length > 0 && !!forms &&
+        categories.every((c) => typeof forms[c] === 'string' && forms[c] !== '');
+      if (t.key.isPlural && complete) plurals.push([t.key.name, forms as Record<string, string>]);
+      else rows.push([t.key.name, t.value]);
+    }
+    return toQtTs(rows, locale, plurals);
   }
 
   async exportYaml(userId: string, projectId: string, locale: string, branch?: unknown) {
@@ -865,12 +884,17 @@ export class TranslationsService {
       return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
     }
     if (dto.qt != null) {
-      const { rows, rejected } = parseQtTs(dto.qt);
+      const { rows, plurals, rejected } = parseQtTs(dto.qt);
       if (rejected > 0) {
         throw new BadRequestException({ statusCode: 400, code: 'QT_CATALOG_REJECTED',
-          message: `${rejected} Qt .ts message(s) rejected: plural forms, obsolete or vanished messages, duplicate sources and unknown elements are not supported` });
+          message: `${rejected} Qt .ts message(s) rejected: obsolete or vanished messages, duplicate sources, a numerus form count that does not match the locale, and unknown elements are not supported` });
       }
-      return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
+      const pluralRows = plurals.map(([n, f]) => [n, f.other ?? ''] as [string, string]);
+      return {
+        entries: { ...Object.fromEntries(rows), ...Object.fromEntries(pluralRows) },
+        untranslatedSkipped: 0,
+        plurals: Object.fromEntries(plurals),
+      };
     }
     if (dto.arb != null) {
       const { rows, plurals, rejected, duplicateTopLevelNames, localeError } = parseArb(dto.arb, locale);
@@ -1120,16 +1144,8 @@ export class TranslationsService {
   }
 
   async importQtTs(userId: string, projectId: string, locale: string, text: string, branch?: string) {
-    const { rows, rejected } = parseQtTs(text);
-    if (rejected > 0) {
-      throw new BadRequestException({
-        message: `${rejected} Qt .ts message(s) rejected: plural forms, obsolete or vanished messages, duplicate sources and unknown elements are not supported`,
-        code: 'QT_CATALOG_REJECTED',
-        rows: rows.length,
-        rejected,
-      });
-    }
-    return this.importJson(userId, projectId, locale, Object.fromEntries(rows), branch);
+    const parsed = this.parseImport({ qt: text }, locale);
+    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
   }
 
   async importYaml(userId: string, projectId: string, locale: string, yaml: string, branch?: string) {
