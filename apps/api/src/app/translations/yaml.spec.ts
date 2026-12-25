@@ -289,6 +289,18 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('dialog:open: first\n"dialog:open": duplicate').rejected).toBe(1);
   });
 
+  it('accepts horizontal space before the separator after a quoted YAML key', () => {
+    const text = '\"en\" :\n  \'button:save\' \t :   \"  Save  \"\n  \"  padded  \"\t: |-\n    exact line\n  \"parent\"  : # context\n    child: text\n';
+    expect(parseYaml(text,'en')).toEqual({rows:[['button:save','  Save  '],['  padded  ','exact line'],['parent.child','text']],rejected:0});
+  });
+
+  it('does not accept comments or non-ASCII padding between a quoted YAML key and its colon', () => {
+    for (const text of ['"ghost" # not a mapping: text', '"ghost"\u00a0: text', '"ghost" other: text', '"ghost" :text']) {
+      expect(parseYaml(text)).toEqual({rows:[],rejected:1});
+    }
+    expect(parseYaml('same: first\n"same"    : duplicate').rejected).toBe(1);
+  });
+
   it('does not mistake a colon in a YAML comment for a mapping separator', () => {
     for (const gap of [' ', '  ', '\t']) {
       expect(parseYaml(`dialog${gap}# translator note: allowed text`)).toEqual({ rows: [], rejected: 1 });

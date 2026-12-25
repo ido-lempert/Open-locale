@@ -123,6 +123,24 @@ try {
     await page.setViewport({width:1280,height:900});
   }
 
+  const alignedYamlBefore=await declaredYamlState();
+  for(const [size,width,height,n] of [['desktop',1280,900,2],['mobile',390,844,3]]){
+    await page.setViewport({width,height});
+    const alignedResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`&&new URL(r.url()).searchParams.get('dryRun')==='true');
+    const alignedText='"en" :\n  "alpha" \t: Original\n'+Array.from({length:n},(_,i)=>`  'button:${i}' \t : "  Translation  "\n`).join('');
+    await page.evaluate(text=>{
+      const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+      data.items.add(new File([text],'aligned-labels.yaml',{type:'text/plain'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+    },alignedText);
+    const receipt=await alignedResponse;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+    const alignedNotice=receipt.status()===201&&await page.$eval('.notice',(e,n)=>e.textContent.includes(`would create ${n} keys, update ${n} translations, 1 unchanged`)&&
+      e.textContent.includes('nothing imported'),n).catch(()=>false);
+    check(`YAML preview accepts aligned separators on quoted keys without modifying the saved grid (${size})`,alignedNotice&&await declaredYamlState()===alignedYamlBefore);
+    if(alignedNotice){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:`/downloads/editor-yaml-aligned-quotes-${size}.png`});}
+  }
+  await page.setViewport({width:1280,height:900});
+
   const beforeYamlSpaces = JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
   const yamlSpacesResponse = page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');
   await page.evaluate(()=>{

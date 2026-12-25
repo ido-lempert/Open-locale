@@ -278,10 +278,16 @@ export function parseYaml(text: string, localeRoot?: string): { rows: [string, s
     let separated = true;
     if (content.startsWith('"') || content.startsWith("'")) {
       const end = closingQuote(content);
-      if (end === -1 || content[end + 1] !== ':') { rejected++; continue; }
+      if (end === -1) { rejected++; continue; }
+      const gap = /^[ \t]*/.exec(content.slice(end + 1))![0].length;
+      const colon = end + 1 + gap;
+      if (content[colon] !== ':') { rejected++; continue; }
       keyText = content.slice(0, end + 1);
-      rest = content.slice(end + 2);
+      rest = content.slice(colon + 1);
       separated = /^[ \t]/.test(rest);
+      // With alignment padding, require a block-mapping separator. Keep the
+      // legacy adjacent-value behavior for already accepted unpadded keys.
+      if (gap && rest && !separated) { rejected++; continue; }
     } else {
       const colon = content.search(/:(?=[ \t]|$)/);
       if (colon < 0) { rejected++; continue; }

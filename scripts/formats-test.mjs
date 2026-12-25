@@ -2010,6 +2010,19 @@ msgstr "Do not replace"` };
       rejectedKey.json?.code === 'YAML_CATALOG_REJECTED' && await colonCatalogState() === colonCommentBefore);
   }
 
+  const alignedQuoted={yaml:'"en" :\n  "button:align" \t : "  Save  "\n  \'  empty pad  \'\t: |-\n    literal\n  "aligned.parent"  : # nesting\n    "leaf" : text\n'};
+  const alignedBefore=await colonCatalogState();
+  const alignedPreview=await call(`${separatorBase}/import/en?dryRun=true`,{token:at,method:'POST',body:alignedQuoted});
+  check('aligned quoted YAML keys preview exact paths without writing',alignedPreview.status===201&&alignedPreview.json?.keysCreated===3&&
+    alignedPreview.json?.translationsUpserted===3&&await colonCatalogState()===alignedBefore);
+  const alignedInvalid=await call(`${separatorBase}/import/en`,{token:at,method:'POST',body:{yaml:'"valid.probe" : Safe\n"not a key" # note: not a translation\n'}});
+  check('a YAML comment where a quoted key needs its colon rejects the entire import',alignedInvalid.status===400&&
+    alignedInvalid.json?.code==='YAML_CATALOG_REJECTED'&&await colonCatalogState()===alignedBefore);
+  const alignedWrite=await call(`${separatorBase}/import/en`,{token:at,method:'POST',body:alignedQuoted});
+  const alignedAfter=(await call(`${separatorBase}/export/en?flat=true`,{token:at})).json;
+  check('aligned YAML colons do not enter quoted keys or alter their values',alignedWrite.status===201&&alignedAfter['button:align']==='  Save  '&&
+    alignedAfter['  empty pad  ']==='literal'&&alignedAfter['aligned.parent.leaf']==='text');
+
   const spaceKeyFile = { yaml: 'en:\n  \u00a0caption: nonbreaking first\n  caption: ordinary\n  caption\u00a0: nonbreaking last\n  \u2003wide: em space\n' };
   const spaceKeyPreview = await call(`${separatorBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: spaceKeyFile });
   const spaceKeyBefore = await call(`${separatorBase}/export/en?flat=true`, { token: at });

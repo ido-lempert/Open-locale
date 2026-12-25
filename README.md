@@ -311,8 +311,8 @@ ARB file and ZIP exports reject translation names starting with `@` rather
 than exporting them as metadata. Rename those keys or use JSON to keep them as-is.
 Java `.properties`, ARB, and YAML imports accept one leading UTF-8 BOM. A literal U+FEFF in
 a key or value can be written as `\uFEFF`.
-YAML accepts spaces or tabs between a key's colon and its value, and before a
-trailing comment. Use spaces for indentation. Comments and trailing padding
+YAML accepts spaces or tabs before a quoted key's colon, between a key's colon
+and its value, and before a trailing comment. Use spaces for indentation. Comments and trailing padding
 on plain values are not stored. Quoted values preserve interior whitespace and
 literal `#`. [Review1330](docs/reviews/1330-yaml-tab-separators.md).
 A plain YAML key can contain a colon without a following space, for example
