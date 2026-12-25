@@ -116,6 +116,11 @@ const OVERLAY_JS = `(() => {
   let token = localStorage.getItem(TOKEN_KEY) || null;
   let parentOrigin = null;
   let saved = { value: '', version: 0 };
+  // The page's locale stays the anchor: the picker may move the edit to another
+  // locale, and the host is told which one it got so it never paints wrong text.
+  let pageLocale = locale;
+  let currentLocale = locale;
+  let locales = [];
   let keyId = '';
   let pending = false;
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -130,15 +135,21 @@ const OVERLAY_JS = `(() => {
     if (!res.ok) { const e = new Error(String(res.status)); e.status = res.status; e.body = body; throw e; }
     return body;
   };
+  const localePicker = () => (locales.length > 1
+    ? '<select id="l" aria-label="Target locale">' + locales.map((code) =>
+        '<option value="' + esc(code) + '"' + (code === currentLocale ? ' selected' : '') + '>' + esc(code) + '</option>').join('') + '</select>'
+    : '<span class="muted">' + esc(currentLocale) + '</span>');
   const render = (message) => {
     root.innerHTML =
-      '<div class="row"><span class="key">' + esc(keyName) + '</span><span class="muted">' + esc(locale) + '</span></div>' +
+      '<div class="row"><span class="key">' + esc(keyName) + '</span>' + localePicker() + '</div>' +
       (message ? '<p class="error">' + esc(message) + '</p>' : '') +
       '<textarea id="v" autofocus aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
       '<div class="row"><button id="s">Save</button><button id="c">Cancel</button><span class="muted" id="st"></span></div>';
     document.getElementById('v').value = saved.value;
     document.getElementById('s').addEventListener('click', save);
     document.getElementById('c').addEventListener('click', () => post({ type: 'ol:overlay-closed', key: keyName }));
+    const picker = document.getElementById('l');
+    if (picker) picker.addEventListener('change', () => { currentLocale = picker.value; load(); });
   };
   const load = async () => {
     if (!token) { render('Sign in to the editor first, then reopen this overlay.'); return; }
@@ -148,7 +159,7 @@ const OVERLAY_JS = `(() => {
       const key = (keys || []).find((k) => k.name === keyName);
       if (!key) { render('This key no longer exists.'); return; }
       keyId = key.id;
-      const row = (key.translations || []).find((t) => t.localeCode === locale);
+      const row = (key.translations || []).find((t) => t.localeCode === currentLocale);
       saved = { value: row && typeof row.value === 'string' ? row.value : '', version: (row && row.version) || 0 };
       render('');
     } catch (e) {
@@ -165,10 +176,10 @@ const OVERLAY_JS = `(() => {
     status.textContent = 'Saving...';
     try {
       const res = await api('/projects/' + projectId + '/keys/' + keyId + '/translations', {
-        method: 'PUT', body: { locale, value, expectedVersion: saved.version },
+        method: 'PUT', body: { locale: currentLocale, value, expectedVersion: saved.version },
       });
       saved = { value, version: res && res.version ? res.version : saved.version + 1 };
-      post({ type: 'ol:overlay-saved', key: keyName, text: value, version: saved.version });
+      post({ type: 'ol:overlay-saved', key: keyName, text: value, locale: currentLocale, version: saved.version });
       status.textContent = 'Saved';
     } catch (e) {
       status.textContent = '';
@@ -187,8 +198,14 @@ const OVERLAY_JS = `(() => {
       const project = await api('/projects/' + projectId);
       const origins = project && Array.isArray(project.embedOrigins) ? project.embedOrigins : [];
       if (!origins.includes(event.origin)) { parentOrigin = null; render('This host page is not allowlisted for editing.'); return; }
+      const codes = project && Array.isArray(project.locales)
+        ? project.locales.map((l) => l && l.code).filter((c) => typeof c === 'string' && c)
+        : [];
+      locales = codes.includes(pageLocale) ? codes : [pageLocale].concat(codes.filter((c) => c !== pageLocale));
       parentOrigin = event.origin;
-      post({ type: 'ol:overlay-ready', key: keyName, locale });
+      // The picker only exists once the project's locales are known, so redraw.
+      if (locales.length > 1) render('');
+      post({ type: 'ol:overlay-ready', key: keyName, locale: currentLocale });
     } catch {
       parentOrigin = null;
       render('Could not verify this host page.');
@@ -334,7 +351,10 @@ const HOST_JS = `(() => {
         if (event.origin !== overlayOrigin.origin) return;
         if (d.type === 'ol:overlay-saved') {
           const el = overlayTarget;
-          if (el && el.isConnected && typeof d.text === 'string' && d.text.length <= 2000) el.textContent = d.text;
+          // A picker move inside the overlay saves a different locale. The page
+          // shows one locale, so only that locale's text may reach it.
+          const sameLocale = typeof d.locale === 'string' && d.locale === overlayKeyLocale;
+          if (sameLocale && el && el.isConnected && typeof d.text === 'string' && d.text.length <= 2000) el.textContent = d.text;
           hideOverlay();
         }
         if (d.type === 'ol:overlay-closed') hideOverlay();
@@ -388,6 +408,7 @@ const HOST_JS = `(() => {
     const overlayProject = (overlayOrigin.pathname.match(/\\/embed\\/projects\\/([^/?#]+)/) || [])[1] || '';
     let overlayFrame = null;
     let overlayTarget = null;
+    let overlayKeyLocale = '';
     const hideOverlay = () => {
       if (overlayFrame) overlayFrame.remove();
       overlayFrame = null;
@@ -407,6 +428,7 @@ const HOST_JS = `(() => {
         const value = src.searchParams.get(name);
         if (value) params.set(name, value);
       }
+      overlayKeyLocale = params.get('locale') || '';
       const frame = document.createElement('iframe');
       frame.id = 'ol-overlay';
       frame.title = 'Edit ' + key;

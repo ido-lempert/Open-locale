@@ -2119,6 +2119,42 @@ try {
   check('cancelling the overlay closes it without touching the page text', cancelled && afterCancelText === 'Inline edit',
     JSON.stringify({ cancelled, afterCancelText }));
 
+  // The overlay's own picker saves a different locale and never paints the page.
+  await call(`/projects/${discProject}/locales`, { jwt, method: 'POST', body: { code: 'de' } });
+  await page.click('#reveal-fixture');
+  await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
+  let switchFrame = null;
+  for (let i = 0; i < 40 && !switchFrame; i++) {
+    const open = page.frames().filter(f => f.url().includes('/embed/overlay/'));
+    switchFrame = open[open.length - 1] || null;
+    if (!switchFrame) await new Promise(r => setTimeout(r, 250));
+  }
+  await switchFrame.waitForSelector('#l', { timeout: 8000 });
+  const pickerCodes = await switchFrame.$$eval('#l option', els => els.map(e => e.value));
+  await switchFrame.evaluate(() => {
+    const picker = document.querySelector('#l');
+    picker.value = 'de';
+    picker.dispatchEvent(new Event('change'));
+  });
+  const switched = await switchFrame.waitForFunction(() => document.querySelector('#l')?.value === 'de' &&
+    document.querySelector('#v') && !document.querySelector('.error'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  await new Promise(r => setTimeout(r, 400));
+  await page.screenshot({ path: join(SHOTS, 'host-overlay-locale-open.png') });
+  await switchFrame.evaluate(() => {
+    document.querySelector('#v').value = 'Hallo von der Seite';
+    document.querySelector('#s').click();
+  });
+  const closedAfterSwitch = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const afterSwitchText = await page.$eval('#reveal-fixture', el => el.textContent);
+  const deValue = (await call(`/projects/${discProject}/keys`, { jwt })).json
+    .find(k => k.id === discKey)?.translations?.find(t => t.localeCode === 'de')?.value;
+  check('the overlay picker saves another locale and leaves the page text alone', switched && closedAfterSwitch &&
+    pickerCodes.includes('de') && pickerCodes.includes('fr') && afterSwitchText === 'Inline edit' && deValue === 'Hallo von der Seite',
+    JSON.stringify({ switched, closedAfterSwitch, pickerCodes, afterSwitchText, deValue }));
+  await page.screenshot({ path: join(SHOTS, 'host-overlay-locale.png') });
+
 
 
     page.off('request',trackEmptyProject);
