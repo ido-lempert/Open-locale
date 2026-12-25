@@ -2021,6 +2021,27 @@ try {
     JSON.stringify({ discStarted, discMarked, discReplies }));
   await page.screenshot({ path: join(SHOTS, 'host-discovery.png') });
   await page.evaluate(() => {
+    const stale = document.createElement('p');
+    stale.id = 'stale-fixture';
+    stale.textContent = 'Text for a deleted key';
+    stale.setAttribute('data-ol-key', 'gone.key');
+    document.body.appendChild(stale);
+    window.__missingEvents = [];
+    stale.addEventListener('ol-key-missing', (event) => window.__missingEvents.push(event.detail && event.detail.key));
+    document.head.insertAdjacentHTML('beforeend', '<style>[data-ol-missing]{outline:2px solid #b91c1c;outline-offset:2px}</style>');
+  });
+  await page.click('#stale-fixture');
+  const missingMarked = await page.waitForFunction(() => document.querySelector('#stale-fixture')?.getAttribute('data-ol-missing') === 'true', { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const missingEvents = await page.evaluate(() => window.__missingEvents.slice());
+  await page.click('#discovery-fixture');
+  await page.waitForFunction(() => document.querySelector('#discovery-fixture')?.hasAttribute('data-ol-missing') === false, { timeout: 8000 }).catch(() => {});
+  const foundCleared = await page.evaluate(() => !document.querySelector('#discovery-fixture')?.hasAttribute('data-ol-missing'));
+  await page.screenshot({ path: join(SHOTS, 'host-key-missing.png') });
+  check('a click on a key that no longer exists marks the element and tells the host',
+    missingMarked && missingEvents.length === 1 && missingEvents[0] === 'gone.key' && foundCleared,
+    JSON.stringify({ missingMarked, missingEvents, foundCleared }));
+  await page.evaluate(() => {
     const clicked = document.createElement('p');
     clicked.id = 'reveal-base-fixture';
     clicked.textContent = 'Made for the base locale';

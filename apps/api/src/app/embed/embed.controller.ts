@@ -405,6 +405,7 @@ const HOST_JS = `(() => {
     };
     const stopPings = () => { if (timer !== null) clearInterval(timer); timer = null; };
     let pendingReveal = null;
+    let pendingHighlight = null;
     const onMessage = (event) => {
       const d = event.data;
       if (typeof d !== 'object' || d === null || d.source !== 'open-locale-embed' || typeof d.type !== 'string') return;
@@ -435,6 +436,21 @@ const HOST_JS = `(() => {
       if (event.origin !== target) return;
       if (d.type === 'ol:pong') { ready = true; stopPings(); discoverText(); }
       if (d.type === 'ol:discovered') { applyDiscovered(d.matches); }
+      if (d.type === 'ol:highlighted') {
+        // The page can outlive a key: markup stays, the key is deleted. Say so on
+        // the element instead of leaving the click with no visible effect.
+        const el = pendingHighlight;
+        pendingHighlight = null;
+        if (!el || !el.isConnected) return;
+        if (d.found) {
+          if (el.hasAttribute('data-ol-missing')) el.removeAttribute('data-ol-missing');
+          return;
+        }
+        el.setAttribute('data-ol-missing', 'true');
+        try {
+          el.dispatchEvent(new CustomEvent('ol-key-missing', { detail: { key: d.key }, bubbles: true }));
+        } catch {}
+      }
       if (d.type === 'ol:revealed') {
         const el = pendingReveal;
         pendingReveal = null;
@@ -538,6 +554,7 @@ const HOST_JS = `(() => {
       const marker = path.slice(0, boundary + 1).find(node => node instanceof Element && node.hasAttribute('data-ol-key'));
       if (marker) {
         const key = marker.getAttribute('data-ol-key');
+        pendingHighlight = marker;
         if (!(overlayOn && openOverlay(marker, key))) highlightKey(key);
         return;
       }
