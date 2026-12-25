@@ -160,6 +160,7 @@ const OVERLAY_JS = `(() => {
       (message ? '<p class="error">' + esc(message) + '</p>' : '') +
       '<textarea id="v" autofocus aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
       '<div class="row"><button id="s">Save</button><button id="c">Cancel</button>' +
+      '<button id="e">Open in editor</button>' +
       (pageKeys.length > 1 ? '<button id="n">Next key</button>' : '') +
       '<span class="muted" id="st"></span><span class="muted" id="hint">Ctrl+Enter saves</span></div>' +
       (latest ? '<div class="row"><button id="o">Overwrite with mine</button><button id="k">Keep latest</button></div>' : '');
@@ -178,6 +179,7 @@ const OVERLAY_JS = `(() => {
     }
     const picker = document.getElementById('l');
     if (picker) picker.addEventListener('change', () => { currentLocale = picker.value; load(); });
+    document.getElementById('e').addEventListener('click', () => post({ type: 'ol:overlay-open-editor', key: keyName }));
     const next = document.getElementById('n');
     if (next) {
       next.addEventListener('click', () => {
@@ -463,6 +465,12 @@ const HOST_JS = `(() => {
           hideOverlay();
         }
         if (d.type === 'ol:overlay-closed') hideOverlay();
+        if (d.type === 'ol:overlay-open-editor' && typeof d.key === 'string' && d.key) {
+          // Hand the person to the full editor for the same key.
+          highlightKey(d.key);
+          if (iframe && typeof iframe.focus === 'function') iframe.focus();
+          hideOverlay();
+        }
         if (d.type === 'ol:overlay-resize' && overlayFrame && typeof d.height === 'number' && d.height > 0) {
           const wanted = Math.max(120, Math.min(420, Math.round(d.height)));
           overlayFrame.style.height = wanted + 'px';

@@ -2201,6 +2201,24 @@ try {
   check('cancelling the overlay closes it without touching the page text', cancelled && afterCancelText === 'Inline edit',
     JSON.stringify({ cancelled, afterCancelText }));
 
+  // Open in editor hands the same key to the editor frame.
+  await page.click('#reveal-fixture');
+  await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
+  let editorFrame = null;
+  for (let i = 0; i < 40 && !editorFrame; i++) {
+    const open = page.frames().filter(f => f.url().includes('/embed/overlay/'));
+    editorFrame = open[open.length - 1] || null;
+    if (!editorFrame) await new Promise(r => setTimeout(r, 250));
+  }
+  const editorButton = await editorFrame.waitForSelector('#e', { timeout: 8000 }).then(() => true).catch(() => false);
+  await editorFrame.evaluate(() => document.querySelector('#e').click());
+  const editorClosed = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const editorSelected = await discFrame.waitForFunction(() => document.querySelector('li.hl code')?.textContent === 'home.welcome', { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  check('Open in editor closes the overlay and selects the same key in the editor',
+    editorButton && editorClosed && editorSelected, JSON.stringify({ editorButton, editorClosed, editorSelected }));
+
   // Stepping to the next key on the page edits a different element.
   await page.click('#reveal-fixture');
   await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
