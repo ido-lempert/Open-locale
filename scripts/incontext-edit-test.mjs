@@ -2065,6 +2065,59 @@ try {
   const afterConflict = await rowOf();
   check('a stale overlay save is refused and says the text changed elsewhere', conflictShown && afterConflict?.value === 'changed elsewhere',
     JSON.stringify({ conflictShown, value: afterConflict?.value }));
+  await page.evaluate(() => {
+    const stale = document.querySelector('#overlay');
+    if (stale) stale.remove();
+    window.__overlayHandle = OpenLocaleEmbed.init({ iframe: document.querySelector('#ol'), discover: true, overlay: true });
+  });
+  await page.click('#reveal-fixture');
+  const overlayOpened = await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const overlayPlacement = await page.evaluate(() => {
+    const frame = document.querySelector('#ol-overlay');
+    if (!frame) return null;
+    const f = frame.getBoundingClientRect(), t = document.querySelector('#reveal-fixture').getBoundingClientRect();
+    return {
+      below: Math.round(f.top) >= Math.round(t.bottom),
+      above: Math.round(f.bottom) <= Math.round(t.top),
+      inView: f.top >= 0 && f.bottom <= window.innerHeight && f.left >= 0 && f.right <= window.innerWidth,
+      width: Math.round(f.width),
+      title: frame.getAttribute('title'),
+    };
+  });
+  await page.screenshot({ path: join(SHOTS, 'host-overlay-placed.png') });
+  let placedFrame = null;
+  for (let i = 0; i < 40 && !placedFrame; i++) {
+    placedFrame = page.frames().find(f => f.url().includes('/embed/overlay/') && f.url().includes('key=home.welcome')) || null;
+    if (!placedFrame) await new Promise(r => setTimeout(r, 250));
+  }
+  await placedFrame.waitForSelector('#v', { timeout: 8000 });
+  await placedFrame.$eval('#v', el => { el.value = 'Inline edit'; });
+  await placedFrame.click('#s');
+  const closedAfterSave = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const hostText = await page.$eval('#reveal-fixture', el => el.textContent);
+  const inlineRow = await rowOf();
+  check('a click opens the overlay over the element and its save updates the page text', overlayOpened && overlayPlacement &&
+    (overlayPlacement.below || overlayPlacement.above) && overlayPlacement.inView &&
+    overlayPlacement.title === 'Edit home.welcome' && closedAfterSave &&
+    hostText === 'Inline edit' && inlineRow?.value === 'Inline edit',
+    JSON.stringify({ overlayOpened, overlayPlacement, closedAfterSave, hostText, value: inlineRow?.value }));
+  await page.screenshot({ path: join(SHOTS, 'host-inline-edit.png') });
+  await page.click('#reveal-fixture');
+  await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
+  let cancelFrame = null;
+  for (let i = 0; i < 40 && !cancelFrame; i++) {
+    cancelFrame = page.frames().find(f => f.url().includes('/embed/overlay/') && f.url().includes('key=home.welcome')) || null;
+    if (!cancelFrame) await new Promise(r => setTimeout(r, 250));
+  }
+  await cancelFrame.waitForSelector('#c', { timeout: 8000 });
+  await cancelFrame.click('#c');
+  const cancelled = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const afterCancelText = await page.$eval('#reveal-fixture', el => el.textContent);
+  check('cancelling the overlay closes it without touching the page text', cancelled && afterCancelText === 'Inline edit',
+    JSON.stringify({ cancelled, afterCancelText }));
 
 
 

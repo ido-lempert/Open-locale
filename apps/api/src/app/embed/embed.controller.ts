@@ -134,7 +134,7 @@ const OVERLAY_JS = `(() => {
     root.innerHTML =
       '<div class="row"><span class="key">' + esc(keyName) + '</span><span class="muted">' + esc(locale) + '</span></div>' +
       (message ? '<p class="error">' + esc(message) + '</p>' : '') +
-      '<textarea id="v" aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
+      '<textarea id="v" autofocus aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
       '<div class="row"><button id="s">Save</button><button id="c">Cancel</button><span class="muted" id="st"></span></div>';
     document.getElementById('v').value = saved.value;
     document.getElementById('s').addEventListener('click', save);
@@ -294,14 +294,18 @@ const HOST_JS = `(() => {
     }
     return map;
   };
-  const init = ({ iframe, markKeys: markOnInit, clickRoot = document, textMap = null, textRoot = document.body, discover = false }) => {
+  const init = ({ iframe, markKeys: markOnInit, clickRoot = document, textMap = null, textRoot = document.body, discover, overlay }) => {
     if (!iframe || !iframe.contentWindow) throw new Error('OpenLocaleEmbed.init: an iframe element is required');
     const existing = active.get(iframe);
     if (existing) {
       if (typeof markOnInit === 'boolean') existing.markKeys(markOnInit);
       if (textMap !== null) existing.setTextMap(textMap);
+      // A repeat init may switch behavior on. Options left out stay as they are.
+      if (typeof discover === 'boolean' || typeof overlay === 'boolean') existing.configure({ discover, overlay });
       return existing;
     }
+    let discoverOn = discover === true;
+    let overlayOn = overlay === true;
     if (clickRoot !== false && clickRoot !== document &&
         (!(clickRoot instanceof Element) || clickRoot.ownerDocument !== document)) {
       throw new Error('OpenLocaleEmbed.init: clickRoot must be a host document element or false');
@@ -322,10 +326,22 @@ const HOST_JS = `(() => {
     const stopPings = () => { if (timer !== null) clearInterval(timer); timer = null; };
     let pendingReveal = null;
     const onMessage = (event) => {
-      if (event.source !== iframe.contentWindow) return;
-      if (event.origin !== target) return;
       const d = event.data;
       if (typeof d !== 'object' || d === null || d.source !== 'open-locale-embed' || typeof d.type !== 'string') return;
+      // The placed overlay is its own frame. It may report a save or a close,
+      // and nothing else it says reaches the host.
+      if (overlayFrame && event.source && event.source === overlayFrame.contentWindow) {
+        if (event.origin !== overlayOrigin.origin) return;
+        if (d.type === 'ol:overlay-saved') {
+          const el = overlayTarget;
+          if (el && el.isConnected && typeof d.text === 'string' && d.text.length <= 2000) el.textContent = d.text;
+          hideOverlay();
+        }
+        if (d.type === 'ol:overlay-closed') hideOverlay();
+        return;
+      }
+      if (event.source !== iframe.contentWindow) return;
+      if (event.origin !== target) return;
       if (d.type === 'ol:pong') { ready = true; stopPings(); discoverText(); }
       if (d.type === 'ol:discovered') { applyDiscovered(d.matches); }
       if (d.type === 'ol:revealed') {
@@ -335,6 +351,7 @@ const HOST_JS = `(() => {
             el.textContent.trim().length <= 200 && !el.hasAttribute('data-ol-key')) {
           el.setAttribute('data-ol-key', d.key);
           syncMarkers();
+          if (overlayOn) openOverlay(el, d.key);
         }
       }
       if (d.type === 'ol:paused' || d.type === 'ol:resumed') {
@@ -365,6 +382,45 @@ const HOST_JS = `(() => {
       send({ type: 'ol:highlight', key });
       return true;
     };
+    // In-place overlay: the host only positions an embed-origin frame over the
+    // clicked element. The save happens inside that frame, never here.
+    const overlayOrigin = new URL(iframe.src, location.href);
+    const overlayProject = (overlayOrigin.pathname.match(/\\/embed\\/projects\\/([^/?#]+)/) || [])[1] || '';
+    let overlayFrame = null;
+    let overlayTarget = null;
+    const hideOverlay = () => {
+      if (overlayFrame) overlayFrame.remove();
+      overlayFrame = null;
+      overlayTarget = null;
+    };
+    const openOverlay = (el, key) => {
+      if (disposed || !overlayOn || !overlayProject || typeof key !== 'string' || !key) return false;
+      hideOverlay();
+      const rect = el.getBoundingClientRect();
+      const width = Math.max(320, Math.min(rect.width || 320, Math.min(560, window.innerWidth - 24)));
+      const height = 196;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+      const top = rect.bottom + height + 8 > window.innerHeight ? Math.max(8, rect.top - height - 8) : rect.bottom + 8;
+      const params = new URLSearchParams({ key });
+      const src = new URL(iframe.src, location.href);
+      for (const name of ['locale', 'branch']) {
+        const value = src.searchParams.get(name);
+        if (value) params.set(name, value);
+      }
+      const frame = document.createElement('iframe');
+      frame.id = 'ol-overlay';
+      frame.title = 'Edit ' + key;
+      frame.src = new URL('/embed/overlay/' + encodeURIComponent(overlayProject), src.origin).toString() + '?' + params;
+      frame.style.cssText = 'position:fixed;left:' + left + 'px;top:' + top + 'px;width:' + width + 'px;height:' + height +
+        'px;border:1px solid #111827;border-radius:4px;background:#fff;z-index:2147483000;box-shadow:0 6px 24px rgba(0,0,0,.18)';
+      frame.addEventListener('load', () => {
+        try { frame.contentWindow.postMessage({ source: 'open-locale-host', type: 'ol:overlay-hello' }, src.origin); } catch {}
+      });
+      overlayFrame = frame;
+      overlayTarget = el;
+      document.body.appendChild(frame);
+      return true;
+    };
     const onClick = (ev) => {
       // Host listeners see a retargeted event outside a shadow root. The
       // composed path exposes open components without searching past the scope.
@@ -377,10 +433,14 @@ const HOST_JS = `(() => {
       const boundary = path.indexOf(clickTarget);
       if (boundary < 0) return;
       const marker = path.slice(0, boundary + 1).find(node => node instanceof Element && node.hasAttribute('data-ol-key'));
-      if (marker) { highlightKey(marker.getAttribute('data-ol-key')); return; }
+      if (marker) {
+        const key = marker.getAttribute('data-ol-key');
+        if (!(overlayOn && openOverlay(marker, key))) highlightKey(key);
+        return;
+      }
       // No key on this element yet: let the frame say whether its text is a
       // saved translation. Read-only; the click never writes.
-      if (!discover) return;
+      if (!discoverOn) return;
       const clicked = path.find(node => node instanceof Element);
       const text = clicked && clicked.textContent ? clicked.textContent.trim() : '';
       if (!text || text.length > 200) return;
@@ -409,7 +469,7 @@ const HOST_JS = `(() => {
     };
     const applyTextMap = () => markByText(keyMap);
     const discoverText = () => {
-      if (disposed || !discover) return false;
+      if (disposed || !discoverOn) return false;
       const seen = new Set();
       const elements = textRoot.querySelectorAll('*');
       const limit = Math.min(elements.length, 5000);
@@ -440,9 +500,12 @@ const HOST_JS = `(() => {
       syncMarkers();
       return on ? document.querySelectorAll('[data-ol-key]').length : 0;
     };
+    const onKeyDown = (ev) => { if (ev.key === 'Escape') hideOverlay(); };
     const destroy = () => {
       if (disposed) return;
       disposed = true;
+      hideOverlay();
+      window.removeEventListener('keydown', onKeyDown);
       ready = false;
       stopPings();
       window.removeEventListener('message', onMessage);
@@ -459,11 +522,19 @@ const HOST_JS = `(() => {
       keyMap = parsed;
       return applyTextMap();
     };
-    const handle = { send, highlightKey, reconnect, isReady: () => ready, markKeys, applyTextMap, setTextMap, discoverText, destroy };
+    const configure = ({ discover: nextDiscover, overlay: nextOverlay }) => {
+      if (disposed) return false;
+      if (typeof nextDiscover === 'boolean') discoverOn = nextDiscover;
+      if (typeof nextOverlay === 'boolean') overlayOn = nextOverlay;
+      if (overlayOn === false) hideOverlay();
+      return { discover: discoverOn, overlay: overlayOn };
+    };
+    const handle = { send, highlightKey, reconnect, isReady: () => ready, markKeys, applyTextMap, setTextMap, discoverText, openOverlay, hideOverlay, configure, destroy };
     active.set(iframe, handle);
     window.addEventListener('message', onMessage);
     iframe.addEventListener('load', startPings);
     clickTarget?.addEventListener('click', onClick, true);
+    window.addEventListener('keydown', onKeyDown);
     startPings(); // init may run after the iframe already loaded
     applyTextMap();
     if (markOnInit === true) markKeys(true);
