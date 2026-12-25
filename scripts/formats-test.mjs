@@ -1080,6 +1080,8 @@ msgstr "Do not replace"` };
   check('XLIFF 2.0 preview proposes one translation and skips the unit without a target', preview20.status === 201 &&
     preview20.json?.translationsUpserted === 1 && preview20.json?.untranslatedSkipped === 1 &&
     JSON.stringify(await emptySourceExport()) === JSON.stringify(before20), JSON.stringify(preview20.json));
+  const badVersion = await fetch(`${API}${P}/export/he/xliff?version=2.1`, { headers: { Authorization: `Bearer ${at}` } });
+  check('XLIFF export refuses a version other than 2.0', badVersion.status === 400, String(badVersion.status));
   const refused21 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: xliff20.replace('version="2.0"', 'version="2.1"') } });
   check('XLIFF 2.1 is still refused and writes nothing', refused21.status === 400 &&
     JSON.stringify(await emptySourceExport()) === JSON.stringify(before20), String(refused21.status));
@@ -1087,6 +1089,13 @@ msgstr "Do not replace"` };
   const after20 = await emptySourceExport();
   check('XLIFF 2.0 import saves the translated segment and leaves the targetless unit alone', write20.status === 201 &&
     after20['xliff.v2'] === 'Translated 2.0' && after20['xliff.v2.empty'] === undefined);
+  const export20 = await (await fetch(`${API}${P}/export/he/xliff?version=2.0`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF 2.0 export declares its version, languages and one segment per unit', export20.includes('xmlns="urn:oasis:names:tc:xliff:document:2.0"') &&
+    export20.includes('version="2.0"') && export20.includes('srcLang="en"') && export20.includes('trgLang="he"') &&
+    export20.includes('<unit id="xliff.v2">') && export20.includes('<segment>'), export20.split('\n').slice(0, 4).join('|'));
+  const round20 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: export20 } });
+  check('XLIFF 2.0 export re-imports with no changed translation', round20.status === 201 &&
+    round20.json?.translationsUpserted === 0 && round20.json?.unchangedSkipped >= 2, JSON.stringify(round20.json));
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

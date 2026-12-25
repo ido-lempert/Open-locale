@@ -1,4 +1,4 @@
-import { parseXliff, toXliff } from './xliff';
+import { parseXliff, toXliff, toXliff20 } from './xliff';
 
 describe('XLIFF 1.2 interchange', () => {
   it('rejects a bare CDATA closing token but preserves equivalent literal text', () => {
@@ -416,6 +416,21 @@ describe('XLIFF 1.2 interchange', () => {
     for(const body of [`${english}<wrapper>${another}</wrapper>`, `${english}<trans-unit id="stray"><source>s</source><target>no</target></trans-unit>${another}`, `${english}${another.slice(0,-7)}`]) {
       expect(parseXliff(wrap(body),'en')).toEqual({rows:[],rejected:1,skipped:0});
     }
+  });
+
+  it('exports XLIFF 2.0 in the shape its own reader accepts', () => {
+    const rows: [string, string, string | undefined][] = [['a.title', 'Base & <text>', 'Target'], ['a.empty', 'Base', ''], ['a.handoff', 'Base only', undefined]];
+    const out = toXliff20(rows, 'en', 'he');
+    expect(out).toContain('<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he">');
+    expect(out).toContain('<unit id="a.title">');
+    expect(out).toContain('<source>Base &amp; &lt;text&gt;</source>');
+    expect(out).toContain('<target></target>');
+    // A handoff unit keeps its source and no target, exactly like the 1.2 export.
+    expect(out).toContain('<unit id="a.handoff">');
+    expect(parseXliff(out, 'he')).toEqual({rows:[['a.title','Target'],['a.empty','']],rejected:0,skipped:1});
+    const tagged = toXliff20([['a.tags','s','Tap <x id="1"/> here']], 'en', 'he');
+    expect(tagged).toContain('<target>Tap &lt;x id="1"/&gt; here</target>');
+    expect(parseXliff(tagged, 'he')).toEqual({rows:[['a.tags','Tap <x id="1"/> here']],rejected:0,skipped:0});
   });
 
   it('imports the XLIFF 2.0 subset and refuses everything outside it', () => {

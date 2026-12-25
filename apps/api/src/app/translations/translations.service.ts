@@ -18,7 +18,7 @@ import { hasAndroidNonPositionalSubstitutions, isAndroidResourceName, parseAndro
 import { parseStringsdict, toStringsdict } from './stringsdict';
 import { importSlotCategories, parsePluralFormsHeader, parsePo, toPo, toPot } from './po';
 import { toTmx } from './tmx';
-import { parseXliff, toXliff, type XliffExportRow } from './xliff';
+import { parseXliff, toXliff, toXliff20, type XliffExportRow } from './xliff';
 import { parseResx, toResx } from './resx';
 import { parseProperties, toProperties } from './properties';
 import { parseArb, toArb } from './arb';
@@ -521,7 +521,7 @@ export class TranslationsService {
     return toPot(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
   }
 
-  async exportXliff(userId: string, projectId: string, locale: string, branch?: unknown, includeUntranslated?: unknown) {
+  async exportXliff(userId: string, projectId: string, locale: string, branch?: unknown, includeUntranslated?: unknown, version?: unknown) {
     const project = await this.projectForLocaleExport(userId, projectId, locale);
     if (branch !== undefined && typeof branch !== 'string') {
       throw new BadRequestException('branch must be a single string');
@@ -555,6 +555,7 @@ export class TranslationsService {
       }
     }
     rows.sort(([a], [z]) => a.localeCompare(z));
+    if (version === '2.0') return this.checkedXmlExport(toXliff20(rows, base, locale), 'XLIFF 2.0', locale);
     return this.checkedXmlExport(toXliff(rows, base, locale), 'XLIFF', locale);
   }
 

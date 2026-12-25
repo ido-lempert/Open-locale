@@ -317,7 +317,8 @@ on plain values are not stored. Quoted values preserve interior whitespace and
 literal `#`. [Review1330](docs/reviews/1330-yaml-tab-separators.md).
 XLIFF 2.0 documents import through a strict subset: `file` with an id, one
 `unit` per key, exactly one `segment` per unit and plain source and target text.
-Export is XLIFF 1.2 only. XLIFF imports keep empty inline placeholders `<x id="1"/>`, `<ph id="1"/>` and
+Export stays XLIFF 1.2 unless `version=2.0` is passed, which writes the same
+file/unit/segment shape the 2.0 reader accepts. XLIFF imports keep empty inline placeholders `<x id="1"/>`, `<ph id="1"/>` and
 isolated `<it id="1"/>` tags plus balanced `<g id="1">...</g>` wrappers (with an
 optional `ctype`, and `pos` on an isolated tag) as
 translation text and export them as markup again; a group tag that is not

@@ -90,8 +90,9 @@ export class TranslationsController {
   @Get('export/:locale/xliff')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/x-xliff+xml; charset=utf-8')
-  async exportXliff(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: unknown, @Query('includeUntranslated') includeUntranslated: unknown, @Res({ passthrough: true }) res: Response) {
-    const text = await this.translations.exportXliff(user.userId, projectId, locale, branch, includeUntranslated);
+  async exportXliff(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: unknown, @Query('includeUntranslated') includeUntranslated: unknown, @Query('version') version: unknown, @Res({ passthrough: true }) res: Response) {
+    if (version !== undefined && version !== '2.0') throw new BadRequestException('version must be 2.0, or omitted for XLIFF 1.2');
+    const text = await this.translations.exportXliff(user.userId, projectId, locale, branch, includeUntranslated, version);
     if (includeUntranslated === 'true') exposeExportReceipt(res, 'X-OpenLocale-XLIFF-Include-Untranslated', 'true');
     return text;
   }

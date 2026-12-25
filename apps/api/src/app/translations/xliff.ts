@@ -59,6 +59,25 @@ export function toXliff(rows: XliffExportRow[], sourceLanguage: string, targetLa
 }
 
 const XLIFF_12_NAMESPACE = 'urn:oasis:names:tc:xliff:document:1.2';
+
+// XLIFF 2.0 export. Only shapes the 2.0 reader accepts are emitted, so an
+// export re-imports unchanged. Inline 1.2 tokens are escaped as text because
+// the 2.0 reader does not accept them.
+export function toXliff20(rows: XliffExportRow[], sourceLanguage: string, targetLanguage: string): string {
+  const units = rows
+    .map(([k, source, target]) =>
+      `    <unit id="${escapeXmlAttribute(k)}">\n      <segment>\n` +
+      `        <source>${escapeXmlText(source)}</source>\n` +
+      (target === undefined ? '' : `        <target>${escapeXmlText(target)}</target>\n`) +
+      `      </segment>\n    </unit>`,
+    )
+    .join('\n');
+  return (
+    `<?xml version="1.0" encoding="utf-8"?>\n` +
+    `<xliff xmlns="${XLIFF_20_NAMESPACE}" version="2.0" srcLang="${escapeXmlAttribute(sourceLanguage)}" trgLang="${escapeXmlAttribute(targetLanguage)}">\n` +
+    `  <file id="open-locale">\n${units}\n  </file>\n</xliff>\n`
+  );
+}
 const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // XLIFF 2.0 is read as a second, equally strict subset: file/unit/segment with a
 // single segment per unit, plain source and target text, no inline markup.
