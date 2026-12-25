@@ -316,8 +316,10 @@ and its value, and before a trailing comment. Use spaces for indentation. Commen
 on plain values are not stored. Quoted values preserve interior whitespace and
 literal `#`. [Review1330](docs/reviews/1330-yaml-tab-separators.md).
 XLIFF imports keep empty inline placeholders `<x id="1"/>` and `<ph id="1"/>`
-(with an optional `ctype`) as translation text and export them as markup again;
-any other inline construct still rejects the unit. A colon followed by nonbreaking, narrow nonbreaking, or other typographic
+plus balanced `<g id="1">...</g>` wrappers (with an optional `ctype`) as
+translation text and export them as markup again; a group tag that is not
+balanced inside its own value, and any other inline construct, still rejects
+the unit. A colon followed by nonbreaking, narrow nonbreaking, or other typographic
 spaces remains text inside a plain YAML value, unlike a colon followed by a
 normal space or tab. A plain YAML key can contain a colon without a following space, for example
 `dialog:open: Open dialog`. The final colon and space separate the value. Quote

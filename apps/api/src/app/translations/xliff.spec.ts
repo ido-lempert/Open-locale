@@ -48,13 +48,26 @@ describe('XLIFF 1.2 interchange', () => {
     const value = 'Click <x id="1"/> then <ph id="2" ctype="image"/> now';
     expect(parseXliff(wrap('Click <x id="1"/>', value))).toEqual({rows:[['k', value]],rejected:0,skipped:0});
     expect(parseXliff(wrap('s','<x id="1" />')).rows).toEqual([['k','<x id="1" />']]);
-    for (const target of ['<g id="1">bold</g>','<ph id="1">text</ph>','<x id="1" equiv-text="&lt;b&gt;"/>',
-      '<x id="x"/>','<x id="1">content</x>','<mrk mtype="x">m</mrk>','<bpt id="1">&lt;b&gt;</bpt>']) {
+    expect(parseXliff(wrap('s','a <g id="1">bold</g> b')).rows).toEqual([['k','a <g id="1">bold</g> b']]);
+    for (const target of ['<ph id="1">text</ph>','<x id="1" equiv-text="&lt;b&gt;"/>',
+      '<x id="x"/>','<x id="1">content</x>','<mrk mtype="x">m</mrk>','<bpt id="1">&lt;b&gt;</bpt>',
+      '<g id="1">open only','close only</g>','<g ctype="x">no id</g>']) {
       expect(parseXliff(wrap('s', target))).toEqual({rows:[],rejected:1,skipped:0});
     }
     // A placeholder outside source and target is not translation text.
     expect(parseXliff('<xliff><trans-unit id="k"><x id="1"/><source>s</source><target>t</target></trans-unit></xliff>'))
       .toEqual({rows:[],rejected:1,skipped:0});
+  });
+
+  it('keeps balanced group wrappers as text and escapes an unbalanced stored pair on export', () => {
+    const stored = 'A <g id="1">bold <x id="1"/> inner</g> <g id="2"><g id="3">deep</g></g> end';
+    expect(parseXliff(`<xliff><trans-unit id="k"><source>s</source><target>${stored}</target></trans-unit></xliff>`))
+      .toEqual({rows:[['k',stored]],rejected:0,skipped:0});
+    expect(parseXliff(toXliff([['k','s',stored]],'en','he'),'he')).toEqual({rows:[['k',stored]],rejected:0,skipped:0});
+    const broken = 'A <g id="1">never closed <x id="2"/>';
+    const out = toXliff([['k','s',broken]],'en','he');
+    expect(out).toContain('<target>A &lt;g id="1"&gt;never closed <x id="2"/></target>');
+    expect(parseXliff(out,'he')).toEqual({rows:[['k',broken]],rejected:0,skipped:0});
   });
 
   it('exports stored placeholders as markup and keeps other angle brackets escaped', () => {
@@ -195,9 +208,9 @@ describe('XLIFF 1.2 interchange', () => {
     expect(back.rows).toEqual(rows);
   });
 
-  it('rejects inline markup inside source or target', () => {
+  it('rejects inline markup outside the accepted inline subset', () => {
     const text = `<?xml version="1.0"?><xliff version="1.2"><file><body>
-      <trans-unit id="a"><source>he<g id="1">llo</g></source><target>x</target></trans-unit>
+      <trans-unit id="a"><source>he<mrk mtype="x">llo</mrk></source><target>x</target></trans-unit>
       <trans-unit id="b"><source>ok</source><target>va<x/>l</target></trans-unit>
     </body></file></xliff>`;
     const back = parseXliff(text);
