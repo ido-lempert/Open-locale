@@ -83,6 +83,25 @@ try {
   }
   await page.setViewport({width:1280,height:900});
 
+  const blankYamlBefore=await declaredYamlState();
+  for(const [size,width,height,n] of [['desktop',1280,900,3],['mobile',390,844,4]]){
+    await page.setViewport({width,height});
+    const blankResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`&&new URL(r.url()).searchParams.get('dryRun')==='true');
+    const blankDoc=['en:','  alpha: |-','','      ','    # outside the translation',
+      ...Array.from({length:n},(_,i)=>`  blank.block-${i}: >+\n\n      \n    # separate note`),''].join('\n');
+    await page.evaluate(text=>{
+      const input=document.querySelector('[name=previewFile]'),data=new DataTransfer();
+      data.items.add(new File([text],'blank-blocks.yaml',{type:'text/plain'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+    },blankDoc);
+    const receipt=await blankResponse;
+    await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
+    const blankNotice=receipt.status()===201&&await page.$eval('.notice',(e,n)=>e.textContent.includes(`would create ${n} keys, update ${n+1} translations, 0 unchanged`)&&
+      e.textContent.includes('nothing imported'),n).catch(()=>false);
+    check(`YAML blank-only blocks with outdented comments preview without writing (${size})`,blankNotice&&await declaredYamlState()===blankYamlBefore);
+    if(blankNotice){await page.$eval('.notice',e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:`/downloads/editor-yaml-blank-blocks-${size}.png`});}
+  }
+  await page.setViewport({width:1280,height:900});
+
   const beforeYamlSeparators = JSON.stringify(await Promise.all(['keys','imports','snapshots'].map(endpoint=>call(`${P}/${endpoint}`,null,token))));
   const yamlSeparatorsResponse = page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname===`/api${P}/import/en` && new URL(res.url()).searchParams.get('dryRun')==='true');
   await page.evaluate(()=>{

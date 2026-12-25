@@ -184,14 +184,14 @@ function readBlockScalar(lines: string[], start: number, limit: number, parentIn
       continue;
     }
     if (spaces <= parentIndent) break;
+    // A blank-only block infers its indent from the widest blank line.
+    // A less indented comment ends it, rather than becoming its first text.
+    if (line[spaces] === '#' && spaces < (indent ?? widestLeadingBlank)) break;
     if (indent === undefined) {
       if (widestLeadingBlank > spaces) return { next: end + 1, value: null };
       indent = spaces;
     }
-    if (spaces < indent) {
-      if (line[spaces] === '#') break; // outdented comment, not translation text
-      return { next: end + 1, value: null };
-    }
+    if (spaces < indent) return { next: end + 1, value: null };
   }
   const content: string[] = [];
   let lastTextEnd = 0;

@@ -4741,7 +4741,8 @@ still writes one unmarked map.
 For an indented translation value, `|` keeps line breaks and one final line
 break when present, `|-` drops trailing line breaks, and `|+` keeps them all.
 Extra indentation and characters like `#` within the block remain translation
-text. With `>`, wrapped lines in a paragraph become spaces, while blank lines
+text. A comment indented less than the block content ends the block, including
+a block with only blank lines. With `>`, wrapped lines in a paragraph become spaces, while blank lines
 between paragraphs and breaks around more-indented text stay as line breaks.
 `>-` and `>+` use the same trailing line break rules as their literal equivalents.
 Either style accepts an optional indentation digit (1 to 9). Export still uses

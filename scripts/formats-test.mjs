@@ -2167,6 +2167,17 @@ msgstr "Do not replace"` };
   const nullCommentAfter = (await call(`${yamlQuotedBase}/export/en?flat=true`, { token: at })).json;
   check('YAML comment-only null leaf rejects without writes', nullCommentYaml.status === 400 && JSON.stringify(nullCommentAfter) === JSON.stringify(mapCommentAfter));
 
+  const blankBlockYaml = ['en:', '  block.empty: |-', '', '      ', '    # excluded comment',
+    '  block.keep: >+', '', '      ', '    # also excluded', '  block.sibling: "  Exact  "', ''].join('\n');
+  const blankBlockBefore=await yamlDeclaredState();
+  const blankBlockPreview=await call(`${yamlQuotedBase}/import/en?dryRun=true`,{token:at,method:'POST',body:{yaml:blankBlockYaml}});
+  check('YAML blank-only blocks followed by comments preview with no writes',blankBlockPreview.status===201&&
+    blankBlockPreview.json?.keysCreated===3&&await yamlDeclaredState()===blankBlockBefore);
+  const blankBlockWrite=await call(`${yamlQuotedBase}/import/en`,{token:at,method:'POST',body:{yaml:blankBlockYaml}});
+  const blankBlockAfter=(await call(`${yamlQuotedBase}/export/en?flat=true`,{token:at})).json;
+  check('YAML blank-only blocks save the chosen empty or kept-line text and preserve the next key',blankBlockWrite.status===201&&
+    blankBlockAfter['block.empty']===''&&blankBlockAfter['block.keep']==='\n\n'&&blankBlockAfter['block.sibling']==='  Exact  ');
+
   const propsSlashProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'Properties backslash', slug: 'props-backslash', locales: ['en'] } })).json;
   const propsSlashBase = `/projects/${propsSlashProject.id}`;
   const propsBomText='\uFEFF# exported comment\nprops.bom=left\uFEFFright';

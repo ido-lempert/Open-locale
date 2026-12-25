@@ -356,6 +356,19 @@ describe('YAML interchange (Rails-style subset)', () => {
     expect(parseYaml('a: |\n  no newline')).toEqual({rows:[['a','no newline']],rejected:0});
   });
 
+  it.each([['|',''],['|-',''],['|+','\n\n'],['>',''],['>-',''],['>+','\n\n']])(
+    'ends a blank-only YAML %s block at a less indented comment', (mode,value) => {
+      const doc=['en:', `  empty: ${mode}`, '', '      ', '    # separate comment', '  next: stable', ''].join('\n');
+      expect(parseYaml(doc,'en')).toEqual({rows:[['empty',value],['next','stable']],rejected:0});
+    },
+  );
+
+  it('keeps a hash at the inferred content indent and still rejects under-indented plain content', () => {
+    const head='en:\n  empty: |+\n\n      \n';
+    expect(parseYaml(head+'      # translation\n  next: stable\n','en')).toEqual({rows:[['empty','\n\n# translation\n'],['next','stable']],rejected:0});
+    expect(parseYaml(head+'    not a comment\n  next: stable\n','en').rejected).toBeGreaterThan(0);
+  });
+
   it('honors explicit literal block indentation and rejects ambiguous or unsupported blocks', () => {
     expect(parseYaml('a: |2-\n   leading\n  \ttab\nb: |+2\n   \n  last\n\n')).toEqual({rows:[['a',' leading\n\ttab'],['b',' \nlast\n\n']],rejected:0});
     for (const document of ['a: |\n    first\n   uncertain\n', 'a: |\n   \n  text\n', 'a: |2\n text\n',
