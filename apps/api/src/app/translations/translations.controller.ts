@@ -134,6 +134,15 @@ export class TranslationsController {
     return this.translations.exportQtTs(user.userId, projectId, locale, branch);
   }
 
+  @Get('export/:locale/xlsx')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  async exportXlsx(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch: unknown, @Res({ passthrough: true }) res: Response) {
+    const workbook = await this.translations.exportXlsx(user.userId, projectId, locale, branch);
+    res.setHeader('Content-Disposition', `attachment; filename="${locale}.xlsx"`);
+    return new StreamableFile(workbook);
+  }
+
   @Get('export/:locale/arb')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'application/arb+json; charset=utf-8')

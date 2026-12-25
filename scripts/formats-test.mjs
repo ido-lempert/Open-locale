@@ -2954,6 +2954,17 @@ msgstr "Do not replace"` };
   check('XLSX body that is not a zip rejects', xlsxNotZip.status === 400 && xlsxNotZip.json.code === 'XLSX_CATALOG_REJECTED', JSON.stringify(xlsxNotZip.json));
   const xlsxNoHeader = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xlsx: buildFixtureZip([{ name: 'xl/worksheets/sheet1.xml', data: Buffer.from('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>name</t></is></c></row></sheetData></worksheet>') }]).toString('base64') } });
   check('XLSX sheet without the Key,Value header rejects', xlsxNoHeader.status === 400 && xlsxNoHeader.json.code === 'XLSX_CATALOG_REJECTED', JSON.stringify(xlsxNoHeader.json));
+  const xlsxExport = await fetch(`${API}${P}/export/he/xlsx`, { headers: { Authorization: `Bearer ${at}` } });
+  const xlsxBytes = Buffer.from(await xlsxExport.arrayBuffer());
+  check('XLSX export content-type, attachment name and zip magic',
+    (xlsxExport.headers.get('content-type') || '').includes('spreadsheetml.sheet') && (xlsxExport.headers.get('content-disposition') || '').includes('he.xlsx') && xlsxBytes.subarray(0, 2).toString() === 'PK',
+    `${xlsxExport.headers.get('content-type')} ${xlsxExport.headers.get('content-disposition')}`);
+  const xlsxBack = await call(`${P}/import/en`, { token: at, method: 'POST', body: { xlsx: xlsxBytes.toString('base64') } });
+  const xlsxBackFlat = await (await fetch(`${API}${P}/export/en?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('XLSX export re-imports the same values',
+    xlsxBack.status === 201 && xlsxBack.json.failed === 0 && xlsxBackFlat['xlsx.title'] === 'גיליון' && xlsxBackFlat['xlsx.files'] === 'קבצים',
+    JSON.stringify(xlsxBack.json));
+  check('XLSX export is denied across teams', (await fetch(`${API}${P}/export/he/xlsx`, { headers: { Authorization: `Bearer ${bt}` } })).status === 404);
   const resxModeZip=buildFixtureZip([
     {name:'he.resx',data:Buffer.from(resxModeFixture('value','private-mode'))},
     {name:'en.resx',data:Buffer.from('<root><data name="resx.mode-neighbor" xml:space="default"><value>  Neighbor  </value></data></root>')},

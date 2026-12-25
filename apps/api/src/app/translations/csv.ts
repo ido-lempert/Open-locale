@@ -68,10 +68,14 @@ export function csvPluralRows(
   const rows: [string, string][] = [];
   const names = new Set<string>();
   for (const [key, forms] of plurals) {
-    const present = categories.filter((c) => typeof forms[c] === 'string' && forms[c] !== '');
-    if (!present.length) continue;
+    // A group without a stored "other" form cannot be read back: import needs
+    // that row for the value. Such a key exports as a plain row instead, so
+    // every exported file re-imports.
+    if (typeof forms.other !== 'string' || forms.other === '') continue;
     names.add(key);
-    for (const c of present) rows.push([`${key}[${c}]`, forms[c]]);
+    for (const c of categories) {
+      if (typeof forms[c] === 'string' && forms[c] !== '') rows.push([`${key}[${c}]`, forms[c]]);
+    }
   }
   return { rows, names };
 }

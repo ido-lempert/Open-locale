@@ -80,6 +80,7 @@ describe('csv', () => {
       ['files', { one: 'קובץ', two: 'שניים', other: 'קבצים' }],
       ['seats', { other: 'מושבים' }],
       ['empty', {}],
+      ['headless', { one: 'one only' }],
     ]);
     const { rows, names } = csvPluralRows(forms, ['one', 'two', 'other']);
     expect(rows).toEqual([
@@ -89,6 +90,8 @@ describe('csv', () => {
       ['seats[other]', 'מושבים'],
     ]);
     expect([...names]).toEqual(['files', 'seats']);
+    // A group with no "other" form would not re-import, so it is not written as plural rows.
+    expect(rows.some(([key]) => key.startsWith('headless'))).toBe(false);
     const split = splitCsvPlurals(rows, ['one', 'two', 'other']);
     expect(split.entries).toEqual([]);
     expect(split.plurals).toEqual({ files: { one: 'קובץ', two: 'שניים', other: 'קבצים' }, seats: { other: 'מושבים' } });

@@ -4,10 +4,12 @@
 // xl/sharedStrings.xml, the encoding Excel itself writes) or inline strings
 // (t="inlineStr", what most generators write); every other cell type is read
 // as its literal text, so a numeric cell keeps the digits the file stored.
-import { decodeXmlElementText } from './xml-entities';
-import { readZip } from './zip';
+import { decodeXmlElementText, escapeXmlText } from './xml-entities';
+import { buildZip, readZip } from './zip';
 
 const WORKSHEET_FALLBACK = 'xl/worksheets/sheet1.xml';
+const MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
 function firstWorksheetPath(files: Map<string, Buffer>): string | null {
   const workbook = files.get('xl/workbook.xml')?.toString('utf8');
@@ -102,4 +104,59 @@ export function parseXlsx(buf: Buffer): { rows: [string, string][]; rejected: nu
   }
   if (!header) return { rows: [], rejected: 0, duplicate: false, error: 'header' };
   return { rows, rejected, duplicate };
+}
+
+// The sheet half of an export, kept separate so the caller can run the same
+// XML 1.0 check every other XML export runs before anything is zipped.
+export function xlsxSheetXml(rows: [string, string][], sheetName = 'Translations'): string {
+  const cell = (ref: string, text: string) => `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXmlText(text)}</t></is></c>`;
+  const body = rows.map(([key, value], index) => {
+    const row = index + 2;
+    return `<row r="${row}">${cell(`A${row}`, key)}${cell(`B${row}`, value)}</row>`;
+  }).join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+    `<worksheet xmlns="${MAIN_NS}">` +
+    `<sheetData><row r="1">${cell('A1', 'Key')}${cell('B1', 'Value')}</row>${body}</sheetData>` +
+    '</worksheet>';
+}
+
+// A sheet name Excel accepts: no : \ / ? * [ ], at most 31 characters.
+export function xlsxSheetName(raw: string): string {
+  const cleaned = raw.replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31);
+  return cleaned || 'Translations';
+}
+
+export function toXlsx(sheetXml: string, sheetName = 'Translations'): Buffer {
+  const name = xlsxSheetName(sheetName).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return buildZip([
+    { name: '[Content_Types].xml', data: Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      '</Types>') },
+    { name: '_rels/.rels', data: Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      `<Relationship Id="rId1" Type="${REL_NS}/officeDocument" Target="xl/workbook.xml"/>` +
+      '</Relationships>') },
+    { name: 'xl/workbook.xml', data: Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      `<workbook xmlns="${MAIN_NS}" xmlns:r="${REL_NS}">` +
+      `<sheets><sheet name="${name}" sheetId="1" r:id="rId1"/></sheets></workbook>`) },
+    { name: 'xl/_rels/workbook.xml.rels', data: Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      `<Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/>` +
+      `<Relationship Id="rId2" Type="${REL_NS}/styles" Target="styles.xml"/>` +
+      '</Relationships>') },
+    { name: 'xl/styles.xml', data: Buffer.from('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      `<styleSheet xmlns="${MAIN_NS}">` +
+      '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>' +
+      '<borders count="1"><border/></borders>' +
+      '<cellStyleXfs count="1"><xf/></cellStyleXfs>' +
+      '<cellXfs count="1"><xf xfId="0"/></cellXfs>' +
+      '</styleSheet>') },
+    { name: 'xl/worksheets/sheet1.xml', data: Buffer.from(sheetXml) },
+  ]);
 }

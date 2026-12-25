@@ -22,7 +22,7 @@ import { parseXliff, toXliff, toXliff20, type XliffExportRow } from './xliff';
 import { parseResx, toResx } from './resx';
 import { parseProperties, toProperties } from './properties';
 import { parseQtTs, pluralCategories, toQtTs } from './qt-ts';
-import { parseXlsx } from './xlsx';
+import { parseXlsx, toXlsx, xlsxSheetXml } from './xlsx';
 import { parsePhpArray, toPhpArray } from './php-array';
 import { parsePlist, toPlist } from './plist';
 import { parseArb, toArb } from './arb';
@@ -426,11 +426,10 @@ export class TranslationsService {
     return flat ? map : unflattenJson(map);
   }
 
-  async exportCsv(userId: string, projectId: string, locale: string, mode?: unknown, branch?: unknown) {
+  // The key/value shape CSV and XLSX share: plain keys from the flat map plus
+  // one row per plural category the locale can reach.
+  private async keyValueRows(userId: string, projectId: string, locale: string, branch: unknown): Promise<[string, string][]> {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
-    if (mode !== undefined && typeof mode !== 'string') {
-      throw new BadRequestException('mode must be a single string');
-    }
     const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
     const pluralTranslations = await this.prisma.translation.findMany({
       where: { projectId, localeCode: locale, key: { branchId: b.id, isPlural: true } },
@@ -442,11 +441,23 @@ export class TranslationsService {
       if (stored && Object.keys(stored).length > 0) forms.set(t.key.name, stored);
     }
     const { rows: pluralRows, names } = csvPluralRows(forms, pluralCategories(locale) || []);
-    const rows: [string, string][] = [
+    return [
       ...Object.entries(flat).filter(([name]) => !names.has(name)),
       ...pluralRows,
     ].sort(([a], [b2]) => a.localeCompare(b2));
+  }
+
+  async exportCsv(userId: string, projectId: string, locale: string, mode?: unknown, branch?: unknown) {
+    const rows = await this.keyValueRows(userId, projectId, locale, branch);
+    if (mode !== undefined && typeof mode !== 'string') {
+      throw new BadRequestException('mode must be a single string');
+    }
     return toCsv(rows, { spreadsheetSafe: mode !== 'raw' });
+  }
+
+  async exportXlsx(userId: string, projectId: string, locale: string, branch?: unknown): Promise<Buffer> {
+    const rows = await this.keyValueRows(userId, projectId, locale, branch);
+    return toXlsx(this.checkedXmlExport(xlsxSheetXml(rows), 'Excel .xlsx', locale));
   }
 
   async exportAndroid(userId: string, projectId: string, locale: string, branch?: unknown) {

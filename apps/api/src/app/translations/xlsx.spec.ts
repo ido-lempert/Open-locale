@@ -1,5 +1,5 @@
 import { buildZip } from './zip';
-import { parseXlsx } from './xlsx';
+import { parseXlsx, toXlsx, xlsxSheetName, xlsxSheetXml } from './xlsx';
 
 const workbook = (sheetXml: string, extra: { name: string; data: Buffer }[] = [], target = 'worksheets/sheet1.xml') =>
   buildZip([
@@ -58,5 +58,21 @@ describe('xlsx import', () => {
       { name: 'xl/worksheets/sheet1.xml', data: Buffer.from(sheet(HEADER + `<row r="2">${inline('A2', 'k')}${inline('B2', 'v')}</row>`)) },
     ]);
     expect(parseXlsx(buf)).toEqual({ rows: [['k', 'v']], rejected: 0, duplicate: false });
+  });
+
+  it('writes a workbook that reads back the same rows', () => {
+    const rows: [string, string][] = [
+      ['app.title', 'My App'],
+      ['msg.quote', 'He said "hi", loudly'],
+      ['msg.space', '  padded  '],
+      ['msg.multi', 'line1\nline2'],
+      ['msg.markup', 'A & B <tag>'],
+      ['files[one]', 'קובץ'],
+      ['files[other]', 'קבצים'],
+    ];
+    expect(parseXlsx(toXlsx(xlsxSheetXml(rows)))).toEqual({ rows, rejected: 0, duplicate: false });
+    expect(xlsxSheetName('a/b:c*d?e[f]g')).toBe('a b c d e f g');
+    expect(xlsxSheetName('')).toBe('Translations');
+    expect(xlsxSheetName('x'.repeat(40))).toHaveLength(31);
   });
 });
