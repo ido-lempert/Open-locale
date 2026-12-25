@@ -1055,6 +1055,26 @@ msgstr "Do not replace"` };
   check('XLIFF import saves the target with a self-closing source but does not overwrite a unit without a target',
     emptySourceWrite.status === 201 && emptySourceWrite.json?.untranslatedSkipped === 1 &&
     afterEmptySource['xliff.empty-source'] === 'Translation' && afterEmptySource['xliff.title'] === beforeEmptySource['xliff.title']);
+  const inlineDoc = (source, target) => '<xliff version="1.2"><file><body>' +
+    `<trans-unit id="xliff.inline"><source>${source}</source><target>${target}</target></trans-unit></body></file></xliff>`;
+  const inlineTarget = 'Open <x id="1"/> now &amp; <ph id="2" ctype="image"/>';
+  const beforeInline = await emptySourceExport();
+  const inlinePreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('Open <x id="1"/> now', inlineTarget) } });
+  check('XLIFF previews empty inline placeholders as translation text without writing', inlinePreview.status === 201 &&
+    inlinePreview.json?.dryRun === true && inlinePreview.json?.translationsUpserted === 1 && JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeInline),
+    JSON.stringify(inlinePreview.json));
+  const inlineRefused = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<ph id="1">wrapped</ph>') } });
+  check('XLIFF refuses a non-empty placeholder and writes nothing', inlineRefused.status === 400 &&
+    inlineRefused.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeInline));
+  const inlineWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('Open <x id="1"/> now', inlineTarget) } });
+  const inlineExport = await (await fetch(`${API}${P}/export/he/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF stores placeholder text and re-emits it as markup with the rest escaped', inlineWrite.status === 201 &&
+    unitText(inlineExport, 'xliff.inline').includes('<source></source>') &&
+    unitText(inlineExport, 'xliff.inline').includes('<target>Open <x id="1"/> now &amp; <ph id="2" ctype="image"/></target>'),
+    JSON.stringify(unitText(inlineExport, 'xliff.inline')));
+  const inlineRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineExport } });
+  check('XLIFF placeholder export round-trips unchanged', inlineRound.status === 201 && inlineRound.json?.unchangedSkipped >= 1,
+    JSON.stringify(inlineRound.json));
   const multilineXliff = (value) => '<xliff version="1.2"><file><body>' +
     `<trans-unit id="xliff.eol"><source>Source</source><target>${value}</target></trans-unit></body></file></xliff>`;
   const mixedEndings = await call(`${P}/import/he`, { token: at, method: 'POST', body: {

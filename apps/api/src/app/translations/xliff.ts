@@ -1,7 +1,10 @@
 // XLIFF 1.2 interchange. Subset: same-locale <file> sections with plain
 // <trans-unit> entries and optional grouping in the <body>. The id is the key.
-// No inline markup (<g>, <x/>, <mrk>, <bpt>/<ept>), no <alt-trans> or
-// <seg-source>: those constructs are rejected, never silently dropped. CDATA
+// Inline markup is limited to empty placeholders <x id="N"/> and <ph id="N"/>,
+// optionally with a ctype token, in <source> or <target>. Their written form is
+// stored as translation text and re-emitted as markup on export. Every other
+// inline construct (<g>, <mrk>, <bpt>/<ept>, <it>, non-empty <ph>, extra
+// attributes) is rejected, never silently dropped. CDATA
 // in direct source and target elements is plain text, not inline markup.
 // Plain notes in groups and units are annotation metadata, not imported.
 // Units without a <target> are untranslated and skipped (not rejected):
@@ -20,13 +23,24 @@ const whitespaceModeRejected = () => ({rows: [], rejected: 1, skipped: 0, invali
 
 export type XliffExportRow = [key: string, source: string, target: string | undefined];
 
+// Escape translation text, keeping accepted placeholders as the markup they are.
+function escapeXliffText(value: string): string {
+  let out = '';
+  let last = 0;
+  for (const placeholder of value.matchAll(INLINE_PLACEHOLDER_ALL)) {
+    out += escapeXmlText(value.slice(last, placeholder.index)) + placeholder[0];
+    last = placeholder.index + placeholder[0].length;
+  }
+  return out + escapeXmlText(value.slice(last));
+}
+
 export function toXliff(rows: XliffExportRow[], sourceLanguage: string, targetLanguage: string): string {
   const units = rows
     .map(
       ([k, source, target]) =>
         `      <trans-unit id="${escapeXmlAttribute(k)}">\n` +
-        `        <source>${escapeXmlText(source)}</source>\n` +
-        (target === undefined ? '' : `        <target>${escapeXmlText(target)}</target>\n`) +
+        `        <source>${escapeXliffText(source)}</source>\n` +
+        (target === undefined ? '' : `        <target>${escapeXliffText(target)}</target>\n`) +
         `      </trans-unit>`,
     )
     .join('\n');
@@ -47,9 +61,15 @@ const SOURCE_ATTRIBUTES = new Set(['xml:lang', 'xml:space']);
 const TARGET_ATTRIBUTES = new Set([...SOURCE_ATTRIBUTES, 'state', 'state-qualifier', 'phase-name', 'equiv-trans', 'resname']);
 const NOTE_ATTRIBUTES = new Set(['xml:lang', 'from', 'priority', 'annotates']);
 const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)/g;
+// One empty placeholder as it may be written. The id is numeric and ctype is a
+// bare token, so a stored placeholder can never carry markup of its own.
+const INLINE_PLACEHOLDER_SOURCE = String.raw`<(?:x|ph)[ \t]+id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?[ \t]*\/>`;
+const INLINE_PLACEHOLDER = new RegExp(`^${INLINE_PLACEHOLDER_SOURCE}$`);
+const INLINE_PLACEHOLDER_ALL = new RegExp(INLINE_PLACEHOLDER_SOURCE, 'g');
+const isInlinePlaceholder = (token: string) => INLINE_PLACEHOLDER.test(token);
 
 // Unsupported constructs that must never be dropped silently.
-const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|x|bpt|ept|ph|it|sub|prop|context-group|count-group)\b|<note[-.:]/;
+const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|mrk|g|bpt|ept|it|sub|prop|context-group|count-group)\b|<note[-.:]/;
 
 // Accept only complete, direct, plain-text notes. A note is annotation
 // metadata, never a source, translation, or instruction for the importer.
@@ -90,6 +110,14 @@ function unwrapUnitContainer(text: string, tag: 'file' | 'body') {
       GROUP_BOUNDARY.test(text.slice(0, wrapper.index)) || GROUP_BOUNDARY.test(text.slice(match.lastIndex))) return null;
   const attrs = readXmlAttributes(wrapper[1]);
   return attrs ? { text: wrapper[2] ?? '', attrs } : null;
+}
+
+// True when '<x' or '<ph' appears anywhere in the unit body except inside the
+// already validated source and target text.
+function hasInlineOutside(body: string, spans: [number, number][]): boolean {
+  let masked = body;
+  for (const [start, end] of [...spans].sort((a, b) => b[0] - a[0])) masked = masked.slice(0, start) + masked.slice(end);
+  return /<(?:x|ph)\b/.test(masked);
 }
 
 function readFileSections(text: string) {
@@ -258,16 +286,18 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       if (UNSUPPORTED_UNIT_RE.test(body) || !trackXmlRecordBoundaries(body, 'trans-unit').allConsumed() ||
           !hasValidUnitNotes(body)) { rejected++; continue; }
       // Both <source/> and <source></source> are present, empty XML elements.
-      const source = readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true);
+      const source = readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true, isInlinePlaceholder);
       if (source == null) { rejected++; continue; }
       if (!hasValidXmlWhitespaceMode(source.attributes)) return whitespaceModeRejected();
-      const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true);
+      const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true, isInlinePlaceholder);
       if (target === undefined) {
         if (translate === 'no') nonTranslatableSkipped++;
         else skipped++;
         continue;
       }
       if (target === null) { rejected++; continue; }
+      // A placeholder is translation text only inside <source> or <target>.
+      if (hasInlineOutside(body, [source.span, ...(target ? [target.span] : [])])) { rejected++; continue; }
       if (!hasValidXmlWhitespaceMode(target.attributes)) return whitespaceModeRejected();
       const equivalence = target.attributes.get('equiv-trans');
       if (equivalence !== undefined && !['yes', 'no'].includes(xmlUnescape(equivalence))) {

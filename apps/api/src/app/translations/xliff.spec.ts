@@ -43,6 +43,28 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('imports empty inline placeholders as text and rejects every other inline construct', () => {
+    const wrap = (source: string, target: string) => `<xliff><trans-unit id="k"><source>${source}</source><target>${target}</target></trans-unit></xliff>`;
+    const value = 'Click <x id="1"/> then <ph id="2" ctype="image"/> now';
+    expect(parseXliff(wrap('Click <x id="1"/>', value))).toEqual({rows:[['k', value]],rejected:0,skipped:0});
+    expect(parseXliff(wrap('s','<x id="1" />')).rows).toEqual([['k','<x id="1" />']]);
+    for (const target of ['<g id="1">bold</g>','<ph id="1">text</ph>','<x id="1" equiv-text="&lt;b&gt;"/>',
+      '<x id="x"/>','<x id="1">content</x>','<mrk mtype="x">m</mrk>','<bpt id="1">&lt;b&gt;</bpt>']) {
+      expect(parseXliff(wrap('s', target))).toEqual({rows:[],rejected:1,skipped:0});
+    }
+    // A placeholder outside source and target is not translation text.
+    expect(parseXliff('<xliff><trans-unit id="k"><x id="1"/><source>s</source><target>t</target></trans-unit></xliff>'))
+      .toEqual({rows:[],rejected:1,skipped:0});
+  });
+
+  it('exports stored placeholders as markup and keeps other angle brackets escaped', () => {
+    const stored = 'Tap <x id="1"/> <b>text</b> & more';
+    const out = toXliff([['k','source <ph id="3"/>','Tap <x id="1"/> <b>text</b> & more']],'en','he');
+    expect(out).toContain('<target>Tap <x id="1"/> &lt;b&gt;text&lt;/b&gt; &amp; more</target>');
+    expect(out).toContain('<source>source <ph id="3"/></source>');
+    expect(parseXliff(out,'he')).toEqual({rows:[['k',stored]],rejected:0,skipped:0});
+  });
+
   it('declares whitespace preservation for saved pairs and source-only handoff text', () => {
     const source = ' \tBase\n line\r ';
     const target = '\t  Target\r\n line  ';
