@@ -190,6 +190,12 @@ function requestSurface(): void {
   void asciiProperties; void asciiPropertiesBundle;
   const xliffHandoff: Promise<string> = client.io.exportText('project', 'he', 'xliff', {branch:'preview', includeUntranslated:true});
   void xliffHandoff;
+  const xliff20: Promise<string> = client.io.exportText('project', 'he', 'xliff', {xliffVersion:'2.0', includeUntranslated:true});
+  void xliff20;
+  // @ts-expect-error omit xliffVersion for the default 1.2 export
+  client.io.exportText('project', 'he', 'xliff', {xliffVersion:'1.2'});
+  // @ts-expect-error ZIP downloads have no XLIFF version option
+  client.io.exportBundle('project', 'xliff', {xliffVersion:'2.0'});
   // @ts-expect-error the handoff option must be boolean
   client.io.exportText('project', 'he', 'xliff', {includeUntranslated:'true'});
   // @ts-expect-error ZIP downloads have no untranslated option

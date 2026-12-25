@@ -962,6 +962,31 @@ try {
   check('SDK real XLIFF handoff returns confirmed source-only text from the requested branch',
     handoffBranchReady.status===201 && handoffSeed.translationsUpserted===1 && !sdkDefault.includes('sdk.source.only') &&
     handoffUnit?.includes('<source>Draft source &amp; context</source>') && !handoffUnit?.includes('<target'));
+  {
+    const handoff20 = await observer.io.exportText(proj.id,'he','xliff',{branch:handoffBranch,xliffVersion:'2.0',includeUntranslated:true});
+    const handoffUnit20 = handoff20.split('<unit id="sdk.source.only">')[1]?.split('</unit>')[0];
+    check('SDK selects confirmed XLIFF 2.0 and can combine it with a source-only handoff',
+      sdkDefault.includes('version="1.2"') && handoff20.includes('version="2.0" srcLang="en" trgLang="he"') &&
+      handoffUnit20?.includes('<source>Draft source &amp; context</source>') && !handoffUnit20?.includes('<target'));
+    const handoffPath = `${API}/projects/${proj.id}/export/he/xliff`;
+    const origin = 'https://sdk-xliff-fixture.example.invalid';
+    const headers = {'X-Api-Key': observerToken, Origin: origin};
+    const handoffResponse = await fetch(`${handoffPath}?branch=${handoffBranch}&version=2.0&includeUntranslated=true`, {headers});
+    const exposed = (handoffResponse.headers.get('Access-Control-Expose-Headers') ?? '').toLowerCase().split(/\s*,\s*/);
+    check('API exposes both XLIFF receipts when both options are requested', handoffResponse.ok &&
+      handoffResponse.headers.get('Access-Control-Allow-Origin') === origin &&
+      handoffResponse.headers.get('X-OpenLocale-XLIFF-Version') === '2.0' && handoffResponse.headers.get('X-OpenLocale-XLIFF-Include-Untranslated') === 'true' &&
+      exposed.includes('x-openlocale-xliff-version') && exposed.includes('x-openlocale-xliff-include-untranslated'),
+      JSON.stringify({status: handoffResponse.status, exposed}));
+    await handoffResponse.arrayBuffer();
+    const defaultResponse = await fetch(handoffPath, {headers});
+    const invalidVersion = await fetch(`${handoffPath}?version=1.2`, {headers});
+    check('API still defaults to XLIFF 1.2 and does not confirm an omitted or invalid 2.0 selection',
+      defaultResponse.ok && !(defaultResponse.headers.has('X-OpenLocale-XLIFF-Version')) &&
+      invalidVersion.status === 400 && !(invalidVersion.headers.has('X-OpenLocale-XLIFF-Version')),
+      JSON.stringify({defaultStatus: defaultResponse.status, badVersionStatus: invalidVersion.status}));
+    await Promise.all([defaultResponse.arrayBuffer(), invalidVersion.arrayBuffer()]);
+  }
   const beforeTextRuns = await observer.io.listImportRuns(proj.id);
   const textPreview = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch', dryRun:true});
   check('SDK importText previews the text file on the selected branch without writing', textPreview.dryRun === true &&

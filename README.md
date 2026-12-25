@@ -5096,8 +5096,8 @@ trim any spaces inside the translation itself.
 
 XLIFF exports use the saved base-language text from the same branch as
 `<source>` and the chosen locale as `<target>`. A missing base translation
-leaves `<source>` empty. Exported XLIFF files, including ZIP entries and
-translator handoffs, set `xml:space="preserve"` on `<file>` to ask readers
+leaves `<source>` empty. XLIFF 1.2 exports, including ZIP entries and
+1.2 translator handoffs, set `xml:space="preserve"` on `<file>` to ask readers
 to keep spaces, tabs, and line breaks in saved text. The default export lists
 only keys with a saved target.
 For a translator handoff, call `GET /api/projects/{projectId}/export/{locale}/xliff?includeUntranslated=true`
@@ -5111,6 +5111,13 @@ From the JavaScript SDK, use
 `client.io.exportText(projectId, locale, 'xliff', { branch, includeUntranslated: true })`.
 The CLI and SDK require the server to confirm this mode. It is not available
 for ZIP exports. Regular XLIFF and ZIP downloads keep their default behavior.
+
+For a single-locale **XLIFF 2.0** export, add `version=2.0` to the API query,
+select XLIFF 2.0 in the editor, or use the JavaScript SDK:
+`client.io.exportText(projectId, locale, 'xliff', { branch, xliffVersion: '2.0' })`.
+The SDK requires the server to confirm 2.0 and also checks the handoff receipt
+if `includeUntranslated: true` is requested. Omit `xliffVersion` for XLIFF 1.2.
+The explicit version is not supported on ZIP exports.
 
 Android imports read `<string>`, `<item type="string">` and `<plurals>` only as
 direct children of `<resources>`, which must not have a nonempty default

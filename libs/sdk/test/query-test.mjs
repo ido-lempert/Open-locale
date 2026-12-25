@@ -370,6 +370,41 @@ pass('locale ZIP download refuses unexpected content and incomplete archive enve
 }
 
 {
+  const text = '\uFEFF<xliff version="2.0"><file id="f"><unit id="title"><segment><source>Olá 世界</source></segment></unit></file></xliff>\n';
+  const mime = 'application/x-xliff+xml; charset=utf-8';
+  const versionHeader = 'X-OpenLocale-XLIFF-Version';
+  const handoffHeader = 'X-OpenLocale-XLIFF-Include-Untranslated';
+  const receipt = {'Content-Type': mime, [versionHeader]: '2.0'};
+  let fixture = {body: text, headers: receipt}, calls = 0;
+  const sdk = createClient({url:'https://example.invalid',token:'test-only',fetchImpl:async(url, options) => {
+    seen={url:new URL(url),options}; calls++; return new Response(fixture.body, {headers:fixture.headers});
+  }});
+  const export20 = (options = {}) => sdk.io.exportText('p/a','pt-BR','xliff',{branch:'release/one',xliffVersion:'2.0',...options});
+  assert.equal(await export20(), text);
+  assert.equal(seen.url.pathname, '/api/projects/p%2Fa/export/pt-BR/xliff');
+  assert.deepEqual(query(), [['branch','release/one'],['version','2.0']]);
+  fixture = {body: '<xliff version="1.2"/>', headers: {'Content-Type': mime}};
+  await assert.rejects(export20, /did not confirm XLIFF 2\.0/);
+  fixture = {body: text, headers: {...receipt, [versionHeader]: '1.2'}};
+  await assert.rejects(export20, /did not confirm XLIFF 2\.0/);
+  fixture = {body: '<html/>', headers: {...receipt, 'Content-Type': 'text/html'}};
+  await assert.rejects(export20, /expected XLIFF text/);
+  fixture = {body: new Uint8Array([0xff]), headers: receipt};
+  await assert.rejects(export20, /not complete UTF-8/);
+  fixture = {body: text, headers: receipt};
+  await assert.rejects(() => export20({includeUntranslated:true}), /did not confirm the XLIFF export for translation/);
+  fixture = {body: text, headers: {...receipt, [handoffHeader]: 'true'}};
+  assert.equal(await export20({includeUntranslated:true}), text);
+  assert.deepEqual(query(), [['branch','release/one'],['includeUntranslated','true'],['version','2.0']]);
+  const count = calls;
+  await assert.rejects(sdk.io.exportText('p','he','po',{xliffVersion:'2.0'}), {name:'OpenLocaleError',status:0});
+  await assert.rejects(sdk.io.exportText('p','he','xliff',{xliffVersion:'1.2'}), {name:'OpenLocaleError',status:0});
+  await assert.rejects(sdk.io.exportBundle('p','xliff',{xliffVersion:'2.0'}), {name:'OpenLocaleError',status:0});
+  assert.equal(calls, count);
+  pass('SDK XLIFF 2.0 requires a matching version receipt, checks text and confirms handoff separately');
+}
+
+{
   const csv = '\uFEFFkey,value\r\nlabel,+Sample label\r\n';
   const receipt = {'Content-Type':'text/csv; charset=utf-8','X-OpenLocale-CSV-Mode':'raw'};
   let variant = {body:csv,headers:receipt};

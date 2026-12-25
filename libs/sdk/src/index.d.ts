@@ -124,8 +124,13 @@ export interface TextExportOptions extends BranchOpts {
   encoding?: 'utf8' | 'ascii';
   /** Single-locale XLIFF only. Include units with saved source text but no target row. Requires server confirmation when true. */
   includeUntranslated?: boolean;
+  /** Single-locale XLIFF only. Omit for 1.2. Server must confirm the explicit 2.0 selection. */
+  xliffVersion?: '2.0';
 }
-export interface BundleExportOptions extends Omit<TextExportOptions, 'includeUntranslated'> { includeUntranslated?: never; }
+export interface BundleExportOptions extends Omit<TextExportOptions, 'includeUntranslated' | 'xliffVersion'> {
+  includeUntranslated?: never;
+  xliffVersion?: never;
+}
 export interface BundleImportOptions extends BranchOpts { /** ZIP imports write immediately and have no dry run. */ dryRun?: never; }
 export interface BundleImportSummary {
   format: BundleExportFormat; branch: string; imported: ImportSummary[];
