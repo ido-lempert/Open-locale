@@ -96,7 +96,7 @@ const OVERLAY_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.4re
 .error{color:#b91c1c;font-size:.85rem}
 .key{font-family:ui-monospace,monospace;font-size:.8rem;background:#f3f4f6;padding:.1rem .3rem;border-radius:.2rem}
 textarea{width:100%;box-sizing:border-box;min-height:4.5rem;font:inherit}
-.row{display:flex;gap:.4rem;align-items:center;margin-top:.35rem}
+.row{display:flex;gap:.4rem;align-items:center;margin-top:.35rem;flex-wrap:wrap}
 button{font:inherit;padding:.2rem .6rem}
 .src{margin:.15rem 0 .35rem;color:#4b5563;font-size:.85rem;white-space:pre-wrap}
 `;
@@ -144,18 +144,43 @@ const OVERLAY_JS = `(() => {
     ? '<select id="l" aria-label="Target locale">' + locales.map((code) =>
         '<option value="' + esc(code) + '"' + (code === currentLocale ? ' selected' : '') + '>' + esc(code) + '</option>').join('') + '</select>'
     : '<span class="muted">' + esc(currentLocale) + '</span>');
-  const render = (message) => {
+  // A conflict keeps the typed draft: the frame shows what the server holds now
+  // and lets the person overwrite with their own text or take the server's.
+  const render = (message, extra) => {
+    const opts = extra || {};
+    const draft = typeof opts.draft === 'string' ? opts.draft : saved.value;
+    const latest = opts.latest || null;
     root.innerHTML =
       '<div class="row"><span class="key">' + esc(keyName) + '</span>' + localePicker() + '</div>' +
       (source && currentLocale !== sourceLocale ? '<p class="src" id="src">' + esc(source) + '</p>' : '') +
+      (latest ? '<p class="error" id="latest">This translation changed elsewhere. Latest: ' +
+        esc(latest.value || '(saved empty)') + '</p>' : '') +
       (message ? '<p class="error">' + esc(message) + '</p>' : '') +
       '<textarea id="v" autofocus aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
-      '<div class="row"><button id="s">Save</button><button id="c">Cancel</button><span class="muted" id="st"></span></div>';
-    document.getElementById('v').value = saved.value;
+      '<div class="row"><button id="s">Save</button><button id="c">Cancel</button>' +
+      '<span class="muted" id="st"></span></div>' +
+      (latest ? '<div class="row"><button id="o">Overwrite with mine</button><button id="k">Keep latest</button></div>' : '');
+    document.getElementById('v').value = draft;
     document.getElementById('s').addEventListener('click', save);
     document.getElementById('c').addEventListener('click', () => post({ type: 'ol:overlay-closed', key: keyName }));
+    if (latest) {
+      document.getElementById('o').addEventListener('click', () => {
+        saved = { value: latest.value, version: latest.version };
+        save();
+      });
+      document.getElementById('k').addEventListener('click', () => {
+        saved = { value: latest.value, version: latest.version };
+        render('');
+      });
+    }
     const picker = document.getElementById('l');
     if (picker) picker.addEventListener('change', () => { currentLocale = picker.value; load(); });
+    // The host gives the frame a fixed height; ask for more when the content
+    // needs it, so a conflict banner never hides the buttons under the fold.
+    requestAnimationFrame(() => {
+      const height = Math.ceil(document.body.scrollHeight || 0);
+      if (height > 0) post({ type: 'ol:overlay-resize', height });
+    });
   };
   const load = async () => {
     if (!token) { render('Sign in to the editor first, then reopen this overlay.'); return; }
@@ -176,6 +201,16 @@ const OVERLAY_JS = `(() => {
       render(e.status === 401 ? 'Sign in to the editor first, then reopen this overlay.' : 'Could not load this translation.');
     }
   };
+  const readLatest = async () => {
+    try {
+      const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(branch));
+      const key = (keys || []).find((k) => k.name === keyName);
+      const row = key && (key.translations || []).find((t) => t.localeCode === currentLocale);
+      return { value: row && typeof row.value === 'string' ? row.value : '', version: (row && row.version) || 0 };
+    } catch {
+      return null;
+    }
+  };
   const save = async () => {
     if (pending) return;
     const field = document.getElementById('v');
@@ -193,7 +228,11 @@ const OVERLAY_JS = `(() => {
       status.textContent = 'Saved';
     } catch (e) {
       status.textContent = '';
-      if (e.status === 409) render('This translation changed elsewhere. Reload to see the latest text.');
+      if (e.status === 409) {
+        const latest = await readLatest();
+        if (latest) render('', { draft: value, latest });
+        else render('This translation changed elsewhere. Reload to see the latest text.');
+      }
       else if (e.status === 401 || e.status === 403) render('Your access changed. Sign in again before saving.');
       else render('Could not save. Nothing was written; try again.');
     } finally {
@@ -371,6 +410,14 @@ const HOST_JS = `(() => {
           hideOverlay();
         }
         if (d.type === 'ol:overlay-closed') hideOverlay();
+        if (d.type === 'ol:overlay-resize' && overlayFrame && typeof d.height === 'number' && d.height > 0) {
+          const wanted = Math.max(120, Math.min(420, Math.round(d.height)));
+          overlayFrame.style.height = wanted + 'px';
+          const rect = overlayFrame.getBoundingClientRect();
+          if (rect.bottom > window.innerHeight - 8) {
+            overlayFrame.style.top = Math.max(8, window.innerHeight - wanted - 8) + 'px';
+          }
+        }
         return;
       }
       if (event.source !== iframe.contentWindow) return;

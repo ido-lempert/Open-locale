@@ -2036,7 +2036,7 @@ try {
     const frame = document.createElement('iframe');
     frame.id = 'overlay';
     frame.src = src;
-    frame.style.cssText = 'position:fixed;left:20px;top:20px;width:420px;height:210px;border:1px solid #111;background:#fff;z-index:9';
+    frame.style.cssText = 'position:fixed;left:20px;top:20px;width:420px;height:330px;border:1px solid #111;background:#fff;z-index:9';
     document.body.appendChild(frame);
     frame.addEventListener('load', () => frame.contentWindow.postMessage({ source: 'open-locale-host', type: 'ol:overlay-hello' }, new URL(src).origin));
   }, `${EMBED}/embed/overlay/${discProject}?key=home.welcome&locale=fr`);
@@ -2065,6 +2065,19 @@ try {
   const afterConflict = await rowOf();
   check('a stale overlay save is refused and says the text changed elsewhere', conflictShown && afterConflict?.value === 'changed elsewhere',
     JSON.stringify({ conflictShown, value: afterConflict?.value }));
+  const conflictDraft = await overlayFrame.$eval('#v', el => el.value).catch(() => null);
+  const conflictButtons = await overlayFrame.evaluate(() => ['#o', '#k'].filter((s) => !!document.querySelector(s)));
+  check('a refused save keeps the typed text and offers overwrite or keep-latest',
+    conflictDraft === 'Second edit' && conflictButtons.length === 2,
+    JSON.stringify({ conflictDraft, conflictButtons }));
+  await page.screenshot({ path: join(SHOTS, 'host-overlay-conflict.png') });
+  await overlayFrame.evaluate(() => document.querySelector('#o').click());
+  const overwritten = await overlayFrame.waitForFunction(() => document.querySelector('#st')?.textContent === 'Saved', { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const afterOverwrite = await rowOf();
+  check('overwrite with mine writes the kept draft over the newer server text',
+    overwritten && afterOverwrite?.value === 'Second edit',
+    JSON.stringify({ overwritten, value: afterOverwrite?.value }));
   await page.evaluate(() => {
     const stale = document.querySelector('#overlay');
     if (stale) stale.remove();
@@ -2093,6 +2106,10 @@ try {
   }
   await placedFrame.waitForSelector('#v', { timeout: 8000 });
   await new Promise(r => setTimeout(r, 300));
+  // The host sizes the frame from the overlay's own height report, so the frame
+  // must never clip its own content.
+  const placementClipped = await placedFrame.evaluate(() => document.body.scrollHeight > window.innerHeight + 1).catch(() => true);
+  const placedFit = await placedFrame.evaluate(() => ({ client: document.documentElement.clientHeight, scroll: document.body.scrollHeight })).catch(() => null);
   await placedFrame.evaluate(() => {
     document.querySelector('#v').value = 'Inline edit';
     document.querySelector('#s').click();
@@ -2103,9 +2120,9 @@ try {
   const inlineRow = await rowOf();
   check('a click opens the overlay over the element and its save updates the page text', overlayOpened && overlayPlacement &&
     (overlayPlacement.below || overlayPlacement.above) && overlayPlacement.inView &&
-    overlayPlacement.title === 'Edit home.welcome' && closedAfterSave &&
+    overlayPlacement.title === 'Edit home.welcome' && closedAfterSave && !placementClipped && placedFit && Math.abs(placedFit.client - placedFit.scroll) <= 2 &&
     hostText === 'Inline edit' && inlineRow?.value === 'Inline edit',
-    JSON.stringify({ overlayOpened, overlayPlacement, closedAfterSave, hostText, value: inlineRow?.value }));
+    JSON.stringify({ overlayOpened, overlayPlacement, closedAfterSave, placementClipped, placedFit, hostText, value: inlineRow?.value }));
   await page.screenshot({ path: join(SHOTS, 'host-inline-edit.png') });
   await page.click('#reveal-fixture');
   await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
