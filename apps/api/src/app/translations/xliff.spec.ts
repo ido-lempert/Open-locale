@@ -54,8 +54,8 @@ describe('XLIFF 1.2 interchange', () => {
     for (const target of ['<it/>','<it id="3" pos="middle"/>','<it id="3">x</it>']) {
       expect(parseXliff(wrap('s', target))).toEqual({rows:[],rejected:1,skipped:0});
     }
-    for (const target of ['<ph id="1">text</ph>','<x id="1" equiv-text="&lt;b&gt;"/>',
-      '<x id="x"/>','<x id="1">content</x>','<bpt id="1">&lt;b&gt;</bpt>',
+    for (const target of ['<x id="1" equiv-text="&lt;b&gt;"/>',
+      '<x id="x"/>','<x id="1">content</x>','<bpt id="1" x="y">&lt;b&gt;</bpt>',
       '<mrk>no mtype</mrk>','<mrk mtype="x">open only','close only</mrk>',
       '<mrk mtype="x" comment="y">extra attribute</mrk>',
       '<g id="1">open only','close only</g>','<g ctype="x">no id</g>']) {
@@ -221,7 +221,7 @@ describe('XLIFF 1.2 interchange', () => {
 
   it('rejects inline markup outside the accepted inline subset', () => {
     const text = `<?xml version="1.0"?><xliff version="1.2"><file><body>
-      <trans-unit id="a"><source>he<bpt id="1">&lt;b&gt;</bpt>llo</source><target>x</target></trans-unit>
+      <trans-unit id="a"><source>he<x id="1" equiv-text="&lt;b&gt;"/>llo</source><target>x</target></trans-unit>
       <trans-unit id="b"><source>ok</source><target>va<x/>l</target></trans-unit>
     </body></file></xliff>`;
     const back = parseXliff(text);
@@ -542,5 +542,23 @@ describe('XLIFF 1.2 interchange', () => {
     const res = parseXliff('<?xml version="1.0"?><resources><string name="a">x</string></resources>');
     expect(res.rows).toEqual([]);
     expect(res.rejected).toBe(1);
+  });
+
+  it('keeps paired code elements as canonical tokens and writes them back', () => {
+    const wrap = (target: string) => `<xliff><trans-unit id="k"><source>s</source><target>${target}</target></trans-unit></xliff>`;
+    const code = '<bpt id="1">&lt;b&gt;</bpt>bold<ept id="1">&lt;/b&gt;</ept>';
+    const stored = '<bpt id="1" equiv="&lt;b&gt;"/>bold<ept id="1" equiv="&lt;/b&gt;"/>';
+    expect(parseXliff(wrap(code))).toEqual({ rows: [['k', stored]], rejected: 0, skipped: 0 });
+    expect(toXliff([['k', 's', stored]], 'en', 'he')).toContain(`<target>${code}</target>`);
+    expect(parseXliff(wrap('a <ph id="2">&#8226;</ph> b <ph id="3"></ph>'))).toEqual({
+      rows: [['k', 'a <ph id="2" equiv="&#8226;"/> b <ph id="3"/>']], rejected: 0, skipped: 0,
+    });
+    const exported = toXliff([['k', 's', stored]], 'en', 'he');
+    expect(parseXliff(exported)).toEqual({ rows: [['k', stored]], rejected: 0, skipped: 0 });
+    for (const bad of ['<bpt id="1">&lt;b&gt;</bpt>open', '<ept id="1">&lt;/b&gt;</ept>stray',
+      '<bpt id="1">&lt;b&gt;</bpt><ept id="2">&lt;/b&gt;</ept>', '<ph id="1" x="y">t</ph>']) {
+      expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    expect(parseXliff(wrap('<![CDATA[<bpt id="1">x</bpt>]]>')).rows).toEqual([['k', '<bpt id="1">x</bpt>']]);
   });
 });

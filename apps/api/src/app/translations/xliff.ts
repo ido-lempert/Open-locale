@@ -1,9 +1,11 @@
 // XLIFF 1.2 interchange. Subset: same-locale <file> sections with plain
 // <trans-unit> entries and optional grouping in the <body>. The id is the key.
 // Inline markup is limited to empty placeholders <x id="N"/>, <ph id="N"/>,
-// isolated tags <it id="N"/> (optional pos) and balanced wrappers <g id="N">...</g>
-// (optional ctype token) and <mrk mtype="TOKEN">...</mrk>, in <source> or
-// <target>. Their written form is stored as translation text and
+// isolated tags <it id="N"/> (optional pos), balanced wrappers <g id="N">...</g>
+// (optional ctype token) and <mrk mtype="TOKEN">...</mrk>, and code elements
+// <bpt id="N">CODE</bpt>, <ept id="N">CODE</ept> and <ph id="N">CODE</ph>, whose
+// code is kept as an escaped `equiv` attribute on the stored token, in <source>
+// or <target>. Their written form is stored as translation text and
 // re-emitted as markup on export. Every other inline construct (<mrk>,
 // <bpt>/<ept>, <it>, non-empty <ph>, extra attributes, unbalanced group tags)
 // is rejected, never silently dropped. CDATA
@@ -25,8 +27,16 @@ const whitespaceModeRejected = () => ({rows: [], rejected: 1, skipped: 0, invali
 
 export type XliffExportRow = [key: string, source: string, target: string | undefined];
 
+// A stored code token carries its code as an escaped attribute; export writes
+// it back as the paired element other tools expect.
+function expandCodeToken(token: string): string {
+  const m = /^<(bpt|ept|ph)[ \t]+(id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?)[ \t]+equiv="([^"<>]*)"[ \t]*\/>$/.exec(token);
+  if (!m) return token;
+  return m[3] === '' ? `<${m[1]} ${m[2]}/>` : `<${m[1]} ${m[2]}>${m[3]}</${m[1]}>`;
+}
+
 // Escape translation text, keeping accepted tokens as the markup they are. An
-// unbalanced group pair is escaped instead of exported as broken markup.
+// unbalanced wrapper is escaped instead of exported as broken markup.
 function escapeXliffText(value: string): string {
   const keepMarkup = inlineBalanced(value);
   let out = '';
@@ -34,7 +44,7 @@ function escapeXliffText(value: string): string {
   for (const token of value.matchAll(INLINE_TOKEN_ALL)) {
     const written = token[0];
     out += escapeXmlText(value.slice(last, token.index));
-    out += !keepMarkup && /^<\/?(?:g|mrk)\b/.test(written) ? escapeXmlText(written) : written;
+    out += !keepMarkup && /^<\/?(?:g|mrk)\b/.test(written) ? escapeXmlText(written) : expandCodeToken(written);
     last = token.index + written.length;
   }
   return out + escapeXmlText(value.slice(last));
@@ -97,9 +107,9 @@ const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)
 // One inline token as it may be written: an empty placeholder, an isolated tag,
 // a group opening tag, or a group closing tag. The id is numeric and ctype a
 // bare token, so a stored token can never carry markup or an attribute of its own.
-const INLINE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?`;
+const INLINE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv="[^"<>]*")?`;
 const MRK_SOURCE = String.raw`<mrk[ \t]+mtype="[A-Za-z][A-Za-z0-9_.-]*"[ \t]*>|<\/mrk[ \t]*>`;
-const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<it[ \t]+${INLINE_ID_SOURCE}(?:[ \t]+pos="(?:open|close)")?[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>|${MRK_SOURCE}`;
+const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph|bpt|ept)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<it[ \t]+${INLINE_ID_SOURCE}(?:[ \t]+pos="(?:open|close)")?[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>|${MRK_SOURCE}`;
 const INLINE_TOKEN = new RegExp(`^${INLINE_TOKEN_SOURCE}$`);
 const INLINE_TOKEN_ALL = new RegExp(INLINE_TOKEN_SOURCE, 'g');
 const isInlineToken = (token: string) => INLINE_TOKEN.test(token);
@@ -107,6 +117,11 @@ const isInlineToken = (token: string) => INLINE_TOKEN.test(token);
 // Wrapper tags must nest and close inside one value; a stray or crossed tag is
 // not translation text and is refused before any write.
 function inlineBalanced(value: string): boolean {
+  // A paired code is stored as two tokens; their ids must pair up in order, or
+  // the stored text would describe a tag that never closes.
+  const bptIds = [...value.matchAll(/<bpt[ \t]+id="([0-9]+)"/g)].map((m) => m[1]);
+  const eptIds = [...value.matchAll(/<ept[ \t]+id="([0-9]+)"/g)].map((m) => m[1]);
+  if (bptIds.join(',') !== eptIds.join(',')) return false;
   const stack: string[] = [];
   for (const token of value.matchAll(INLINE_TOKEN_ALL)) {
     const close = /^<\/(g|mrk)\b/.exec(token[0]);
@@ -121,7 +136,39 @@ function inlineBalanced(value: string): boolean {
 }
 
 // Unsupported constructs that must never be dropped silently.
-const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|bpt|ept|sub|prop|context-group|count-group)\b|<note[-.:]/;
+const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|sub|prop|context-group|count-group)\b|<note[-.:]/;
+
+// A code element carries escaped code as its content. The reader decodes XML
+// entities before it checks inline markup, so <bpt id="1">&lt;b&gt;</bpt> would
+// arrive looking like markup. Rewrite those elements into the canonical stored
+// token first: id (and ctype) stay attributes and the code moves into an
+// `equiv` attribute, escaped one level so a single decode pass yields exactly
+// the escaped code. CDATA and comments are literal text and are left alone.
+const CODE_ELEMENT_RE = /<(bpt|ept|ph)([ \t]+[^<>]*?)?>([^<>]*)<\/\1[ \t\r\n]*>/g;
+const CODE_ELEMENT_ATTRIBUTES = /^id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?$/;
+
+function normalizeCodeElements(body: string): string {
+  const literals: [number, number][] = [];
+  for (const literal of body.matchAll(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g)) {
+    literals.push([literal.index!, literal.index! + literal[0].length]);
+  }
+  const inLiteral = (index: number) => literals.some(([start, end]) => index >= start && index < end);
+  let out = '';
+  let cursor = 0;
+  for (const element of body.matchAll(CODE_ELEMENT_RE)) {
+    if (inLiteral(element.index!)) continue;
+    const attributes = (element[2] ?? '').trim();
+    const code = element[3];
+    // Anything else on a code element is left as written so the unit rejects
+    // instead of being silently rewritten.
+    if (!CODE_ELEMENT_ATTRIBUTES.test(attributes) || /[<>"]/.test(code)) continue;
+    const escaped = code.replace(/&/g, '&amp;');
+    out += body.slice(cursor, element.index);
+    out += escaped === '' ? `<${element[1]} ${attributes}/>` : `<${element[1]} ${attributes} equiv="${escaped}"/>`;
+    cursor = element.index! + element[0].length;
+  }
+  return cursor === 0 ? body : out + body.slice(cursor);
+}
 
 // Accept only complete, direct, plain-text notes. A note is annotation
 // metadata, never a source, translation, or instruction for the importer.
@@ -169,7 +216,7 @@ function unwrapUnitContainer(text: string, tag: 'file' | 'body') {
 function hasInlineOutside(body: string, spans: [number, number][]): boolean {
   let masked = body;
   for (const [start, end] of [...spans].sort((a, b) => b[0] - a[0])) masked = masked.slice(0, start) + masked.slice(end);
-  return /<(?:\/?g|x|ph|it|\/?mrk)\b/.test(masked);
+  return /<(?:\/?g|x|ph|it|\/?mrk|\/?bpt|\/?ept)\b/.test(masked);
 }
 
 function readFileSections(text: string) {
@@ -413,14 +460,15 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       const key = xmlUnescape(id);
       if (seen.has(key)) { rejected++; continue; }
       seen.add(key);
-      if (UNSUPPORTED_UNIT_RE.test(body) || !trackXmlRecordBoundaries(body, 'trans-unit').allConsumed() ||
-          !hasValidUnitNotes(body)) { rejected++; continue; }
+      const unitBody = normalizeCodeElements(body);
+      if (UNSUPPORTED_UNIT_RE.test(unitBody) || !trackXmlRecordBoundaries(unitBody, 'trans-unit').allConsumed() ||
+          !hasValidUnitNotes(unitBody)) { rejected++; continue; }
       // Both <source/> and <source></source> are present, empty XML elements.
-      const source = readXmlTextElement(body, 'source', SOURCE_ATTRIBUTES, true, isInlineToken);
+      const source = readXmlTextElement(unitBody, 'source', SOURCE_ATTRIBUTES, true, isInlineToken);
       if (source == null) { rejected++; continue; }
       if (!hasValidXmlWhitespaceMode(source.attributes)) return whitespaceModeRejected();
       if (!inlineBalanced(source.value)) { rejected++; continue; }
-      const target = readXmlTextElement(body, 'target', TARGET_ATTRIBUTES, true, isInlineToken);
+      const target = readXmlTextElement(unitBody, 'target', TARGET_ATTRIBUTES, true, isInlineToken);
       if (target === undefined) {
         if (translate === 'no') nonTranslatableSkipped++;
         else skipped++;
@@ -428,7 +476,7 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
       }
       if (target === null) { rejected++; continue; }
       // A placeholder is translation text only inside <source> or <target>.
-      if (hasInlineOutside(body, [source.span, ...(target ? [target.span] : [])])) { rejected++; continue; }
+      if (hasInlineOutside(unitBody, [source.span, ...(target ? [target.span] : [])])) { rejected++; continue; }
       if (!hasValidXmlWhitespaceMode(target.attributes)) return whitespaceModeRejected();
       if (!inlineBalanced(target.value)) { rejected++; continue; }
       const equivalence = target.attributes.get('equiv-trans');

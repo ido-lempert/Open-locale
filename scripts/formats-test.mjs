@@ -1080,8 +1080,8 @@ msgstr "Do not replace"` };
   check('XLIFF previews empty inline placeholders as translation text without writing', inlinePreview.status === 201 &&
     inlinePreview.json?.dryRun === true && inlinePreview.json?.translationsUpserted === 1 && JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeInline),
     JSON.stringify(inlinePreview.json));
-  const inlineRefused = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<ph id="1">wrapped</ph>') } });
-  check('XLIFF refuses a non-empty placeholder and writes nothing', inlineRefused.status === 400 &&
+  const inlineRefused = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<x id="1">wrapped</x>') } });
+  check('XLIFF refuses an inline element with content it cannot keep and writes nothing', inlineRefused.status === 400 &&
     inlineRefused.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(beforeInline));
   const inlineWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('Open <x id="1"/> now', inlineTarget) } });
   const inlineExport = await (await fetch(`${API}${P}/export/he/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
@@ -1139,6 +1139,18 @@ msgstr "Do not replace"` };
     mrkBroken.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(mrkState), JSON.stringify(mrkBroken.json));
   const mrkAttr = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Open <mrk mtype="term" comment="x">t</mrk> now') } });
   check('XLIFF refuses a <mrk> attribute outside the accepted set', mrkAttr.status === 400 && mrkAttr.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(mrkAttr.json));
+  const codeTarget = '<bpt id="1">&lt;b&gt;</bpt>bold<ept id="1">&lt;/b&gt;</ept>';
+  const codeStored = '<bpt id="1" equiv="&lt;b&gt;"/>bold<ept id="1" equiv="&lt;/b&gt;"/>';
+  const codeWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('bold', codeTarget) } });
+  const codeExport = await (await fetch(`${API}${P}/export/he/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF keeps paired code elements and writes them back as elements', codeWrite.status === 201 &&
+    unitText(codeExport, 'xliff.inline').includes(`<target>${codeTarget}</target>`), JSON.stringify(unitText(codeExport, 'xliff.inline')));
+  const codeFlat = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('XLIFF stores the code as an escaped equiv attribute', codeFlat['xliff.inline'] === codeStored, JSON.stringify(codeFlat['xliff.inline']));
+  const codeRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: codeExport } });
+  check('XLIFF code element export re-imports unchanged', codeRound.status === 201 && codeRound.json?.unchangedSkipped >= 1, JSON.stringify(codeRound.json));
+  const codeBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<bpt id="1">&lt;b&gt;</bpt>open only') } });
+  check('XLIFF refuses an unpaired bpt', codeBad.status === 400 && codeBad.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(codeBad.json));
   const inlineRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineExport } });
   check('XLIFF placeholder export round-trips unchanged', inlineRound.status === 201 && inlineRound.json?.unchangedSkipped >= 1,
     JSON.stringify(inlineRound.json));
@@ -1345,7 +1357,7 @@ msgstr "Do not replace"` };
       r.json?.code==='XLIFF_WHITESPACE_MODE_REJECTED' && r.json?.message==='XLIFF xml:space must be default or preserve, or omitted.') &&
       await xliffModeState()===whitespaceModeBefore);
   }
-  const xlMarkup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.markup"><source>a<bpt id="1">&lt;b&gt;</bpt></source><target>x</target></trans-unit></body></file></xliff>' } });
+  const xlMarkup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.markup"><source>a<x id="1" equiv-text="&lt;b&gt;"/></source><target>x</target></trans-unit></body></file></xliff>' } });
   check('XLIFF inline markup outside the accepted subset rejected (400)', xlMarkup.status === 400, String(xlMarkup.status));
   const xlDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.dup"><source>s</source><target>1</target></trans-unit><trans-unit id="xliff.dup"><source>s</source><target>2</target></trans-unit><trans-unit id="xliff.dupother"><source>s</source><target>also not landing</target></trans-unit></body></file></xliff>' } });
