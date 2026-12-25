@@ -158,7 +158,7 @@ const OVERLAY_JS = `(() => {
       (message ? '<p class="error">' + esc(message) + '</p>' : '') +
       '<textarea id="v" autofocus aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
       '<div class="row"><button id="s">Save</button><button id="c">Cancel</button>' +
-      '<span class="muted" id="st"></span></div>' +
+      '<span class="muted" id="st"></span><span class="muted" id="hint">Ctrl+Enter saves</span></div>' +
       (latest ? '<div class="row"><button id="o">Overwrite with mine</button><button id="k">Keep latest</button></div>' : '');
     document.getElementById('v').value = draft;
     document.getElementById('s').addEventListener('click', save);
@@ -178,7 +178,16 @@ const OVERLAY_JS = `(() => {
     // The host gives the frame a fixed height; ask for more when the content
     // needs it, so a conflict banner never hides the buttons under the fold.
     const field = document.getElementById('v');
-    if (field) field.focus();
+    if (field) {
+      field.focus();
+      // Same shortcut as the editor frame: save without reaching for the mouse.
+      field.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          save();
+        }
+      });
+    }
     requestAnimationFrame(() => {
       const height = Math.ceil(document.body.scrollHeight || 0);
       if (height > 0) post({ type: 'ol:overlay-resize', height });

@@ -2212,8 +2212,11 @@ try {
   await page.screenshot({ path: join(SHOTS, 'host-overlay-locale-open.png') });
   await switchFrame.evaluate(() => {
     document.querySelector('#v').value = 'Hallo von der Seite';
-    document.querySelector('#s').click();
   });
+  await switchFrame.click('#v');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('Enter');
+  await page.keyboard.up('Control');
   const closedAfterSwitch = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 })
     .then(() => true).catch(() => false);
   const afterSwitchText = await page.$eval('#reveal-fixture', el => el.textContent);
