@@ -63,6 +63,9 @@ async function bootstrap() {
       { path: 'embed/frame.js', method: RequestMethod.GET },
       { path: 'embed/host.js', method: RequestMethod.GET },
       { path: 'embed/frame.css', method: RequestMethod.GET },
+      { path: 'embed/overlay/:projectId', method: RequestMethod.GET },
+      { path: 'embed/overlay.js', method: RequestMethod.GET },
+      { path: 'embed/overlay.css', method: RequestMethod.GET },
     ],
   });
   const port = process.env.PORT || 3000;

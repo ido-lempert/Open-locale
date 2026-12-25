@@ -2032,6 +2032,39 @@ try {
     revealRow === 'home.welcome' && revealStatus.includes('Selected from host page: home.welcome'),
     JSON.stringify({ revealSelected, revealMarked, revealRow, revealStatus }));
   await page.screenshot({ path: join(SHOTS, 'host-reveal.png') });
+  await page.evaluate((src) => {
+    const frame = document.createElement('iframe');
+    frame.id = 'overlay';
+    frame.src = src;
+    frame.style.cssText = 'position:fixed;left:20px;top:20px;width:420px;height:210px;border:1px solid #111;background:#fff;z-index:9';
+    document.body.appendChild(frame);
+    frame.addEventListener('load', () => frame.contentWindow.postMessage({ source: 'open-locale-host', type: 'ol:overlay-hello' }, new URL(src).origin));
+  }, `${EMBED}/embed/overlay/${discProject}?key=home.welcome&locale=fr`);
+  let overlayFrame = null;
+  for (let i = 0; i < 40 && !overlayFrame; i++) {
+    overlayFrame = page.frames().find(f => f.url().includes('/embed/overlay/')) || null;
+    if (!overlayFrame) await new Promise(r => setTimeout(r, 250));
+  }
+  await overlayFrame.waitForSelector('#v', { timeout: 8000 });
+  await overlayFrame.$eval('#v', el => { el.value = 'Overlay edit'; });
+  await overlayFrame.click('#s');
+  const overlaySavedSeen = await page.waitForFunction(() => (window.__received || []).some(r => r.data?.type === 'ol:overlay-saved'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const overlaySaved = await page.evaluate(() => (window.__received || []).filter(r => r.data?.type === 'ol:overlay-saved').map(r => r.data));
+  const rowOf = async () => (await call(`/projects/${discProject}/keys`, { jwt })).json.find(k => k.id === discKey)?.translations?.find(t => t.localeCode === 'fr');
+  const overlayRow = await rowOf();
+  check('the overlay saves from its own frame and reports the saved text', overlaySavedSeen && overlaySaved.length === 1 &&
+    overlaySaved[0].key === 'home.welcome' && overlaySaved[0].text === 'Overlay edit' && overlayRow?.value === 'Overlay edit',
+    JSON.stringify({ overlaySaved, value: overlayRow?.value }));
+  await page.screenshot({ path: join(SHOTS, 'host-overlay.png') });
+  await overlayFrame.$eval('#v', el => { el.value = 'Second edit'; });
+  await call(`/projects/${discProject}/keys/${discKey}/translations`, { jwt, method: 'PUT', body: { locale: 'fr', value: 'changed elsewhere', expectedVersion: overlayRow.version } });
+  await overlayFrame.click('#s');
+  const conflictShown = await overlayFrame.waitForFunction(() => document.querySelector('.error')?.textContent.includes('changed elsewhere'), { timeout: 8000 })
+    .then(() => true).catch(() => false);
+  const afterConflict = await rowOf();
+  check('a stale overlay save is refused and says the text changed elsewhere', conflictShown && afterConflict?.value === 'changed elsewhere',
+    JSON.stringify({ conflictShown, value: afterConflict?.value }));
 
 
 

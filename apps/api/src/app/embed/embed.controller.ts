@@ -33,6 +33,41 @@ export class EmbedController {
     res.type('text/css').setHeader('Cache-Control', 'no-cache').send(FRAME_CSS);
   }
 
+  @Get('overlay.js')
+  overlayJs(@Res() res: Response) {
+    res.type('application/javascript').setHeader('Cache-Control', 'no-store').send(OVERLAY_JS);
+  }
+
+  @Get('overlay.css')
+  overlayCss(@Res() res: Response) {
+    res.type('text/css').setHeader('Cache-Control', 'no-store').send(OVERLAY_CSS);
+  }
+
+  // Overlay shell: a small editor the host positions over the clicked element.
+  // It is its own embed-origin frame, so saves come from this UI, never from a
+  // host message.
+  @Get('overlay/:projectId')
+  async overlay(@Param('projectId') projectId: string, @Res() res: Response) {
+    const project = await this.prisma.project
+      .findUnique({ where: { id: projectId }, select: { id: true, embedOrigins: true } })
+      .catch(() => null);
+    if (!project) throw new NotFoundException('Not found');
+    const ancestors = ["'self'", ...project.embedOrigins].join(' ');
+    res
+      .type('text/html')
+      .setHeader(
+        'Content-Security-Policy',
+        `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors ${ancestors}`,
+      )
+      .setHeader('Cache-Control', 'no-store')
+      .send(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open-locale overlay</title>
+<link rel="stylesheet" href="/embed/overlay.css">
+<script src="/embed/overlay.js" defer data-project-id="${project.id}"></script>
+</head><body><main id="root"><p class="muted">Loading...</p></main></body></html>`);
+  }
+
   @Get('projects/:projectId')
   async shell(@Param('projectId') projectId: string, @Res() res: Response) {
     const project = await this.prisma.project
@@ -55,6 +90,113 @@ export class EmbedController {
 </head><body><main id="root"><p class="muted">Loading...</p></main></body></html>`);
   }
 }
+
+const OVERLAY_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.4rem;color:#111827;background:#fff}
+.muted{color:#6b7280;font-size:.8rem}
+.error{color:#b91c1c;font-size:.85rem}
+.key{font-family:ui-monospace,monospace;font-size:.8rem;background:#f3f4f6;padding:.1rem .3rem;border-radius:.2rem}
+textarea{width:100%;box-sizing:border-box;min-height:4.5rem;font:inherit}
+.row{display:flex;gap:.4rem;align-items:center;margin-top:.35rem}
+button{font:inherit;padding:.2rem .6rem}
+`;
+
+// Overlay editor. Reads the key and locale from its own query string, loads the
+// saved value with the token the embed already stored, and saves only when the
+// person clicks Save inside this frame. The parent origin is trusted only after
+// its handshake and only while it stays in the project's current allowlist.
+const OVERLAY_JS = `(() => {
+  const root = document.getElementById('root');
+  const TOKEN_KEY = 'ol_embed_token';
+  const script = document.currentScript;
+  const projectId = script && script.dataset ? script.dataset.projectId : '';
+  const query = new URLSearchParams(location.search);
+  const keyName = query.get('key') || '';
+  const locale = query.get('locale') || '';
+  const branch = query.get('branch') || 'main';
+  let token = localStorage.getItem(TOKEN_KEY) || null;
+  let parentOrigin = null;
+  let saved = { value: '', version: 0 };
+  let keyId = '';
+  let pending = false;
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const post = (msg) => { if (parentOrigin) window.parent.postMessage(Object.assign({ source: 'open-locale-embed' }, msg), parentOrigin); };
+  const api = async (path, opts = {}) => {
+    const res = await fetch('/api' + path, {
+      method: opts.method || 'GET',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) { const e = new Error(String(res.status)); e.status = res.status; e.body = body; throw e; }
+    return body;
+  };
+  const render = (message) => {
+    root.innerHTML =
+      '<div class="row"><span class="key">' + esc(keyName) + '</span><span class="muted">' + esc(locale) + '</span></div>' +
+      (message ? '<p class="error">' + esc(message) + '</p>' : '') +
+      '<textarea id="v" aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
+      '<div class="row"><button id="s">Save</button><button id="c">Cancel</button><span class="muted" id="st"></span></div>';
+    document.getElementById('v').value = saved.value;
+    document.getElementById('s').addEventListener('click', save);
+    document.getElementById('c').addEventListener('click', () => post({ type: 'ol:overlay-closed', key: keyName }));
+  };
+  const load = async () => {
+    if (!token) { render('Sign in to the editor first, then reopen this overlay.'); return; }
+    if (!keyName || !locale) { render('This overlay needs a key and a locale.'); return; }
+    try {
+      const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(branch));
+      const key = (keys || []).find((k) => k.name === keyName);
+      if (!key) { render('This key no longer exists.'); return; }
+      keyId = key.id;
+      const row = (key.translations || []).find((t) => t.localeCode === locale);
+      saved = { value: row && typeof row.value === 'string' ? row.value : '', version: (row && row.version) || 0 };
+      render('');
+    } catch (e) {
+      render(e.status === 401 ? 'Sign in to the editor first, then reopen this overlay.' : 'Could not load this translation.');
+    }
+  };
+  const save = async () => {
+    if (pending) return;
+    const field = document.getElementById('v');
+    const status = document.getElementById('st');
+    const value = field.value;
+    if (value === saved.value) { post({ type: 'ol:overlay-closed', key: keyName }); return; }
+    pending = true;
+    status.textContent = 'Saving...';
+    try {
+      const res = await api('/projects/' + projectId + '/keys/' + keyId + '/translations', {
+        method: 'PUT', body: { locale, value, expectedVersion: saved.version },
+      });
+      saved = { value, version: res && res.version ? res.version : saved.version + 1 };
+      post({ type: 'ol:overlay-saved', key: keyName, text: value, version: saved.version });
+      status.textContent = 'Saved';
+    } catch (e) {
+      status.textContent = '';
+      if (e.status === 409) render('This translation changed elsewhere. Reload to see the latest text.');
+      else if (e.status === 401 || e.status === 403) render('Your access changed. Sign in again before saving.');
+      else render('Could not save. Nothing was written; try again.');
+    } finally {
+      pending = false;
+    }
+  };
+  window.addEventListener('message', async (event) => {
+    if (event.source !== window.parent) return;
+    const d = event.data;
+    if (typeof d !== 'object' || d === null || d.source !== 'open-locale-host' || d.type !== 'ol:overlay-hello') return;
+    try {
+      const project = await api('/projects/' + projectId);
+      const origins = project && Array.isArray(project.embedOrigins) ? project.embedOrigins : [];
+      if (!origins.includes(event.origin)) { parentOrigin = null; render('This host page is not allowlisted for editing.'); return; }
+      parentOrigin = event.origin;
+      post({ type: 'ol:overlay-ready', key: keyName, locale });
+    } catch {
+      parentOrigin = null;
+      render('Could not verify this host page.');
+    }
+  });
+  load();
+})();
+`;
 
 const FRAME_CSS = `body{font-family:system-ui,sans-serif;margin:0;padding:.5rem;color:#111827}
 .muted{color:#6b7280;font-size:.85rem}
