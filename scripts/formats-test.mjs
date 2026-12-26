@@ -43,7 +43,7 @@ try {
   const proj = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT', slug: 'fmt', locales: ['en', 'he'] } })).json;
   const P = `/projects/${proj.id}`;
 
-  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini'];
+  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js'];
   const exportHeaders = { Authorization: `Bearer ${at}` };
   const exportPaths = ['/export/en', ...formatExports.map(f => `/export/en/${f}`), '/export-bundle/json', '/tm/he/tmx'];
   for (const suffix of ['', ...formatExports.map(format => `/${format}`)]) {
@@ -61,7 +61,7 @@ try {
   }
   check('authenticated translation and memory exports explicitly forbid caching', badCachePaths.length === 0, badCachePaths.join(', '));
 
-  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini']) {
+  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js']) {
     const path = `${API}${P}/export/en/${format}`;
     const headers = { Authorization: `Bearer ${at}` };
     const original = await (await fetch(path, { headers })).text();
@@ -4318,6 +4318,31 @@ msgstr "Do not replace"` };
   check('INI carries a plural key as one JSON value',
     iniPluralOut.includes('cart.items = "{\\"one\\":\\"פריט\\",\\"other\\":'),
     iniPluralOut.split('\n').filter((l) => l.startsWith('cart.items')).join(' | '));
+
+  // JavaScript: a flat exported object, both wrappers, comments and rejections.
+  const jsIn = '// header\nexport default {\n  "js.greeting": "שלום",\n  "js.quote": \'it\\\'s\',\n  "js.url": "https://example.test/a", // trailing\n};\n';
+  const impJs = await call(`${P}/import/he`, { token: at, method: 'POST', body: { js: jsIn } });
+  check('JS import reads an exported flat object with comments', impJs.status === 201 && impJs.json.translationsUpserted === 3, JSON.stringify(impJs.json));
+  const jsHe = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('JS import maps keys and decodes escapes',
+    jsHe['js.greeting'] === 'שלום' && jsHe['js.quote'] === "it's" && jsHe['js.url'] === 'https://example.test/a',
+    JSON.stringify({ q: jsHe['js.quote'], u: jsHe['js.url'] }));
+  const jsCjs = await call(`${P}/import/he`, { token: at, method: 'POST', body: { js: "module.exports = { 'js.cjs': 'from commonjs' };\n" } });
+  check('JS import accepts a CommonJS export', jsCjs.status === 201 && jsCjs.json.translationsUpserted === 1, JSON.stringify(jsCjs.json));
+  const jsRes = await fetch(`${API}${P}/export/he/js`, { headers: { Authorization: `Bearer ${at}` } });
+  const jsOut = await jsRes.text();
+  check('JS export shape',
+    (jsRes.headers.get('content-type') || '').includes('javascript') && jsOut.startsWith('// open-locale export\nexport default {\n') &&
+    jsOut.includes('"js.greeting": "שלום"') && jsOut.includes('"js.quote": "it\'s"'),
+    jsOut.split('\n').filter((l) => l.includes('js.')).join(' | '));
+  const jsRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { js: jsOut } });
+  check('JS export-import round-trip is stable', jsRound.status === 201 && jsRound.json.unchangedSkipped >= 4, JSON.stringify(jsRound.json));
+  const jsNested = await call(`${P}/import/he`, { token: at, method: 'POST', body: { js: 'export default { nested: { a: "b" } };' } });
+  check('JS nested objects reject the whole file', jsNested.status === 400 && jsNested.json.code === 'JS_CATALOG_REJECTED', JSON.stringify(jsNested.json));
+  const jsVar = await call(`${P}/import/he`, { token: at, method: 'POST', body: { js: 'const messages = { a: "b" };' } });
+  check('JS a variable wrapper rejects the whole file', jsVar.status === 400 && jsVar.json.code === 'JS_CATALOG_REJECTED', JSON.stringify(jsVar.json));
+  const jsPluralOut = await (await fetch(`${API}${P}/export/en/js`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('JS carries a plural key as one JSON string value', jsPluralOut.includes('"cart.items": "{\\"one\\":'), jsPluralOut.split('\n').filter((l) => l.includes('cart.items')).join(' | '));
 
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });
