@@ -379,7 +379,7 @@ export const OPENAPI = {
     '/api/projects/{projectId}/keys/{keyId}/translations/{locale}/history': {
       get: p('Translation history for a key and locale', 'translations'),
     },
-    '/api/projects/{projectId}/export/{locale}': { get: localeExport('Export a locale as nested JSON; if a stored key is a dot-prefix of another or nesting would exceed100 levels, returns the complete flat map to avoid data loss (flat=true or format=flat always returns flat)') },
+    '/api/projects/{projectId}/export/{locale}': { get: localeExport('Export a locale as nested JSON, where a plural key with stored forms is an object of its CLDR categories (json_string shape) and every other key is its value; if a stored key is a dot-prefix of another or nesting would exceed100 levels, returns the complete flat map to avoid data loss (flat=true or format=flat always returns flat with one value per key)') },
     '/api/projects/{projectId}/export/{locale}/csv': { get: {
       ...localeExport('Export a locale as CSV'), parameters: [branchParam, csvModeParam],
       responses: { ...localeExport('').responses, '2XX': { description: 'CSV export', headers: rawCsvReceipt,

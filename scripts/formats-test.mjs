@@ -120,6 +120,15 @@ try {
     pluralObjFlat.json['json.items'] === 'items' && pluralObjFlat.json['json.items.one'] === undefined, JSON.stringify(pluralObjFlat.json));
   check('JSON import still nests an object that is not a category map', pluralObjFlat.json['json.nested.section.title'] === 'T' &&
     pluralObjFlat.json['json.plain'] === 'text', JSON.stringify(pluralObjFlat.json));
+  const nestedPlural = await call(`${literalPath}/export/en`, { token: at });
+  check('JSON export writes a plural key as its category object', nestedPlural.status === 200 &&
+    JSON.stringify(nestedPlural.json.json?.items) === JSON.stringify({ one: 'item', other: 'items' }) &&
+    nestedPlural.json.json?.plain === 'text', JSON.stringify(nestedPlural.json.json?.items));
+  const nestedRound = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { entries: nestedPlural.json } });
+  const nestedRoundCsv = await (await fetch(`${API}${literalPath}/export/en/csv`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('JSON plural object export re-imports as the same plural key', nestedRound.status === 201 &&
+    nestedRound.json?.failed === 0 && nestedRoundCsv.includes('json.items[one]') && nestedRoundCsv.includes('json.items[other]'),
+    JSON.stringify(nestedRound.json));
   const protoArb = await call(`${literalPath}/export/en/arb`, { token: at });
   check('ARB exact __proto__ key survives real single export', protoArb.status === 200 && Object.hasOwn(protoArb.json, '__proto__') && protoArb.json.__proto__ === 'literal');
 

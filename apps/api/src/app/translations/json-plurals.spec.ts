@@ -20,6 +20,12 @@ describe('JSON plural objects', () => {
     }
   });
 
+  it('finds a category object under a dotted key name', () => {
+    const { entries, plurals } = splitJsonPluralObjects({ group: { items: { one: 'a', other: 'b' }, plain: 'p' } });
+    expect(entries).toEqual({ group: { items: 'b', plain: 'p' } });
+    expect(plurals).toEqual({ 'group.items': { one: 'a', other: 'b' } });
+  });
+
   it('takes every CLDR category so another locale export fails downstream instead of nesting', () => {
     const { entries, plurals } = splitJsonPluralObjects({ items: { one: 'a', few: 'b', many: 'c', other: 'd' } });
     expect(plurals).toEqual({ items: { one: 'a', few: 'b', many: 'c', other: 'd' } });

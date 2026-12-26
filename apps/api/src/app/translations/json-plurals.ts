@@ -20,17 +20,25 @@ export function splitJsonPluralObjects(entries: Record<string, unknown>): {
   plurals: Record<string, Record<string, string>>;
 } {
   // Null prototypes: a key named __proto__ is data here, not a prototype.
-  const rest: Record<string, unknown> = Object.create(null);
   const plurals: Record<string, Record<string, string>> = Object.create(null);
-  for (const [name, value] of Object.entries(entries)) {
-    if (!isPluralObject(value)) {
-      rest[name] = value;
-      continue;
+  // A plural key whose own name contains dots exports nested, so look for a
+  // category object at any depth. The dotted path is the key name.
+  const walk = (node: Record<string, unknown>, path: string): Record<string, unknown> => {
+    const copy: Record<string, unknown> = Object.create(null);
+    for (const [name, value] of Object.entries(node)) {
+      const key = path ? `${path}.${name}` : name;
+      if (isPluralObject(value)) {
+        // The base value stays the "other" form, exactly as the CSV and PO
+        // import paths store a plural key.
+        plurals[key] = { ...value };
+        copy[name] = value.other;
+        continue;
+      }
+      copy[name] = value !== null && typeof value === 'object' && !Array.isArray(value)
+        ? walk(value as Record<string, unknown>, key)
+        : value;
     }
-    // The base value stays the "other" form, exactly as the CSV and PO import
-    // paths store a plural key.
-    plurals[name] = { ...value };
-    rest[name] = value.other;
-  }
-  return { entries: rest, plurals };
+    return copy;
+  };
+  return { entries: walk(entries, ''), plurals };
 }

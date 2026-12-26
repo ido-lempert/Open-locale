@@ -38,6 +38,9 @@ const hasForbiddenXmlChars = (text: string) => /[\u0000-\u0008\u000b\u000c\u000e
 // customStatuses (validated in ProjectsService.updateFor).
 export const BASE_STATUSES = ['UNVERIFIED', 'TRANSLATED', 'REVIEWED'] as const;
 
+// CLDR order for the category object a plural key exports as in JSON.
+const JSON_PLURAL_CATEGORY_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
+
 // Canonical comparison for pluralForms read back from jsonb (key order is
 // normalized by PostgreSQL) vs the caller's object (arbitrary order).
 const canonPlural = (v: unknown): string =>
@@ -423,8 +426,27 @@ export class TranslationsService {
       orderBy: { key: { name: 'asc' } },
     });
     const map: Record<string, string> = Object.create(null);
-    for (const t of translations) map[t.key.name] = t.value;
-    return flat ? map : unflattenJson(map);
+    const forms = new Map<string, Record<string, string>>();
+    for (const t of translations) {
+      map[t.key.name] = t.value;
+      const stored = t.pluralForms as Record<string, string> | null;
+      if (t.key.isPlural && stored && Object.keys(stored).length > 0) forms.set(t.key.name, stored);
+    }
+    // Flat output stays one value per key so CSV, XLSX, YAML and the bundle
+    // keep a string map. Nested output writes a plural key as its category
+    // object, the shape the reference product uses for JSON plurals.
+    if (flat || forms.size === 0) return flat ? map : unflattenJson(map);
+    const values: Record<string, unknown> = Object.create(null);
+    for (const [name, value] of Object.entries(map)) {
+      const stored = forms.get(name);
+      if (!stored) { values[name] = value; continue; }
+      const ordered: Record<string, string> = Object.create(null);
+      for (const category of JSON_PLURAL_CATEGORY_ORDER) {
+        if (typeof stored[category] === 'string') ordered[category] = stored[category];
+      }
+      values[name] = ordered;
+    }
+    return unflattenJson(values);
   }
 
   // The key/value shape CSV and XLSX share: plain keys from the flat map plus

@@ -59,7 +59,7 @@ export function flattenJson(input: Record<string, unknown>, prefix = '', rejecte
   return { flat: out, rejected };
 }
 
-export function unflattenJson(flat: Record<string, string>): Record<string, unknown> {
+export function unflattenJson(flat: Record<string, unknown>): Record<string, unknown> {
   // A string cannot also hold child properties. Return one complete flat map
   // rather than silently dropping either the parent value or its descendants.
   const names = new Set(Object.keys(flat));
