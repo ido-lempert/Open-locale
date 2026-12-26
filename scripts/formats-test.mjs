@@ -1345,6 +1345,26 @@ msgstr "Do not replace"` };
       errors.every(e=>e.status===400&&e.json?.code==='XLIFF_CATALOG_REJECTED') && after.status===200&&
       JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(errors));
   }
+  {
+    const subState20 = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' +
+      '<unit id="xliff.substate"><segment state="final" subState="team&#58;approval:final"><source>Save</source><target>Saved</target></segment></unit></file></xliff>';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const write = await call(scope,{token:at,method:'POST',body:{xliff:subState20}});
+    const snapshot = await read();
+    const keys = await call(`${P}/keys?branch=xliff-codes&search=xliff.substate`, {token:at});
+    const saved = keys.json?.find?.(key=>key.name==='xliff.substate')?.translations?.find(row=>row.localeCode==='he');
+    const out = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    check('XLIFF 2.0 imports qualified segment subState without applying local review status or exporting the annotation',
+      write.status===201&&snapshot.json?.['xliff.substate']==='Saved'&&saved?.status==='UNVERIFIED'&&out.ok&&
+      text.includes('id="xliff.substate"')&&!text.includes('subState='),JSON.stringify(saved));
+    const bad = subState20.replace(' state="final"','').replace('>Saved</target>','>Do not save</target>');
+    const rejected = await call(scope,{token:at,method:'POST',body:{xliff:bad}});
+    const after = await read();
+    check('XLIFF 2.0 rejects subState without explicit state before saving',rejected.status===400&&
+      rejected.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(rejected.json));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

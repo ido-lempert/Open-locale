@@ -732,6 +732,21 @@ describe('XLIFF 1.2 interchange', () => {
       .toEqual({ rows: [], rejected: 1, skipped: 0 });
   });
 
+  it('accepts an authority-qualified XLIFF 2.0 segment subState as an annotation', () => {
+    const text = protectedDoc20('<file id="f"><unit id="u"><segment state="final" subState="team&#58;legal review:round 2">' +
+      '<source>Save</source><target>  Saved  </target></segment></unit></file>');
+    expect(parseXliff(text, 'he')).toEqual({ rows: [['u', '  Saved  ']], rejected: 0, skipped: 0 });
+  });
+
+  it('rejects malformed or unsupported XLIFF 2.0 segment subState before returning any rows', () => {
+    for (const attrs of ['subState="team:done"', ...['team', ':done', 'team:', 'team:&#x20;', 'bad prefix:done', 'xlf:done']
+      .map(value => `state="final" subState="${value}"`)]) {
+      const text = protectedDoc20(`<file id="f">${protectedUnit20('good')}<unit id="bad" translate="no">` +
+        `<segment ${attrs}><source>Save</source><target>Skip</target></segment></unit></file>`);
+      expect(parseXliff(text, 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
