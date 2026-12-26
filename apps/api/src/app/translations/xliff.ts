@@ -101,9 +101,9 @@ const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // Supported data references are resolved against their owning unit and stored
 // as escaped payloads on the existing translation tokens.
 const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns', 'xml:space']);
-const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original', 'xml:space', 'translate']);
-const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id', 'name', 'xml:space', 'translate']);
-const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['id', 'state', 'subState']);
+const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original', 'xml:space', 'translate', 'canResegment']);
+const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id', 'name', 'xml:space', 'translate', 'canResegment']);
+const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['id', 'state', 'subState', 'canResegment']);
 // XML 1.0 NameChar repeated at least once (Nmtoken). A group or segment
 // identifier is structural and never substitutes for a stored unit key.
 const XML_NAME_TOKEN = /^[-.0-9:A-Z_a-z\u00B7\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u037D\u037F-\u1FFF\u200C-\u200D\u203F-\u2040\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}]+$/u;
@@ -112,6 +112,12 @@ const XML_NAME_TOKEN = /^[-.0-9:A-Z_a-z\u00B7\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u
 export const isXliff20UnitId = (key: string): boolean => XML_NAME_TOKEN.test(key);
 const XLIFF_20_TEXT_ATTRIBUTES = new Set(['xml:space', 'xml:lang']);
 const XLIFF_20_TARGET_ATTRIBUTES = new Set([...XLIFF_20_TEXT_ATTRIBUTES, 'order']);
+// This subset never splits or merges segments. Validate the annotation but
+// do not persist or infer a permission for future resegmentation.
+function hasValidXliff20ResegmentMode(attrs: ReadonlyMap<string, string>): boolean {
+  const mode = xmlUnescape(attrs.get('canResegment') ?? 'yes');
+  return mode === 'yes' || mode === 'no';
+}
 const XLIFF_20_SEGMENT_STATES = new Set(['initial', 'translated', 'reviewed', 'final']);
 const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
 const XML_NAME_TOKEN_SOURCE = XML_NAME_TOKEN.source.slice(1, -1);
@@ -488,7 +494,7 @@ function readXliff20NotesEnd(text: string, start = 0): number | null {
   return end > 0 && XLIFF_20_TRIVIA_RE.test(inner.slice(end)) ? block.lastIndex : null;
 }
 
-const XLIFF_20_GROUP_ATTRIBUTES = new Set(['id', 'name', 'translate', 'xml:space']);
+const XLIFF_20_GROUP_ATTRIBUTES = new Set(['id', 'name', 'translate', 'xml:space', 'canResegment']);
 
 // Accept only units and plain structural groups at each level. The lexical
 // balance check also catches crossed boundaries inside a group or unit.
@@ -522,7 +528,7 @@ function readXliff20Units(text: string, fileTranslate: string): XliffUnit[] | ty
     } else {
       const empty = tail.endsWith('/');
       const attrs = readXmlAttributes(empty ? tail.slice(0, -1) : tail, XLIFF_20_GROUP_ATTRIBUTES);
-      if (!attrs || translationScopes.length > MAX_GROUP_DEPTH) return null;
+      if (!attrs || !hasValidXliff20ResegmentMode(attrs) || translationScopes.length > MAX_GROUP_DEPTH) return null;
       if (!hasValidXmlWhitespaceMode(attrs)) return INVALID_WHITESPACE_MODE;
       const id = xmlUnescape(attrs.get('id') ?? '');
       if (!XML_NAME_TOKEN.test(id) || groupIds.has(id)) return null;
@@ -573,7 +579,7 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
     fileBoundaries.consume(file[2] !== undefined);
     const fileAttrs = readXmlAttributes(file[1].endsWith('/') ? file[1].slice(0, -1) : file[1], XLIFF_20_FILE_ATTRIBUTES);
     const fileId = xmlUnescape(fileAttrs?.get('id') ?? '');
-    if (!fileAttrs || !XML_NAME_TOKEN.test(fileId) || seenFiles.has(fileId)) return { rows: [], rejected: 1, skipped: 0 };
+    if (!fileAttrs || !hasValidXliff20ResegmentMode(fileAttrs) || !XML_NAME_TOKEN.test(fileId) || seenFiles.has(fileId)) return { rows: [], rejected: 1, skipped: 0 };
     seenFiles.add(fileId);
     if (!hasValidXmlWhitespaceMode(fileAttrs)) return whitespaceModeRejected();
     const fileTranslate = xmlUnescape(fileAttrs.get('translate') ?? 'yes');
@@ -592,7 +598,7 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       const tail = unit.attributes;
       const unitAttrs = readXmlAttributes(tail.endsWith('/') ? tail.slice(0, -1) : tail, XLIFF_20_UNIT_ATTRIBUTES);
       const id = unitAttrs?.get('id');
-      if (!unitAttrs || !id) return { rows: [], rejected: 1, skipped: 0 };
+      if (!unitAttrs || !hasValidXliff20ResegmentMode(unitAttrs) || !id) return { rows: [], rejected: 1, skipped: 0 };
       if (!hasValidXmlWhitespaceMode(unitAttrs)) return whitespaceModeRejected();
       const translate = xmlUnescape(unitAttrs.get('translate') ?? unit.inheritedTranslate);
       if (translate !== 'yes' && translate !== 'no') return { rows: [], rejected: 1, skipped: 0 };
@@ -611,7 +617,7 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       if (!between.test(unitBody.slice(0, segment.index)) ||
           !between.test(unitBody.slice(segment.index + segment[0].length))) return { rows: [], rejected: 1, skipped: 0 };
       const segmentAttrs = readXmlAttributes(segment[1].endsWith('/') ? segment[1].slice(0, -1) : segment[1], XLIFF_20_SEGMENT_ATTRIBUTES);
-      if (!segmentAttrs) return { rows: [], rejected: 1, skipped: 0 };
+      if (!segmentAttrs || !hasValidXliff20ResegmentMode(segmentAttrs)) return { rows: [], rejected: 1, skipped: 0 };
       const segmentId = segmentAttrs.get('id');
       if (segmentId !== undefined && !XML_NAME_TOKEN.test(xmlUnescape(segmentId))) return { rows: [], rejected: 1, skipped: 0 };
       const state = segmentAttrs.get('state');

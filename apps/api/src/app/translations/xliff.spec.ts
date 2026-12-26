@@ -747,6 +747,31 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  const resegmentDoc = (file = '', group = '', unit = '', segment = '') => protectedDoc20(
+    `<file id="f" ${file}><group id="g" ${group}><unit id="u" ${unit}><segment ${segment}>` +
+    '<source>Source</source><target>  Saved  </target></segment></unit></group></file>');
+
+  it('accepts XLIFF 2.0 canResegment at all supported scopes without changing the translation', () => {
+    expect(parseXliff(resegmentDoc('canResegment="no"', 'canResegment="yes"', 'canResegment="n&#111;"',
+      'canResegment="yes"'), 'he')).toEqual({ rows: [['u', '  Saved  ']], rejected: 0, skipped: 0 });
+  });
+
+  it.each([0, 1, 2, 3])('rejects invalid XLIFF 2.0 canResegment at scope %i', scope => {
+    for (const invalid of ['', 'true', 'No', ' no ']) {
+      const attrs = Array.from({length:4}, (_,i) => i === scope ? `canResegment="${invalid}"` : '');
+      attrs[2] += ' translate="no"';
+      expect(parseXliff(resegmentDoc(...attrs), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
+  it('rejects XLIFF 2.0 canResegment on root or target', () => {
+    const text = resegmentDoc();
+    for (const invalid of [text.replace('<xliff ', '<xliff canResegment="no" '),
+      text.replace('<target>', '<target canResegment="no">')]) {
+      expect(parseXliff(invalid, 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
