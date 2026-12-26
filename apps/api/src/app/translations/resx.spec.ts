@@ -204,6 +204,17 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(`<root>${row}<data name="literal"><value>&lt;assembly/&gt;</value></data></root>`))
       .toEqual({rows:[['label','Saved'],['literal','<assembly/>']],rejected:0});
   });
+  it('ignores literal CDATA in direct RESX metadata values and comments', () => {
+    const row = '<data name="real"><value>  Saved  </value></data>';
+    const literal = '<![CDATA[Design <value>note</value> & detail]]>';
+    const doc = `<root><metadata name="note"><value>${literal}</value><comment>${literal}</comment></metadata>${row}</root>`;
+    expect(parseResx(doc)).toEqual({ rows: [['real', '  Saved  ']], rejected: 0 });
+    for (const section of [`<metadata>${literal}</metadata>`, `<metadata><wrapper><value>${literal}</value></wrapper></metadata>`,
+      `<assembly><value>${literal}</value></assembly>`, '<metadata><value><![CDATA[unfinished</value></metadata>']) {
+      expect(parseResx(`<root>${row}${section}</root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+  });
+
   it('skips typed and binary resources without losing the strings beside them', () => {
     const doc = '<root><data name="label"><value>Saved</value></data>' +
       '<data name="img" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64"><value>base64...</value></data>' +

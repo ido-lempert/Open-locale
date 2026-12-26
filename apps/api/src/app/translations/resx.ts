@@ -8,7 +8,7 @@
 // apart, the way other formats count non-translatable entries. <metadata>
 // sections and <assembly> aliases describe the resource file, not a
 // translation: they are ignored on import and never emitted. Inner markup
-// inside <value> is rejected, not silently dropped. CDATA in a direct string <value> or <comment> is literal text. The reader is a lexical scan, not an XML parser: it has
+// inside <value> is rejected, not silently dropped. CDATA in a direct <value> or <comment> of a string or metadata entry is literal text. The reader is a lexical scan, not an XML parser: it has
 // no DTD or entity processing at all, so anything that would require it is
 // rejected fail-closed rather than resolved or left literal: any DOCTYPE or
 // ENTITY declaration rejects the whole document, and any entity reference
@@ -84,7 +84,8 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   let rejected = 0;
   let nonTranslatableSkipped = 0;
   const withEscapedCdata = escapeXmlCdata(text, path =>
-    path.length === 3 && path[0] === 'root' && path[1] === 'data' && (path[2] === 'value' || path[2] === 'comment'));
+    path.length === 3 && path[0] === 'root' && (path[1] === 'data' || path[1] === 'metadata') &&
+    (path[2] === 'value' || path[2] === 'comment'));
   if (withEscapedCdata === null) return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   text = withEscapedCdata;
   // Disabled resources inside XML comments are not translations.

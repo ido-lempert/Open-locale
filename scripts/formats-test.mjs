@@ -2047,6 +2047,28 @@ msgstr "Do not replace"` };
   const afterResxInvalidNote = (await call(`${cdataScope}/export/en?flat=true`,{token:at})).json;
   check('RESX invalid translator comments reject the import without partially applying earlier rows',
     invalidNoteResx.status===400 && JSON.stringify(afterResxInvalidNote)===JSON.stringify(noteSavedResx));
+  {
+    const resx = '<root><metadata name="design.note"><value><![CDATA[Printer <format> & size]]></value>' +
+      '<comment><![CDATA[Translator note]]></comment></metadata>' +
+      '<data name="metadata.string"><value>  Save  </value></data></root>';
+    const read = () => call(`${cdataScope}/export/en?flat=true`, {token:at});
+    const preview = await call(`${cdataScope}/import/en?dryRun=true`,{token:at,method:'POST',body:{resx}});
+    const write = await call(`${cdataScope}/import/en`,{token:at,method:'POST',body:{resx}});
+    const snapshot = await read();
+    const fetched = await fetch(`${API}${cdataScope}/export/en/resx`,{headers:exportHeaders});
+    const out = await fetched.text();
+    check('RESX accepts CDATA in direct metadata without storing or exporting that annotation',
+      [preview,write].every(r=>r.status===201&&r.json?.translationsUpserted===1) && snapshot.status===200 &&
+      snapshot.json?.['metadata.string']==='  Save  '&&!Object.hasOwn(snapshot.json,'design.note')&&
+      fetched.ok&&!out.includes('Printer')&&!out.includes('Translator note'),JSON.stringify(write.json));
+    const misplaced = resx.replace('<value><![CDATA[Printer <format> & size]]></value>', '<![CDATA[Outside the value]]>')
+      .replace('  Save  ', 'Do not write');
+    const bad = await call(`${cdataScope}/import/en`,{token:at,method:'POST',body:{resx:misplaced}});
+    const after = await read();
+    check('RESX still rejects CDATA outside direct metadata value or comment before saving',
+      bad.status===400&&bad.json?.code==='RESX_CATALOG_REJECTED'&&after.status===200&&
+      JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(bad.json));
+  }
   const resxImp = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.title" xml:space="preserve"><value>My App ✓</value></data><data name="resx.chars"><value>A &amp; B &lt;C&gt;</value></data></root>' } });
   check('RESX import lands values with unescaping', resxImp.status === 201 && resxImp.json.translationsUpserted === 2, JSON.stringify(resxImp.json));
   const heAfterResx = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
