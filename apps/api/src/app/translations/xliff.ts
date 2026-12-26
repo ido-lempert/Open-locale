@@ -8,7 +8,9 @@
 // kept as an escaped `equiv` attribute on the stored token, and paired
 // replacement codes <bx id="N"/> and <ex id="N"/> (optional rid, ctype on bx
 // only) kept exactly as written and matched by rid or, without one, by id, in
-// <source> or <target>. Their written form is stored as translation text and
+// <source> or <target>. Every supported element also accepts the optional
+// equiv-text replacement text, kept exactly as written. Their written form is
+// stored as translation text and
 // re-emitted as markup on export. Every other inline construct (<mrk>,
 // <bpt>/<ept>, <it>, non-empty <ph>, extra attributes, unbalanced group tags)
 // is rejected, never silently dropped. CDATA
@@ -33,7 +35,7 @@ export type XliffExportRow = [key: string, source: string, target: string | unde
 // A stored code token carries its code as an escaped attribute; export writes
 // it back as the paired element other tools expect.
 function expandCodeToken(token: string): string {
-  const m = /^<(bpt|ept|ph)[ \t]+(id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?)[ \t]+equiv="([^"<>]*)"[ \t]*\/>$/.exec(token);
+  const m = /^<(bpt|ept|ph)[ \t]+(id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv-text="[^"<>]*")?)[ \t]+equiv="([^"<>]*)"[ \t]*\/>$/.exec(token);
   if (!m) return token;
   return m[3] === '' ? `<${m[1]} ${m[2]}/>` : `<${m[1]} ${m[2]}>${m[3]}</${m[1]}>`;
 }
@@ -303,9 +305,9 @@ const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)
 // One inline token as it may be written: an empty placeholder, an isolated tag,
 // a group opening tag, or a group closing tag. The id is numeric and ctype a
 // bare token, so a stored token can never carry markup or an attribute of its own.
-const INLINE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv="[^"<>]*")?`;
+const INLINE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv-text="[^"<>]*")?(?:[ \t]+equiv="[^"<>]*")?`;
 // Paired code elements also accept the optional rid that links the two halves.
-const PAIRED_CODE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv="[^"<>]*")?`;
+const PAIRED_CODE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv-text="[^"<>]*")?(?:[ \t]+equiv="[^"<>]*")?`;
 const MRK_SOURCE = String.raw`<mrk[ \t]+mtype="[A-Za-z][A-Za-z0-9_.-]*"[ \t]*>|<\/mrk[ \t]*>`;
 // Paired replacement codes keep no code text, so their written form is the
 // stored form. The optional rid links the two halves; bx also allows a
@@ -362,7 +364,7 @@ const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|
 // `equiv` attribute, escaped one level so a single decode pass yields exactly
 // the escaped code. CDATA and comments are literal text and are left alone.
 const CODE_ELEMENT_RE = /<(bpt|ept|ph)([ \t]+[^<>]*?)?>([^<>]*)<\/\1[ \t\r\n]*>/g;
-const CODE_ELEMENT_ATTRIBUTES = /^id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?$/;
+const CODE_ELEMENT_ATTRIBUTES = /^id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv-text="[^"<>]*")?$/;
 
 function normalizeCodeElements(body: string): string {
   const literals: [number, number][] = [];
@@ -385,6 +387,14 @@ function normalizeCodeElements(body: string): string {
     cursor = element.index! + element[0].length;
   }
   return cursor === 0 ? body : out + body.slice(cursor);
+}
+
+// A stored token keeps the replacement text exactly as the file wrote it, so the
+// one entity decode on the way to storage must not consume its references.
+function escapeReplacementTextReferences(value: string): string {
+  return value.replace(/<[^<>]*>/g, token =>
+    token.replace(/([ \t]equiv-text=")([^"]*)(")/g, (_all, head: string, text: string, tail: string) =>
+      head + text.replace(/&/g, '&amp;') + tail));
 }
 
 // Accept only complete, direct, plain-text notes. A note is annotation
@@ -860,7 +870,7 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
         if (files.length > 1) targetLocale ??= declaredTarget;
       }
       if (translate === 'no') nonTranslatableSkipped++;
-      else rows.push([key, decodeXmlElementText(target.value)]);
+      else rows.push([key, decodeXmlElementText(escapeReplacementTextReferences(target.value))]);
     }
   }
   return { rows, rejected, skipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
