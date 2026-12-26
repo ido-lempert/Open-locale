@@ -8,9 +8,9 @@
 // kept as an escaped `equiv` attribute on the stored token, and paired
 // replacement codes <bx id="N"/> and <ex id="N"/> (optional rid, ctype on bx
 // only) kept exactly as written and matched by rid or, without one, by id, in
-// <source> or <target>. Every supported element also accepts the optional
-// equiv-text replacement text, kept exactly as written. Their written form is
-// stored as translation text and
+// <source> or <target>. Every supported element also keeps the annotations its
+// own 1.2 schema allows (ctype, xid, clone, crc, rid, equiv-text) in any order
+// and exactly as written. Their written form is stored as translation text and
 // re-emitted as markup on export. Every other inline construct (<mrk>,
 // <bpt>/<ept>, <it>, non-empty <ph>, extra attributes, unbalanced group tags)
 // is rejected, never silently dropped. CDATA
@@ -35,9 +35,13 @@ export type XliffExportRow = [key: string, source: string, target: string | unde
 // A stored code token carries its code as an escaped attribute; export writes
 // it back as the paired element other tools expect.
 function expandCodeToken(token: string): string {
-  const m = /^<(bpt|ept|ph)[ \t]+(id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv-text="[^"<>]*")?)[ \t]+equiv="([^"<>]*)"[ \t]*\/>$/.exec(token);
-  if (!m) return token;
-  return m[3] === '' ? `<${m[1]} ${m[2]}/>` : `<${m[1]} ${m[2]}>${m[3]}</${m[1]}>`;
+  const element = /^<(bpt|ept|ph)[ \t]+([^<>]*?)[ \t]*\/>$/.exec(token);
+  if (!element) return token;
+  const payload = /(?:^|[ \t]+)equiv="([^"<>]*)"/.exec(element[2]);
+  if (!payload) return token;
+  const rest = element[2].replace(/(?:^|[ \t]+)equiv="[^"<>]*"/, '').trim();
+  if (rest === '') return token;
+  return payload[1] === '' ? `<${element[1]} ${rest}/>` : `<${element[1]} ${rest}>${payload[1]}</${element[1]}>`;
 }
 
 // Escape translation text, keeping accepted tokens as the markup they are. An
@@ -316,19 +320,43 @@ const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)
 // One inline token as it may be written: an empty placeholder, an isolated tag,
 // a group opening tag, or a group closing tag. The id is numeric and ctype a
 // bare token, so a stored token can never carry markup or an attribute of its own.
-const INLINE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv-text="[^"<>]*")?(?:[ \t]+equiv="[^"<>]*")?`;
-// Paired code elements also accept the optional rid that links the two halves.
-const PAIRED_CODE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv-text="[^"<>]*")?(?:[ \t]+equiv="[^"<>]*")?`;
+// XML does not fix an attribute order, so each element lists the annotations
+// its own 1.2 schema allows and the tail accepts them in any order. Repeated
+// attribute names are refused by the token predicate below.
+const X12_CTYPE = String.raw`ctype="[A-Za-z][A-Za-z0-9_-]*"`;
+const X12_XID = String.raw`xid="[A-Za-z0-9._-]+"`;
+const X12_CLONE = String.raw`clone="(?:yes|no)"`;
+const X12_CRC = String.raw`crc="[0-9]+"`;
+const X12_RID = String.raw`rid="[0-9]+"`;
+const X12_EQUIV_TEXT = String.raw`equiv-text="[^"<>]*"`;
+const X12_EQUIV = String.raw`equiv="[^"<>]*"`;
+const X12_TAILS = {
+  x: [X12_CTYPE, X12_XID, X12_CLONE, X12_EQUIV_TEXT],
+  ph: [X12_CTYPE, X12_XID, X12_CRC, X12_EQUIV_TEXT, X12_EQUIV],
+  g: [X12_CTYPE, X12_XID, X12_CLONE, X12_EQUIV_TEXT],
+  it: [X12_CTYPE, X12_XID, X12_CRC, X12_RID, X12_EQUIV_TEXT, String.raw`pos="(?:open|close)"`],
+  bpt: [X12_CTYPE, X12_XID, X12_CRC, X12_RID, X12_EQUIV_TEXT, X12_EQUIV],
+  bx: [X12_CTYPE, X12_XID, X12_CLONE, X12_RID, X12_EQUIV_TEXT],
+  ex: [X12_XID, X12_RID, X12_EQUIV_TEXT],
+} as const;
+const x12Tail = (element: keyof typeof X12_TAILS) =>
+  String.raw`(?:[ \t]+(?:${X12_TAILS[element].join('|')}))*`;
 const MRK_SOURCE = String.raw`<mrk[ \t]+mtype="[A-Za-z][A-Za-z0-9_.-]*"[ \t]*>|<\/mrk[ \t]*>`;
 // Paired replacement codes keep no code text, so their written form is the
 // stored form. The optional rid links the two halves; bx also allows a
 // delimiter type and ex does not (XLIFF 1.2 inline element schema).
-const BX_SOURCE = String.raw`<bx[ \t]+id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?[ \t]*\/>`;
-const EX_SOURCE = String.raw`<ex[ \t]+id="[0-9]+"(?:[ \t]+rid="[0-9]+")?[ \t]*\/>`;
-const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<(?:bpt|ept)[ \t]+${PAIRED_CODE_ID_SOURCE}[ \t]*\/>|<it[ \t]+${INLINE_ID_SOURCE}(?:[ \t]+pos="(?:open|close)")?[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>|${MRK_SOURCE}|${BX_SOURCE}|${EX_SOURCE}`;
+const BX_SOURCE = String.raw`<bx[ \t]+id="[0-9]+"${x12Tail('bx')}[ \t]*\/>`;
+const EX_SOURCE = String.raw`<ex[ \t]+id="[0-9]+"${x12Tail('ex')}[ \t]*\/>`;
+const INLINE_TOKEN_SOURCE = String.raw`<x[ \t]+id="[0-9]+"${x12Tail('x')}[ \t]*\/>|<ph[ \t]+id="[0-9]+"${x12Tail('ph')}[ \t]*\/>|<(?:bpt|ept)[ \t]+id="[0-9]+"${x12Tail('bpt')}[ \t]*\/>|<it[ \t]+id="[0-9]+"${x12Tail('it')}[ \t]*\/>|<g[ \t]+id="[0-9]+"${x12Tail('g')}[ \t]*>|<\/g[ \t]*>|${MRK_SOURCE}|${BX_SOURCE}|${EX_SOURCE}`;
 const INLINE_TOKEN = new RegExp(`^${INLINE_TOKEN_SOURCE}$`);
 const INLINE_TOKEN_ALL = new RegExp(INLINE_TOKEN_SOURCE, 'g');
-const isInlineToken = (token: string) => INLINE_TOKEN.test(token);
+// A repeated attribute is not well-formed XML.
+const INLINE_ATTRIBUTE_NAME_RE = /[ \t]+([A-Za-z][A-Za-z0-9:_-]*)=/g;
+const isInlineToken = (token: string): boolean => {
+  if (!INLINE_TOKEN.test(token)) return false;
+  const names = [...token.matchAll(INLINE_ATTRIBUTE_NAME_RE)].map(match => match[1]);
+  return new Set(names).size === names.length;
+};
 
 // Wrapper tags must nest and close inside one value; a stray or crossed tag is
 // not translation text and is refused before any write.
@@ -375,7 +403,7 @@ const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|
 // `equiv` attribute, escaped one level so a single decode pass yields exactly
 // the escaped code. CDATA and comments are literal text and are left alone.
 const CODE_ELEMENT_RE = /<(bpt|ept|ph)([ \t]+[^<>]*?)?>([^<>]*)<\/\1[ \t\r\n]*>/g;
-const CODE_ELEMENT_ATTRIBUTES = /^id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv-text="[^"<>]*")?$/;
+const CODE_ELEMENT_ATTRIBUTES = new RegExp(String.raw`^id="[0-9]+"${x12Tail('bpt')}$`);
 
 function normalizeCodeElements(body: string): string {
   const literals: [number, number][] = [];

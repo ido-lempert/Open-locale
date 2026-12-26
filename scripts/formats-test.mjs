@@ -1657,9 +1657,21 @@ msgstr "Do not replace"` };
   const textRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: textExport } });
   check('XLIFF replacement text export re-imports unchanged', textRound.status === 201 && textRound.json?.unchangedSkipped >= 1, JSON.stringify(textRound.json));
   const textState = await emptySourceExport();
-  const textBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<x id="1" equiv-text="a" xid="9"/>') } });
+  const textBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<x id="1" equiv-text="a" crc="9"/>') } });
   check('XLIFF refuses an unsupported attribute beside replacement text and writes nothing', textBad.status === 400 &&
     textBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(textState), JSON.stringify(textBad.json));
+  const annotated = 'a <ph id="2" xid="u1" crc="3928171" equiv-text="{0}"/> b <x id="1" clone="no"/>';
+  const annotWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('a here b', annotated) } });
+  const annotFlat = await emptySourceExport();
+  check('XLIFF keeps code annotations in any order', annotWrite.status === 201 && annotFlat['xliff.inline'] === annotated, JSON.stringify(annotFlat['xliff.inline']));
+  const annotExport = await (await fetch(`${API}${P}/export/he/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF exports code annotations unchanged', unitText(annotExport, 'xliff.inline').includes(`<target>${annotated}</target>`), JSON.stringify(unitText(annotExport, 'xliff.inline')));
+  const annotRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: annotExport } });
+  check('XLIFF code annotation export re-imports unchanged', annotRound.status === 201 && annotRound.json?.unchangedSkipped >= 1, JSON.stringify(annotRound.json));
+  const annotState = await emptySourceExport();
+  const annotBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'a <x id="1" crc="9"/> b') } });
+  check('XLIFF refuses an annotation its element does not allow and writes nothing', annotBad.status === 400 &&
+    annotBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(annotState), JSON.stringify(annotBad.json));
   const inlineRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineExport } });
   check('XLIFF placeholder export round-trips unchanged', inlineRound.status === 201 && inlineRound.json?.unchangedSkipped >= 1,
     JSON.stringify(inlineRound.json));
@@ -1912,7 +1924,7 @@ msgstr "Do not replace"` };
       r.json?.code==='XLIFF_WHITESPACE_MODE_REJECTED' && r.json?.message==='XLIFF xml:space must be default or preserve, or omitted.') &&
       await xliffModeState()===whitespaceModeBefore);
   }
-  const xlMarkup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.markup"><source>a<x id="1" xid="9"/></source><target>x</target></trans-unit></body></file></xliff>' } });
+  const xlMarkup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.markup"><source>a<x id="1" crc="9"/></source><target>x</target></trans-unit></body></file></xliff>' } });
   check('XLIFF inline markup outside the accepted subset rejected (400)', xlMarkup.status === 400, String(xlMarkup.status));
   const xlDupBefore = await (await fetch(`${API}${P}/export/he`, { headers: { Authorization: `Bearer ${at}` } })).json();
   const xlDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: '<xliff version="1.2"><file><body><trans-unit id="xliff.dup"><source>s</source><target>1</target></trans-unit><trans-unit id="xliff.dup"><source>s</source><target>2</target></trans-unit><trans-unit id="xliff.dupother"><source>s</source><target>also not landing</target></trans-unit></body></file></xliff>' } });

@@ -54,7 +54,7 @@ describe('XLIFF 1.2 interchange', () => {
     for (const target of ['<it/>','<it id="3" pos="middle"/>','<it id="3">x</it>']) {
       expect(parseXliff(wrap('s', target))).toEqual({rows:[],rejected:1,skipped:0});
     }
-    for (const target of ['<x id="1" xid="9"/>',
+    for (const target of ['<x id="1" crc="9"/>',
       '<x id="x"/>','<x id="1">content</x>','<bpt id="1" x="y">&lt;b&gt;</bpt>',
       '<mrk>no mtype</mrk>','<mrk mtype="x">open only','close only</mrk>',
       '<mrk mtype="x" comment="y">extra attribute</mrk>',
@@ -221,7 +221,7 @@ describe('XLIFF 1.2 interchange', () => {
 
   it('rejects inline markup outside the accepted inline subset', () => {
     const text = `<?xml version="1.0"?><xliff version="1.2"><file><body>
-      <trans-unit id="a"><source>he<x id="1" xid="9"/>llo</source><target>x</target></trans-unit>
+      <trans-unit id="a"><source>he<x id="1" crc="9"/>llo</source><target>x</target></trans-unit>
       <trans-unit id="b"><source>ok</source><target>va<x/>l</target></trans-unit>
     </body></file></xliff>`;
     const back = parseXliff(text);
@@ -931,6 +931,39 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(wrap('<![CDATA[<bpt id="1">x</bpt>]]>')).rows).toEqual([['k', '<bpt id="1">x</bpt>']]);
   });
 
+  it('accepts XLIFF 1.2 code annotations in any order and keeps them', () => {
+    const wrap = (target: string) => `<xliff><trans-unit id="k"><source>s</source><target>${target}</target></trans-unit></xliff>`;
+    for (const value of [
+      '<x id="1" xid="9"/>',
+      '<x id="1" clone="no" ctype="image"/>',
+      '<x id="1" ctype="image" clone="no"/>',
+      '<ph id="2" crc="3928171"/>',
+      '<ph id="2" xid="u1" crc="3928171" equiv-text="{0}"/>',
+      '<g id="1" clone="yes" xid="u2">a</g>',
+      '<it id="3" rid="7" pos="open" crc="12"/>',
+      '<bx id="4" rid="2" clone="no" xid="u4"/>t<ex id="5" rid="2" xid="u5"/>',
+    ]) {
+      const parsed = parseXliff(wrap(value));
+      expect(parsed).toEqual({ rows: [['k', value]], rejected: 0, skipped: 0 });
+      expect(parseXliff(toXliff([['k', 's', parsed.rows[0][1]]], 'en', 'he'))).toEqual(parsed);
+    }
+    // A code element keeps its code as a token; the annotations stay beside it.
+    const code = '<bpt id="2" rid="1" xid="u3" crc="55">&lt;b&gt;</bpt>t<ept id="3" rid="1" crc="56">&lt;/b&gt;</ept>';
+    const stored = '<bpt id="2" rid="1" xid="u3" crc="55" equiv="&lt;b&gt;"/>t<ept id="3" rid="1" crc="56" equiv="&lt;/b&gt;"/>';
+    expect(parseXliff(wrap(code))).toEqual({ rows: [['k', stored]], rejected: 0, skipped: 0 });
+    const exported = toXliff([['k', 's', stored]], 'en', 'he');
+    expect(exported).toContain(`<target>${code}</target>`);
+    expect(parseXliff(exported)).toEqual({ rows: [['k', stored]], rejected: 0, skipped: 0 });
+    for (const bad of [
+      '<x id="1" crc="9"/>', '<ph id="1" clone="no"/>', '<g id="1" crc="9">a</g>',
+      '<ex id="1" clone="no"/>', '<x id="1" clone="true"/>', '<x id="1" xid="a b"/>',
+      '<ph id="1" crc="x"/>', '<x id="1" ctype="image" ctype="image"/>',
+      '<it id="1" rid="2" rid="3"/>',
+    ]) {
+      expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('keeps XLIFF 1.2 replacement text exactly as the file wrote it', () => {
     const wrap = (target: string) => `<xliff><trans-unit id="k"><source>s</source><target>${target}</target></trans-unit></xliff>`;
     for (const value of [
@@ -952,7 +985,7 @@ describe('XLIFF 1.2 interchange', () => {
     expect(exported).toContain(`<target>${code}</target>`);
     expect(parseXliff(exported)).toEqual({ rows: [['k', stored]], rejected: 0, skipped: 0 });
     for (const bad of ['<x id="1" equiv-text="a<b"/>', '<x id="1" equiv-text="&unknown;"/>',
-      '<x id="1" equiv-text="a" xid="9"/>', '<x id="1" equiv-text="a">content</x>']) {
+      '<x id="1" equiv-text="a" crc="9"/>', '<x id="1" equiv-text="a">content</x>']) {
       expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
     }
   });
@@ -977,9 +1010,9 @@ describe('XLIFF 1.2 interchange', () => {
       '<bx id="4" rid="2"/>t<ex id="4"/>',
       '<bx id="4"/>t<ex id="4" rid="2"/>',
       '<bx id="4" rid="2"/>t<ex id="5" rid="2" ctype="bold"/>',
-      '<bx id="4" xid="x"/>t<ex id="4"/>',
+      '<bx id="4" assoc="both"/>t<ex id="4"/>',
       '<bx id="4" crc="1"/>t<ex id="4"/>',
-      '<bx id="4" rid="2" clone="no"/>t<ex id="5" rid="2"/>',
+      '<bx id="4" rid="2" clone="true"/>t<ex id="5" rid="2"/>',
       '<bx id="4"/>',
     ]) {
       expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
