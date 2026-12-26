@@ -29,6 +29,7 @@ import { parsePlist, toPlist } from './plist';
 import { parseArb, toArb } from './arb';
 import { parseYaml, toYaml } from './yaml';
 import { parseXcstrings, toXcstrings, type XcstringsExportRow } from './xcstrings';
+import { parseIni, toIni } from './php-ini';
 import { parseIosStrings, toIosStrings } from './ios-strings';
 import { buildZip, readZip, zipSafeName } from './zip';
 
@@ -686,6 +687,12 @@ export class TranslationsService {
     return this.checkedXmlExport(toResx(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b))), 'RESX', locale);
   }
 
+  async exportIni(userId: string, projectId: string, locale: string, branch?: unknown) {
+    const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
+    for (const [name, value] of await this.pluralJsonValues(projectId, locale, branch)) flat[name] = value;
+    return toIni(Object.entries(flat));
+  }
+
   async exportProperties(userId: string, projectId: string, locale: string, branch?: unknown, encoding?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     if (encoding !== undefined && encoding !== 'utf8' && encoding !== 'ascii') {
@@ -788,6 +795,7 @@ export class TranslationsService {
       xliff: { ext: '.xlf', run: (l) => this.exportXliff(userId, projectId, l, branch) },
       resx: { ext: '.resx', run: (l) => this.exportResx(userId, projectId, l, branch) },
       properties: { ext: '.properties', run: (l) => this.exportProperties(userId, projectId, l, branch, encoding) },
+      ini: { ext: '.ini', run: (l) => this.exportIni(userId, projectId, l, branch) },
       qt: { ext: '.ts', run: (l) => this.exportQtTs(userId, projectId, l, branch) },
       php: { ext: '.php', run: (l) => this.exportPhp(userId, projectId, l, branch) },
       plist: { ext: '.plist', run: (l) => this.exportPlist(userId, projectId, l, branch) },
@@ -847,6 +855,7 @@ export class TranslationsService {
       xliff: { ext: '.xlf', run: (l, t) => this.importXliff(userId, projectId, l, t, branch) },
       resx: { ext: '.resx', run: (l, t) => this.importResx(userId, projectId, l, t, branch) },
       properties: { ext: '.properties', run: (l, t) => this.importProperties(userId, projectId, l, t, branch) },
+      ini: { ext: '.ini', run: (l, t) => this.importIni(userId, projectId, l, t, branch) },
       qt: { ext: '.ts', run: (l, t) => this.importQtTs(userId, projectId, l, t, branch) },
       php: { ext: '.php', run: (l, t) => this.importPhp(userId, projectId, l, t, branch) },
       plist: { ext: '.plist', run: (l, t) => this.importPlist(userId, projectId, l, t, branch) },
@@ -1018,6 +1027,15 @@ export class TranslationsService {
       return { entries, untranslatedSkipped: 0,
         ...(Object.keys(plurals).length > 0 ? { plurals } : {}),
         ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
+    }
+    if (dto.ini != null) {
+      const { rows, rejected } = parseIni(dto.ini);
+      if (rejected > 0) {
+        throw new BadRequestException({ statusCode: 400, code: 'INI_CATALOG_REJECTED',
+          message: 'PHP .ini catalog rejected. Use flat key = value lines; a value is a double-quoted string with the backslash, quote, newline, tab and carriage-return escapes, or bare text with no quote or semicolon. Sections, array keys, unknown escapes, trailing comments and duplicate keys are not supported.' });
+      }
+      const { entries, plurals } = this.splitPluralValues(rows);
+      return { entries, untranslatedSkipped: 0, ...(Object.keys(plurals).length > 0 ? { plurals } : {}) };
     }
     if (dto.properties != null) {
       const { rows, rejected } = parseProperties(dto.properties);
@@ -1219,7 +1237,7 @@ export class TranslationsService {
     if (dto.entries != null) {
       return { entries: dto.entries, untranslatedSkipped: 0 };
     }
-    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, qt, php, plist, arb, yaml, xcstrings or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, ini, qt, php, plist, arb, yaml, xcstrings or resx');
   }
 
   // YAML parsing needs the target locale for its locale-root rule, so it is
@@ -1334,6 +1352,11 @@ export class TranslationsService {
 
   async importProperties(userId: string, projectId: string, locale: string, properties: string, branch?: string) {
     const parsed = this.parseImport({ properties });
+    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
+  }
+
+  async importIni(userId: string, projectId: string, locale: string, ini: string, branch?: string) {
+    const parsed = this.parseImport({ ini });
     return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
   }
 

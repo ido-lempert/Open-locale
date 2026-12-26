@@ -43,7 +43,7 @@ try {
   const proj = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT', slug: 'fmt', locales: ['en', 'he'] } })).json;
   const P = `/projects/${proj.id}`;
 
-  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings'];
+  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini'];
   const exportHeaders = { Authorization: `Bearer ${at}` };
   const exportPaths = ['/export/en', ...formatExports.map(f => `/export/en/${f}`), '/export-bundle/json', '/tm/he/tmx'];
   for (const suffix of ['', ...formatExports.map(format => `/${format}`)]) {
@@ -61,7 +61,7 @@ try {
   }
   check('authenticated translation and memory exports explicitly forbid caching', badCachePaths.length === 0, badCachePaths.join(', '));
 
-  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings']) {
+  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini']) {
     const path = `${API}${P}/export/en/${format}`;
     const headers = { Authorization: `Bearer ${at}` };
     const original = await (await fetch(path, { headers })).text();
@@ -4293,6 +4293,31 @@ msgstr "Do not replace"` };
   check('Xcstrings bundle export and import round-trip',
     xcBundleBack.format === 'xcstrings' && xcBundleBack.imported.length === 2 && xcBundleBack.failedLocales.length === 0,
     JSON.stringify({ format: xcBundleBack.format, imported: xcBundleBack.imported?.map((i) => i.locale), failed: xcBundleBack.failedLocales }));
+
+  // PHP .ini: flat key = value lines, quoted and bare values, comments.
+  const iniIn = '; comment\nini.greeting = "שלום"\nini.quote = "it\\"s"\nini.bare = plain text\nini.empty = ""\n';
+  const impIni = await call(`${P}/import/he`, { token: at, method: 'POST', body: { ini: iniIn } });
+  check('INI import reads quoted, bare and empty values', impIni.status === 201 && impIni.json.translationsUpserted === 4, JSON.stringify(impIni.json));
+  const iniHe = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('INI import maps keys and decodes escapes',
+    iniHe['ini.greeting'] === 'שלום' && iniHe['ini.quote'] === 'it"s' && iniHe['ini.bare'] === 'plain text' && iniHe['ini.empty'] === '',
+    JSON.stringify({ q: iniHe['ini.quote'], b: iniHe['ini.bare'] }));
+  const iniRes = await fetch(`${API}${P}/export/he/ini`, { headers: { Authorization: `Bearer ${at}` } });
+  const iniOut = await iniRes.text();
+  check('INI export shape',
+    (iniRes.headers.get('content-type') || '').includes('text/plain') && iniOut.startsWith('; open-locale export\n') &&
+    iniOut.includes('ini.greeting = "שלום"') && iniOut.includes('ini.quote = "it\\"s"'),
+    iniOut.split('\n').filter((l) => l.startsWith('ini.')).join(' | '));
+  const iniRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { ini: iniOut } });
+  check('INI export-import round-trip is stable', iniRound.status === 201 && iniRound.json.unchangedSkipped >= 4, JSON.stringify(iniRound.json));
+  const iniSection = await call(`${P}/import/he`, { token: at, method: 'POST', body: { ini: '[section]\nkey = "value"\n' } });
+  check('INI sections reject the whole file', iniSection.status === 400 && iniSection.json.code === 'INI_CATALOG_REJECTED', JSON.stringify(iniSection.json));
+  const iniDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { ini: 'a = "one"\na = "two"\n' } });
+  check('INI duplicate keys reject the whole file', iniDup.status === 400 && iniDup.json.code === 'INI_CATALOG_REJECTED', JSON.stringify(iniDup.json));
+  const iniPluralOut = await (await fetch(`${API}${P}/export/en/ini`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('INI carries a plural key as one JSON value',
+    iniPluralOut.includes('cart.items = "{\\"one\\":\\"פריט\\",\\"other\\":'),
+    iniPluralOut.split('\n').filter((l) => l.startsWith('cart.items')).join(' | '));
 
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });

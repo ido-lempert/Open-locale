@@ -75,6 +75,9 @@ export class ImportJsonDto {
 
   @IsOptional() @IsString() @MaxLength(2_000_000)
   xcstrings?: string;
+
+  @IsOptional() @IsString() @MaxLength(2_000_000)
+  ini?: string;
   @IsOptional() @IsString()
   locale?: string;
 
