@@ -2232,6 +2232,26 @@ msgstr "Do not replace"` };
       bad.status===400&&bad.json?.code==='RESX_CATALOG_REJECTED'&&after.status===200&&
       JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(bad.json));
   }
+  {
+    const resx = '<root><resheader name="version"><value><![CDATA[2.0]]></value></resheader>' +
+      '<data name="header.string"><value>  Save  </value></data></root>';
+    const read = () => call(`${cdataScope}/export/en?flat=true`, {token:at});
+    const preview = await call(`${cdataScope}/import/en?dryRun=true`,{token:at,method:'POST',body:{resx}});
+    const write = await call(`${cdataScope}/import/en`,{token:at,method:'POST',body:{resx}});
+    const snapshot = await read();
+    const fetched = await fetch(`${API}${cdataScope}/export/en/resx`,{headers:exportHeaders});
+    const out = await fetched.text();
+    check('RESX accepts CDATA in a resource header without importing it as a translation',
+      [preview,write].every(r=>r.status===201&&r.json?.translationsUpserted===1)&&snapshot.status===200&&
+      snapshot.json?.['header.string']==='  Save  '&&!Object.hasOwn(snapshot.json,'version')&&
+      fetched.ok&&out.includes('<resheader name="version"><value>2.0</value></resheader>')&&!out.includes('<![CDATA['),JSON.stringify(write.json));
+    const misplaced = resx.replace('<value><![CDATA[2.0]]></value>', '<![CDATA[2.0]]>').replace('  Save  ','Do not write');
+    const bad = await call(`${cdataScope}/import/en`,{token:at,method:'POST',body:{resx:misplaced}});
+    const after = await read();
+    check('RESX still rejects CDATA directly in the header container before writing',
+      bad.status===400&&bad.json?.code==='RESX_CATALOG_REJECTED'&&after.status===200&&
+      JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(bad.json));
+  }
   const resxImp = await call(`${P}/import/he`, { token: at, method: 'POST', body: { resx: '<root><data name="resx.title" xml:space="preserve"><value>My App ✓</value></data><data name="resx.chars"><value>A &amp; B &lt;C&gt;</value></data></root>' } });
   check('RESX import lands values with unescaping', resxImp.status === 201 && resxImp.json.translationsUpserted === 2, JSON.stringify(resxImp.json));
   const heAfterResx = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

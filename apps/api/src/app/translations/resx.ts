@@ -101,8 +101,9 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   let rejected = 0;
   let nonTranslatableSkipped = 0;
   const withEscapedCdata = escapeXmlCdata(text, path =>
-    path.length === 3 && path[0] === 'root' && (path[1] === 'data' || path[1] === 'metadata') &&
-    (path[2] === 'value' || path[2] === 'comment'));
+    path.length === 3 && path[0] === 'root' && (
+      ((path[1] === 'data' || path[1] === 'metadata') && (path[2] === 'value' || path[2] === 'comment')) ||
+      (path[1] === 'resheader' && path[2] === 'value')));
   if (withEscapedCdata === null) return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   text = withEscapedCdata;
   // Disabled resources inside XML comments are not translations.

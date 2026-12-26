@@ -230,6 +230,17 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(`<root>${row}<data name="literal"><value>&lt;assembly/&gt;</value></data></root>`))
       .toEqual({rows:[['label','Saved'],['literal','<assembly/>']],rejected:0});
   });
+  it('ignores CDATA in a direct RESX header value without importing it as a string', () => {
+    const row = '<data name="real"><value>  Saved  </value></data>';
+    const literal = '<![CDATA[Format & version <draft>]]>';
+    const header = `<resheader name="version"><value>${literal}</value></resheader>`;
+    expect(parseResx(`<root>${header}${row}</root>`)).toEqual({ rows: [['real', '  Saved  ']], rejected: 0 });
+    for (const invalid of [`<wrapper>${header}</wrapper>`, `<resheader name="version"><comment>${literal}</comment></resheader>`,
+      `<resheader name="version">${literal}</resheader>`, '<resheader name="version"><value><![CDATA[unfinished</value></resheader>']) {
+      expect(parseResx(`<root>${invalid}${row}</root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+  });
+
   it('ignores literal CDATA in direct RESX metadata values and comments', () => {
     const row = '<data name="real"><value>  Saved  </value></data>';
     const literal = '<![CDATA[Design <value>note</value> & detail]]>';
