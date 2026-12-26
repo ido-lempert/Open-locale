@@ -177,6 +177,7 @@ interface CellState {
             <option value="plist">Apple plist</option>
             <option value="arb">ARB (Flutter)</option>
             <option value="yaml">YAML</option>
+            <option value="xcstrings">Apple .xcstrings</option>
             <option value="ios">iOS strings</option>
             <option value="stringsdict">iOS .stringsdict (plurals)</option>
           </select>
@@ -214,8 +215,8 @@ interface CellState {
           }
           <button name="exportBundle" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportBundleFile()" title="Download every locale as one zip in the selected format">Export all (.zip)</button>
           <button name="exportTmx" (mousedown)="$event.preventDefault()" [disabled]="exportPending()" (click)="exportTmxFile()" title="Download the translation memory for the selected locale as TMX 1.4 (export-only)">Export TM (TMX)</button>
-          <label class="import">Import {{ formatLabel() }} <input type="file" name="importFile" [disabled]="importPending()" accept=".json,.csv,.xml,.strings,.stringsdict,.po,.pot,.xlf,.xliff,.properties,.arb,.yaml,.yml,.resx" (change)="importFile($event)" hidden /></label>
-          <label class="import">Preview import <input type="file" name="previewFile" [disabled]="importPending()" accept=".json,.csv,.xml,.strings,.stringsdict,.po,.pot,.xlf,.xliff,.properties,.arb,.yaml,.yml,.resx" (change)="previewFile($event)" hidden /></label>
+          <label class="import">Import {{ formatLabel() }} <input type="file" name="importFile" [disabled]="importPending()" accept=".json,.csv,.xml,.strings,.stringsdict,.xcstrings,.po,.pot,.xlf,.xliff,.properties,.arb,.yaml,.yml,.resx" (change)="importFile($event)" hidden /></label>
+          <label class="import">Preview import <input type="file" name="previewFile" [disabled]="importPending()" accept=".json,.csv,.xml,.strings,.stringsdict,.xcstrings,.po,.pot,.xlf,.xliff,.properties,.arb,.yaml,.yml,.resx" (change)="previewFile($event)" hidden /></label>
           <label class="import" title="Upload a store-only zip from Export all (.zip); compressed zips from other tools are rejected. Each locale imports independently: skipped entries and failed locales are reported, not rolled back.">Import bundle (.zip) <input type="file" name="bundleFile" [disabled]="importPending()" accept=".zip" (change)="bundleFile($event)" hidden /></label>
           <div class="muted csv-note">.zip bundles: store-only archives from Export all (.zip) only - compressed zips are rejected. Each locale imports independently; skipped entries and failed locales are reported, not rolled back.</div>
           @if (ioFormat() === 'csv' && csvExportMode() === 'safe') {
@@ -230,6 +231,9 @@ interface CellState {
           }
           @if (ioFormat() === 'ios') {
             <p class="muted csv-note" id="iosStringsImportGuidance">Use a semicolon after every iOS .strings entry. Quote text with spaces, and use <code>\\n</code> for a line break inside quotes.</p>
+          }
+          @if (ioFormat() === 'xcstrings') {
+            <p class="muted csv-note" id="xcstringsImportGuidance">An Apple .xcstrings catalog imports the selected locale only: a string the catalog has no localization for is skipped, not blanked. Export writes one catalog for the selected locale, with plural keys as variations.plural.</p>
           }
           <div class="muted csv-note">Exports contain saved server values only, not unsaved local drafts. TMX exports project translation memory for the selected locale, not just this branch.</div>
           @if (exportPending()) { <span role="status" name="exportPending">Export request pending. Changing branch, locale, format or export options discards its download, not the request already sent.</span> }
@@ -565,7 +569,7 @@ export class EditorComponent implements OnInit, OnDestroy {
   branch = signal('main'); branches = signal<BranchInfo[]>([]); newBranch = signal('');
   mergePreviewLoading = signal(false); mergePending = signal(false);
   private mergeGeneration = 0; private mergePreviewKeysGeneration = -1;
-  mergePreview = signal<{ branchId: string; from: string; lines: string[]; previewAt: string } | null>(null); ioFormat = signal<'json' | 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'php' | 'plist' | 'arb' | 'yaml' | 'resx'>('json');
+  mergePreview = signal<{ branchId: string; from: string; lines: string[]; previewAt: string } | null>(null); ioFormat = signal<'json' | 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'php' | 'plist' | 'arb' | 'yaml' | 'xcstrings' | 'resx'>('json');
   ioFormatTouched = signal(false);
   exportPending = signal(false); exportErrorMessage = signal(''); exportNotice = signal('');
   xliffVersion = signal<'1.2' | '2.0'>('1.2');
@@ -1638,8 +1642,8 @@ export class EditorComponent implements OnInit, OnDestroy {
           type = 'text/csv'; ext = 'csv';
         } else {
           content = await this.api.exportText(this.projectId, scope.locale, fmt, scope.branch, scope.encoding, scope.xliffVersion);
-          type = fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict' || fmt === 'qt' || fmt === 'plist' ? 'text/xml' : fmt === 'arb' ? 'application/json' : fmt === 'yaml' ? 'text/yaml' : 'text/plain';
-          ext = fmt === 'android' ? 'xml' : fmt === 'po' ? 'po' : fmt === 'pot' ? 'pot' : fmt === 'xliff' ? 'xlf' : fmt === 'properties' ? 'properties' : fmt === 'qt' ? 'ts' : fmt === 'php' ? 'php' : fmt === 'plist' ? 'plist' : fmt === 'arb' ? 'arb' : fmt === 'yaml' ? 'yaml' : fmt === 'resx' ? 'resx' : fmt === 'stringsdict' ? 'stringsdict' : 'strings';
+          type = fmt === 'android' || fmt === 'xliff' || fmt === 'resx' || fmt === 'stringsdict' || fmt === 'qt' || fmt === 'plist' ? 'text/xml' : fmt === 'arb' || fmt === 'xcstrings' ? 'application/json' : fmt === 'yaml' ? 'text/yaml' : 'text/plain';
+          ext = fmt === 'android' ? 'xml' : fmt === 'po' ? 'po' : fmt === 'pot' ? 'pot' : fmt === 'xliff' ? 'xlf' : fmt === 'properties' ? 'properties' : fmt === 'qt' ? 'ts' : fmt === 'php' ? 'php' : fmt === 'plist' ? 'plist' : fmt === 'arb' ? 'arb' : fmt === 'yaml' ? 'yaml' : fmt === 'resx' ? 'resx' : fmt === 'stringsdict' ? 'stringsdict' : fmt === 'xcstrings' ? 'xcstrings' : 'strings';
         }
         blob = new Blob([content], { type }); filename = `${scope.slug}.${scope.locale}${scope.csvMode ? '.raw' : ''}.${ext}`;
         message = `${fmt === 'xliff' ? `XLIFF ${scope.xliffVersion ?? '1.2'}` : this.labelFor(fmt)} exported for ${scope.locale} on branch ${scope.branch}.${fmt === 'csv' ? (scope.csvMode ? ' Raw for interchange. Do not open in a spreadsheet.' : ' Spreadsheet-safe.') : scope.encoding ? ' ASCII Java escapes.' : ''}`;
@@ -1681,7 +1685,7 @@ export class EditorComponent implements OnInit, OnDestroy {
     finally { if (!this.destroyed) this.exportPending.set(false); }
   }
   labelFor(fmt: IoFormat): string {
-    return fmt === 'json' ? 'JSON' : fmt === 'csv' ? 'CSV' : fmt === 'android' ? 'Android XML' : fmt === 'po' ? 'PO (gettext)' : fmt === 'pot' ? 'POT (gettext template)' : fmt === 'xliff' ? 'XLIFF' : fmt === 'properties' ? 'Java properties' : fmt === 'qt' ? 'Qt Linguist .ts' : fmt === 'php' ? 'PHP array' : fmt === 'plist' ? 'Apple plist' : fmt === 'arb' ? 'ARB (Flutter)' : fmt === 'yaml' ? 'YAML' : fmt === 'resx' ? 'RESX (.NET)' : fmt === 'stringsdict' ? 'iOS .stringsdict' : 'iOS strings';
+    return fmt === 'json' ? 'JSON' : fmt === 'csv' ? 'CSV' : fmt === 'android' ? 'Android XML' : fmt === 'po' ? 'PO (gettext)' : fmt === 'pot' ? 'POT (gettext template)' : fmt === 'xliff' ? 'XLIFF' : fmt === 'properties' ? 'Java properties' : fmt === 'qt' ? 'Qt Linguist .ts' : fmt === 'php' ? 'PHP array' : fmt === 'plist' ? 'Apple plist' : fmt === 'arb' ? 'ARB (Flutter)' : fmt === 'yaml' ? 'YAML' : fmt === 'resx' ? 'RESX (.NET)' : fmt === 'stringsdict' ? 'iOS .stringsdict' : fmt === 'xcstrings' ? 'Apple .xcstrings' : 'iOS strings';
   }
   formatLabel(): string {
     return this.ioFormat() === 'xliff' ? `XLIFF ${this.xliffVersion()}` : this.labelFor(this.ioFormat());
@@ -1771,7 +1775,7 @@ export class EditorComponent implements OnInit, OnDestroy {
       }
       const payload = fmt === 'json' ? { entries: jsonEntries }
         : fmt === 'csv' ? { csv: text }
-        : fmt === 'android' ? { xml: text } : fmt === 'po' ? { po: text } : fmt === 'pot' ? { pot: text } : fmt === 'xliff' ? { xliff: text } : fmt === 'properties' ? { properties: text } : fmt === 'qt' ? { qt: text } : fmt === 'php' ? { php: text } : fmt === 'plist' ? { plist: text } : fmt === 'arb' ? { arb: text } : fmt === 'yaml' ? { yaml: text } : fmt === 'resx' ? { resx: text } : fmt === 'stringsdict' ? { stringsdict: text } : { strings: text };
+        : fmt === 'android' ? { xml: text } : fmt === 'po' ? { po: text } : fmt === 'pot' ? { pot: text } : fmt === 'xliff' ? { xliff: text } : fmt === 'properties' ? { properties: text } : fmt === 'qt' ? { qt: text } : fmt === 'php' ? { php: text } : fmt === 'plist' ? { plist: text } : fmt === 'arb' ? { arb: text } : fmt === 'yaml' ? { yaml: text } : fmt === 'resx' ? { resx: text } : fmt === 'stringsdict' ? { stringsdict: text } : fmt === 'xcstrings' ? { xcstrings: text } : { strings: text };
       submitted = true;
       const res = await this.api.importPayload(this.projectId, scope.locale, payload, scope.branch, dryRun);
       if (!this.importScopeCurrent(scope)) return;

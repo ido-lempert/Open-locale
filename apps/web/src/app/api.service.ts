@@ -352,7 +352,7 @@ function isImportEntries(value: unknown): boolean {
 }
 
 const xmlImportFields = ['xml', 'stringsdict', 'xliff', 'resx'];
-const textImportFields = ['csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'properties', 'qt', 'php', 'plist', 'arb', 'yaml', 'resx'];
+const textImportFields = ['csv', 'xml', 'strings', 'stringsdict', 'po', 'pot', 'xliff', 'properties', 'qt', 'php', 'plist', 'arb', 'yaml', 'xcstrings', 'resx'];
 
 type ExportRepresentation = 'ascii' | 'raw';
 export class ExportRepresentationError extends Error {
@@ -696,7 +696,7 @@ export class ApiService {
     requireExportRepresentation(res, representation);
     return res.blob();
   }
-  async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'php' | 'plist' | 'arb' | 'yaml' | 'resx', branch?: string, encoding?: 'ascii', xliffVersion?: '2.0') {
+  async exportText(projectId: string, locale: string, kind: 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'php' | 'plist' | 'arb' | 'yaml' | 'xcstrings' | 'resx', branch?: string, encoding?: 'ascii', xliffVersion?: '2.0') {
     const query = exportQuery(branch, encoding);
     const explicitly20 = kind === 'xliff' && xliffVersion === '2.0';
     const versionQuery = explicitly20 ? `${query ? '&' : '?'}version=2.0` : '';

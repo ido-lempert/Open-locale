@@ -66,6 +66,13 @@ export class TranslationsController {
     return this.translations.exportStringsdict(user.userId, projectId, locale, branch);
   }
 
+  @Get('export/:locale/xcstrings')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'application/json; charset=utf-8')
+  exportXcstrings(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
+    return this.translations.exportXcstrings(user.userId, projectId, locale, branch);
+  }
+
   @Get('export/:locale/ios')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/plain; charset=utf-8')
@@ -212,7 +219,8 @@ export class TranslationsController {
     if (dto.xml != null) return this.translations.importAndroid(user.userId, projectId, locale, dto.xml, query.branch);
     if (dto.strings != null) return this.translations.importIos(user.userId, projectId, locale, dto.strings, query.branch);
     if (dto.stringsdict != null) return this.translations.importStringsdict(user.userId, projectId, locale, dto.stringsdict, query.branch);
+    if (dto.xcstrings != null) return this.translations.importXcstrings(user.userId, projectId, locale, dto.xcstrings, query.branch);
     if (dto.entries != null) return this.translations.importJson(user.userId, projectId, locale, dto.entries, query.branch);
-    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, pot, xliff, properties, qt, php, plist, arb, yaml or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, pot, xliff, properties, qt, php, plist, arb, yaml, xcstrings or resx');
   }
 }

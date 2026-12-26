@@ -43,7 +43,7 @@ try {
   const proj = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT', slug: 'fmt', locales: ['en', 'he'] } })).json;
   const P = `/projects/${proj.id}`;
 
-  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml'];
+  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings'];
   const exportHeaders = { Authorization: `Bearer ${at}` };
   const exportPaths = ['/export/en', ...formatExports.map(f => `/export/en/${f}`), '/export-bundle/json', '/tm/he/tmx'];
   for (const suffix of ['', ...formatExports.map(format => `/${format}`)]) {
@@ -61,7 +61,7 @@ try {
   }
   check('authenticated translation and memory exports explicitly forbid caching', badCachePaths.length === 0, badCachePaths.join(', '));
 
-  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml']) {
+  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings']) {
     const path = `${API}${P}/export/en/${format}`;
     const headers = { Authorization: `Bearer ${at}` };
     const original = await (await fetch(path, { headers })).text();
@@ -4244,6 +4244,55 @@ msgstr "Do not replace"` };
   check('PLIST export-import round-trip is stable', plistRound.status === 201 && plistRound.json.unchangedSkipped >= 2, JSON.stringify(plistRound.json));
   const plistBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { plist: '<plist version="1.0"><dict><key>a</key><array><string>b</string></array></dict></plist>' } });
   check('PLIST nested arrays reject the whole file', plistBad.status === 400 && plistBad.json.code === 'PLIST_CATALOG_REJECTED', JSON.stringify(plistBad.json));
+
+  // Apple .xcstrings: the version 1.0 catalog subset, import, export, plural
+  // forms, skip and reject paths, and the bundle entry.
+  const xcIn = JSON.stringify({
+    sourceLanguage: 'en', version: '1.0',
+    strings: {
+      'xc.greeting': { comment: 'shown on launch', extractionState: 'manual', localizations: { he: { stringUnit: { state: 'translated', value: 'שלום' } }, de: { stringUnit: { value: 'Hallo' } } } },
+      'xc.sourceOnly': { shouldTranslate: false, localizations: { he: { stringUnit: { value: 'no' } } } },
+      'xc.missing': { localizations: { de: { stringUnit: { value: 'nur deutsch' } } } },
+      'xc.items': { localizations: { he: { variations: { plural: { one: { stringUnit: { value: 'פריט' } }, other: { stringUnit: { value: 'פריטים' } } } } } } },
+    },
+  });
+  const impXc = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xcstrings: xcIn } });
+  check('Xcstrings import reads the selected language and skips the rest',
+    impXc.status === 201 && impXc.json.translationsUpserted === 2 && impXc.json.untranslatedSkipped === 1 &&
+    impXc.json.nonTranslatableSkipped === 1,
+    JSON.stringify(impXc.json));
+  const xcHe = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  const xcCsv = await (await fetch(`${API}${P}/export/he/csv`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('Xcstrings plural localization imports as one plural key',
+    xcCsv.includes('xc.items[one]') && xcCsv.includes('xc.items[other]') && !Object.prototype.hasOwnProperty.call(xcHe, 'xc.missing'),
+    JSON.stringify({ greeting: xcHe['xc.greeting'], missing: xcHe['xc.missing'] }));
+  const xcRes = await fetch(`${API}${P}/export/he/xcstrings`, { headers: { Authorization: `Bearer ${at}` } });
+  const xcOut = await xcRes.text();
+  const xcParsed = JSON.parse(xcOut);
+  check('Xcstrings export is a version 1.0 catalog for the target locale',
+    (xcRes.headers.get('content-type') || '').includes('application/json') && xcParsed.sourceLanguage === 'en' &&
+    xcParsed.version === '1.0' && xcParsed.strings['xc.greeting'].localizations.he.stringUnit.value === 'שלום' &&
+    xcParsed.strings['xc.greeting'].localizations.he.stringUnit.state === 'translated',
+    JSON.stringify({ type: xcRes.headers.get('content-type'), source: xcParsed.sourceLanguage, keys: Object.keys(xcParsed.strings).length }));
+  check('Xcstrings export keeps plural forms as variations.plural',
+    xcParsed.strings['xc.items'].localizations.he.variations.plural.other.stringUnit.value === 'פריטים' &&
+    xcParsed.strings['xc.items'].localizations.he.variations.plural.one.stringUnit.value === 'פריט',
+    JSON.stringify(xcParsed.strings['xc.items']).slice(0, 200));
+  const xcRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xcstrings: xcOut } });
+  check('Xcstrings export-import round-trip is stable', xcRound.status === 201 && xcRound.json.unchangedSkipped >= 2, JSON.stringify(xcRound.json));
+  const xcPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xcstrings: xcIn } });
+  check('Xcstrings preview reports without writing', xcPreview.status === 201 && xcPreview.json.dryRun === true, JSON.stringify(xcPreview.json).slice(0, 200));
+  const xcVersion = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xcstrings: '{"sourceLanguage":"en","version":"1.1","strings":{}}' } });
+  check('Xcstrings other catalog version rejects the file', xcVersion.status === 400 && xcVersion.json.code === 'XCSTRINGS_CATALOG_REJECTED', JSON.stringify(xcVersion.json));
+  const xcDevice = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xcstrings: JSON.stringify({ sourceLanguage: 'en', version: '1.0', strings: { 'xc.dev': { localizations: { he: { variations: { device: { iphone: { stringUnit: { value: 'x' } } } } } } } } }) } });
+  check('Xcstrings device variations reject the file', xcDevice.status === 400 && xcDevice.json.code === 'XCSTRINGS_CATALOG_REJECTED', JSON.stringify(xcDevice.json));
+  const xcDup = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xcstrings: '{"sourceLanguage":"en","version":"1.0","strings":{"a":{"localizations":{"he":{"stringUnit":{"value":"x"}}}},"a":{"localizations":{"he":{"stringUnit":{"value":"y"}}}}}}' } });
+  check('Xcstrings duplicate object names reject the file', xcDup.status === 400 && xcDup.json.code === 'XCSTRINGS_CATALOG_REJECTED', JSON.stringify(xcDup.json));
+  const xcBundle = await (await fetch(`${API}${P}/export-bundle/xcstrings`, { headers: { Authorization: `Bearer ${at}` } })).arrayBuffer();
+  const xcBundleBack = await (await fetch(`${API}${P}/import-bundle/xcstrings`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: xcBundle })).json();
+  check('Xcstrings bundle export and import round-trip',
+    xcBundleBack.format === 'xcstrings' && xcBundleBack.imported.length === 2 && xcBundleBack.failedLocales.length === 0,
+    JSON.stringify({ format: xcBundleBack.format, imported: xcBundleBack.imported?.map((i) => i.locale), failed: xcBundleBack.failedLocales }));
 
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });

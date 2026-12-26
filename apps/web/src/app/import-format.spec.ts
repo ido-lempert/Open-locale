@@ -15,6 +15,7 @@ describe('detectImportFormat', () => {
     expect(detectImportFormat('en.yml')).toBe('yaml');
     expect(detectImportFormat('Strings.resx')).toBe('resx');
     expect(detectImportFormat('messages.pot')).toBe('pot');
+    expect(detectImportFormat('Localizable.xcstrings')).toBe('xcstrings');
   });
 
   it('returns null for unknown or missing extensions', () => {

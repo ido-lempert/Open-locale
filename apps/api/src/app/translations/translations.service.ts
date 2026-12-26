@@ -28,6 +28,7 @@ import { parsePhpArray, toPhpArray } from './php-array';
 import { parsePlist, toPlist } from './plist';
 import { parseArb, toArb } from './arb';
 import { parseYaml, toYaml } from './yaml';
+import { parseXcstrings, toXcstrings, type XcstringsExportRow } from './xcstrings';
 import { parseIosStrings, toIosStrings } from './ios-strings';
 import { buildZip, readZip, zipSafeName } from './zip';
 
@@ -537,6 +538,28 @@ export class TranslationsService {
     return this.checkedXmlExport(toStringsdict(plurals), '.stringsdict', locale);
   }
 
+  // Apple .xcstrings: one catalog for the target language, in the shape Xcode
+  // writes. Plural keys with stored forms keep them as variations.plural; a
+  // plural key without forms falls back to its plain value (documented).
+  async exportXcstrings(userId: string, projectId: string, locale: string, branch?: unknown) {
+    const project = await this.projectForLocaleExport(userId, projectId, locale);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
+    const translations = await this.prisma.translation.findMany({
+      where: { projectId, localeCode: locale, key: { branchId: b.id } },
+      include: { key: true },
+      orderBy: { key: { name: 'asc' } },
+    });
+    const rows: XcstringsExportRow[] = translations.map((t) => {
+      const forms = t.pluralForms as Record<string, string> | null;
+      if (t.key.isPlural && forms && Object.keys(forms).length > 0) return { key: t.key.name, forms };
+      return { key: t.key.name, value: t.value };
+    });
+    return toXcstrings(rows, project.baseLocale, locale);
+  }
+
   async exportIos(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
     for (const [name, value] of await this.pluralJsonValues(projectId, locale, branch)) flat[name] = value;
@@ -770,6 +793,7 @@ export class TranslationsService {
       plist: { ext: '.plist', run: (l) => this.exportPlist(userId, projectId, l, branch) },
       arb: { ext: '.arb', run: (l) => this.exportArb(userId, projectId, l, branch) },
       yaml: { ext: '.yaml', run: (l) => this.exportYaml(userId, projectId, l, branch) },
+      xcstrings: { ext: '.xcstrings', run: (l) => this.exportXcstrings(userId, projectId, l, branch) },
       xlsx: { ext: '.xlsx', run: (l) => this.exportXlsx(userId, projectId, l, branch) },
     };
     const exporter = Object.prototype.hasOwnProperty.call(exporters, format) ? exporters[format] : undefined;
@@ -828,6 +852,7 @@ export class TranslationsService {
       plist: { ext: '.plist', run: (l, t) => this.importPlist(userId, projectId, l, t, branch) },
       arb: { ext: '.arb', run: (l, t) => this.importArb(userId, projectId, l, t, branch) },
       yaml: { ext: '.yaml', run: (l, t) => this.importYaml(userId, projectId, l, t, branch) },
+      xcstrings: { ext: '.xcstrings', run: (l, t) => this.importXcstrings(userId, projectId, l, t, branch) },
       xlsx: { ext: '.xlsx', run: (l, t) => this.importXlsx(userId, projectId, l, t, branch) },
     };
     const importer = Object.prototype.hasOwnProperty.call(importers, format) ? importers[format] : undefined;
@@ -1172,10 +1197,29 @@ export class TranslationsService {
         plurals: Object.fromEntries(plurals),
       };
     }
+    if (dto.xcstrings != null) {
+      const { rows, plurals, rejected, nonTranslatableSkipped, skipped } = parseXcstrings(dto.xcstrings, locale);
+      if (rejected > 0) {
+        throw new BadRequestException({ statusCode: 400, code: 'XCSTRINGS_CATALOG_REJECTED',
+          message: 'Apple .xcstrings catalog rejected. Send one version 1.0 catalog with a sourceLanguage and a strings map; an entry may hold only comment, extractionState, shouldTranslate and localizations, and a localization must hold either one stringUnit or variations.plural with CLDR categories. Duplicate object names are not supported.' });
+      }
+      const names = new Set<string>();
+      for (const [name] of rows) {
+        if (names.has(name)) throw new BadRequestException({ statusCode: 400, code: 'XCSTRINGS_CATALOG_REJECTED',
+          message: 'Duplicate Apple .xcstrings key' });
+        names.add(name);
+      }
+      return {
+        entries: Object.fromEntries(rows),
+        untranslatedSkipped: skipped,
+        ...(plurals.length > 0 ? { plurals: Object.fromEntries(plurals) } : {}),
+        ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}),
+      };
+    }
     if (dto.entries != null) {
       return { entries: dto.entries, untranslatedSkipped: 0 };
     }
-    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, qt, php, plist, arb, yaml or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, qt, php, plist, arb, yaml, xcstrings or resx');
   }
 
   // YAML parsing needs the target locale for its locale-root rule, so it is
@@ -1208,6 +1252,14 @@ export class TranslationsService {
   async importStringsdict(userId: string, projectId: string, locale: string, stringsdict: string, branch?: string) {
     const parsed = this.parseImport({ stringsdict });
     return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
+  }
+
+  async importXcstrings(userId: string, projectId: string, locale: string, xcstrings: string, branch?: string) {
+    // The catalog names every language itself; the import locale selects which
+    // localizations become rows.
+    const { entries, untranslatedSkipped, nonTranslatableSkipped, plurals } = this.parseImport({ xcstrings }, locale);
+    const res = await this.importJson(userId, projectId, locale, entries, branch, undefined, plurals);
+    return { ...res, untranslatedSkipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   }
 
   async importPo(userId: string, projectId: string, locale: string, po: string, branch?: string) {
