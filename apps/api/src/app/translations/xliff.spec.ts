@@ -970,11 +970,23 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(output, 'he')).toEqual(expected);
   });
 
+  it('round-trips XLIFF 2.0 originalData with explicit automatic direction', () => {
+    const data = data20('<data id="d1" dir="au&#116;o" xml:space="preserve">  {value}  </data>');
+    const ph = '<ph id="1" dataRef="d1"/>';
+    const stored = '<ph id="1" equiv="  {value}  "/>';
+    const expected = { rows: [['a', stored]], rejected: 0, skipped: 0 };
+    expect(parseXliff(root20(unit20('a', data, ph, ph)), 'he')).toEqual(expected);
+    const output = toXliff20([['a', stored, stored]], 'en', 'he');
+    expect(output).toContain('<data id="d1">  {value}  </data>');
+    expect(output).not.toContain(' dir=');
+    expect(parseXliff(output, 'he')).toEqual(expected);
+  });
+
   it('does not generalize originalData CDATA or whitespace metadata beyond the supported text item', () => {
     const ph = '<ph id="1" dataRef="d1"/>';
     for (const bad of [
       unit20('a', data20('<data id="d1" xml:space="default">x</data>'), ph),
-      unit20('a', data20('<data id="d1" dir="rtl">x</data>'), ph),
+      ...['rtl', 'ltr', '', 'Auto'].map(dir => unit20('a', data20(`<data id="d1" dir="${dir}">x</data>`), ph)),
       unit20('a', data20('<data id="d1"><cp hex="41"/></data>'), ph),
       unit20('a', data20('<data id="d1">before]]>after</data>'), ph),
       unit20('a', data20('<data id="d1"><![CDATA[bad\u0001text]]></data>'), ph),

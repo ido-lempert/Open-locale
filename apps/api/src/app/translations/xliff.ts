@@ -164,7 +164,7 @@ function xliff20Balanced(value: string): boolean {
 
 const XLIFF_20_TRIVIA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*$/;
 const XLIFF_20_ORIGINAL_DATA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*<originalData[ \t\r\n]*>([\s\S]*?)<\/originalData[ \t\r\n]*>/;
-const XLIFF_20_DATA_ATTRIBUTES = new Set(['id', 'xml:space']);
+const XLIFF_20_DATA_ATTRIBUTES = new Set(['id', 'xml:space', 'dir']);
 const XLIFF_20_DATA_ITEM_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/data[ \t\r\n]*>)/g;
 const XLIFF_20_CODE_ELEMENT_RE = /<(pc|sc|ec|ph)(?=[ \t\r\n/>])([^<>]*)>/g;
 const XLIFF_20_REF_ATTRIBUTES = new Set(['id', 'startRef', 'dataRef', 'dataRefStart', 'dataRefEnd']);
@@ -191,7 +191,7 @@ function readOriginalData(body: string): { rest: string; codes?: Map<string, str
     // before storing the lexical XML text inside a token attribute.
     const data = (item[2] ?? '').replace(/\r\n?/g, '\n').replace(/"/g, '&quot;').replace(/>/g, '&gt;');
     if (!XML_NAME_TOKEN.test(id) || !attributes || (space !== undefined && xmlUnescape(space) !== 'preserve') ||
-        codes.has(id) || !isXliff20DataText(data)) return null;
+        xmlUnescape(attributes.get('dir') ?? 'auto') !== 'auto' || codes.has(id) || !isXliff20DataText(data)) return null;
     codes.set(id, data);
   }
   if (codes.size === 0 || !XLIFF_20_TRIVIA_RE.test(inner.replace(XLIFF_20_DATA_ITEM_RE, ''))) return null;
