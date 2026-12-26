@@ -4344,6 +4344,39 @@ msgstr "Do not replace"` };
   const jsPluralOut = await (await fetch(`${API}${P}/export/en/js`, { headers: { Authorization: `Bearer ${at}` } })).text();
   check('JS carries a plural key as one JSON string value', jsPluralOut.includes('"cart.items": "{\\"one\\":'), jsPluralOut.split('\n').filter((l) => l.includes('cart.items')).join(' | '));
 
+  // SubRip: cues keyed by their timecode line, on a project whose keys are cues.
+  const srtProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'SRT fixture', slug: 'srt-fixture', locales: ['en', 'he'] } })).json;
+  const srtPath = `/projects/${srtProject.id}`;
+  const srtIn = '1\r\n00:02:17,440 --> 00:02:20,375\r\nSenator, we are making\r\nour <b>final</b> approach.\r\n\r\n' +
+    '2\r\n00:02:24,948 --> 00:02:26,247 X1:201 X2:516 Y1:397 Y2:423\r\n[b]Very good, {i}Lieutenant{/i}.[/b]\r\n';
+  const impSrt = await call(`${srtPath}/import/he`, { token: at, method: 'POST', body: { srt: srtIn } });
+  check('SRT import reads cues and keeps inline markup', impSrt.status === 201 && impSrt.json.translationsUpserted === 2, JSON.stringify(impSrt.json));
+  const srtHe = await (await fetch(`${API}${srtPath}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('SRT import keys a cue by its timecode line',
+    srtHe['00:02:17,440 --> 00:02:20,375'] === 'Senator, we are making\nour <b>final</b> approach.' &&
+    srtHe['00:02:24,948 --> 00:02:26,247 X1:201 X2:516 Y1:397 Y2:423'] === '[b]Very good, {i}Lieutenant{/i}.[/b]',
+    JSON.stringify(Object.keys(srtHe)));
+  const srtRes = await fetch(`${API}${srtPath}/export/he/srt`, { headers: { Authorization: `Bearer ${at}` } });
+  const srtOut = await srtRes.text();
+  check('SRT export renumbers cues in timecode order',
+    (srtRes.headers.get('content-type') || '').includes('text/plain') &&
+    srtOut.startsWith('1\n00:02:17,440 --> 00:02:20,375\nSenator, we are making\n') &&
+    srtOut.includes('\n\n2\n00:02:24,948 --> 00:02:26,247 X1:201'),
+    JSON.stringify(srtOut.slice(0, 120)));
+  const srtRound = await call(`${srtPath}/import/he`, { token: at, method: 'POST', body: { srt: srtOut } });
+  check('SRT export-import round-trip is stable', srtRound.status === 201 && srtRound.json.unchangedSkipped === 2, JSON.stringify(srtRound.json));
+  const srtKeys = await call(`${P}/export/he/srt`, { token: at });
+  check('SRT export refuses keys that are not timecodes', srtKeys.status === 422 && srtKeys.json.code === 'SRT_EXPORT_KEY_NAME', JSON.stringify(srtKeys.json));
+  const srtBadIndex = await call(`${srtPath}/import/he`, { token: at, method: 'POST', body: { srt: 'one\n00:00:01,000 --> 00:00:02,000\ntext\n' } });
+  check('SRT a non-numeric cue index rejects the whole file', srtBadIndex.status === 400 && srtBadIndex.json.code === 'SRT_CATALOG_REJECTED', JSON.stringify(srtBadIndex.json));
+  const srtDup = await call(`${srtPath}/import/he`, { token: at, method: 'POST', body: { srt: '1\n00:00:01,000 --> 00:00:02,000\na\n\n2\n00:00:01,000 --> 00:00:02,000\nb\n' } });
+  check('SRT a duplicate timecode rejects the whole file', srtDup.status === 400 && srtDup.json.code === 'SRT_CATALOG_REJECTED', JSON.stringify(srtDup.json));
+  const srtBundle = await (await fetch(`${API}${srtPath}/export-bundle/srt`, { headers: { Authorization: `Bearer ${at}` } })).arrayBuffer();
+  const srtBundleBack = await (await fetch(`${API}${srtPath}/import-bundle/srt`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: srtBundle })).json();
+  check('SRT bundle export and import round-trip',
+    srtBundleBack.format === 'srt' && srtBundleBack.imported.length === 2 && srtBundleBack.failedLocales.length === 0,
+    JSON.stringify({ imported: srtBundleBack.imported?.map((i) => i.locale), failed: srtBundleBack.failedLocales }));
+
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });
   const p2MainPre = await (await fetch(`${API}${P2}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();

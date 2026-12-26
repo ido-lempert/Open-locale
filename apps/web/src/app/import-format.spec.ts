@@ -18,6 +18,7 @@ describe('detectImportFormat', () => {
     expect(detectImportFormat('Localizable.xcstrings')).toBe('xcstrings');
     expect(detectImportFormat('lang.ini')).toBe('ini');
     expect(detectImportFormat('messages.js')).toBe('js');
+    expect(detectImportFormat('movie.en.srt')).toBe('srt');
   });
 
   it('returns null for unknown or missing extensions', () => {
