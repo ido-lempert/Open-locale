@@ -262,6 +262,18 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx('<r:root xmlns:r="urn:x"><data name="k"><value>v</value></data></r:root>').rows).toEqual([]);
   });
 
+  it('treats an explicit empty RESX root namespace as unqualified', () => {
+    const row = '<data name="key"><value>  Saved  </value></data>';
+    for (const decl of ['xmlns=""', "xmlns = ''"]) {
+      expect(parseResx(`<root ${decl}>${row}</root>`)).toEqual({ rows: [['key', '  Saved  ']], rejected: 0 });
+    }
+    for (const decl of ['xmlns=" "', 'xmlns="&#32;"', 'xmlns="urn:foreign"', 'xmlns="" xmlns=""']) {
+      expect(parseResx(`<root ${decl}>${row}</root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+    expect(parseResx(`<root xmlns="">${row.replace('<data ', '<data xmlns="urn:foreign" ')}</root>`))
+      .toEqual({ rows: [], rejected: 1 });
+  });
+
   it('accepts an XML Schema prefix declared on the root without reading schema entries as strings', () => {
     const uri = 'http://www.w3.org/2001/XMLSchema';
     const row = '<data name="title"><value>  Account &amp; Billing  </value></data>';

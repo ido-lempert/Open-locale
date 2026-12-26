@@ -109,8 +109,8 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   if (!hasValidXmlWhitespaceMode(document.attributes)) return whitespaceModeRejected();
   for (const [name, value] of document.attributes) {
     // Schema-only prefixes may be declared here instead of on the ignored
-    // schema element. Never resolve a namespace URI or accept a default namespace.
-    if (name === 'xmlns' || (name.startsWith('xmlns:') && ROOT_SCHEMA_PREFIXES.get(name) !== xmlUnescape(value))) {
+    // schema element. An empty default binding keeps resource names unqualified.
+    if (name.startsWith('xmlns:') ? ROOT_SCHEMA_PREFIXES.get(name) !== xmlUnescape(value) : name === 'xmlns' && value !== '') {
       return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
     }
   }

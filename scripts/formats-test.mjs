@@ -3050,6 +3050,23 @@ msgstr "Do not replace"` };
     check('RESX rejects a misbound root msdata prefix before saving',bad.status===400&&bad.json?.code==='RESX_CATALOG_REJECTED'&&
       after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(bad.json));
   }
+  {
+    const resx = '<root xmlns=""><data name="unqualified.label"><value>  Saved  </value></data></root>';
+    const read = () => call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+    const preview = await call(`${resxCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:{resx}});
+    const write = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:{resx}});
+    const snapshot = await read();
+    const out = await fetch(`${API}${resxCommentBase}/export/en/resx`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    check('RESX accepts an empty default namespace and exports an unqualified resource',
+      [preview,write].every(r=>r.status===201&&r.json?.translationsUpserted===1) && snapshot.status===200 &&
+      snapshot.json?.['unqualified.label']==='  Saved  '&&out.ok&&text.includes('<root>')&&!text.includes('xmlns='),JSON.stringify(write.json));
+    const invalid = resx.replace('xmlns=""','xmlns="urn:foreign"').replace('  Saved  ','Do not save');
+    const bad = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:{resx:invalid}});
+    const after = await read();
+    check('RESX rejects nonempty default namespaces without changing saved values',bad.status===400&&bad.json?.code==='RESX_CATALOG_REJECTED'&&
+      after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(bad.json));
+  }
   const resxUnsupportedNamespace = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST',
     body: { resx: '<root xmlns:xsd="urn:other"><data name="schema.title"><value>Do not save</value></data></root>' } });
   const resxVisual = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { resx:
