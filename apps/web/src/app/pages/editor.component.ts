@@ -1894,7 +1894,7 @@ export class EditorComponent implements OnInit, OnDestroy {
         }
         if (submitted && fmt === 'resx' && error instanceof ResxCatalogRejection) {
           this.notice.set('');
-          this.error.set('RESX file rejected. No changes were made. Use text resources only. Put each <data> with a unique name directly inside <root>, and its <value> directly inside <data>.');
+          this.error.set('RESX file rejected. No changes were made. Put each <data> directly inside <root> and give it a unique name. For text resources, use one <value> and an optional plain <comment>. Preview the corrected file.');
           return;
         }
         if (submitted && fmt === 'xliff' && error instanceof XliffTargetLocaleMismatch) {

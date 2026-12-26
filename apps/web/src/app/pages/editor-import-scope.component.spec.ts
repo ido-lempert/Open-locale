@@ -1,4 +1,5 @@
 import { TextEncoder } from 'node:util';
+import { ResxCatalogRejection } from '../api.service';
 import { EditorComponent } from './editor.component';
 
 const wait=()=>{let resolve!:(v:any)=>void,reject!:(e:Error)=>void;const promise=new Promise<any>((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
@@ -147,6 +148,23 @@ describe('single-file import captured scope',()=>{
    expect(c.error()).toContain(hint);
    expect(c.error()).not.toContain('PRIVATE');
    expect(c.notice()).toBe('');
+   expect(api.listKeys).not.toHaveBeenCalled();
+ });
+ it.each([true, false])('guides a corrected RESX file after a confirmed rejection (preview=%s)', async dryRun => {
+   const rejection = new ResxCatalogRejection();
+   rejection.message = 'PRIVATE_SERVER_DETAIL';
+   const api = {importPayload: jest.fn().mockRejectedValue(rejection), listKeys: jest.fn()};
+   const c = make(api);
+   c.onFormatPick('resx');
+   const choose = dryRun ? c.previewFile.bind(c) : c.importFile.bind(c);
+   const text = '<root><data name="a"><value>Saved</value><unsupported/></data></root>';
+   await choose(event(text, 'resources.resx'));
+   expect(c.error()).toContain('No changes were made');
+   expect(c.error()).toContain('one <value> and an optional plain <comment>');
+   expect(c.error()).toContain('directly inside <root>');
+   expect(c.error()).toContain('Preview the corrected file');
+   expect(c.error()).not.toContain('PRIVATE_SERVER_DETAIL');
+   expect(c.importPending()).toBe(false);
    expect(api.listKeys).not.toHaveBeenCalled();
  });
  it('shows XLIFF units without targets separately from unchanged or failed translations',async()=>{

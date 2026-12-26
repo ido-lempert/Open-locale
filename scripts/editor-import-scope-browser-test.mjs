@@ -1101,7 +1101,7 @@ try {
   },{picker,text});
   for(const [picker,text,width,size] of [
     ['previewFile','<root><data name="alpha"><value>private fixture</value></data>',1280,'desktop'],
-    ['importFile','<root><data name="alpha"><value>private fixture</value></data><data name="alpha"><value>duplicate</value></data></root>',390,'mobile'],
+    ['importFile','<root><data name="alpha"><value>private fixture</value><extra/></data></root>',390,'mobile'],
   ]){
     await page.setViewport({width,height:900});
     const waiting=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api${P}/import/en`);
@@ -1110,18 +1110,20 @@ try {
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&document.querySelector('.error'));
     const fixed=await page.$eval('.error',e=>{
       e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
-      return e.textContent.includes('No changes were made')&&e.textContent.includes('unique name')&&e.textContent.includes('text resources')&&
-        !e.textContent.includes('private fixture')&&box.left>=0&&box.right<=innerWidth;
+      return e.textContent.includes('No changes were made')&&e.textContent.includes('unique name')&&
+        e.textContent.includes('one <value> and an optional plain <comment>')&&e.textContent.includes('Preview the corrected file')&&
+        !e.textContent.includes('private fixture')&&box.left>=0&&box.right<=innerWidth&&box.top>=0&&box.bottom<=innerHeight;
     });
     const loadedKey=await page.$('[aria-label="alpha in en"]');
+    const rejected=await response.json();
     check(`RESX ${picker} explains confirmed rejection and preserves editor state (${size})`,response.status()===400&&
-      (await response.json()).code==='RESX_CATALOG_REJECTED'&&fixed&&!!loadedKey&&
+      rejected.code==='RESX_CATALOG_REJECTED'&&rejected.message.includes('one <value> and at most one plain <comment>')&&fixed&&!!loadedKey&&
       await loadedKey.evaluate(e=>!e.disabled&&e.value==='Original')&&!await page.$('[name=retryKeys]')&&await yamlState()===beforeRejectedResx);
-    if(fixed)await page.screenshot({path:`/downloads/editor-resx-rejection-${size}.png`});
+    if(fixed)await page.screenshot({path:`/downloads/editor-resx-string-repair-${size}.png`});
   }
   const resxCanRetry=await page.$eval('[name=previewFile]',e=>!e.disabled) && !await page.$('[name=retryKeys]');
   if(resxCanRetry){
-    await pickResx('previewFile','<root><data name="alpha"><value>Corrected resource</value></data></root>');
+    await pickResx('previewFile','<root><data name="alpha"><value>Corrected resource</value><comment>Optional note</comment></data></root>');
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   }
   check('corrected RESX previews at the same scope without reloading',resxCanRetry&&!await page.$('.error')&&
