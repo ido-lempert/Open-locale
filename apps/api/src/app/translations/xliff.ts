@@ -103,8 +103,9 @@ const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // XLIFF 2.0 is read as a second, equally strict subset: file/unit/segment with a
 // single segment per unit, plain source and target text, and inline codes
 // <pc id="name">...</pc>, <sc id="name"/>, <ec startRef="name"/>, <ph id="name"/>,
-// <cp hex="XXXX"/> for a character XML cannot carry, and the <sm id="name"/> /
-// <em startRef="name"/> annotation markers. Supported data references are
+// <cp hex="XXXX"/> for a character XML cannot carry, the <sm id="name"/> /
+// <em startRef="name"/> annotation markers and the <mrk id="name">...</mrk>
+// spanning annotation. Supported data references are
 // resolved against their owning unit and stored as escaped payloads on the
 // existing translation tokens.
 const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns', 'xml:space']);
@@ -142,7 +143,11 @@ const XLIFF_20_SEGMENT_STATES = new Set(['initial', 'translated', 'reviewed', 'f
 const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
 const XML_NAME_TOKEN_SOURCE = XML_NAME_TOKEN.source.slice(1, -1);
 const XLIFF_20_CODE_ID = String.raw`id="${XML_NAME_TOKEN_SOURCE}"`;
-const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}(?:[ \t]+equivEnd="[^"<>]*")?[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ec[ \t]+startRef="${XML_NAME_TOKEN_SOURCE}"${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<cp[ \t]+hex="[^"<>]*"[ \t]*\/>|<sm[ \t]+id="${XML_NAME_TOKEN_SOURCE}"(?:[ \t]+type="(?:(?:generic|comment|term)|(?!xlf:)[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)")?(?:[ \t]+translate="(?:yes|no)")?[ \t]*\/>|<em[ \t]+startRef="${XML_NAME_TOKEN_SOURCE}"[ \t]*\/>`;
+// Annotation types are the three standard names or a user name that is not
+// reserved to the specification namespace.
+const XLIFF_20_ANNOTATION_TYPE = String.raw`(?:(?:generic|comment|term)|(?!xlf:)[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)`;
+const XLIFF_20_ANNOTATION_ATTRIBUTES = String.raw`(?:(?:[ \t]+type="${XLIFF_20_ANNOTATION_TYPE}")(?:[ \t]+translate="(?:yes|no)")?|(?:[ \t]+translate="(?:yes|no)")(?:[ \t]+type="${XLIFF_20_ANNOTATION_TYPE}")?)?`;
+const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}(?:[ \t]+equivEnd="[^"<>]*")?[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ec[ \t]+startRef="${XML_NAME_TOKEN_SOURCE}"${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<cp[ \t]+hex="[^"<>]*"[ \t]*\/>|<sm[ \t]+id="${XML_NAME_TOKEN_SOURCE}"${XLIFF_20_ANNOTATION_ATTRIBUTES}[ \t]*\/>|<em[ \t]+startRef="${XML_NAME_TOKEN_SOURCE}"[ \t]*\/>|<mrk[ \t]+id="${XML_NAME_TOKEN_SOURCE}"${XLIFF_20_ANNOTATION_ATTRIBUTES}[ \t]*>|<\/mrk[ \t]*>`;
 const XLIFF_20_INLINE_TOKEN = new RegExp(`^(?:${XLIFF_20_INLINE_TOKEN_SOURCE})$`, 'u');
 const XLIFF_20_INLINE_TOKEN_ALL = new RegExp(XLIFF_20_INLINE_TOKEN_SOURCE, 'gu');
 // A code point stands for a character XML cannot carry: one UTF-16 code unit
@@ -154,17 +159,20 @@ function hasValidXliff20CodePoint(token: string): boolean {
 }
 const isXliff20InlineToken = (token: string) => XLIFF_20_INLINE_TOKEN.test(token) && hasValidXliff20CodePoint(token);
 
-// <pc> is XML nesting. An sc/ec span instead refers to an earlier start
-// in the same text element and can close independently of another span.
+// <pc> and <mrk> are XML nesting, so they must close in the order they opened.
+// An sc/ec span or an sm/em annotation instead refers to an earlier start in the
+// same text element and can close independently of another span.
 function xliff20Balanced(value: string, segmentId?: string): boolean {
   const ids = new Set<string>(segmentId === undefined ? [] : [segmentId]);
   const open = new Set<string>();
-  let depth = 0;
+  const nested: ('pc' | 'mrk')[] = [];
   for (const [token] of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
-    if (token.startsWith('</pc')) depth--;
-    else if (token.startsWith('<pc')) depth++;
-    if (depth < 0) return false;
-    const marker = /^<(pc|sc|ec|ph|sm|em)[ \t]+(?:id|startRef)="([^"]+)"/.exec(token);
+    const closing = /^<\/(pc|mrk)[ \t]*>/.exec(token);
+    if (closing) {
+      if (nested.pop() !== closing[1]) return false;
+      continue;
+    }
+    const marker = /^<(pc|mrk|sc|ec|ph|sm|em)[ \t]+(?:id|startRef)="([^"]+)"/.exec(token);
     if (!marker) continue;
     const [, tag, id] = marker;
     // Annotation end markers close one start marker, like split codes.
@@ -175,8 +183,9 @@ function xliff20Balanced(value: string, segmentId?: string): boolean {
     if (ids.has(id)) return false;
     ids.add(id);
     if (tag === 'sc' || tag === 'sm') open.add(id);
+    if (tag === 'pc' || tag === 'mrk') nested.push(tag);
   }
-  return depth === 0 && open.size === 0;
+  return nested.length === 0 && open.size === 0;
 }
 
 const XLIFF_20_TRIVIA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*$/;

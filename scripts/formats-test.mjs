@@ -1147,6 +1147,18 @@ msgstr "Do not replace"` };
   const markBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20('Tap <sm id="m1"/>a<em startRef="m2"/> here') } });
   check('XLIFF 2.0 refuses an end marker without its start and writes nothing', markBad.status === 400 &&
     markBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(markState), JSON.stringify(markBad.json));
+  const spanning = 'Tap <mrk id="m1" type="term">term</mrk> here';
+  const span20 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20(spanning) } });
+  const span20Flat = await emptySourceExport();
+  check('XLIFF 2.0 keeps a spanning annotation as translation text', span20.status === 201 && span20Flat['xliff.code20'] === spanning, JSON.stringify(span20Flat['xliff.code20']));
+  const span20Out = await (await fetch(`${API}${P}/export/he/xliff?version=2.0`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF 2.0 exports the spanning annotation as written', span20Out.includes(`<target>${spanning}</target>`), '');
+  const span20Round = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: span20Out } });
+  check('XLIFF 2.0 spanning annotation export re-imports unchanged', span20Round.status === 201 && span20Round.json?.translationsUpserted === 0, JSON.stringify(span20Round.json));
+  const spanState = await emptySourceExport();
+  const spanBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20('Tap <pc id="1"><mrk id="m1">a</pc></mrk> here') } });
+  check('XLIFF 2.0 refuses crossed annotation and code nesting and writes nothing', spanBad.status === 400 &&
+    spanBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(spanState), JSON.stringify(spanBad.json));
   // The OASIS shape has an originalData block per unit, before its segment.
   // The branch keeps the extra keys out of the project's main scope.
   await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'xliff-codes' } });

@@ -1156,6 +1156,31 @@ describe('XLIFF 1.2 interchange', () => {
       .toEqual({ rows: [], rejected: 1, skipped: 0 });
   });
 
+  it('accepts XLIFF 2.0 spanning annotations that nest with codes', () => {
+    const wrap = (target: string) => root20(unit20('k', '', target, 'Tap'));
+    for (const value of [
+      'Tap <mrk id="m1" type="term">term</mrk> here',
+      '<mrk id="m1">a<mrk id="m2" type="comment">b</mrk>c</mrk>',
+      'A<pc id="1">b<mrk id="m1" type="term">c</mrk></pc>',
+      '<mrk id="m1" translate="no" type="mycorp:brand">x</mrk>',
+      '<sm id="m1"/>a<em startRef="m1"/><mrk id="m2">b</mrk>',
+    ]) {
+      const parsed = parseXliff(wrap(value));
+      expect(parsed).toEqual({ rows: [['k', value]], rejected: 0, skipped: 0 });
+      expect(parseXliff(toXliff20([['k', 'Tap', value]], 'en', 'he'))).toEqual(parsed);
+    }
+    for (const bad of [
+      '<mrk id="m1">open only', 'stray</mrk>', '<mrk>x</mrk>', '<mrk id="m1" ref="x">a</mrk>',
+      '<mrk id="m1" appliesTo="source">a</mrk>', '<mrk id="m1" type="xlf:future">a</mrk>',
+      '<pc id="1"><mrk id="m1">a</pc></mrk>', '<mrk id="1">a</mrk><ph id="1"/>',
+    ]) {
+      expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    // 1.2 keeps its own <mrk mtype> wrapper, not the 2.0 shape.
+    expect(parseXliff('<xliff><trans-unit id="k"><source>s</source><target>a<mrk id="m1">b</mrk></target></trans-unit></xliff>'))
+      .toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
+
   it('accepts XLIFF 2.0 automatic direction on paired and split inline codes', () => {
     const data = data20('<data id="d1">{open}</data>');
     const xml = "<pc dir = 'auto' id='wrap' dataRefStart='d1'>Words</pc> <sc id='span' dir='au&#116;o'/>text<ec dir='auto' startRef='span'/>";
