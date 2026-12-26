@@ -4,8 +4,10 @@
 // isolated tags <it id="N"/> (optional pos), balanced wrappers <g id="N">...</g>
 // (optional ctype token) and <mrk mtype="TOKEN">...</mrk>, and code elements
 // <bpt id="N">CODE</bpt>, <ept id="N">CODE</ept> and <ph id="N">CODE</ph>, whose
-// code is kept as an escaped `equiv` attribute on the stored token, in <source>
-// or <target>. Their written form is stored as translation text and
+// code is kept as an escaped `equiv` attribute on the stored token, and paired
+// replacement codes <bx id="N"/> and <ex id="N"/> (optional rid, ctype on bx
+// only) kept exactly as written and matched by rid or, without one, by id, in
+// <source> or <target>. Their written form is stored as translation text and
 // re-emitted as markup on export. Every other inline construct (<mrk>,
 // <bpt>/<ept>, <it>, non-empty <ph>, extra attributes, unbalanced group tags)
 // is rejected, never silently dropped. CDATA
@@ -294,7 +296,12 @@ const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)
 // bare token, so a stored token can never carry markup or an attribute of its own.
 const INLINE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv="[^"<>]*")?`;
 const MRK_SOURCE = String.raw`<mrk[ \t]+mtype="[A-Za-z][A-Za-z0-9_.-]*"[ \t]*>|<\/mrk[ \t]*>`;
-const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph|bpt|ept)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<it[ \t]+${INLINE_ID_SOURCE}(?:[ \t]+pos="(?:open|close)")?[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>|${MRK_SOURCE}`;
+// Paired replacement codes keep no code text, so their written form is the
+// stored form. The optional rid links the two halves; bx also allows a
+// delimiter type and ex does not (XLIFF 1.2 inline element schema).
+const BX_SOURCE = String.raw`<bx[ \t]+id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?[ \t]*\/>`;
+const EX_SOURCE = String.raw`<ex[ \t]+id="[0-9]+"(?:[ \t]+rid="[0-9]+")?[ \t]*\/>`;
+const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph|bpt|ept)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<it[ \t]+${INLINE_ID_SOURCE}(?:[ \t]+pos="(?:open|close)")?[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>|${MRK_SOURCE}|${BX_SOURCE}|${EX_SOURCE}`;
 const INLINE_TOKEN = new RegExp(`^${INLINE_TOKEN_SOURCE}$`);
 const INLINE_TOKEN_ALL = new RegExp(INLINE_TOKEN_SOURCE, 'g');
 const isInlineToken = (token: string) => INLINE_TOKEN.test(token);
@@ -307,8 +314,24 @@ function inlineBalanced(value: string): boolean {
   const bptIds = [...value.matchAll(/<bpt[ \t]+id="([0-9]+)"/g)].map((m) => m[1]);
   const eptIds = [...value.matchAll(/<ept[ \t]+id="([0-9]+)"/g)].map((m) => m[1]);
   if (bptIds.join(',') !== eptIds.join(',')) return false;
+  // Replacement codes pair by rid when both halves carry one and by id when
+  // neither does, the XLIFF 1.2 matching rule. They must nest in one value.
+  const pairs: { id: string; rid?: string }[] = [];
   const stack: string[] = [];
   for (const token of value.matchAll(INLINE_TOKEN_ALL)) {
+    const replacement = /^<(bx|ex)[ \t]+([^<>]*?)[ \t]*\/>$/.exec(token[0]);
+    if (replacement) {
+      const id = /^id="([0-9]+)"/.exec(replacement[2])![1];
+      const rid = /[ \t]rid="([0-9]+)"/.exec(replacement[2])?.[1];
+      if (replacement[1] === 'bx') {
+        pairs.push({ id, rid });
+        continue;
+      }
+      const started = pairs.pop();
+      if (!started || (started.rid === undefined) !== (rid === undefined)) return false;
+      if (started.rid !== undefined ? started.rid !== rid : started.id !== id) return false;
+      continue;
+    }
     const close = /^<\/(g|mrk)\b/.exec(token[0]);
     if (close) {
       if (stack.pop() !== close[1]) return false;
@@ -317,7 +340,7 @@ function inlineBalanced(value: string): boolean {
     const open = /^<(g|mrk)\b/.exec(token[0]);
     if (open) stack.push(open[1]);
   }
-  return stack.length === 0;
+  return stack.length === 0 && pairs.length === 0;
 }
 
 // Unsupported constructs that must never be dropped silently.
@@ -401,7 +424,7 @@ function unwrapUnitContainer(text: string, tag: 'file' | 'body') {
 function hasInlineOutside(body: string, spans: [number, number][]): boolean {
   let masked = body;
   for (const [start, end] of [...spans].sort((a, b) => b[0] - a[0])) masked = masked.slice(0, start) + masked.slice(end);
-  return /<(?:\/?g|x|ph|it|\/?mrk|\/?bpt|\/?ept)\b/.test(masked);
+  return /<(?:\/?g|x|ph|it|\/?mrk|\/?bpt|\/?ept|bx|ex)\b/.test(masked);
 }
 
 function readFileSections(text: string) {

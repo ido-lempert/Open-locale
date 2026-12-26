@@ -1585,6 +1585,19 @@ msgstr "Do not replace"` };
   check('XLIFF code element export re-imports unchanged', codeRound.status === 201 && codeRound.json?.unchangedSkipped >= 1, JSON.stringify(codeRound.json));
   const codeBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<bpt id="1">&lt;b&gt;</bpt>open only') } });
   check('XLIFF refuses an unpaired bpt', codeBad.status === 400 && codeBad.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(codeBad.json));
+  const replacementTarget = 'Tap <bx id="4" rid="2" ctype="bold"/>bold<ex id="5" rid="2"/> now';
+  const replacementWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('Tap bold now', replacementTarget) } });
+  const replacementExport = await (await fetch(`${API}${P}/export/he/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF stores paired replacement codes and re-emits them as written', replacementWrite.status === 201 &&
+    unitText(replacementExport, 'xliff.inline').includes(`<target>${replacementTarget}</target>`), JSON.stringify(unitText(replacementExport, 'xliff.inline')));
+  const replacementFlat = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('XLIFF stores the replacement codes verbatim', replacementFlat['xliff.inline'] === replacementTarget, JSON.stringify(replacementFlat['xliff.inline']));
+  const replacementRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: replacementExport } });
+  check('XLIFF replacement-code export re-imports unchanged', replacementRound.status === 201 && replacementRound.json?.unchangedSkipped >= 1, JSON.stringify(replacementRound.json));
+  const replacementState = await emptySourceExport();
+  const replacementBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<bx id="4" rid="2"/>open only') } });
+  check('XLIFF refuses an unpaired replacement code and writes nothing', replacementBad.status === 400 &&
+    replacementBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(replacementState), JSON.stringify(replacementBad.json));
   const inlineRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineExport } });
   check('XLIFF placeholder export round-trips unchanged', inlineRound.status === 201 && inlineRound.json?.unchangedSkipped >= 1,
     JSON.stringify(inlineRound.json));

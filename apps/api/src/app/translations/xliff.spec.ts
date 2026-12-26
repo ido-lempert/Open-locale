@@ -931,6 +931,42 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(wrap('<![CDATA[<bpt id="1">x</bpt>]]>')).rows).toEqual([['k', '<bpt id="1">x</bpt>']]);
   });
 
+  it('keeps XLIFF 1.2 paired replacement codes that nest and agree on their reference', () => {
+    const wrap = (target: string) => `<xliff><trans-unit id="k"><source>s</source><target>${target}</target></trans-unit></xliff>`;
+    const values = [
+      'Tap <bx id="4" rid="2"/>bold<ex id="5" rid="2"/> now',
+      'Tap <bx id="4"/>bold<ex id="4"/> now',
+      '<bx id="1" rid="1"/><bx id="2" rid="2"/>t<ex id="3" rid="2"/><ex id="4" rid="1"/>',
+      '<bx id="4" rid="2" ctype="bold"/>t<ex id="5" rid="2"/>',
+    ];
+    for (const value of values) {
+      expect(parseXliff(wrap(value))).toEqual({ rows: [['k', value]], rejected: 0, skipped: 0 });
+      expect(parseXliff(toXliff([['k', 's', value]], 'en', 'he'))).toEqual({ rows: [['k', value]], rejected: 0, skipped: 0 });
+    }
+    for (const bad of [
+      '<ex id="5" rid="2"/>stray',
+      '<bx id="4" rid="2"/>open only',
+      '<bx id="4" rid="2"/>t<ex id="5" rid="3"/>',
+      '<bx id="4"/>t<ex id="5"/>',
+      '<bx id="4" rid="2"/>t<ex id="4"/>',
+      '<bx id="4"/>t<ex id="4" rid="2"/>',
+      '<bx id="4" rid="2"/>t<ex id="5" rid="2" ctype="bold"/>',
+      '<bx id="4" xid="x"/>t<ex id="4"/>',
+      '<bx id="4" equiv-text="&lt;b&gt;"/>t<ex id="4"/>',
+      '<bx id="4" rid="2" clone="no"/>t<ex id="5" rid="2"/>',
+      '<bx id="4"/>',
+    ]) {
+      expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    // A replacement code is translation text only inside source or target.
+    expect(parseXliff('<xliff><trans-unit id="k"><source>s</source><bx id="1"/><target>x</target></trans-unit></xliff>'))
+      .toEqual({ rows: [], rejected: 1, skipped: 0 });
+    // XLIFF 2.0 has no bx/ex element, so the 2.0 reader still refuses them.
+    expect(parseXliff('<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he">' +
+      '<file id="f"><unit id="k"><segment><source>s</source><target>t<bx id="1"/>x</target></segment></unit></file></xliff>'))
+      .toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
+
   const root20 = (files: string) =>
     '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' + files + '</file></xliff>';
   const data20 = (items: string) => `<originalData>${items}</originalData>`;
