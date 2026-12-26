@@ -1384,6 +1384,25 @@ msgstr "Do not replace"` };
     check('XLIFF 2.0 rejects a malformed canResegment value before saving',invalid.status===400&&
       invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
   }
+  {
+    const xliff = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he">' +
+      '<file id="f"><group id="g" type="producer:dialog"><unit id="xliff.custom-type" type="כלי:פעולה">' +
+      '<segment><source>Save</source><target>  Saved  </target></segment></unit></group></file></xliff>';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const write = await call(scope,{token:at,method:'POST',body:{xliff}});
+    const snapshot = await read();
+    const out = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    check('XLIFF 2.0 accepts custom group and unit types without renaming keys or exporting metadata',
+      write.status===201&&snapshot.json?.['xliff.custom-type']==='  Saved  '&&out.ok&&
+      text.includes('id="xliff.custom-type"')&&!text.includes('producer:dialog')&&!text.includes('כלי:פעולה'),JSON.stringify(write.json));
+    const bad = xliff.replace('producer:dialog','xlf:dialog').replace('  Saved  ','Do not save');
+    const invalid = await call(scope,{token:at,method:'POST',body:{xliff:bad}});
+    const after = await read();
+    check('XLIFF 2.0 rejects reserved group type prefixes before saving',invalid.status===400&&
+      invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

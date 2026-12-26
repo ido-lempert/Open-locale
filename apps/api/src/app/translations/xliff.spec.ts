@@ -772,6 +772,25 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('accepts qualified XLIFF 2.0 group and unit types without changing keys or values', () => {
+    const text = resegmentDoc('', 'type="producer&#58;dialog"', 'type="כלי:פעולה"');
+    expect(parseXliff(text, 'he')).toEqual({ rows: [['u', '  Saved  ']], rejected: 0, skipped: 0 });
+  });
+
+  it.each([1, 2])('rejects a malformed or reserved XLIFF 2.0 type at scope %i', scope => {
+    for (const type of ['dialog', ':dialog', 'producer:', 'producer:two:parts', 'producer:two words', 'xlf:dialog']) {
+      const attrs = Array.from({length:4}, (_,i) => i === scope ? `type="${type}"` : '');
+      attrs[2] += ' translate="no"';
+      expect(parseXliff(resegmentDoc(...attrs), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
+  it('does not extend qualified XLIFF 2.0 type annotations to the file or segment', () => {
+    for (const text of [resegmentDoc('type="producer:dialog"'), resegmentDoc('', '', '', 'type="producer:dialog"')]) {
+      expect(parseXliff(text, 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
