@@ -32,6 +32,7 @@ import { parseXcstrings, toXcstrings, type XcstringsExportRow } from './xcstring
 import { parseIni, toIni } from './php-ini';
 import { parseJsModule, toJsModule } from './js-module';
 import { isSrtTimecode, parseSrt, toSrt } from './srt';
+import { isStfWritableKey, parseStf, toStf } from './stf';
 import { parseIosStrings, toIosStrings } from './ios-strings';
 import { buildZip, readZip, zipSafeName } from './zip';
 
@@ -689,6 +690,38 @@ export class TranslationsService {
     return this.checkedXmlExport(toResx(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b))), 'RESX', locale);
   }
 
+  // Salesforce Translation (bilingual .stf): the saved value per key with the
+  // base-locale text as the LABEL column. The OUT OF DATE column is not tracked
+  // here, so export always writes the current marker.
+  async exportStf(userId: string, projectId: string, locale: string, branch?: unknown) {
+    const project = await this.projectForLocaleExport(userId, projectId, locale);
+    if (branch !== undefined && typeof branch !== 'string') {
+      throw new BadRequestException('branch must be a single string');
+    }
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
+    const translations = await this.prisma.translation.findMany({
+      where: {
+        projectId,
+        localeCode: { in: project.baseLocale === locale ? [locale] : [project.baseLocale, locale] },
+        key: { branchId: b.id },
+      },
+      select: { key: { select: { name: true } }, localeCode: true, value: true },
+    });
+    const base = new Map<string, string>();
+    const target = new Map<string, string>();
+    for (const t of translations) {
+      if (t.localeCode === project.baseLocale) base.set(t.key.name, t.value);
+      if (t.localeCode === locale) target.set(t.key.name, t.value);
+    }
+    const invalid = [...target.keys()].find((name) => !isStfWritableKey(name));
+    if (invalid !== undefined) {
+      throw new UnprocessableEntityException({ statusCode: 422, code: 'STF_EXPORT_KEY_NAME',
+        message: 'Cannot export Salesforce Translation: a key may not contain a tab or a line break. Choose JSON or another format to keep the original keys.' });
+    }
+    const rows = [...target].map(([key, value]) => ({ key, label: base.get(key) ?? value, value }));
+    return toStf(rows, locale);
+  }
+
   // SubRip cues are keyed by their timecode line, so every selected key must
   // already be one; the export renumbers the cues in timecode order.
   async exportSrt(userId: string, projectId: string, locale: string, branch?: unknown) {
@@ -818,6 +851,7 @@ export class TranslationsService {
       ini: { ext: '.ini', run: (l) => this.exportIni(userId, projectId, l, branch) },
       js: { ext: '.js', run: (l) => this.exportJs(userId, projectId, l, branch) },
       srt: { ext: '.srt', run: (l) => this.exportSrt(userId, projectId, l, branch) },
+      stf: { ext: '.stf', run: (l) => this.exportStf(userId, projectId, l, branch) },
       qt: { ext: '.ts', run: (l) => this.exportQtTs(userId, projectId, l, branch) },
       php: { ext: '.php', run: (l) => this.exportPhp(userId, projectId, l, branch) },
       plist: { ext: '.plist', run: (l) => this.exportPlist(userId, projectId, l, branch) },
@@ -880,6 +914,7 @@ export class TranslationsService {
       ini: { ext: '.ini', run: (l, t) => this.importIni(userId, projectId, l, t, branch) },
       js: { ext: '.js', run: (l, t) => this.importJs(userId, projectId, l, t, branch) },
       srt: { ext: '.srt', run: (l, t) => this.importSrt(userId, projectId, l, t, branch) },
+      stf: { ext: '.stf', run: (l, t) => this.importStf(userId, projectId, l, t, branch) },
       qt: { ext: '.ts', run: (l, t) => this.importQtTs(userId, projectId, l, t, branch) },
       php: { ext: '.php', run: (l, t) => this.importPhp(userId, projectId, l, t, branch) },
       plist: { ext: '.plist', run: (l, t) => this.importPlist(userId, projectId, l, t, branch) },
@@ -1051,6 +1086,18 @@ export class TranslationsService {
       return { entries, untranslatedSkipped: 0,
         ...(Object.keys(plurals).length > 0 ? { plurals } : {}),
         ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
+    }
+    if (dto.stf != null) {
+      const { rows, rejected, untranslatedSkipped, localeError } = parseStf(dto.stf, locale);
+      if (localeError) {
+        throw new BadRequestException({ statusCode: 400, code: 'STF_LOCALE_REJECTED',
+          message: 'The Salesforce Translation file declares a different language code. Select the matching locale or use the correct file.' });
+      }
+      if (rejected > 0) {
+        throw new BadRequestException({ statusCode: 400, code: 'STF_CATALOG_REJECTED',
+          message: 'Salesforce Translation catalog rejected. Rows are KEY<TAB>LABEL<TAB>TRANSLATION<TAB>OUT OF DATE inside the TRANSLATED section and KEY<TAB>LABEL inside the UNTRANSLATED section; a data row before a section marker, a row with too few columns, an empty key and a duplicate key are not supported.' });
+      }
+      return { entries: Object.fromEntries(rows), untranslatedSkipped };
     }
     if (dto.srt != null) {
       const { rows, rejected } = parseSrt(dto.srt);
@@ -1278,7 +1325,7 @@ export class TranslationsService {
     if (dto.entries != null) {
       return { entries: dto.entries, untranslatedSkipped: 0 };
     }
-    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, ini, js, srt, qt, php, plist, arb, yaml, xcstrings or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, ini, js, srt, stf, qt, php, plist, arb, yaml, xcstrings or resx');
   }
 
   // YAML parsing needs the target locale for its locale-root rule, so it is
@@ -1394,6 +1441,12 @@ export class TranslationsService {
   async importProperties(userId: string, projectId: string, locale: string, properties: string, branch?: string) {
     const parsed = this.parseImport({ properties });
     return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
+  }
+
+  async importStf(userId: string, projectId: string, locale: string, stf: string, branch?: string) {
+    const { entries, untranslatedSkipped } = this.parseImport({ stf }, locale);
+    const res = await this.importJson(userId, projectId, locale, entries, branch);
+    return { ...res, untranslatedSkipped };
   }
 
   async importSrt(userId: string, projectId: string, locale: string, srt: string, branch?: string) {

@@ -112,6 +112,13 @@ export class TranslationsController {
     return this.translations.exportResx(user.userId, projectId, locale, branch);
   }
 
+  @Get('export/:locale/stf')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'text/plain; charset=utf-8')
+  exportStf(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
+    return this.translations.exportStf(user.userId, projectId, locale, branch);
+  }
+
   @Get('export/:locale/srt')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/plain; charset=utf-8')
@@ -244,7 +251,8 @@ export class TranslationsController {
     if (dto.ini != null) return this.translations.importIni(user.userId, projectId, locale, dto.ini, query.branch);
     if (dto.js != null) return this.translations.importJs(user.userId, projectId, locale, dto.js, query.branch);
     if (dto.srt != null) return this.translations.importSrt(user.userId, projectId, locale, dto.srt, query.branch);
+    if (dto.stf != null) return this.translations.importStf(user.userId, projectId, locale, dto.stf, query.branch);
     if (dto.entries != null) return this.translations.importJson(user.userId, projectId, locale, dto.entries, query.branch);
-    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, pot, xliff, properties, ini, js, srt, qt, php, plist, arb, yaml, xcstrings or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, pot, xliff, properties, ini, js, srt, stf, qt, php, plist, arb, yaml, xcstrings or resx');
   }
 }

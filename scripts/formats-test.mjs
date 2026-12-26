@@ -43,7 +43,7 @@ try {
   const proj = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT', slug: 'fmt', locales: ['en', 'he'] } })).json;
   const P = `/projects/${proj.id}`;
 
-  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js'];
+  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js', 'stf'];
   const exportHeaders = { Authorization: `Bearer ${at}` };
   const exportPaths = ['/export/en', ...formatExports.map(f => `/export/en/${f}`), '/export-bundle/json', '/tm/he/tmx'];
   for (const suffix of ['', ...formatExports.map(format => `/${format}`)]) {
@@ -61,7 +61,7 @@ try {
   }
   check('authenticated translation and memory exports explicitly forbid caching', badCachePaths.length === 0, badCachePaths.join(', '));
 
-  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js']) {
+  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js', 'stf']) {
     const path = `${API}${P}/export/en/${format}`;
     const headers = { Authorization: `Bearer ${at}` };
     const original = await (await fetch(path, { headers })).text();
@@ -4376,6 +4376,39 @@ msgstr "Do not replace"` };
   check('SRT bundle export and import round-trip',
     srtBundleBack.format === 'srt' && srtBundleBack.imported.length === 2 && srtBundleBack.failedLocales.length === 0,
     JSON.stringify({ imported: srtBundleBack.imported?.map((i) => i.locale), failed: srtBundleBack.failedLocales }));
+
+  // Salesforce Translation: bilingual .stf, sections, escapes and locale check.
+  const stfIn = '# Salesforce translation\nLanguage code: he\nType: Bilingual\n' +
+    '------------------TRANSLATED-------------------\n# KEY\tLABEL\tTRANSLATION\tOUT OF DATE\n' +
+    'CustomLabel.Greeting\tHello\tשלום\t-\nCustomLabel.Multi\tOne\\ntwo\tאחד\\nשניים\t*\n' +
+    '------------------UNTRANSLATED-------------------\n# KEY\tLABEL\nCustomLabel.FAQ\tFAQ\n';
+  const impStf = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stf: stfIn } });
+  check('STF import reads the translated section and counts untranslated rows',
+    impStf.status === 201 && impStf.json.translationsUpserted === 2 && impStf.json.untranslatedSkipped === 1,
+    JSON.stringify(impStf.json));
+  const stfHe = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('STF import decodes escapes into the saved value',
+    stfHe['CustomLabel.Greeting'] === 'שלום' && stfHe['CustomLabel.Multi'] === 'אחד\nשניים',
+    JSON.stringify({ g: stfHe['CustomLabel.Greeting'], m: stfHe['CustomLabel.Multi'] }));
+  const stfRes = await fetch(`${API}${P}/export/he/stf`, { headers: { Authorization: `Bearer ${at}` } });
+  const stfOut = await stfRes.text();
+  check('STF export is a bilingual file with the locale declared',
+    (stfRes.headers.get('content-type') || '').includes('text/plain') && stfOut.includes('Language code: he\n') &&
+    stfOut.includes('------------------TRANSLATED-------------------\n# KEY\tLABEL\tTRANSLATION\tOUT OF DATE\n') &&
+    stfOut.includes('CustomLabel.Greeting\tשלום\tשלום\t-\n') &&
+    stfOut.includes('------------------UNTRANSLATED-------------------\n# KEY\tLABEL\n'),
+    JSON.stringify(stfOut.split('\n').filter((l) => l.includes('CustomLabel.Greeting')).join(' | ')));
+  const stfRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stf: stfOut } });
+  check('STF export-import round-trip is stable', stfRound.status === 201 && stfRound.json.unchangedSkipped >= 100, JSON.stringify(stfRound.json));
+  const stfLocale = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stf: stfIn.replace('Language code: he', 'Language code: fr') } });
+  check('STF a mismatched language code rejects the whole file', stfLocale.status === 400 && stfLocale.json.code === 'STF_LOCALE_REJECTED', JSON.stringify(stfLocale.json));
+  const stfBadRow = await call(`${P}/import/he`, { token: at, method: 'POST', body: { stf: 'Key\tLabel\tValue\t-\n' } });
+  check('STF a row before any section rejects the whole file', stfBadRow.status === 400 && stfBadRow.json.code === 'STF_CATALOG_REJECTED', JSON.stringify(stfBadRow.json));
+  const stfBundle = await (await fetch(`${API}${P}/export-bundle/stf`, { headers: { Authorization: `Bearer ${at}` } })).arrayBuffer();
+  const stfBundleBack = await (await fetch(`${API}${P}/import-bundle/stf`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: stfBundle })).json();
+  check('STF bundle export and import round-trip',
+    stfBundleBack.format === 'stf' && stfBundleBack.imported.length === 2 && stfBundleBack.failedLocales.length === 0,
+    JSON.stringify({ imported: stfBundleBack.imported?.map((i) => i.locale), failed: stfBundleBack.failedLocales }));
 
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });

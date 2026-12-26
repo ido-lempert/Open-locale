@@ -19,6 +19,7 @@ describe('detectImportFormat', () => {
     expect(detectImportFormat('lang.ini')).toBe('ini');
     expect(detectImportFormat('messages.js')).toBe('js');
     expect(detectImportFormat('movie.en.srt')).toBe('srt');
+    expect(detectImportFormat('labels_de.stf')).toBe('stf');
   });
 
   it('returns null for unknown or missing extensions', () => {
