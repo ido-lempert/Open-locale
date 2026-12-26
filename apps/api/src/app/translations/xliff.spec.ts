@@ -1017,6 +1017,24 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('accepts XLIFF 2.0 automatic direction on paired and split inline codes', () => {
+    const data = data20('<data id="d1">{open}</data>');
+    const xml = "<pc dir = 'auto' id='wrap' dataRefStart='d1'>Words</pc> <sc id='span' dir='au&#116;o'/>text<ec dir='auto' startRef='span'/>";
+    const stored = '<pc id="wrap" equiv="{open}">Words</pc> <sc id="span"/>text<ec startRef="span"/>';
+    const expected = { rows: [['a', stored]], rejected: 0, skipped: 0 };
+    expect(parseXliff(root20(unit20('a', data, xml, xml)), 'he')).toEqual(expected);
+    const out = toXliff20([['a', stored, stored]], 'en', 'he');
+    expect(out).not.toContain(' dir=');
+    expect(parseXliff(out, 'he')).toEqual(expected);
+  });
+
+  it('does not accept forced inline direction settings or a dir attribute on XLIFF 2.0 ph', () => {
+    for (const xml of ['<pc id="wrap" dir="ltr">Words</pc>', '<sc id="span" dir="rtl"/>text<ec startRef="span"/>',
+      '<sc id="span"/>text<ec startRef="span" dir="Auto"/>', '<ph id="ph" dir="auto"/>']) {
+      expect(parseXliff(root20(unit20('a', '', xml)), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('round-trips XLIFF 2.0 originalData with explicit automatic direction', () => {
     const data = data20('<data id="d1" dir="au&#116;o" xml:space="preserve">  {value}  </data>');
     const ph = '<ph id="1" dataRef="d1"/>';

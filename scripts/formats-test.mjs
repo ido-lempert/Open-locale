@@ -1228,6 +1228,25 @@ msgstr "Do not replace"` };
       snapshot.json?.[key]==='<ph id="code"/>'&&invalid.status===400&&invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&
       after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
   }
+  {
+    const key = 'xliff.code20.inline.auto-dir';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const value = '<pc id="wrap" dir="auto">Words</pc> <sc id="span" dir="auto"/>text<ec startRef="span" dir="auto"/>';
+    const stored = '<pc id="wrap">Words</pc> <sc id="span"/>text<ec startRef="span"/>';
+    const xliff = refDoc(refUnit(key, value));
+    const write = await call(scope,{token:at,method:'POST',body:{xliff}});
+    const snapshot = await read();
+    const out = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    check('XLIFF 2.0 accepts automatic direction on inline spans and keeps marker order',
+      write.status===201&&snapshot.json?.[key]===stored&&out.ok&&text.includes(`<target>${stored}</target>`),JSON.stringify(write.json));
+    const bad = xliff.replace('dir="auto"','dir="rtl"').replace('Words','Do not save');
+    const invalid = await call(scope,{token:at,method:'POST',body:{xliff:bad}});
+    const after = await read();
+    check('XLIFF 2.0 rejects forced direction on inline spans before saving',invalid.status===400&&
+      invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
+  }
   const refMissing = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, '<data id="d1">&lt;b&gt;</data>')) } });
   check('XLIFF 2.0 refuses a paired code whose end reference has no item', refMissing.status === 400 && refMissing.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(refMissing.json));
   const otherUnitRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, pairedData) + refUnit(phName, phRef)) } });
