@@ -562,6 +562,7 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
   if (!hasDirectXmlRecords(text, 'file')) return { rows, rejected: 1, skipped: 0 };
   const fileBoundaries = trackXmlRecordBoundaries(text, 'file');
   const between = XLIFF_20_TRIVIA_RE;
+  const seenFiles = new Set<string>();
   const seen = new Set<string>();
   let end = 0;
   for (const file of text.matchAll(/<file(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/file[ \t\r\n]*>)/g)) {
@@ -569,7 +570,9 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
     end = file.index + file[0].length;
     fileBoundaries.consume(file[2] !== undefined);
     const fileAttrs = readXmlAttributes(file[1].endsWith('/') ? file[1].slice(0, -1) : file[1], XLIFF_20_FILE_ATTRIBUTES);
-    if (!fileAttrs || !fileAttrs.get('id')) return { rows: [], rejected: 1, skipped: 0 };
+    const fileId = xmlUnescape(fileAttrs?.get('id') ?? '');
+    if (!fileAttrs || !XML_NAME_TOKEN.test(fileId) || seenFiles.has(fileId)) return { rows: [], rejected: 1, skipped: 0 };
+    seenFiles.add(fileId);
     if (!hasValidXmlWhitespaceMode(fileAttrs)) return whitespaceModeRejected();
     const fileTranslate = xmlUnescape(fileAttrs.get('translate') ?? 'yes');
     if (fileTranslate !== 'yes' && fileTranslate !== 'no') return { rows: [], rejected: 1, skipped: 0 };
@@ -637,7 +640,7 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       else rows.push([key, decodeXmlElementText(target.value)]);
     }
   }
-  if (!fileBoundaries.allConsumed() || !between.test(text.slice(end))) return { rows: [], rejected: 1, skipped: 0 };
+  if (seenFiles.size === 0 || !fileBoundaries.allConsumed() || !between.test(text.slice(end))) return { rows: [], rejected: 1, skipped: 0 };
   return { rows, rejected: 0, skipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
 }
 

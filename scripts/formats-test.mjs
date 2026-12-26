@@ -1305,6 +1305,23 @@ msgstr "Do not replace"` };
     check('XLIFF 2.0 rejects invalid named inline IDs before saving',bad.status===400&&bad.json?.code==='XLIFF_CATALOG_REJECTED'&&
       snapshot.status===200&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(bad.json));
   }
+  {
+    const files20 = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he">' +
+      '<file id="one"><unit id="xliff.files.first"><segment><source>First</source><target>First saved</target></segment></unit></file>' +
+      '<file id="קובץ.2"><unit id="xliff.files.second"><segment><source>Second</source><target>Second saved</target></segment></unit></file></xliff>';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const write = await call(scope,{token:at,method:'POST',body:{xliff:files20}});
+    const snapshot = await read();
+    check('XLIFF 2.0 imports distinct file sections without prefixing the unit keys',write.status===201&&write.json?.translationsUpserted===2&&
+      snapshot.status===200&&snapshot.json?.['xliff.files.first']==='First saved'&&snapshot.json?.['xliff.files.second']==='Second saved');
+    const bad = files20.replace('id="קובץ.2"','id="&#111;ne"').replace('First saved','Do not save');
+    const preview = await call(`${scope}&dryRun=true`,{token:at,method:'POST',body:{xliff:bad}});
+    const rejected = await call(scope,{token:at,method:'POST',body:{xliff:bad}});
+    const after = await read();
+    check('XLIFF 2.0 rejects equivalent duplicate file IDs before preview or write', [preview,rejected].every(r=>r.status===400&&r.json?.code==='XLIFF_CATALOG_REJECTED')&&
+      after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(rejected.json));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

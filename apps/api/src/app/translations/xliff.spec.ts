@@ -696,6 +696,23 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(protectedDoc20('<file id="f"><unit id="bad"><segment><source>Tap</source><target><sc id="span.x"/><ec startRef="span.y"/></target></segment></unit></file>'),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
   });
 
+  it('reads a multi-file XLIFF 2.0 catalog with valid distinct file IDs without renaming its unit keys', () => {
+    const text = protectedDoc20(`<file id="file.1">${protectedUnit20('first')}</file>` +
+      `<file id="קובץ:2">${protectedUnit20('second')}</file>`);
+    expect(parseXliff(text,'he')).toEqual({ rows: [['first','new text'],['second','new text']], rejected: 0, skipped: 0 });
+    // Old empty Open-locale exports had a file but no group or unit; keep reading them.
+    expect(parseXliff(protectedDoc20('<file id="open-locale"></file>'),'he')).toEqual({ rows: [], rejected: 0, skipped: 0 });
+  });
+
+  it('rejects duplicate, missing or invalid XLIFF 2.0 file IDs before returning any unit', () => {
+    const first = `<file id="file.1">${protectedUnit20('first')}</file>`;
+    for (const args of ['','id=""','id="file.1"','id="file.&#49;"','id="file 2"','id="bad/id"','id="bad&#x22;id"']) {
+      const second = `<file ${args} translate="no">${protectedUnit20('second')}</file>`;
+      expect(parseXliff(protectedDoc20(first + second),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    expect(parseXliff(protectedDoc20('  '),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
