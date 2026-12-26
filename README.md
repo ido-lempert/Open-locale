@@ -5119,7 +5119,7 @@ Add `--include-untranslated` for a translator handoff. In the JavaScript SDK,
 use `client.io.exportText(projectId, locale, 'xliff', { branch, xliffVersion: '2.0' })`.
 The CLI and SDK require the server to confirm 2.0 and check the handoff receipt
 when both options are requested. Omit the version option for XLIFF 1.2.
-The explicit version is not supported on ZIP exports.
+The explicit version is not supported on ZIP exports. If a selected key cannot be represented unchanged in 2.0, no file is written. Rerun the same CLI command without `--xliff-version 2.0` to use 1.2 and keep the original key names.
 
 Android imports read `<string>`, `<item type="string">` and `<plurals>` only as
 direct children of `<resources>`, which must not have a nonempty default

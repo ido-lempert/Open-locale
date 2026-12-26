@@ -433,6 +433,18 @@ try {
   check('CLI XLIFF 2.0 without the handoff option leaves out source-only units and 1.2 stays the default',
     cli20Text.status===0 && cli20Text.out.includes('version="2.0" srcLang="en" trgLang="he"') &&
     !cli20Text.out.includes('cli.source.only') && ordinaryXliff.status===0 && ordinaryXliff.out.includes('<xliff version="1.2"'));
+  const incompatible = await call(`/projects/${proj.json.id}/import/en?branch=${handoffBranch}`, {jwt,method:'POST',
+    body:{entries:{'key with spaces':'Saved source only'}}});
+  const blockedPath = join(workDir,'recovery.xlf');
+  writeFileSync(blockedPath,'existing file');
+  const blocked20 = cli([...xliff20Args,'--include-untranslated','-o','recovery.xlf'],workDir);
+  check('CLI XLIFF 2.0 key-name failure is actionable and preserves the previous file', incompatible.status===201 &&
+    blocked20.status===1 && blocked20.out.includes('Rerun without --xliff-version 2.0') && !blocked20.out.includes('key with spaces') &&
+    readFileSync(blockedPath,'utf8')==='existing file',blocked20.out.trim());
+  const retry12 = cli([...handoffArgs,'--include-untranslated','-o','recovery.xlf'],workDir);
+  const retryText = readFileSync(blockedPath,'utf8');
+  check('explicit CLI 1.2 handoff retry keeps branch and original key names', retry12.status===0 &&
+    retryText.includes('version="1.2"') && retryText.includes('id="key with spaces"') && retryText.includes('Saved source only'));
   const metadataBefore = cli(['locales'],workDir);
   const localeAdded = await call(`/projects/${proj.json.id}/locales`,{jwt,method:'POST',body:{code:'pt-BR'}});
   const metadataAfter = cli(['locales'],workDir);

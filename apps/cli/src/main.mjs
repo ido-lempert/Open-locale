@@ -286,6 +286,27 @@ async function push() {
   if (result.error) console.error(`warning: ${scrub(result.error)}`);
 }
 
+async function readSmallErrorCode(response) {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  const limit = 4096;
+  const bytes = Buffer.alloc(limit);
+  let count = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return JSON.parse(bytes.subarray(0, count).toString('utf8'))?.code;
+      if (value.byteLength > limit - count) {
+        void reader.cancel().catch(() => {});
+        return undefined;
+      }
+      bytes.set(value, count);
+      count += value.byteLength;
+    }
+  } catch { return undefined; }
+  finally { reader.releaseLock(); }
+}
+
 async function readExport(response) {
   try { return Buffer.from(await response.arrayBuffer()); }
   catch { fail('export download was incomplete; check the connection and try again'); }
@@ -438,7 +459,12 @@ async function pull() {
   if (!locale) fail('pull needs --locale <code> (or --all for a bundle zip)');
   const suffix = format === 'json' ? '' : `/${format}`;
   const res = await api(`/projects/${project}/export/${pathSegment(locale, 'locale')}${suffix}${scope}`, { raw: true });
-  if (!res.ok) fail(`export -> ${res.status}`);
+  if (!res.ok) {
+    if (xliffVersion === '2.0' && res.status === 422 && await readSmallErrorCode(res) === 'XLIFF_20_EXPORT_KEY_NAME') {
+      fail('XLIFF 2.0 cannot use some saved key names. No file was written. Rerun without --xliff-version 2.0 to use XLIFF 1.2 and keep the original names');
+    }
+    fail(`export -> ${res.status}`);
+  }
   confirmRawCsv(res);
   if (xliffVersion && res.headers.get('X-OpenLocale-XLIFF-Version') !== xliffVersion) {
     fail('API did not confirm XLIFF 2.0; check that the server supports --xliff-version 2.0');

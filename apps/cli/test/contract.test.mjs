@@ -1094,6 +1094,32 @@ test('XLIFF 2.0 pull requires a version receipt before replacing a file or writi
   assert.equal(requests.length, count);
 });
 
+test('XLIFF 2.0 pull gives explicit recovery only for a bounded key-name rejection', async t => {
+  const code = 'XLIFF_20_EXPORT_KEY_NAME';
+  let reply = json({code, message:'PRIVATE key name and token'}, 422);
+  const {run, read, write, requests} = await fixture(t, () => reply);
+  const base = ['pull','--format','xliff','--locale','he','--branch','release/one'];
+  const opt = [...base,'--xliff-version','2.0'];
+  await write('keep.xlf','previous translation');
+  for (const args of [opt, [...opt,'--include-untranslated','-o','keep.xlf']]) {
+    const result = await run(args);
+    assertFailure(result,/No file was written.*without --xliff-version 2\.0.*XLIFF 1\.2/);
+    assert.doesNotMatch(result.stderr,/PRIVATE/);
+  }
+  assert.equal(requests.length,2);
+  assert.equal(await read('keep.xlf'),'previous translation');
+  assertFailure(await run(base),/export -> 422/);
+  for (const response of [json({code},503), json({code:'DIFFERENT'},422),
+    {status:422,body:'invalid json'}, json({code, message:'x'.repeat(5000)},422)]) {
+    reply = response;
+    assertFailure(await run(opt),/export -> (422|503)/);
+  }
+  reply = {status:200,body:'<xliff version="1.2"/>',headers:{'Content-Type':'application/x-xliff+xml','X-OpenLocale-XLIFF-Include-Untranslated':'true'}};
+  assert.equal((await run([...base,'--include-untranslated','-o','keep.xlf'])).code,0);
+  assert.equal(await read('keep.xlf'),'<xliff version="1.2"/>');
+  assert.equal(requests.at(-1).path,'/api/projects/env-project/export/he/xliff?branch=release%2Fone&includeUntranslated=true');
+});
+
 test('bundle pull rejects inconsistent store-only ZIP records before replacing a file', async t=>{
   const {archive,centralOffset,payloadStart}=storeZipFixture('he.json','{}',0xa3a6bf43);
   let body=archive;
