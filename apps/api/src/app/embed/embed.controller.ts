@@ -99,6 +99,11 @@ textarea{width:100%;box-sizing:border-box;min-height:4.5rem;font:inherit}
 .row{display:flex;gap:.4rem;align-items:center;margin-top:.35rem;flex-wrap:wrap}
 button{font:inherit;padding:.2rem .6rem}
 .src{margin:.15rem 0 .35rem;color:#4b5563;font-size:.85rem;white-space:pre-wrap}
+.keys{list-style:none;margin:.3rem 0;padding:0;max-height:12rem;overflow:auto}
+.keys li{margin:0}
+.ol-key{display:block;width:100%;text-align:left;background:#f9fafb;border:1px solid #e5e7eb;border-radius:.25rem;margin:.15rem 0;padding:.25rem .35rem;cursor:pointer}
+.ol-key .val{display:block;color:#4b5563;font-size:.8rem;white-space:pre-wrap;overflow:hidden;text-overflow:ellipsis}
+.ol-key.missing{opacity:.6;cursor:not-allowed}
 `;
 
 // Overlay editor. Reads the key and locale from its own query string, loads the
@@ -113,6 +118,9 @@ const OVERLAY_JS = `(() => {
   const query = new URLSearchParams(location.search);
   let keyName = query.get('key') || '';
   let pageKeys = [];
+  // Panel mode: the page's keys with their saved text for the current locale.
+  let keyValues = new Map();
+  let showList = false;
   let pendingContext = null;
   const locale = query.get('locale') || '';
   const branch = query.get('branch') || 'main';
@@ -149,6 +157,7 @@ const OVERLAY_JS = `(() => {
   // A conflict keeps the typed draft: the frame shows what the server holds now
   // and lets the person overwrite with their own text or take the server's.
   const render = (message, extra) => {
+    if (showList) { renderList(message); return; }
     const opts = extra || {};
     const draft = typeof opts.draft === 'string' ? opts.draft : saved.value;
     const latest = opts.latest || null;
@@ -161,7 +170,7 @@ const OVERLAY_JS = `(() => {
       '<textarea id="v" autofocus aria-label="Translation for ' + esc(keyName) + '"></textarea>' +
       '<div class="row"><button id="s">Save</button><button id="c">Cancel</button>' +
       '<button id="e">Open in editor</button>' +
-      (pageKeys.length > 1 ? '<button id="n">Next key</button>' : '') +
+      (pageKeys.length > 1 ? '<button id="n">Next key</button><button id="list">All keys (' + pageKeys.length + ')</button>' : '') +
       '<span class="muted" id="st"></span><span class="muted" id="hint">Ctrl+Enter saves</span></div>' +
       (latest ? '<div class="row"><button id="o">Overwrite with mine</button><button id="k">Keep latest</button></div>' : '');
     document.getElementById('v').value = draft;
@@ -180,6 +189,15 @@ const OVERLAY_JS = `(() => {
     const picker = document.getElementById('l');
     if (picker) picker.addEventListener('change', () => { currentLocale = picker.value; load(); });
     document.getElementById('e').addEventListener('click', () => post({ type: 'ol:overlay-open-editor', key: keyName }));
+    const listButton = document.getElementById('list');
+    if (listButton) {
+      listButton.addEventListener('click', async () => {
+        const ok = await loadKeyValues();
+        if (!ok) { render('Could not load the keys for this page.'); return; }
+        showList = true;
+        render('');
+      });
+    }
     const next = document.getElementById('n');
     if (next) {
       next.addEventListener('click', () => {
@@ -201,6 +219,54 @@ const OVERLAY_JS = `(() => {
           event.preventDefault();
           save();
         }
+      });
+    }
+    requestAnimationFrame(() => {
+      const height = Math.ceil(document.body.scrollHeight || 0);
+      if (height > 0) post({ type: 'ol:overlay-resize', height });
+    });
+  };
+  const loadKeyValues = async () => {
+    try {
+      const keys = await api('/projects/' + projectId + '/keys?branch=' + encodeURIComponent(branch));
+      const next = new Map();
+      for (const k of keys || []) {
+        const row = (k.translations || []).find((t) => t.localeCode === currentLocale);
+        next.set(k.name, row && typeof row.value === 'string' ? row.value : '');
+      }
+      keyValues = next;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // Panel mode lists the page's keys with their saved text, so a translator
+  // works through them inside the frame instead of reopening the overlay on
+  // every element. It reads the same keys endpoint the single-key view uses.
+  const renderList = (message) => {
+    const rows = pageKeys.map((name) => {
+      const known = keyValues.has(name);
+      return '<li><button class="ol-key' + (known ? '' : ' missing') + '" data-key="' + esc(name) + '"' +
+        (known ? '' : ' disabled') + '><span class="key">' + esc(name) + '</span><span class="val">' +
+        (known ? esc(keyValues.get(name) || '(no saved text)') : 'key not found') + '</span></button></li>';
+    }).join('');
+    root.innerHTML =
+      '<div class="row"><span class="muted">Keys on this page (' + pageKeys.length + ')</span>' + localePicker() + '</div>' +
+      (message ? '<p class="error">' + esc(message) + '</p>' : '') +
+      '<ul class="keys" id="kl">' + rows + '</ul>' +
+      '<div class="row"><button id="back">Back to key</button><span class="muted" id="st"></span></div>';
+    const picker = document.getElementById('l');
+    if (picker) picker.addEventListener('change', async () => {
+      currentLocale = picker.value;
+      const ok = await loadKeyValues();
+      render(ok ? '' : 'Could not load the saved text for this locale.');
+    });
+    document.getElementById('back').addEventListener('click', () => { showList = false; load(); });
+    for (const button of root.querySelectorAll('.ol-key')) {
+      button.addEventListener('click', () => {
+        keyName = button.getAttribute('data-key') || '';
+        showList = false;
+        load();
       });
     }
     requestAnimationFrame(() => {

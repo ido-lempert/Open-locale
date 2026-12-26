@@ -2253,12 +2253,48 @@ try {
     taglineRow === 'Tagline von der Seite' && welcomeKept === 'Inline edit',
     JSON.stringify({ firstKey, steppedTo, steppedClosed, taglineText, taglineRow, welcomeKept }));
 
+  // Panel mode: every keyed element on the page in one list inside the frame.
+  await page.click('#reveal-fixture');
+  await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
+  let panelFrame = null;
+  for (let i = 0; i < 40 && !panelFrame; i++) {
+    const open = page.frames().filter(f => f.url().includes('/embed/overlay/'));
+    panelFrame = open[open.length - 1] || null;
+    if (!panelFrame) await new Promise(r => setTimeout(r, 250));
+  }
+  const listReady = await panelFrame.waitForSelector('#list', { timeout: 8000 }).then(() => true).catch(() => false);
+  await panelFrame.evaluate(() => document.querySelector('#list').click());
+  const panelReady = await panelFrame.waitForSelector('#kl .ol-key', { timeout: 8000 }).then(() => true).catch(() => false);
+  const panelRows = panelReady
+    ? await panelFrame.$$eval('#kl .ol-key', els => els.map(e => ({ key: e.getAttribute('data-key'), text: e.textContent })))
+    : [];
+  const taglineShown = panelRows.some(r => r.key === 'home.tagline' && r.text.includes('Tagline von der Seite'));
+  await page.screenshot({ path: join(SHOTS, 'host-overlay-panel.png') });
+  check('the overlay panel lists the page keys with their saved text',
+    listReady && panelReady && panelRows.length >= 2 && taglineShown, JSON.stringify({ listReady, panelRows }));
+
+  await panelFrame.evaluate(() => {
+    const row = [...document.querySelectorAll('#kl .ol-key')].find(e => e.getAttribute('data-key') === 'home.welcome');
+    row.click();
+  });
+  await panelFrame.waitForSelector('#v', { timeout: 8000 }).catch(() => {});
+  const panelKey = await panelFrame.$eval('.key', el => el.textContent).catch(() => null);
+  const panelValue = await panelFrame.$eval('#v', el => el.value).catch(() => null);
+  await panelFrame.evaluate(() => { document.querySelector('#v').value = 'Panel edit'; document.querySelector('#s').click(); });
+  const panelClosed = await page.waitForFunction(() => !document.querySelector('#ol-overlay'), { timeout: 8000 }).then(() => true).catch(() => false);
+  const panelText = await page.$eval('#reveal-fixture', el => el.textContent);
+  check('a panel row opens that key and saves it back to the page',
+    panelRows.some(r => r.key === 'home.welcome') && panelKey === 'home.welcome' && panelValue === 'Inline edit' &&
+    panelClosed && panelText === 'Panel edit',
+    JSON.stringify({ panelKey, panelValue, panelClosed, panelText }));
+
   // The overlay's own picker saves a different locale and never paints the page.
   await call(`/projects/${discProject}/locales`, { jwt, method: 'POST', body: { code: 'de' } });
   const enRow = (await call(`/projects/${discProject}/keys`, { jwt })).json
     .find(k => k.id === discKey)?.translations?.find(t => t.localeCode === 'en');
   await call(`/projects/${discProject}/keys/${discKey}/translations`, { jwt, method: 'PUT',
     body: { locale: 'en', value: 'Welcome back to the host page', expectedVersion: enRow?.version || 0 } });
+  const beforeSwitchText = await page.$eval('#reveal-fixture', el => el.textContent);
   await page.click('#reveal-fixture');
   await page.waitForFunction(() => !!document.querySelector('#ol-overlay'), { timeout: 8000 }).catch(() => {});
   let switchFrame = null;
@@ -2296,8 +2332,8 @@ try {
   const deValue = (await call(`/projects/${discProject}/keys`, { jwt })).json
     .find(k => k.id === discKey)?.translations?.find(t => t.localeCode === 'de')?.value;
   check('the overlay picker saves another locale and leaves the page text alone', switched && closedAfterSwitch &&
-    pickerCodes.includes('de') && pickerCodes.includes('fr') && afterSwitchText === 'Inline edit' && deValue === 'Hallo von der Seite',
-    JSON.stringify({ switched, closedAfterSwitch, pickerCodes, afterSwitchText, deValue }));
+    pickerCodes.includes('de') && pickerCodes.includes('fr') && afterSwitchText === beforeSwitchText && deValue === 'Hallo von der Seite',
+    JSON.stringify({ switched, closedAfterSwitch, pickerCodes, beforeSwitchText, afterSwitchText, deValue }));
   await page.screenshot({ path: join(SHOTS, 'host-overlay-locale.png') });
 
 
