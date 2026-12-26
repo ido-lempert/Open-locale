@@ -12,6 +12,7 @@ import { BranchesService } from '../branches/branches.service';
 import { AutomationsService } from '../automations/automations.service';
 import { TasksService } from '../tasks/tasks.service';
 import { flattenJson, parseBundleJson, unflattenJson } from './json-flatten';
+import { splitJsonPluralObjects } from './json-plurals';
 import type { ImportJsonDto } from './dto';
 import { csvPluralRows, parseCsv, splitCsvPlurals, toCsv } from './csv';
 import { hasAndroidNonPositionalSubstitutions, isAndroidResourceName, parseAndroidXml, toAndroidXml } from './android-xml';
@@ -1378,14 +1379,18 @@ export class TranslationsService {
     if (!project.locales.some((l) => l.code === locale)) {
       throw new BadRequestException(`Locale ${locale} is not part of this project`);
     }
-    const { flat, rejected } = flattenJson(entries);
-    this.assertImportText(flat, plurals);
+    // A category object is a plural key, not a nested namespace. Split it out
+    // before flattening so the key keeps its forms.
+    const split = splitJsonPluralObjects(entries);
+    const allPlurals = { ...(plurals ?? {}), ...split.plurals };
+    const { flat, rejected } = flattenJson(split.entries);
+    this.assertImportText(flat, allPlurals);
     // Serialize bulk mutations per project (imports and restores share the
     // same lock) so automatic snapshots capture an authoritative pre-mutation
     // state. Single-instance in-process mutex; see LocksService for why not a
     // Postgres advisory lock and what multi-instance needs.
     const result = await this.locks.withProjectLock(projectId, () =>
-      this.importJsonLocked(userId, projectId, locale, project.baseLocale, entries, flat, rejected, b.id, opts, plurals));
+      this.importJsonLocked(userId, projectId, locale, project.baseLocale, split.entries, flat, rejected, b.id, opts, allPlurals));
     return { ...result, branch: b.name };
   }
 

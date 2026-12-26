@@ -110,6 +110,16 @@ try {
   const literalExport = await call(`${literalPath}/export/en?flat=true`, { token: at });
   check('JSON exact __proto__ key survives database and flat export', literalOk.status === 201 && literalExport.status === 200 && Object.hasOwn(literalExport.json, '__proto__') && literalExport.json.__proto__ === 'literal', JSON.stringify({literalOk,literalExport}));
 
+  const pluralObjImport = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { entries: {
+    'json.items': { one: 'item', other: 'items' }, 'json.plain': 'text', 'json.nested': { section: { title: 'T' } },
+  } } });
+  const pluralObjCsv = await (await fetch(`${API}${literalPath}/export/en/csv`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const pluralObjFlat = await call(`${literalPath}/export/en?flat=true`, { token: at });
+  check('JSON category object imports as one plural key', pluralObjImport.status === 201 &&
+    pluralObjCsv.includes('json.items[one]') && pluralObjCsv.includes('json.items[other]') &&
+    pluralObjFlat.json['json.items'] === 'items' && pluralObjFlat.json['json.items.one'] === undefined, JSON.stringify(pluralObjFlat.json));
+  check('JSON import still nests an object that is not a category map', pluralObjFlat.json['json.nested.section.title'] === 'T' &&
+    pluralObjFlat.json['json.plain'] === 'text', JSON.stringify(pluralObjFlat.json));
   const protoArb = await call(`${literalPath}/export/en/arb`, { token: at });
   check('ARB exact __proto__ key survives real single export', protoArb.status === 200 && Object.hasOwn(protoArb.json, '__proto__') && protoArb.json.__proto__ === 'literal');
 
