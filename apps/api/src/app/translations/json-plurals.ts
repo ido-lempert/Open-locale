@@ -7,6 +7,7 @@
 // exported for another locale must fail the plural validation downstream
 // rather than silently becoming nested keys.
 const CLDR_CATEGORIES = new Set(['zero', 'one', 'two', 'few', 'many', 'other']);
+export const JSON_PLURAL_CATEGORY_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
 
 function isPluralObject(value: unknown): value is Record<string, string> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -41,4 +42,25 @@ export function splitJsonPluralObjects(entries: Record<string, unknown>): {
     return copy;
   };
   return { entries: walk(entries, ''), plurals };
+}
+
+// A format with no plural structure carries the forms as one JSON object in
+// the value, the json_string plural shape the reference product documents.
+export function pluralJsonValue(forms: Record<string, string>): string {
+  const ordered: Record<string, string> = {};
+  for (const category of JSON_PLURAL_CATEGORY_ORDER) {
+    if (typeof forms[category] === 'string') ordered[category] = forms[category];
+  }
+  return JSON.stringify(ordered);
+}
+
+export function readPluralJsonValue(text: string): Record<string, string> | null {
+  if (!text.startsWith('{')) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return isPluralObject(parsed) ? { ...parsed } : null;
 }

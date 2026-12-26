@@ -12,7 +12,7 @@ import { BranchesService } from '../branches/branches.service';
 import { AutomationsService } from '../automations/automations.service';
 import { TasksService } from '../tasks/tasks.service';
 import { flattenJson, parseBundleJson, unflattenJson } from './json-flatten';
-import { splitJsonPluralObjects } from './json-plurals';
+import { JSON_PLURAL_CATEGORY_ORDER, pluralJsonValue, readPluralJsonValue, splitJsonPluralObjects } from './json-plurals';
 import type { ImportJsonDto } from './dto';
 import { csvPluralRows, parseCsv, splitCsvPlurals, toCsv } from './csv';
 import { hasAndroidNonPositionalSubstitutions, isAndroidResourceName, parseAndroidXml, toAndroidXml } from './android-xml';
@@ -37,9 +37,6 @@ const hasForbiddenXmlChars = (text: string) => /[\u0000-\u0008\u000b\u000c\u000e
 // Statuses every project supports; a project may extend this list with
 // customStatuses (validated in ProjectsService.updateFor).
 export const BASE_STATUSES = ['UNVERIFIED', 'TRANSLATED', 'REVIEWED'] as const;
-
-// CLDR order for the category object a plural key exports as in JSON.
-const JSON_PLURAL_CATEGORY_ORDER = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
 
 // Canonical comparison for pluralForms read back from jsonb (key order is
 // normalized by PostgreSQL) vs the caller's object (arbitrary order).
@@ -628,7 +625,18 @@ export class TranslationsService {
     if (encoding !== undefined && encoding !== 'utf8' && encoding !== 'ascii') {
       throw new BadRequestException('encoding must be utf8 or ascii');
     }
-    return toProperties(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), encoding === 'ascii' ? 'ascii' : 'utf8');
+    // .properties has no plural structure, so a plural key carries its forms
+    // as one JSON object value (the documented json_string shape).
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
+    const pluralTranslations = await this.prisma.translation.findMany({
+      where: { projectId, localeCode: locale, key: { branchId: b.id, isPlural: true } },
+      include: { key: true },
+    });
+    for (const t of pluralTranslations) {
+      const stored = t.pluralForms as Record<string, string> | null;
+      if (stored && Object.keys(stored).length > 0) flat[t.key.name] = pluralJsonValue(stored);
+    }
+    return toProperties(Object.entries(flat).sort(([a], [b2]) => a.localeCompare(b2)), encoding === 'ascii' ? 'ascii' : 'utf8');
   }
 
   async exportArb(userId: string, projectId: string, locale: string, branch?: unknown) {
@@ -952,7 +960,23 @@ export class TranslationsService {
         throw new BadRequestException({ statusCode: 400, code: 'PROPERTIES_CATALOG_REJECTED',
           message: `${rejected} .properties line(s) rejected: empty keys, duplicate keys and malformed escapes are not supported` });
       }
-      return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
+      // A JSON category object in the value is a plural key, not plain text.
+      const entries: Record<string, unknown> = Object.create(null);
+      const plurals: Record<string, Record<string, string>> = Object.create(null);
+      for (const [name, value] of rows) {
+        const forms = readPluralJsonValue(value);
+        if (forms) {
+          plurals[name] = forms;
+          entries[name] = forms.other;
+        } else {
+          entries[name] = value;
+        }
+      }
+      return {
+        entries,
+        untranslatedSkipped: 0,
+        ...(Object.keys(plurals).length > 0 ? { plurals } : {}),
+      };
     }
     if (dto.plist != null) {
       const { rows, rejected } = parsePlist(dto.plist);
@@ -1222,7 +1246,8 @@ export class TranslationsService {
   }
 
   async importProperties(userId: string, projectId: string, locale: string, properties: string, branch?: string) {
-    return this.importJson(userId, projectId, locale, this.parseImport({ properties }).entries, branch);
+    const parsed = this.parseImport({ properties });
+    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
   }
 
   async importArb(userId: string, projectId: string, locale: string, arb: string, branch?: string) {

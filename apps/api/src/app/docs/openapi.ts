@@ -411,7 +411,7 @@ export const OPENAPI = {
     '/api/projects/{projectId}/export/{locale}/resx': { get: localeExport('Export a locale as RESX (.NET XML resources)', true) },
     '/api/projects/{projectId}/export/{locale}/pot': { get: localeExport('Export a locale as a POT (gettext template) with empty msgstr values') },
     '/api/projects/{projectId}/export/{locale}/properties': { get: {
-      ...localeExport('Export a locale as Java .properties'),
+      ...localeExport('Export a locale as Java .properties; a plural key with stored forms carries them as one JSON object value (json_string shape)'),
       parameters: [branchParam, propertiesEncodingParam],
       responses: { ...localeExport('').responses, '2XX': { ...p('', 'import/export').responses['2XX'], headers: propertiesEncodingReceipt },
         '400': { description: 'Invalid branch or encoding query value' } },

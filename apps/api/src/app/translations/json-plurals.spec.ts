@@ -1,4 +1,4 @@
-import { splitJsonPluralObjects } from './json-plurals';
+import { pluralJsonValue, readPluralJsonValue, splitJsonPluralObjects } from './json-plurals';
 
 describe('JSON plural objects', () => {
   it('splits a category object into plural forms and keeps the other form as the value', () => {
@@ -17,6 +17,14 @@ describe('JSON plural objects', () => {
       const { entries, plurals } = splitJsonPluralObjects({ key: value });
       expect(entries).toEqual({ key: value });
       expect(plurals).toEqual({});
+    }
+  });
+
+  it('carries plural forms as one JSON value and reads them back', () => {
+    expect(pluralJsonValue({ other: 'items', one: 'item' })).toBe('{"one":"item","other":"items"}');
+    expect(readPluralJsonValue('{"one":"item","other":"items"}')).toEqual({ one: 'item', other: 'items' });
+    for (const text of ['items', '{"a":"b"}', '{not json}', '["one"]', '', '{one:"x"}']) {
+      expect(readPluralJsonValue(text)).toBeNull();
     }
   });
 

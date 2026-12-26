@@ -126,6 +126,17 @@ try {
     nestedPlural.json.json?.plain === 'text', JSON.stringify(nestedPlural.json.json?.items));
   const nestedRound = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { entries: nestedPlural.json } });
   const nestedRoundCsv = await (await fetch(`${API}${literalPath}/export/en/csv`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const propPlural = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: {
+    properties: 'prop.items={"one":"item","other":"items"}\nprop.plain=text\nprop.object={"a":"b"}\n' } });
+  const propPluralOut = await (await fetch(`${API}${literalPath}/export/en/properties`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const propPluralCsv = await (await fetch(`${API}${literalPath}/export/en/csv`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('properties carries a plural key as one JSON value', propPlural.status === 201 &&
+    propPluralOut.includes('prop.items={"one":"item","other":"items"}') && propPluralOut.includes('prop.object={"a":"b"}'), propPluralOut);
+  check('properties plural value imports as one plural key', propPluralCsv.includes('prop.items[one]') &&
+    propPluralCsv.includes('prop.items[other]') && propPluralCsv.includes('prop.object'), propPluralCsv);
+  const propPluralRound = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { properties: propPluralOut } });
+  check('properties plural export re-imports unchanged', propPluralRound.status === 201 &&
+    propPluralRound.json?.failed === 0 && propPluralRound.json?.unchangedSkipped >= 3, JSON.stringify(propPluralRound.json));
   check('JSON plural object export re-imports as the same plural key', nestedRound.status === 201 &&
     nestedRound.json?.failed === 0 && nestedRoundCsv.includes('json.items[one]') && nestedRoundCsv.includes('json.items[other]'),
     JSON.stringify(nestedRound.json));
