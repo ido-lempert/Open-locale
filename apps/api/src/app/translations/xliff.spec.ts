@@ -973,6 +973,37 @@ describe('XLIFF 1.2 interchange', () => {
   const unit20 = (id: string, data: string, target: string, source = 'Tap') =>
     `<unit id="${id}">${data}<segment><source>${source}</source><target>${target}</target></segment></unit>`;
 
+  it('accepts XLIFF 1.2 paired code elements that carry a reference and nest', () => {
+    const wrap = (target: string) => `<xliff><trans-unit id="k"><source>s</source><target>${target}</target></trans-unit></xliff>`;
+    const referenced = '<bpt id="2" rid="1">&lt;b&gt;</bpt>bold<ept id="3" rid="1">&lt;/b&gt;</ept>';
+    const referencedStored = '<bpt id="2" rid="1" equiv="&lt;b&gt;"/>bold<ept id="3" rid="1" equiv="&lt;/b&gt;"/>';
+    expect(parseXliff(wrap(referenced))).toEqual({ rows: [['k', referencedStored]], rejected: 0, skipped: 0 });
+    const exported = toXliff([['k', 's', referencedStored]], 'en', 'he');
+    expect(exported).toContain(`<target>${referenced}</target>`);
+    expect(parseXliff(exported)).toEqual({ rows: [['k', referencedStored]], rejected: 0, skipped: 0 });
+    // Nested pairs are matched by reference, and by id when neither half has one.
+    for (const nested of [
+      '<bpt id="1" rid="1">&lt;b&gt;</bpt><bpt id="2" rid="2">&lt;i&gt;</bpt>t<ept id="3" rid="2">&lt;/i&gt;</ept><ept id="4" rid="1">&lt;/b&gt;</ept>',
+      '<bpt id="1">&lt;b&gt;</bpt><bpt id="2">&lt;i&gt;</bpt>t<ept id="2">&lt;/i&gt;</ept><ept id="1">&lt;/b&gt;</ept>',
+      '<bpt id="2" rid="1" ctype="bold">&lt;b&gt;</bpt>t<ept id="3" rid="1">&lt;/b&gt;</ept>',
+    ]) {
+      const parsed = parseXliff(wrap(nested));
+      expect(parsed.rejected).toBe(0);
+      expect(parseXliff(toXliff([['k', 's', parsed.rows[0][1]]], 'en', 'he'))).toEqual(parsed);
+    }
+    for (const bad of [
+      '<bpt id="2" rid="1">&lt;b&gt;</bpt>t<ept id="3" rid="2">&lt;/b&gt;</ept>',
+      '<bpt id="2" rid="1">&lt;b&gt;</bpt>t<ept id="3">&lt;/b&gt;</ept>',
+      '<bpt id="2">&lt;b&gt;</bpt>t<ept id="3" rid="1">&lt;/b&gt;</ept>',
+      '<bpt id="1">&lt;b&gt;</bpt><bpt id="2">&lt;i&gt;</bpt>t<ept id="1">&lt;/i&gt;</ept><ept id="2">&lt;/b&gt;</ept>',
+      '<bpt id="2" rid="1">&lt;b&gt;</bpt>t<ex id="3" rid="1"/>',
+      '<bpt id="2" rid="1">&lt;b&gt;</bpt>t',
+      't<ept id="3" rid="1">&lt;/b&gt;</ept>',
+    ]) {
+      expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('resolves unit-local originalData, including both sides of paired codes', () => {
     const bold = data20('<data id="d1">&lt;b class="x"&gt;</data><data id="d2">&lt;/b&gt;</data><data id="d3">{0}</data>');
     const italic = data20('<data id="d1">&lt;i&gt;</data><data id="d2">&lt;/i&gt;</data>');

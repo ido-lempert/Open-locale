@@ -3,8 +3,9 @@
 // Inline markup is limited to empty placeholders <x id="N"/>, <ph id="N"/>,
 // isolated tags <it id="N"/> (optional pos), balanced wrappers <g id="N">...</g>
 // (optional ctype token) and <mrk mtype="TOKEN">...</mrk>, and code elements
-// <bpt id="N">CODE</bpt>, <ept id="N">CODE</ept> and <ph id="N">CODE</ph>, whose
-// code is kept as an escaped `equiv` attribute on the stored token, and paired
+// <bpt id="N">CODE</bpt>, <ept id="N">CODE</ept> and <ph id="N">CODE</ph> (bpt and
+// ept also accept the optional rid that links the two halves), whose code is
+// kept as an escaped `equiv` attribute on the stored token, and paired
 // replacement codes <bx id="N"/> and <ex id="N"/> (optional rid, ctype on bx
 // only) kept exactly as written and matched by rid or, without one, by id, in
 // <source> or <target>. Their written form is stored as translation text and
@@ -32,7 +33,7 @@ export type XliffExportRow = [key: string, source: string, target: string | unde
 // A stored code token carries its code as an escaped attribute; export writes
 // it back as the paired element other tools expect.
 function expandCodeToken(token: string): string {
-  const m = /^<(bpt|ept|ph)[ \t]+(id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?)[ \t]+equiv="([^"<>]*)"[ \t]*\/>$/.exec(token);
+  const m = /^<(bpt|ept|ph)[ \t]+(id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?)[ \t]+equiv="([^"<>]*)"[ \t]*\/>$/.exec(token);
   if (!m) return token;
   return m[3] === '' ? `<${m[1]} ${m[2]}/>` : `<${m[1]} ${m[2]}>${m[3]}</${m[1]}>`;
 }
@@ -295,13 +296,15 @@ const NOTE_RE = /<note(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/note[ \t\r\n]*>)
 // a group opening tag, or a group closing tag. The id is numeric and ctype a
 // bare token, so a stored token can never carry markup or an attribute of its own.
 const INLINE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv="[^"<>]*")?`;
+// Paired code elements also accept the optional rid that links the two halves.
+const PAIRED_CODE_ID_SOURCE = String.raw`id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?(?:[ \t]+equiv="[^"<>]*")?`;
 const MRK_SOURCE = String.raw`<mrk[ \t]+mtype="[A-Za-z][A-Za-z0-9_.-]*"[ \t]*>|<\/mrk[ \t]*>`;
 // Paired replacement codes keep no code text, so their written form is the
 // stored form. The optional rid links the two halves; bx also allows a
 // delimiter type and ex does not (XLIFF 1.2 inline element schema).
 const BX_SOURCE = String.raw`<bx[ \t]+id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?[ \t]*\/>`;
 const EX_SOURCE = String.raw`<ex[ \t]+id="[0-9]+"(?:[ \t]+rid="[0-9]+")?[ \t]*\/>`;
-const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph|bpt|ept)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<it[ \t]+${INLINE_ID_SOURCE}(?:[ \t]+pos="(?:open|close)")?[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>|${MRK_SOURCE}|${BX_SOURCE}|${EX_SOURCE}`;
+const INLINE_TOKEN_SOURCE = String.raw`<(?:x|ph)[ \t]+${INLINE_ID_SOURCE}[ \t]*\/>|<(?:bpt|ept)[ \t]+${PAIRED_CODE_ID_SOURCE}[ \t]*\/>|<it[ \t]+${INLINE_ID_SOURCE}(?:[ \t]+pos="(?:open|close)")?[ \t]*\/>|<g[ \t]+${INLINE_ID_SOURCE}[ \t]*>|<\/g[ \t]*>|${MRK_SOURCE}|${BX_SOURCE}|${EX_SOURCE}`;
 const INLINE_TOKEN = new RegExp(`^${INLINE_TOKEN_SOURCE}$`);
 const INLINE_TOKEN_ALL = new RegExp(INLINE_TOKEN_SOURCE, 'g');
 const isInlineToken = (token: string) => INLINE_TOKEN.test(token);
@@ -309,35 +312,33 @@ const isInlineToken = (token: string) => INLINE_TOKEN.test(token);
 // Wrapper tags must nest and close inside one value; a stray or crossed tag is
 // not translation text and is refused before any write.
 function inlineBalanced(value: string): boolean {
-  // A paired code is stored as two tokens; their ids must pair up in order, or
-  // the stored text would describe a tag that never closes.
-  const bptIds = [...value.matchAll(/<bpt[ \t]+id="([0-9]+)"/g)].map((m) => m[1]);
-  const eptIds = [...value.matchAll(/<ept[ \t]+id="([0-9]+)"/g)].map((m) => m[1]);
-  if (bptIds.join(',') !== eptIds.join(',')) return false;
-  // Replacement codes pair by rid when both halves carry one and by id when
-  // neither does, the XLIFF 1.2 matching rule. They must nest in one value.
-  const pairs: { id: string; rid?: string }[] = [];
+  // Paired code elements and replacement codes keep two halves that must nest
+  // inside one value and agree: by rid when both halves carry one and by id
+  // when neither does, the XLIFF 1.2 matching rule. Each kind closes its own.
+  const pairs: { id: string; rid?: string; closes: 'ept' | 'ex' }[] = [];
   const stack: string[] = [];
   for (const token of value.matchAll(INLINE_TOKEN_ALL)) {
-    const replacement = /^<(bx|ex)[ \t]+([^<>]*?)[ \t]*\/>$/.exec(token[0]);
-    if (replacement) {
-      const id = /^id="([0-9]+)"/.exec(replacement[2])![1];
-      const rid = /[ \t]rid="([0-9]+)"/.exec(replacement[2])?.[1];
-      if (replacement[1] === 'bx') {
-        pairs.push({ id, rid });
+    const written = token[0];
+    const paired = /^<(bpt|ept|bx|ex)[ \t]+([^<>]*?)[ \t]*\/>$/.exec(written);
+    if (paired) {
+      const id = /^id="([0-9]+)"/.exec(paired[2])![1];
+      const rid = /[ \t]rid="([0-9]+)"/.exec(paired[2])?.[1];
+      if (paired[1] === 'bpt' || paired[1] === 'bx') {
+        pairs.push({ id, rid, closes: paired[1] === 'bpt' ? 'ept' : 'ex' });
         continue;
       }
       const started = pairs.pop();
-      if (!started || (started.rid === undefined) !== (rid === undefined)) return false;
+      if (!started || started.closes !== paired[1]) return false;
+      if ((started.rid === undefined) !== (rid === undefined)) return false;
       if (started.rid !== undefined ? started.rid !== rid : started.id !== id) return false;
       continue;
     }
-    const close = /^<\/(g|mrk)\b/.exec(token[0]);
+    const close = /^<\/(g|mrk)\b/.exec(written);
     if (close) {
       if (stack.pop() !== close[1]) return false;
       continue;
     }
-    const open = /^<(g|mrk)\b/.exec(token[0]);
+    const open = /^<(g|mrk)\b/.exec(written);
     if (open) stack.push(open[1]);
   }
   return stack.length === 0 && pairs.length === 0;
@@ -353,7 +354,7 @@ const UNSUPPORTED_UNIT_RE = /<(group|alt-trans|seg-source|bin-source|bin-target|
 // `equiv` attribute, escaped one level so a single decode pass yields exactly
 // the escaped code. CDATA and comments are literal text and are left alone.
 const CODE_ELEMENT_RE = /<(bpt|ept|ph)([ \t]+[^<>]*?)?>([^<>]*)<\/\1[ \t\r\n]*>/g;
-const CODE_ELEMENT_ATTRIBUTES = /^id="[0-9]+"(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?$/;
+const CODE_ELEMENT_ATTRIBUTES = /^id="[0-9]+"(?:[ \t]+rid="[0-9]+")?(?:[ \t]+ctype="[A-Za-z][A-Za-z0-9_-]*")?$/;
 
 function normalizeCodeElements(body: string): string {
   const literals: [number, number][] = [];

@@ -1585,6 +1585,20 @@ msgstr "Do not replace"` };
   check('XLIFF code element export re-imports unchanged', codeRound.status === 201 && codeRound.json?.unchangedSkipped >= 1, JSON.stringify(codeRound.json));
   const codeBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<bpt id="1">&lt;b&gt;</bpt>open only') } });
   check('XLIFF refuses an unpaired bpt', codeBad.status === 400 && codeBad.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(codeBad.json));
+  const referencedTarget = '<bpt id="2" rid="1">&lt;b&gt;</bpt>bold<ept id="3" rid="1">&lt;/b&gt;</ept>';
+  const referencedStored = '<bpt id="2" rid="1" equiv="&lt;b&gt;"/>bold<ept id="3" rid="1" equiv="&lt;/b&gt;"/>';
+  const referencedWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('bold', referencedTarget) } });
+  const referencedExport = await (await fetch(`${API}${P}/export/he/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF keeps paired code elements with a reference and writes them back', referencedWrite.status === 201 &&
+    unitText(referencedExport, 'xliff.inline').includes(`<target>${referencedTarget}</target>`), JSON.stringify(unitText(referencedExport, 'xliff.inline')));
+  const referencedFlat = await (await fetch(`${API}${P}/export/he?flat=true`, { headers: { Authorization: `Bearer ${at}` } })).json();
+  check('XLIFF stores the code reference beside the escaped code', referencedFlat['xliff.inline'] === referencedStored, JSON.stringify(referencedFlat['xliff.inline']));
+  const referencedRound = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: referencedExport } });
+  check('XLIFF referenced code export re-imports unchanged', referencedRound.status === 201 && referencedRound.json?.unchangedSkipped >= 1, JSON.stringify(referencedRound.json));
+  const referencedState = await emptySourceExport();
+  const referencedBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', '<bpt id="2" rid="1">&lt;b&gt;</bpt>t<ept id="3" rid="2">&lt;/b&gt;</ept>') } });
+  check('XLIFF refuses a code pair whose references disagree and writes nothing', referencedBad.status === 400 &&
+    referencedBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(referencedState), JSON.stringify(referencedBad.json));
   const replacementTarget = 'Tap <bx id="4" rid="2" ctype="bold"/>bold<ex id="5" rid="2"/> now';
   const replacementWrite = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: inlineDoc('Tap bold now', replacementTarget) } });
   const replacementExport = await (await fetch(`${API}${P}/export/he/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
