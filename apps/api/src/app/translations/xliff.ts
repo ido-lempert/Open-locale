@@ -169,7 +169,8 @@ const XLIFF_20_ORIGINAL_DATA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*<originalData[ \
 const XLIFF_20_DATA_ATTRIBUTES = new Set(['id', 'xml:space', 'dir']);
 const XLIFF_20_DATA_ITEM_RE = /<data(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([^<]*)<\/data[ \t\r\n]*>)/g;
 const XLIFF_20_CODE_ELEMENT_RE = /<\/(pc)[ \t\r\n]*>|<(pc|sc|ec|ph)(?=[ \t\r\n/>])([^<>]*)>/g;
-const XLIFF_20_REF_ATTRIBUTES = new Set(['id', 'startRef', 'dataRef', 'dataRefStart', 'dataRefEnd', 'dir']);
+const XLIFF_20_CODE_EDITING_HINTS = ['canCopy', 'canDelete', 'canReorder'] as const;
+const XLIFF_20_REF_ATTRIBUTES = new Set(['id', 'startRef', 'dataRef', 'dataRefStart', 'dataRefEnd', 'dir', ...XLIFF_20_CODE_EDITING_HINTS]);
 const XLIFF_20_REF_NAMES = ['dataRef', 'dataRefStart', 'dataRefEnd'] as const;
 
 // Contents must be simple XML text. The stored payload is its lexical XML
@@ -215,6 +216,8 @@ function resolveXliff20Codes(body: string, codes: ReadonlyMap<string, string> | 
     // Leave the existing stored-token fallback alone. For supported plain
     // XML tokens, canonicalize quoting and whitespace even without a dataRef.
     if (!attributes) continue;
+    // Only omit hints whose meaning is unchanged by writing the schema default.
+    if (XLIFF_20_CODE_EDITING_HINTS.some(hint => xmlUnescape(attributes.get(hint) ?? 'yes') !== 'yes')) return null;
     const direction = attributes.get('dir');
     if (direction !== undefined && (name === 'ph' || xmlUnescape(direction) !== 'auto')) return null;
     const idAttr = name === 'ec' ? 'startRef' : 'id';

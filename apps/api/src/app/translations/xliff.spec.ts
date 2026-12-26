@@ -1035,6 +1035,24 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('accepts explicit default XLIFF 2.0 copy, delete and reorder hints on supported codes', () => {
+    const xml = '<pc id="wrap" canCopy="yes">Words</pc> <ph id="ph" canDelete="yes"/> ' +
+      '<sc id="span" canReorder="y&#101;s"/>text<ec startRef="span" canCopy="yes" canDelete="yes" canReorder="yes"/>';
+    const stored = '<pc id="wrap">Words</pc> <ph id="ph"/> <sc id="span"/>text<ec startRef="span"/>';
+    const expected = { rows: [['a', stored]], rejected: 0, skipped: 0 };
+    expect(parseXliff(root20(unit20('a', '', xml, xml)), 'he')).toEqual(expected);
+    const out = toXliff20([['a', stored, stored]], 'en', 'he');
+    expect(out).not.toMatch(/can(?:Copy|Delete|Reorder)=/);
+    expect(parseXliff(out, 'he')).toEqual(expected);
+  });
+
+  it('rejects non-default or malformed XLIFF 2.0 code editing hints before importing', () => {
+    for (const attr of ['canCopy="no"', 'canDelete="no"', 'canReorder="no"', 'canReorder="firstNo"',
+      'canDelete="true"', 'canCopy="Yes"', 'canReorder=""']) {
+      expect(parseXliff(root20(unit20('a', '', `<ph id="ph" ${attr}/>`)), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('round-trips XLIFF 2.0 originalData with explicit automatic direction', () => {
     const data = data20('<data id="d1" dir="au&#116;o" xml:space="preserve">  {value}  </data>');
     const ph = '<ph id="1" dataRef="d1"/>';
