@@ -2803,6 +2803,19 @@ msgstr "Do not replace"` };
   check('RESX duplicate value elements reject preview and import without changing saved text', duplicateValuePreview.status === 400 &&
     duplicateValueImport.status === 400 && afterTwoValues['quoted.key'] === quotedValues['quoted.key']);
 
+  {
+    const read = () => call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+    const before = await read();
+    const bad = '<root><data name="quoted.key"><value>Do not save</value></data>' +
+      '<data name="extra.string"><value>Value</value><comment>Note</comment><extra/></data></root>';
+    const preview = await call(`${resxCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:{resx:bad}});
+    const write = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:{resx:bad}});
+    const after = await read();
+    check('RESX rejects unsupported string children without saving any resource',
+      [preview,write].every(r=>r.status===400 && r.json?.code==='RESX_CATALOG_REJECTED') &&
+      before.status===200 && after.status===200 && JSON.stringify(before.json)===JSON.stringify(after.json),JSON.stringify(write.json));
+  }
+
   const schemaResx = { resx: '<root xmlns:xsd="http://www.w3.org/2001/XMLSchema">' +
     '<xsd:schema><xsd:element name="data"/></xsd:schema>' +
     '<data name="schema.title"><value>  Account &amp; Billing  </value></data></root>' };

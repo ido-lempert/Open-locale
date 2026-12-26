@@ -60,12 +60,21 @@ const VALUE_ATTRIBUTES = new Set(['xml:space']);
 const COMMENT_ATTRIBUTES: ReadonlySet<string> = new Set();
 const XML_SCHEMA_NAMESPACE = 'http://www.w3.org/2001/XMLSchema';
 
-function isValidResourceComment(body: string): boolean {
-  const comment = readXmlTextElement(body, 'comment', COMMENT_ATTRIBUTES, true);
-  if (comment === undefined) return true;
-  if (comment === null) return false;
-  for (const char of comment.value) if (!isXmlChar(char.codePointAt(0)!)) return false;
+function hasOnlyXmlCharacters(text: string): boolean {
+  for (const char of text) if (!isXmlChar(char.codePointAt(0)!)) return false;
   return true;
+}
+
+const XML_WHITESPACE = /^[ \t\r\n]*$/;
+
+function hasOnlyStringChildren(body: string, value: [number, number], comment?: [number, number]): boolean {
+  const spans = comment ? [value, comment].sort((a, b) => a[0] - b[0]) : [value];
+  let end = 0;
+  for (const [start, next] of spans) {
+    if (!XML_WHITESPACE.test(body.slice(end, start))) return false;
+    end = next;
+  }
+  return XML_WHITESPACE.test(body.slice(end));
 }
 
 const whitespaceModeRejected = () => ({rows: [], rejected: 1, invalidWhitespaceMode: true as const});
@@ -128,7 +137,9 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     const value = readXmlTextElement(body, 'value', VALUE_ATTRIBUTES, true);
-    if (value == null || !isValidResourceComment(body)) { rejected++; continue; }
+    const comment = readXmlTextElement(body, 'comment', COMMENT_ATTRIBUTES, true);
+    if (value == null || comment === null || !hasOnlyStringChildren(body, value.span, comment?.span) ||
+        (comment && !hasOnlyXmlCharacters(comment.value))) { rejected++; continue; }
     if (!hasValidXmlWhitespaceMode(value.attributes)) return whitespaceModeRejected();
     rows.push([key, decodeXmlElementText(value.value)]);
   }

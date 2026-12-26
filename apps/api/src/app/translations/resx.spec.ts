@@ -293,6 +293,18 @@ describe('RESX (.NET) interchange', () => {
       .toEqual({ rows: [['k', ' saved ']], rejected: 0 });
   });
 
+  it('rejects extra text and unsupported sibling elements in a RESX string resource', () => {
+    const value = '<value>  Exact &amp; saved  </value>';
+    for (const body of [`stray${value}`, `${value}&#32;`, `${value}<extra/>`, `<extra/>${value}<comment/>`,
+      `<comment>Note</comment><extra>Other text</extra>${value}`]) {
+      expect(parseResx(`<root><data name="key">${body}</data></root>`)).toEqual({ rows: [], rejected: 1 });
+    }
+    for (const body of [` \n${value}\t<comment>Note</comment> `, `<comment/>\t${value}`]) {
+      expect(parseResx(`<root><data name="key">${body}</data></root>`))
+        .toEqual({ rows: [['key', '  Exact & saved  ']], rejected: 0 });
+    }
+  });
+
   it('accepts a single attributed value or a self-closing empty value', () => {
     const text = `<root><data name="spaces"><value xml:space = 'preserve'>  padded  </value></data><data name="empty"><value /></data></root>`;
     expect(parseResx(text)).toEqual({ rows: [['spaces', '  padded  '], ['empty', '']], rejected: 0 });
