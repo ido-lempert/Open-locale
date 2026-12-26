@@ -1914,7 +1914,7 @@ export class EditorComponent implements OnInit, OnDestroy {
         }
         if (submitted && fmt === 'xliff' && error instanceof XliffCatalogRejection) {
           this.notice.set('');
-          this.error.set('XLIFF file rejected. No changes were made. Use a plain-text XLIFF 1.2 or 2.0 document with one target locale and unique unit IDs. Keep groups inside the body and remove other unsupported wrappers.');
+          this.error.set('XLIFF file rejected. No changes were made. Use plain-text XLIFF 1.2 or 2.0 with one target locale and unique unit IDs. For 2.0, use one <segment> per <unit>. For 1.2, keep groups inside <body>. Preview the corrected file.');
           return;
         }
         if (submitted && fmt === 'stringsdict' && error instanceof IosStringsdictCatalogRejection) {

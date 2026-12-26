@@ -1,5 +1,5 @@
 import { TextEncoder } from 'node:util';
-import { ResxCatalogRejection } from '../api.service';
+import { ResxCatalogRejection, XliffCatalogRejection } from '../api.service';
 import { EditorComponent } from './editor.component';
 
 const wait=()=>{let resolve!:(v:any)=>void,reject!:(e:Error)=>void;const promise=new Promise<any>((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
@@ -162,6 +162,22 @@ describe('single-file import captured scope',()=>{
    expect(c.error()).toContain('No changes were made');
    expect(c.error()).toContain('one <value> and an optional plain <comment>');
    expect(c.error()).toContain('directly inside <root>');
+   expect(c.error()).toContain('Preview the corrected file');
+   expect(c.error()).not.toContain('PRIVATE_SERVER_DETAIL');
+   expect(c.importPending()).toBe(false);
+   expect(api.listKeys).not.toHaveBeenCalled();
+ });
+ it.each([true, false])('gives the distinct XLIFF 1.2 and 2.0 repair steps after a confirmed rejection (preview=%s)', async dryRun => {
+   const rejection = new XliffCatalogRejection();
+   rejection.message = 'PRIVATE_SERVER_DETAIL';
+   const api = {importPayload: jest.fn().mockRejectedValue(rejection), listKeys: jest.fn()};
+   const c = make(api);
+   c.onFormatPick('xliff');
+   const choose = dryRun ? c.previewFile.bind(c) : c.importFile.bind(c);
+   await choose(event('<xliff version="2.0"></xliff>', 'locale.xlf'));
+   expect(c.error()).toContain('No changes were made');
+   expect(c.error()).toContain('For 2.0, use one <segment> per <unit>');
+   expect(c.error()).toContain('For 1.2, keep groups inside <body>');
    expect(c.error()).toContain('Preview the corrected file');
    expect(c.error()).not.toContain('PRIVATE_SERVER_DETAIL');
    expect(c.importPending()).toBe(false);

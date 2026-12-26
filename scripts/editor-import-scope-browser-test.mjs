@@ -1211,10 +1211,13 @@ try {
   check('corrected XLIFF locale can be previewed without a reload',xliffRetry&&!await page.$('.error')&&
     await page.$eval('.notice',e=>e.textContent.includes('update 1 translation')&&e.textContent.includes('nothing imported'))&&await yamlState()===beforeMismatch);
   const beforeXliffCatalog=await yamlState();
+  const corrected20='<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="en">'+
+    '<file id="one"><unit id="alpha"><segment><source>Source</source><target>Corrected value</target></segment></unit></file></xliff>';
+  const multi20=corrected20.replace('</unit>','<segment><source>More</source><target>Private second segment</target></segment></unit>');
   const duplicateXlf='<xliff version="1.2"><file target-language="en"><body>'+Array.from({length:2},()=>
     '<trans-unit id="alpha"><source>Source</source><target>Private catalog value</target></trans-unit>').join('')+'</body></file></xliff>';
   for(const [picker,text,width,size] of [
-    ['previewFile',xliffText('en','en').replace('version="1.2"','version="2.0"'),1280,'desktop'],
+    ['previewFile',multi20,1280,'desktop'],
     ['importFile',duplicateXlf,390,'mobile'],
   ]){
     await page.setViewport({width,height:900});
@@ -1225,16 +1228,20 @@ try {
     const fixed=await page.$eval('.error',e=>{
       e.scrollIntoView({block:'center'}); const box=e.getBoundingClientRect();
       return e.textContent.includes('No changes were made')&&e.textContent.includes('plain-text XLIFF 1.2 or 2.0')&&
-        e.textContent.includes('unique unit IDs')&&!e.textContent.includes('Private catalog value')&&box.left>=0&&box.right<=innerWidth;
+        e.textContent.includes('unique unit IDs')&&e.textContent.includes('one <segment> per <unit>')&&
+        e.textContent.includes('keep groups inside <body>')&&e.textContent.includes('Preview the corrected file')&&
+        !e.textContent.includes('Private catalog value')&&!e.textContent.includes('Private second segment')&&
+        box.left>=0&&box.right<=innerWidth&&box.top>=0&&box.bottom<=innerHeight;
     });
+    const rejected=await response.json();
     check(`XLIFF ${picker} gives confirmed catalog guidance without reloading (${size})`,response.status()===400&&
-      (await response.json()).code==='XLIFF_CATALOG_REJECTED'&&fixed&&!await page.$('[name=retryKeys]')&&
+      rejected.code==='XLIFF_CATALOG_REJECTED'&&rejected.message.includes('one <segment> per <unit>')&&fixed&&!await page.$('[name=retryKeys]')&&
       await page.$eval('[aria-label="alpha in en"]',e=>!e.disabled&&e.value==='Original')&&await yamlState()===beforeXliffCatalog);
-    if(fixed)await page.screenshot({path:`/downloads/editor-xliff-catalog-rejection-${size}.png`});
+    if(fixed)await page.screenshot({path:`/downloads/editor-xliff-catalog-repair-${size}.png`});
   }
   const xliffCatalogRetry=await page.$eval('[name=previewFile]',e=>!e.disabled)&&!await page.$('[name=retryKeys]');
   if(xliffCatalogRetry){
-    await pickLocaleXliff('previewFile',xliffText('en','en'));
+    await pickLocaleXliff('previewFile',corrected20);
     await page.waitForFunction(()=>!document.querySelector('[name=importPending]')&&(document.querySelector('.notice')||document.querySelector('.error')));
   }
   check('corrected XLIFF catalog can be previewed without a reload',xliffCatalogRetry&&!await page.$('.error')&&
