@@ -156,6 +156,21 @@ try {
   check('RESX plist and .strings JSON values import as plural keys', resxPluralImport.status === 201 && plistPluralImport.status === 201 &&
     stringsPluralImport.status === 201 && ['resx', 'plist', 'strings'].every(n => pluralValueCsv.includes(`${n}.items[one]`) &&
       pluralValueCsv.includes(`${n}.items[other]`)), JSON.stringify({ resxPluralImport, plistPluralImport, stringsPluralImport }));
+  const xliffPluralOut = await (await fetch(`${API}${literalPath}/export/en/xliff`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const xliff20PluralOut = await (await fetch(`${API}${literalPath}/export/en/xliff?version=2.0`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const yamlPluralOut = await (await fetch(`${API}${literalPath}/export/en/yaml`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const yamlPluralValue = pluralValue.replace(/"/g, '\\"');
+  check('XLIFF 1.2 2.0 and YAML carry a plural key as one JSON value', xliffPluralOut.includes(pluralValue) &&
+    xliff20PluralOut.includes(pluralValue) && yamlPluralOut.includes(yamlPluralValue),
+    JSON.stringify({ xliff: xliffPluralOut.includes(pluralValue), xliff20: xliff20PluralOut.includes(pluralValue), yaml: yamlPluralOut.includes(yamlPluralValue) }));
+  const xliffPluralImport = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { xliff:
+    '<xliff version="1.2"><file><body><trans-unit id="xliff.plural"><source>s</source><target>' + pluralValue + '</target></trans-unit></body></file></xliff>' } });
+  const yamlPluralImport = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { yaml:
+    'en:\n  yaml.plural: "' + yamlPluralValue + '"\n' } });
+  const xliffYamlCsv = await (await fetch(`${API}${literalPath}/export/en/csv`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF and YAML JSON values import as plural keys', xliffPluralImport.status === 201 && yamlPluralImport.status === 201 &&
+    xliffYamlCsv.includes('xliff.plural[one]') && xliffYamlCsv.includes('yaml.plural[one]') && xliffYamlCsv.includes('yaml.plural[other]'),
+    JSON.stringify({ xliffPluralImport, yamlPluralImport }));
   check('JSON plural object export re-imports as the same plural key', nestedRound.status === 201 &&
     nestedRound.json?.failed === 0 && nestedRoundCsv.includes('json.items[one]') && nestedRoundCsv.includes('json.items[other]'),
     JSON.stringify(nestedRound.json));
@@ -2245,7 +2260,8 @@ msgstr "Do not replace"` };
   check('YAML standard escapes preserve exact stored text and round-trip without raw control characters',
     importedEscapes.status===201 && escapeFlat['esc.test']===expectedEscapes &&
     !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029]/.test(escapeYaml) && escapeYaml.includes('🙂') &&
-    escapeRound.status===201 && escapeRound.json.dryRun===true && escapeRound.json.translationsUpserted===0);
+    escapeRound.status===201 && escapeRound.json.dryRun===true && escapeRound.json.translationsUpserted===0,
+    JSON.stringify({ importedEscapes, stored: escapeFlat['esc.test'], expected: expectedEscapes, yaml: escapeYaml, escapeRound }));
   const badEscapeYaml = await call(`${yamlEscapesPath}/import/he`,{token:at,method:'POST',body:{yaml:String.raw`"esc.test": "\U00110000"`}});
   check('YAML rejects out-of-range Unicode escapes without changing stored text', badEscapeYaml.status===400 &&
     (await call(`${yamlEscapesPath}/export/he?flat=true`,{token:at})).json['esc.test']===expectedEscapes);

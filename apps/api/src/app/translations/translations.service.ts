@@ -606,6 +606,11 @@ export class TranslationsService {
       }
     }
     rows.sort(([a], [z]) => a.localeCompare(z));
+    // XLIFF has no plural structure, so a plural key carries its forms as one
+    // JSON object in the target text (the documented json_string shape).
+    for (const [name, value] of await this.pluralJsonValues(projectId, locale, branch)) {
+      for (const row of rows) if (row[0] === name && row[2] !== undefined) row[2] = value;
+    }
     if (version === '2.0') {
       if (rows.some(([key]) => !isXliff20UnitId(key))) {
         throw new UnprocessableEntityException({ statusCode: 422, code: 'XLIFF_20_EXPORT_KEY_NAME',
@@ -735,6 +740,7 @@ export class TranslationsService {
 
   async exportYaml(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
+    for (const [name, value] of await this.pluralJsonValues(projectId, locale, branch)) flat[name] = value;
     return toYaml(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)), locale);
   }
 
@@ -968,7 +974,9 @@ export class TranslationsService {
         throw new BadRequestException({ statusCode: 400, code: 'XLIFF_CATALOG_REJECTED',
           message: `${rejected} XLIFF element(s) rejected: use a plain-text XLIFF document, either 1.2 or the 2.0 subset, with an <xliff> root, all file sections in the same target locale, unique unit ids across the document and yes/no values for translate and target equiv-trans. XLIFF 1.2 accepts its supported placeholders, wrappers and code elements; XLIFF 2.0 accepts one <segment> per <unit> and supports <pc>, <sc>/<ec>, <ph>, <cp> for characters XML cannot carry, and the <sm>/<em>/<mrk> annotation markers. Each XLIFF 2.0 data reference must match an item in the same unit. Other versions, namespaces or markup are not supported` });
       }
-      return { entries: Object.fromEntries(rows), untranslatedSkipped: skipped, nonTranslatableSkipped };
+      const { entries, plurals } = this.splitPluralValues(rows);
+      return { entries, untranslatedSkipped: skipped, nonTranslatableSkipped,
+        ...(Object.keys(plurals).length > 0 ? { plurals } : {}) };
     }
     if (dto.resx != null) {
       this.assertXmlImportCharacters(dto.resx);
@@ -1050,7 +1058,9 @@ export class TranslationsService {
       };
     }
     if (dto.yaml != null) {
-      return { entries: this.parseYamlEntries(dto), untranslatedSkipped: 0 };
+      const yaml = this.parseYamlEntries(dto, locale);
+      return { entries: yaml.entries, untranslatedSkipped: 0,
+        ...(Object.keys(yaml.plurals).length > 0 ? { plurals: yaml.plurals } : {}) };
     }
     if (dto.csv != null) {
       const { rows, rejected } = parseCsv(dto.csv);
@@ -1180,7 +1190,8 @@ export class TranslationsService {
       throw new BadRequestException({ statusCode: 400, code: 'YAML_CATALOG_REJECTED',
         message: `${rejected} YAML ${rejected === 1 ? 'line' : 'lines'} rejected: use one YAML map with optional standalone document markers. Multiple documents, misplaced markers, lists, flow collections, anchors/aliases/tags, malformed blocks, bare null keys, duplicates, bad escapes and a root key naming a different locale are not supported` });
     }
-    return Object.fromEntries(rows);
+    const { entries, plurals } = this.splitPluralValues(rows);
+    return { entries, plurals };
   }
 
   async importAndroid(userId: string, projectId: string, locale: string, xml: string, branch?: string) {
@@ -1258,8 +1269,8 @@ export class TranslationsService {
   }
 
   async importXliff(userId: string, projectId: string, locale: string, xliff: string, branch?: string) {
-    const { entries, untranslatedSkipped, nonTranslatableSkipped } = this.parseImport({ xliff }, locale);
-    const res = await this.importJson(userId, projectId, locale, entries, branch);
+    const { entries, untranslatedSkipped, nonTranslatableSkipped, plurals } = this.parseImport({ xliff }, locale);
+    const res = await this.importJson(userId, projectId, locale, entries, branch, undefined, plurals);
     return { ...res, untranslatedSkipped, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
   }
 
@@ -1313,7 +1324,9 @@ export class TranslationsService {
   }
 
   async importYaml(userId: string, projectId: string, locale: string, yaml: string, branch?: string) {
-    return this.importJson(userId, projectId, locale, this.parseYamlEntries({ yaml }, locale), branch);
+    const parsed = this.parseYamlEntries({ yaml }, locale);
+    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined,
+      Object.keys(parsed.plurals).length > 0 ? parsed.plurals : undefined);
   }
 
   async importXlsx(userId: string, projectId: string, locale: string, xlsx: string, branch?: string) {
@@ -1363,8 +1376,9 @@ export class TranslationsService {
   }
 
   async importPreview(userId: string, projectId: string, locale: string, dto: ImportJsonDto, branch?: string) {
-    const parsed = dto.yaml != null
-      ? { entries: this.parseYamlEntries(dto, locale), untranslatedSkipped: 0 }
+    const yamlPreview = dto.yaml != null ? this.parseYamlEntries(dto, locale) : undefined;
+    const parsed = yamlPreview
+      ? { entries: yamlPreview.entries, untranslatedSkipped: 0, plurals: yamlPreview.plurals }
       : dto.po != null
         ? this.parsePoEntries(dto.po, locale)
         : this.parseImport(dto, locale);
