@@ -3000,6 +3000,25 @@ msgstr "Do not replace"` };
     otherTypeResult.json?.nonTranslatableSkipped===1 && afterOtherType['declared.string']==='Do not write' &&
     afterOtherType['declared.other']===undefined);
 
+  {
+    const corelib = 'System.String, System.Private.CoreLib';
+    const full = `${corelib}, Version=8.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e`;
+    const resx = `<root><data name="corelib.short" type="${corelib}"><value>  Saved  </value></data>` +
+      `<data name="corelib.full" type="${full}"><value>Exact &amp; literal</value></data>` +
+      `<data name="corelib.other" type="${corelib.replace('String','Int32')}"><value>12</value></data>` +
+      `<data name="corelib.mime" type="${corelib}" mimetype="text/plain"><value>Do not import</value></data></root>`;
+    const read = () => call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+    const preview = await call(`${resxCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:{resx}});
+    const write = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:{resx}});
+    const snapshot = await read();
+    const out = await fetch(`${API}${resxCommentBase}/export/en/resx`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    check('RESX accepts supported CoreLib string declarations while skipping MIME and non-string entries',
+      [preview,write].every(r=>r.status===201&&r.json?.translationsUpserted===2&&r.json?.nonTranslatableSkipped===2) &&
+      snapshot.status===200&&snapshot.json?.['corelib.short']==='  Saved  '&&snapshot.json?.['corelib.full']==='Exact & literal'&&
+      !Object.hasOwn(snapshot.json,'corelib.other')&&!Object.hasOwn(snapshot.json,'corelib.mime')&&
+      out.ok&&text.includes('name="corelib.full"')&&!text.includes('System.Private.CoreLib'),JSON.stringify(write.json));
+  }
   const twoValues = '<root><data name="quoted.key"><value>first</value><value>second</value></data></root>';
   const duplicateValuePreview = await call(`${resxCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { resx: twoValues } });
   const duplicateValueImport = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: twoValues } });

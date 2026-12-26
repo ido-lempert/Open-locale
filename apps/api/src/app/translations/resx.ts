@@ -54,8 +54,16 @@ const DOCUMENT_METADATA_RE = /<(metadata|assembly)(?=[ \t\r\n/>])([^<>]*?)(?:\/>
 const STRING_TYPES = new Set([
   'System.String',
   'System.String, mscorlib',
+  'System.String, System.Private.CoreLib',
   'System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089',
 ]);
+const CORELIB_DISPLAY_STRING = /^System\.String, System\.Private\.CoreLib, Version=[0-9]{1,5}(?:\.[0-9]{1,5}){3}, Culture=neutral, PublicKeyToken=7cec85d7bea7798e$/;
+
+function isDeclaredString(rawType: string): boolean {
+  const type = xmlUnescape(rawType);
+  return STRING_TYPES.has(type) || CORELIB_DISPLAY_STRING.test(type);
+}
+
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
 const COMMENT_ATTRIBUTES: ReadonlySet<string> = new Set();
 const ROOT_SCHEMA_PREFIXES: ReadonlyMap<string, string> = new Map([
@@ -133,7 +141,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
     const name = attributes?.get('name');
     const type = attributes?.get('type');
     if (!name) { rejected++; continue; }
-    if (attributes?.get('mimetype') !== undefined || (type !== undefined && !STRING_TYPES.has(xmlUnescape(type)))) {
+    if (attributes?.get('mimetype') !== undefined || (type !== undefined && !isDeclaredString(type))) {
       nonTranslatableSkipped++;
       continue;
     }

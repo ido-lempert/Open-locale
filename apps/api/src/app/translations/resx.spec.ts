@@ -94,6 +94,20 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(plain)).toEqual({rows,rejected:0});
   });
 
+  it('imports allowlisted CoreLib string declarations without treating MIME data as text', () => {
+    const core = 'System.String, System.Private.CoreLib';
+    const identity = ', Version=8.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e';
+    const make = (name: string, type: string, attrs = '') => `<data name="${name}" type="${type}" ${attrs}><value>  Exact &amp; saved  </value></data>`;
+    const rows: [string, string][] = [['short', '  Exact & saved  '], ['full', '  Exact & saved  ']];
+    const doc = '<root>' + make('short', core) + make('full', core + identity) +
+      make('mime', core, 'mimetype="text/plain"') + make('other-type', core.replace('String', 'Int32')) +
+      make('other-assembly', core.replace('CoreLib', 'CoreLib.Example')) +
+      make('other-token', core + identity.replace(/7cec85d7bea7798e/, '0000000000000000')) +
+      make('other-culture', core + identity.replace('neutral', 'en')) + '</root>';
+    expect(parseResx(doc)).toEqual({ rows, rejected: 0, nonTranslatableSkipped: 5 });
+    expect(parseResx(toResx(rows))).toEqual({ rows, rejected: 0 });
+  });
+
   it('skips every non-allowlisted type and MIME declaration instead of importing its text', () => {
     for (const attrs of ['type=""','type="System.Int32, mscorlib"','type="System.String, Example.Assembly"',
       'type="System.String" mimetype="text/plain"']) {
