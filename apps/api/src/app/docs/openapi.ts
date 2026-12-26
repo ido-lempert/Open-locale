@@ -394,7 +394,7 @@ export const OPENAPI = {
       parameters: [branchParam, { name: 'includeUntranslated', in: 'query', required: false,
         description: 'Include keys with saved base-locale text and no target row, as source-only units. Saved empty targets remain explicit. Defaults to false.',
         schema: { type: 'boolean', default: false } }, { name: 'version', in: 'query', required: false,
-        description: 'Selects the XLIFF 2.0 subset. Omit for the default XLIFF 1.2 dialect.',
+        description: 'Selects the XLIFF 2.0 subset. Empty 2.0 exports contain an empty group and no units. Omit for the default XLIFF 1.2 dialect.',
         schema: { type: 'string', enum: ['2.0'] } }],
       responses: { ...localeExport('', true).responses,
         '2XX': { description: 'XLIFF export', headers: {
@@ -405,7 +405,8 @@ export const OPENAPI = {
             schema: { type: 'string', enum: ['2.0'] }, description: 'Confirms the explicit XLIFF 2.0 selection. Not present for the default 1.2 export.',
           },
         }, content: { 'application/x-xliff+xml': { schema: { type: 'string' } } } },
-        '400': { description: 'branch must be a single string, includeUntranslated a single true or false, and version 2.0 or omitted' } },
+        '400': { description: 'branch must be a single string, includeUntranslated a single true or false, and version 2.0 or omitted' },
+        '422': { description: invalidXmlExport.description + ' XLIFF 2.0 also rejects selected keys that are not XML name tokens, with code XLIFF_20_EXPORT_KEY_NAME. Keys are never changed.' } },
     } },
     '/api/projects/{projectId}/export/{locale}/resx': { get: localeExport('Export a locale as RESX (.NET XML resources)', true) },
     '/api/projects/{projectId}/export/{locale}/pot': { get: localeExport('Export a locale as a POT (gettext template) with empty msgstr values') },

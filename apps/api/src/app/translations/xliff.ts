@@ -91,7 +91,7 @@ export function toXliff20(rows: XliffExportRow[], sourceLanguage: string, target
   return (
     `<?xml version="1.0" encoding="utf-8"?>\n` +
     `<xliff xmlns="${XLIFF_20_NAMESPACE}" version="2.0" srcLang="${escapeXmlAttribute(sourceLanguage)}" trgLang="${escapeXmlAttribute(targetLanguage)}">\n` +
-    `  <file id="open-locale">\n${units}\n  </file>\n</xliff>\n`
+    `  <file id="open-locale">\n${units || '    <group id="empty"/>'}\n  </file>\n</xliff>\n`
   );
 }
 const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
@@ -107,6 +107,9 @@ const XLIFF_20_SEGMENT_ATTRIBUTES = new Set(['id', 'state']);
 // XML 1.0 NameChar repeated at least once (Nmtoken). A group or segment
 // identifier is structural and never substitutes for a stored unit key.
 const XML_NAME_TOKEN = /^[-.0-9:A-Z_a-z\u00B7\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u037D\u037F-\u1FFF\u200C-\u200D\u203F-\u2040\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}]+$/u;
+// Unit IDs written as project keys must be valid without whitespace
+// normalization; otherwise another reader could see a different key.
+export const isXliff20UnitId = (key: string): boolean => XML_NAME_TOKEN.test(key);
 const XLIFF_20_TEXT_ATTRIBUTES = new Set(['xml:space', 'xml:lang']);
 const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
 const XLIFF_20_CODE_ID = String.raw`id="[0-9]+"`;

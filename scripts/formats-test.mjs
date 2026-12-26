@@ -1229,6 +1229,37 @@ msgstr "Do not replace"` };
       invalid.json?.code==='XLIFF_CATALOG_REJECTED' && afterInvalid.status===200 &&
       JSON.stringify(afterInvalid.json)===JSON.stringify(after.json), JSON.stringify(invalid.json));
   }
+  {
+    const fixture = await call('/projects', {token:at,method:'POST',body:{name:'XLIFF 2 export names',slug:'xliff20-export-names',locales:['en','he']}});
+    const base = `/projects/${fixture.json?.id}`;
+    const opts = {headers:{Authorization:`Bearer ${at}`}};
+    const out = (query = '') => fetch(`${API}${base}/export/he/xliff${query}`,opts);
+    const empty = await out('?version=2.0');
+    const emptyXml = await empty.text();
+    const emptyRound = await call(`${base}/import/he?dryRun=true`, {token:at,method:'POST',body:{xliff:emptyXml}});
+    check('empty XLIFF 2.0 exports a complete catalog with zero translation units', fixture.status===201 && empty.status===200 &&
+      empty.headers.get('X-OpenLocale-XLIFF-Version')==='2.0' && emptyXml.includes('<group id="empty"/>') && !emptyXml.includes('<unit') &&
+      emptyRound.status===201 && emptyRound.json?.translationsUpserted===0, emptyXml);
+    const source = await call(`${base}/import/en`, {token:at,method:'POST',body:{entries:{'source only key':'Source'}}});
+    const target = await call(`${base}/import/he`, {token:at,method:'POST',body:{entries:{'תפריט.save':'Keep'}}});
+    const normal = await out('?version=2.0');
+    const normalXml = await normal.text();
+    const handoff = await out('?version=2.0&includeUntranslated=true');
+    const handoffBody = await handoff.text();
+    const legacy = await out('?includeUntranslated=true');
+    const legacyXml = await legacy.text();
+    check('XLIFF 2.0 validates only selected keys and does not advertise a failed handoff as a download',
+      source.status===201 && target.status===201 && normal.status===200 && normalXml.includes('<unit id="תפריט.save">') &&
+      !normalXml.includes('source only key') && handoff.status===422 && handoffBody.includes('XLIFF_20_EXPORT_KEY_NAME') &&
+      !handoff.headers.has('X-OpenLocale-XLIFF-Version') && !handoff.headers.has('X-OpenLocale-XLIFF-Include-Untranslated') &&
+      legacy.status===200 && legacyXml.includes('id="source only key"'), handoffBody);
+    const added = await call(`${base}/import/he`, {token:at,method:'POST',body:{entries:{'target/with/slash':'Do not remap'}}});
+    const rejected = await out('?version=2.0');
+    const fallback = await out();
+    check('XLIFF 2.0 rejects a non-token key instead of renaming it; 1.2 preserves it', added.status===201 && rejected.status===422 &&
+      !rejected.headers.has('X-OpenLocale-XLIFF-Version') && (await rejected.text()).includes('XLIFF_20_EXPORT_KEY_NAME') &&
+      fallback.status===200 && (await fallback.text()).includes('id="target/with/slash"'));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

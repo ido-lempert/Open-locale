@@ -18,7 +18,7 @@ import { hasAndroidNonPositionalSubstitutions, isAndroidResourceName, parseAndro
 import { parseStringsdict, toStringsdict } from './stringsdict';
 import { importSlotCategories, parsePluralFormsHeader, parsePo, toPo, toPot } from './po';
 import { toTmx } from './tmx';
-import { parseXliff, toXliff, toXliff20, type XliffExportRow } from './xliff';
+import { isXliff20UnitId, parseXliff, toXliff, toXliff20, type XliffExportRow } from './xliff';
 import { parseResx, toResx } from './resx';
 import { parseProperties, toProperties } from './properties';
 import { parseQtTs, pluralCategories, toQtTs } from './qt-ts';
@@ -585,7 +585,13 @@ export class TranslationsService {
       }
     }
     rows.sort(([a], [z]) => a.localeCompare(z));
-    if (version === '2.0') return this.checkedXmlExport(toXliff20(rows, base, locale), 'XLIFF 2.0', locale);
+    if (version === '2.0') {
+      if (rows.some(([key]) => !isXliff20UnitId(key))) {
+        throw new UnprocessableEntityException({ statusCode: 422, code: 'XLIFF_20_EXPORT_KEY_NAME',
+          message: 'Cannot export XLIFF 2.0: each selected key must be an XML name token without spaces. Choose XLIFF 1.2 or another format to keep the original keys.' });
+      }
+      return this.checkedXmlExport(toXliff20(rows, base, locale), 'XLIFF 2.0', locale);
+    }
     return this.checkedXmlExport(toXliff(rows, base, locale), 'XLIFF', locale);
   }
 

@@ -1,4 +1,4 @@
-import { parseXliff, toXliff, toXliff20 } from './xliff';
+import { isXliff20UnitId, parseXliff, toXliff, toXliff20 } from './xliff';
 
 describe('XLIFF 1.2 interchange', () => {
   it('rejects a bare CDATA closing token but preserves equivalent literal text', () => {
@@ -437,6 +437,18 @@ describe('XLIFF 1.2 interchange', () => {
     const tagged = toXliff20([['a.tags','s','Tap <x id="1"/> here']], 'en', 'he');
     expect(tagged).toContain('<target>Tap &lt;x id="1"/&gt; here</target>');
     expect(parseXliff(tagged, 'he')).toEqual({rows:[['a.tags','Tap <x id="1"/> here']],rejected:0,skipped:0});
+  });
+
+  it('exports an empty XLIFF 2.0 catalog without synthetic translation units', () => {
+    const text = toXliff20([], 'en', 'he');
+    expect(text).toMatch(/<file id="open-locale">\s*<group id="empty"\/>\s*<\/file>/);
+    expect(text).not.toContain('<unit');
+    expect(parseXliff(text, 'he')).toEqual({ rows: [], rejected: 0, skipped: 0 });
+  });
+
+  it('does not treat a key that would change under XLIFF 2.0 ID normalization as a valid unit ID', () => {
+    expect(['menu.title','תפריט.save','12','scope:key'].every(isXliff20UnitId)).toBe(true);
+    expect(['', ' leading', 'two words', 'line\n', 'a/b', 'a&b'].some(isXliff20UnitId)).toBe(false);
   });
 
   it('imports the XLIFF 2.0 subset and refuses everything outside it', () => {
