@@ -3,7 +3,7 @@
 // unknown or missing extension; callers keep the user's explicit selection.
 // Ambiguity resolved by convention: .xml is Android strings XML (XLIFF uses
 // .xlf/.xliff); .json is the flat/nested JSON format (Flutter ARB uses .arb).
-export type IoFormat = 'json' | 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'php' | 'plist' | 'arb' | 'yaml' | 'xcstrings' | 'ini' | 'js' | 'srt' | 'stf' | 'resx';
+export type IoFormat = 'json' | 'csv' | 'android' | 'ios' | 'stringsdict' | 'po' | 'pot' | 'xliff' | 'properties' | 'qt' | 'php' | 'plist' | 'arb' | 'yaml' | 'xcstrings' | 'ini' | 'js' | 'srt' | 'stf' | 'reactnative' | 'resx';
 
 const BY_EXTENSION: Record<string, IoFormat> = {
   json: 'json',
@@ -27,6 +27,7 @@ const BY_EXTENSION: Record<string, IoFormat> = {
   js: 'js',
   srt: 'srt',
   stf: 'stf',
+  reactnative: 'reactnative',
   resx: 'resx',
 };
 

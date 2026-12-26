@@ -43,7 +43,7 @@ try {
   const proj = (await call('/projects', { token: at, method: 'POST', body: { name: 'FMT', slug: 'fmt', locales: ['en', 'he'] } })).json;
   const P = `/projects/${proj.id}`;
 
-  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js', 'stf'];
+  const formatExports = ['csv', 'android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js', 'stf', 'reactnative'];
   const exportHeaders = { Authorization: `Bearer ${at}` };
   const exportPaths = ['/export/en', ...formatExports.map(f => `/export/en/${f}`), '/export-bundle/json', '/tm/he/tmx'];
   for (const suffix of ['', ...formatExports.map(format => `/${format}`)]) {
@@ -61,7 +61,7 @@ try {
   }
   check('authenticated translation and memory exports explicitly forbid caching', badCachePaths.length === 0, badCachePaths.join(', '));
 
-  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js', 'stf']) {
+  for (const format of ['android', 'stringsdict', 'ios', 'po', 'pot', 'xliff', 'resx', 'properties', 'arb', 'yaml', 'xcstrings', 'ini', 'js', 'stf', 'reactnative']) {
     const path = `${API}${P}/export/en/${format}`;
     const headers = { Authorization: `Bearer ${at}` };
     const original = await (await fetch(path, { headers })).text();
@@ -4409,6 +4409,38 @@ msgstr "Do not replace"` };
   check('STF bundle export and import round-trip',
     stfBundleBack.format === 'stf' && stfBundleBack.imported.length === 2 && stfBundleBack.failedLocales.length === 0,
     JSON.stringify({ imported: stfBundleBack.imported?.map((i) => i.locale), failed: stfBundleBack.failedLocales }));
+
+  // React Native (i18n): nested objects and plural category objects in one
+  // module, on a project with no key that is also another key's prefix (a
+  // prefix collision makes the nested JSON export fall back to a flat map).
+  const rnProject = (await call('/projects', { token: at, method: 'POST', body: { name: 'RN fixture', slug: 'rn-fixture', locales: ['en', 'he'] } })).json;
+  const rnPath = `/projects/${rnProject.id}`;
+  const rnIn = 'export default {\n  "rn.greeting": "שלום",\n  "rn.nested": { "key": "nested value" },\n' +
+    '  "rn.items": { "one": "פריט", "other": "פריטים" },\n};\n';
+  const impRn = await call(`${rnPath}/import/he`, { token: at, method: 'POST', body: { reactnative: rnIn } });
+  check('RN import flattens nested keys and imports a plural object', impRn.status === 201 && impRn.json.translationsUpserted === 3, JSON.stringify(impRn.json));
+  const rnCsv = await (await fetch(`${API}${rnPath}/export/he/csv`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('RN nested key and plural categories land as separate keys',
+    rnCsv.includes('rn.nested.key') && rnCsv.includes('rn.items[one]') && rnCsv.includes('rn.items[other]'),
+    rnCsv.split('\n').filter((l) => l.startsWith('rn.')).join(' | '));
+  const rnRes = await fetch(`${API}${rnPath}/export/he/reactnative`, { headers: { Authorization: `Bearer ${at}` } });
+  const rnOut = await rnRes.text();
+  check('RN export writes a nested module',
+    (rnRes.headers.get('content-type') || '').includes('javascript') &&
+    rnOut.startsWith('// open-locale export\nexport default {\n') &&
+    rnOut.includes('"rn": {') && rnOut.includes('"nested": {') && rnOut.includes('"items": {'),
+    JSON.stringify(rnOut.slice(0, 200)));
+  const rnRound = await call(`${rnPath}/import/he`, { token: at, method: 'POST', body: { reactnative: rnOut } });
+  check('RN export-import round-trip is stable', rnRound.status === 201 && rnRound.json.unchangedSkipped === 3, JSON.stringify(rnRound.json));
+  const rnBad = await call(`${rnPath}/import/he`, { token: at, method: 'POST', body: { reactnative: 'var translations = { "a": "b" };' } });
+  check('RN a variable wrapper rejects the whole file', rnBad.status === 400 && rnBad.json.code === 'REACT_NATIVE_CATALOG_REJECTED', JSON.stringify(rnBad.json));
+  const rnArray = await call(`${rnPath}/import/he`, { token: at, method: 'POST', body: { reactnative: 'export default { "a": ["b"] };' } });
+  check('RN an array value rejects the whole file', rnArray.status === 400 && rnArray.json.code === 'REACT_NATIVE_CATALOG_REJECTED', JSON.stringify(rnArray.json));
+  const rnBundle = await (await fetch(`${API}${rnPath}/export-bundle/reactnative`, { headers: { Authorization: `Bearer ${at}` } })).arrayBuffer();
+  const rnBundleBack = await (await fetch(`${API}${rnPath}/import-bundle/reactnative`, { method: 'POST', headers: { 'Content-Type': 'application/zip', Authorization: `Bearer ${at}` }, body: rnBundle })).json();
+  check('RN bundle export and import round-trip',
+    rnBundleBack.format === 'reactnative' && rnBundleBack.imported.length === 2 && rnBundleBack.failedLocales.length === 0,
+    JSON.stringify({ imported: rnBundleBack.imported?.map((i) => i.locale), failed: rnBundleBack.failedLocales }));
 
   // Branch boundary: bundle import scopes to the named branch, main untouched.
   await call(`${P2}/branches`, { token: at, method: 'POST', body: { name: 'bundle-imp-br' } });

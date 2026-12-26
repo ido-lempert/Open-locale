@@ -33,6 +33,7 @@ import { parseIni, toIni } from './php-ini';
 import { parseJsModule, toJsModule } from './js-module';
 import { isSrtTimecode, parseSrt, toSrt } from './srt';
 import { isStfWritableKey, parseStf, toStf } from './stf';
+import { parseReactNative, toReactNative } from './react-native';
 import { parseIosStrings, toIosStrings } from './ios-strings';
 import { buildZip, readZip, zipSafeName } from './zip';
 
@@ -690,6 +691,13 @@ export class TranslationsService {
     return this.checkedXmlExport(toResx(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b))), 'RESX', locale);
   }
 
+  // React Native (i18n): the nested JSON export is already the module body, so
+  // the writer is one serialization and nested keys keep their structure.
+  async exportReactNative(userId: string, projectId: string, locale: string, branch?: unknown) {
+    const nested = (await this.exportJson(userId, projectId, locale, false, branch)) as Record<string, unknown>;
+    return toReactNative(nested);
+  }
+
   // Salesforce Translation (bilingual .stf): the saved value per key with the
   // base-locale text as the LABEL column. The OUT OF DATE column is not tracked
   // here, so export always writes the current marker.
@@ -852,6 +860,7 @@ export class TranslationsService {
       js: { ext: '.js', run: (l) => this.exportJs(userId, projectId, l, branch) },
       srt: { ext: '.srt', run: (l) => this.exportSrt(userId, projectId, l, branch) },
       stf: { ext: '.stf', run: (l) => this.exportStf(userId, projectId, l, branch) },
+      reactnative: { ext: '.js', run: (l) => this.exportReactNative(userId, projectId, l, branch) },
       qt: { ext: '.ts', run: (l) => this.exportQtTs(userId, projectId, l, branch) },
       php: { ext: '.php', run: (l) => this.exportPhp(userId, projectId, l, branch) },
       plist: { ext: '.plist', run: (l) => this.exportPlist(userId, projectId, l, branch) },
@@ -915,6 +924,7 @@ export class TranslationsService {
       js: { ext: '.js', run: (l, t) => this.importJs(userId, projectId, l, t, branch) },
       srt: { ext: '.srt', run: (l, t) => this.importSrt(userId, projectId, l, t, branch) },
       stf: { ext: '.stf', run: (l, t) => this.importStf(userId, projectId, l, t, branch) },
+      reactnative: { ext: '.js', run: (l, t) => this.importReactNative(userId, projectId, l, t, branch) },
       qt: { ext: '.ts', run: (l, t) => this.importQtTs(userId, projectId, l, t, branch) },
       php: { ext: '.php', run: (l, t) => this.importPhp(userId, projectId, l, t, branch) },
       plist: { ext: '.plist', run: (l, t) => this.importPlist(userId, projectId, l, t, branch) },
@@ -1086,6 +1096,14 @@ export class TranslationsService {
       return { entries, untranslatedSkipped: 0,
         ...(Object.keys(plurals).length > 0 ? { plurals } : {}),
         ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
+    }
+    if (dto.reactnative != null) {
+      const { entries, rejected } = parseReactNative(dto.reactnative);
+      if (rejected > 0 || entries === null) {
+        throw new BadRequestException({ statusCode: 400, code: 'REACT_NATIVE_CATALOG_REJECTED',
+          message: 'React Native catalog rejected. Send one exported object (export default { ... } or module.exports = { ... }) whose values are strings or nested objects of strings; arrays, numbers, booleans, null, template literals, concatenation, spread, an unquoted dotted key, a duplicate name, an unknown escape and more than 100 nesting levels are not supported.' });
+      }
+      return { entries, untranslatedSkipped: 0 };
     }
     if (dto.stf != null) {
       const { rows, rejected, untranslatedSkipped, localeError } = parseStf(dto.stf, locale);
@@ -1325,7 +1343,7 @@ export class TranslationsService {
     if (dto.entries != null) {
       return { entries: dto.entries, untranslatedSkipped: 0 };
     }
-    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, ini, js, srt, stf, qt, php, plist, arb, yaml, xcstrings or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, xliff, properties, ini, js, srt, stf, reactnative, qt, php, plist, arb, yaml, xcstrings or resx');
   }
 
   // YAML parsing needs the target locale for its locale-root rule, so it is
@@ -1440,6 +1458,11 @@ export class TranslationsService {
 
   async importProperties(userId: string, projectId: string, locale: string, properties: string, branch?: string) {
     const parsed = this.parseImport({ properties });
+    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
+  }
+
+  async importReactNative(userId: string, projectId: string, locale: string, reactnative: string, branch?: string) {
+    const parsed = this.parseImport({ reactnative });
     return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
   }
 

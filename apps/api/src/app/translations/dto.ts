@@ -87,6 +87,9 @@ export class ImportJsonDto {
 
   @IsOptional() @IsString() @MaxLength(2_000_000)
   stf?: string;
+
+  @IsOptional() @IsString() @MaxLength(2_000_000)
+  reactnative?: string;
   @IsOptional() @IsString()
   locale?: string;
 

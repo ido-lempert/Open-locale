@@ -112,6 +112,13 @@ export class TranslationsController {
     return this.translations.exportResx(user.userId, projectId, locale, branch);
   }
 
+  @Get('export/:locale/reactnative')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'text/javascript; charset=utf-8')
+  exportReactNative(@CurrentUser() user: AuthPrincipal, @Param('projectId', new ParseUUIDPipe()) projectId: string, @Param('locale') locale: string, @Query('branch') branch?: unknown) {
+    return this.translations.exportReactNative(user.userId, projectId, locale, branch);
+  }
+
   @Get('export/:locale/stf')
   @Header('Cache-Control', 'no-store')
   @Header('Content-Type', 'text/plain; charset=utf-8')
@@ -252,7 +259,8 @@ export class TranslationsController {
     if (dto.js != null) return this.translations.importJs(user.userId, projectId, locale, dto.js, query.branch);
     if (dto.srt != null) return this.translations.importSrt(user.userId, projectId, locale, dto.srt, query.branch);
     if (dto.stf != null) return this.translations.importStf(user.userId, projectId, locale, dto.stf, query.branch);
+    if (dto.reactnative != null) return this.translations.importReactNative(user.userId, projectId, locale, dto.reactnative, query.branch);
     if (dto.entries != null) return this.translations.importJson(user.userId, projectId, locale, dto.entries, query.branch);
-    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, pot, xliff, properties, ini, js, srt, stf, qt, php, plist, arb, yaml, xcstrings or resx');
+    throw new BadRequestException('Provide entries (JSON), csv, xlsx, xml, strings, stringsdict, po, pot, xliff, properties, ini, js, srt, stf, reactnative, qt, php, plist, arb, yaml, xcstrings or resx');
   }
 }
