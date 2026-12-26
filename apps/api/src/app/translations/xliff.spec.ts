@@ -713,6 +713,25 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(protectedDoc20('  '),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
   });
 
+  it('accepts standard XLIFF 2.0 segment state and explicit first-position targets without changing text', () => {
+    const units = ['initial','transl&#97;ted','reviewed','final'].map((state,i)=>
+      `<unit id="u.${i}"><segment state="${state}"><source>Source</source><target order=" +001 ">  text  </target></segment></unit>`).join('');
+    expect(parseXliff(protectedDoc20(`<file id="f">${units}</file>`),'he')).toEqual({
+      rows: Array.from({length:4},(_,i)=>[`u.${i}`,'  text  ']), rejected: 0, skipped: 0,
+    });
+  });
+
+  it('rejects an invalid XLIFF 2.0 segment state or target position even on a protected unit', () => {
+    const invalid = [
+      '<segment state="approved"><source>Tap</source><target>Skip</target></segment>',
+      '<segment state=""><source>Tap</source></segment>',
+      '<segment><source order="1">Tap</source><target>Skip</target></segment>',
+      ...['0','2','-1','1.0','', '1e0','&#x2000;1'].map(value=>`<segment><source>Tap</source><target order="${value}">Skip</target></segment>`),
+    ];
+    for (const body of invalid) expect(parseXliff(protectedDoc20(`<file id="f">${protectedUnit20('good')}<unit id="bad" translate="no">${body}</unit></file>`),'he'))
+      .toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });

@@ -111,6 +111,8 @@ const XML_NAME_TOKEN = /^[-.0-9:A-Z_a-z\u00B7\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u
 // normalization; otherwise another reader could see a different key.
 export const isXliff20UnitId = (key: string): boolean => XML_NAME_TOKEN.test(key);
 const XLIFF_20_TEXT_ATTRIBUTES = new Set(['xml:space', 'xml:lang']);
+const XLIFF_20_TARGET_ATTRIBUTES = new Set([...XLIFF_20_TEXT_ATTRIBUTES, 'order']);
+const XLIFF_20_SEGMENT_STATES = new Set(['initial', 'translated', 'reviewed', 'final']);
 const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
 const XML_NAME_TOKEN_SOURCE = XML_NAME_TOKEN.source.slice(1, -1);
 const XLIFF_20_CODE_ID = String.raw`id="${XML_NAME_TOKEN_SOURCE}"`;
@@ -612,12 +614,14 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       if (!segmentAttrs) return { rows: [], rejected: 1, skipped: 0 };
       const segmentId = segmentAttrs.get('id');
       if (segmentId !== undefined && !XML_NAME_TOKEN.test(xmlUnescape(segmentId))) return { rows: [], rejected: 1, skipped: 0 };
+      const state = segmentAttrs.get('state');
+      if (state !== undefined && !XLIFF_20_SEGMENT_STATES.has(xmlUnescape(state))) return { rows: [], rejected: 1, skipped: 0 };
       const resolved = resolveXliff20Codes(segment[2] ?? '', original.codes ?? legacy.codes, legacy.codes !== undefined);
       if (resolved === null) return { rows: [], rejected: 1, skipped: 0 };
       const segmentBody = resolved;
       if (!hasDirectXmlRecords(segmentBody, 'source', 'target')) return { rows: [], rejected: 1, skipped: 0 };
       const source = readXmlTextElement(segmentBody, 'source', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);
-      const target = readXmlTextElement(segmentBody, 'target', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);
+      const target = readXmlTextElement(segmentBody, 'target', XLIFF_20_TARGET_ATTRIBUTES, true, isXliff20InlineToken);
       if (source == null || target === null || !xliff20Balanced(source.value)) return { rows: [], rejected: 1, skipped: 0 };
       // Whitespace is allowed around source and optional target, no other content.
       if (!between.test(segmentBody.slice(0, source.span[0])) ||
@@ -628,6 +632,10 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       if (!hasValidXmlWhitespaceMode(source.attributes) || !hasValidXmlWhitespaceMode(target?.attributes)) return whitespaceModeRejected();
       const sourceLang = source.attributes.get('xml:lang');
       if (sourceLang !== undefined && xmlUnescape(sourceLang).toLowerCase() !== srcLang) return { rows: [], rejected: 1, skipped: 0 };
+      // One segment and no ignorable content means the target's only position
+      // is 1. Accept the XML Schema integer spelling without changing text.
+      const order = target?.attributes.get('order');
+      if (order !== undefined && !/^[ \t\r\n]*\+?0*1[ \t\r\n]*$/.test(xmlUnescape(order))) return { rows: [], rejected: 1, skipped: 0 };
       const targetLang = target?.attributes.get('xml:lang');
       // Keep accepting older files without trgLang if they do not make a
       // conflicting explicit per-target language declaration.
