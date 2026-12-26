@@ -539,6 +539,7 @@ export class TranslationsService {
 
   async exportIos(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
+    for (const [name, value] of await this.pluralJsonValues(projectId, locale, branch)) flat[name] = value;
     return toIosStrings(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b)));
   }
 
@@ -615,8 +616,45 @@ export class TranslationsService {
     return this.checkedXmlExport(toXliff(rows, base, locale), 'XLIFF', locale);
   }
 
+  // Formats with no plural structure carry a plural key as one JSON object
+  // value in the documented json_string shape. One query, reused by every
+  // exporter that has no plural syntax of its own.
+  private async pluralJsonValues(projectId: string, locale: string, branch: unknown): Promise<Map<string, string>> {
+    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
+    const rows = await this.prisma.translation.findMany({
+      where: { projectId, localeCode: locale, key: { branchId: b.id, isPlural: true } },
+      include: { key: true },
+    });
+    const values = new Map<string, string>();
+    for (const t of rows) {
+      const stored = t.pluralForms as Record<string, string> | null;
+      if (stored && Object.keys(stored).length > 0) values.set(t.key.name, pluralJsonValue(stored));
+    }
+    return values;
+  }
+
+  // A value that is a JSON category object is a plural key, not plain text.
+  private splitPluralValues(rows: [string, string][]): {
+    entries: Record<string, unknown>;
+    plurals: Record<string, Record<string, string>>;
+  } {
+    const entries: Record<string, unknown> = Object.create(null);
+    const plurals: Record<string, Record<string, string>> = Object.create(null);
+    for (const [name, value] of rows) {
+      const forms = readPluralJsonValue(value);
+      if (forms) {
+        plurals[name] = forms;
+        entries[name] = forms.other;
+      } else {
+        entries[name] = value;
+      }
+    }
+    return { entries, plurals };
+  }
+
   async exportResx(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
+    for (const [name, value] of await this.pluralJsonValues(projectId, locale, branch)) flat[name] = value;
     return this.checkedXmlExport(toResx(Object.entries(flat).sort(([a], [b]) => a.localeCompare(b))), 'RESX', locale);
   }
 
@@ -625,17 +663,7 @@ export class TranslationsService {
     if (encoding !== undefined && encoding !== 'utf8' && encoding !== 'ascii') {
       throw new BadRequestException('encoding must be utf8 or ascii');
     }
-    // .properties has no plural structure, so a plural key carries its forms
-    // as one JSON object value (the documented json_string shape).
-    const b = await this.branches.branchFor(projectId, typeof branch === 'string' ? branch : undefined);
-    const pluralTranslations = await this.prisma.translation.findMany({
-      where: { projectId, localeCode: locale, key: { branchId: b.id, isPlural: true } },
-      include: { key: true },
-    });
-    for (const t of pluralTranslations) {
-      const stored = t.pluralForms as Record<string, string> | null;
-      if (stored && Object.keys(stored).length > 0) flat[t.key.name] = pluralJsonValue(stored);
-    }
+    for (const [name, value] of await this.pluralJsonValues(projectId, locale, branch)) flat[name] = value;
     return toProperties(Object.entries(flat).sort(([a], [b2]) => a.localeCompare(b2)), encoding === 'ascii' ? 'ascii' : 'utf8');
   }
 
@@ -672,6 +700,7 @@ export class TranslationsService {
 
   async exportPlist(userId: string, projectId: string, locale: string, branch?: unknown) {
     const flat = (await this.exportJson(userId, projectId, locale, true, branch)) as Record<string, string>;
+    for (const [name, value] of await this.pluralJsonValues(projectId, locale, branch)) flat[name] = value;
     return toPlist(Object.entries(flat));
   }
 
@@ -952,7 +981,10 @@ export class TranslationsService {
         throw new BadRequestException({ statusCode: 400, code: 'RESX_CATALOG_REJECTED',
           message: `${rejected} RESX data row(s) rejected. Put each <data> directly inside <root> with a unique name. String resources need one <value> and at most one plain <comment>, with only whitespace between them. Put <metadata> and <assembly> directly inside <root>. Non-string types and MIME resources are skipped.` });
       }
-      return { entries: Object.fromEntries(rows), untranslatedSkipped: 0, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
+      const { entries, plurals } = this.splitPluralValues(rows);
+      return { entries, untranslatedSkipped: 0,
+        ...(Object.keys(plurals).length > 0 ? { plurals } : {}),
+        ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
     }
     if (dto.properties != null) {
       const { rows, rejected } = parseProperties(dto.properties);
@@ -960,18 +992,7 @@ export class TranslationsService {
         throw new BadRequestException({ statusCode: 400, code: 'PROPERTIES_CATALOG_REJECTED',
           message: `${rejected} .properties line(s) rejected: empty keys, duplicate keys and malformed escapes are not supported` });
       }
-      // A JSON category object in the value is a plural key, not plain text.
-      const entries: Record<string, unknown> = Object.create(null);
-      const plurals: Record<string, Record<string, string>> = Object.create(null);
-      for (const [name, value] of rows) {
-        const forms = readPluralJsonValue(value);
-        if (forms) {
-          plurals[name] = forms;
-          entries[name] = forms.other;
-        } else {
-          entries[name] = value;
-        }
-      }
+      const { entries, plurals } = this.splitPluralValues(rows);
       return {
         entries,
         untranslatedSkipped: 0,
@@ -984,7 +1005,8 @@ export class TranslationsService {
         throw new BadRequestException({ statusCode: 400, code: 'PLIST_CATALOG_REJECTED',
           message: `${rejected} plist entry or file rejected: only key/string pairs in one top-level dict are supported` });
       }
-      return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
+      const { entries, plurals } = this.splitPluralValues(rows);
+      return { entries, untranslatedSkipped: 0, ...(Object.keys(plurals).length > 0 ? { plurals } : {}) };
     }
     if (dto.php != null) {
       const { rows, rejected } = parsePhpArray(dto.php);
@@ -1117,7 +1139,8 @@ export class TranslationsService {
           message: 'Duplicate iOS .strings key' });
         names.add(name);
       }
-      return { entries: Object.fromEntries(rows), untranslatedSkipped: 0 };
+      const { entries, plurals } = this.splitPluralValues(rows);
+      return { entries, untranslatedSkipped: 0, ...(Object.keys(plurals).length > 0 ? { plurals } : {}) };
     }
     if (dto.stringsdict != null) {
       this.assertXmlImportCharacters(dto.stringsdict);
@@ -1167,7 +1190,8 @@ export class TranslationsService {
   }
 
   async importIos(userId: string, projectId: string, locale: string, strings: string, branch?: string) {
-    return this.importJson(userId, projectId, locale, this.parseImport({ strings }).entries, branch);
+    const parsed = this.parseImport({ strings });
+    return this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
   }
 
   async importStringsdict(userId: string, projectId: string, locale: string, stringsdict: string, branch?: string) {
@@ -1241,7 +1265,7 @@ export class TranslationsService {
 
   async importResx(userId: string, projectId: string, locale: string, resx: string, branch?: string) {
     const parsed = this.parseImport({ resx });
-    const result = await this.importJson(userId, projectId, locale, parsed.entries, branch);
+    const result = await this.importJson(userId, projectId, locale, parsed.entries, branch, undefined, parsed.plurals);
     return { ...result, ...(parsed.nonTranslatableSkipped ? { nonTranslatableSkipped: parsed.nonTranslatableSkipped } : {}) };
   }
 
@@ -1265,7 +1289,9 @@ export class TranslationsService {
         rejected,
       });
     }
-    return this.importJson(userId, projectId, locale, Object.fromEntries(rows), branch);
+    const split = this.splitPluralValues(rows);
+    return this.importJson(userId, projectId, locale, split.entries, branch, undefined,
+      Object.keys(split.plurals).length > 0 ? split.plurals : undefined);
   }
 
   async importPhp(userId: string, projectId: string, locale: string, text: string, branch?: string) {

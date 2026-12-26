@@ -137,6 +137,25 @@ try {
   const propPluralRound = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { properties: propPluralOut } });
   check('properties plural export re-imports unchanged', propPluralRound.status === 201 &&
     propPluralRound.json?.failed === 0 && propPluralRound.json?.unchangedSkipped >= 3, JSON.stringify(propPluralRound.json));
+  const pluralValue = '{"one":"item","other":"items"}';
+  const resxPluralOut = await (await fetch(`${API}${literalPath}/export/en/resx`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const plistPluralOut = await (await fetch(`${API}${literalPath}/export/en/plist`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  const stringsPluralOut = await (await fetch(`${API}${literalPath}/export/en/ios`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  // .strings escapes the quotes of the JSON value, so compare its written form.
+  const stringsPluralValue = pluralValue.replace(/"/g, '\\"');
+  check('RESX plist and .strings carry a plural key as one JSON value', resxPluralOut.includes(pluralValue) &&
+    plistPluralOut.includes(pluralValue) && stringsPluralOut.includes(stringsPluralValue),
+    JSON.stringify({ resx: resxPluralOut.includes(pluralValue), plist: plistPluralOut.includes(pluralValue), strings: stringsPluralOut.includes(stringsPluralValue) }));
+  const resxPluralImport = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { resx:
+    '<?xml version="1.0" encoding="utf-8"?><root><data name="resx.items" xml:space="preserve"><value>' + pluralValue + '</value></data></root>' } });
+  const plistPluralImport = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { plist:
+    '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>plist.items</key><string>' + pluralValue + '</string></dict></plist>' } });
+  const stringsPluralImport = await call(`${literalPath}/import/en`, { token: at, method: 'POST', body: { strings:
+    '"strings.items" = ' + JSON.stringify(pluralValue) + ';' } });
+  const pluralValueCsv = await (await fetch(`${API}${literalPath}/export/en/csv`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('RESX plist and .strings JSON values import as plural keys', resxPluralImport.status === 201 && plistPluralImport.status === 201 &&
+    stringsPluralImport.status === 201 && ['resx', 'plist', 'strings'].every(n => pluralValueCsv.includes(`${n}.items[one]`) &&
+      pluralValueCsv.includes(`${n}.items[other]`)), JSON.stringify({ resxPluralImport, plistPluralImport, stringsPluralImport }));
   check('JSON plural object export re-imports as the same plural key', nestedRound.status === 201 &&
     nestedRound.json?.failed === 0 && nestedRoundCsv.includes('json.items[one]') && nestedRoundCsv.includes('json.items[other]'),
     JSON.stringify(nestedRound.json));
