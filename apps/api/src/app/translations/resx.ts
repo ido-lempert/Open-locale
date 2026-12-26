@@ -58,7 +58,11 @@ const STRING_TYPES = new Set([
 ]);
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
 const COMMENT_ATTRIBUTES: ReadonlySet<string> = new Set();
-const XML_SCHEMA_NAMESPACE = 'http://www.w3.org/2001/XMLSchema';
+const ROOT_SCHEMA_PREFIXES: ReadonlyMap<string, string> = new Map([
+  ['xmlns:xsd', 'http://www.w3.org/2001/XMLSchema'],
+  ['xmlns:xs', 'http://www.w3.org/2001/XMLSchema'],
+  ['xmlns:msdata', 'urn:schemas-microsoft-com:xml-msdata'],
+]);
 
 function hasOnlyXmlCharacters(text: string): boolean {
   for (const char of text) if (!isXmlChar(char.codePointAt(0)!)) return false;
@@ -106,8 +110,7 @@ export function parseResx(text: string): { rows: [string, string][]; rejected: n
   for (const [name, value] of document.attributes) {
     // Schema-only prefixes may be declared here instead of on the ignored
     // schema element. Never resolve a namespace URI or accept a default namespace.
-    if (name === 'xmlns' || (name.startsWith('xmlns:') &&
-        ((name !== 'xmlns:xsd' && name !== 'xmlns:xs') || xmlUnescape(value) !== XML_SCHEMA_NAMESPACE))) {
+    if (name === 'xmlns' || (name.startsWith('xmlns:') && ROOT_SCHEMA_PREFIXES.get(name) !== xmlUnescape(value))) {
       return { rows, rejected: 1, ...(nonTranslatableSkipped ? { nonTranslatableSkipped } : {}) };
     }
   }

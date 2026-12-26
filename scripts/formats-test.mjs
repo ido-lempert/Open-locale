@@ -2868,6 +2868,25 @@ msgstr "Do not replace"` };
     [schemaPreview,schemaWrite].every(r=>r.status===201&&r.json?.translationsUpserted===1) &&
     schemaPreview.json?.dryRun===true && schemaBeforeWrite.json?.['schema.title']===undefined &&
     schemaAfterWrite.json?.['schema.title']==='  Account & Billing  ' && !Object.hasOwn(schemaAfterWrite.json,'data'));
+  {
+    const uri = 'urn:schemas-microsoft-com:xml-msdata';
+    const resx = `<root xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="${uri}">` +
+      '<xsd:schema><xsd:element name="value" msdata:Ordinal="2"/></xsd:schema>' +
+      '<data name="msdata.label"><value>  Save  </value></data></root>';
+    const read = () => call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+    const write = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:{resx}});
+    const snapshot = await read();
+    const exported = await fetch(`${API}${resxCommentBase}/export/en/resx`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await exported.text();
+    check('RESX accepts a root msdata declaration for the embedded schema without storing it',
+      write.status===201&&write.json?.translationsUpserted===1&&snapshot.status===200&&
+      snapshot.json?.['msdata.label']==='  Save  '&&exported.ok&&!text.includes('xmlns:msdata'),JSON.stringify(write.json));
+    const invalid = resx.replace(uri,'urn:other').replace('  Save  ','Do not write');
+    const bad = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:{resx:invalid}});
+    const after = await read();
+    check('RESX rejects a misbound root msdata prefix before saving',bad.status===400&&bad.json?.code==='RESX_CATALOG_REJECTED'&&
+      after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(bad.json));
+  }
   const resxUnsupportedNamespace = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST',
     body: { resx: '<root xmlns:xsd="urn:other"><data name="schema.title"><value>Do not save</value></data></root>' } });
   const resxVisual = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { resx:

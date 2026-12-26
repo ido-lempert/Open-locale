@@ -278,6 +278,18 @@ describe('RESX (.NET) interchange', () => {
     }
   });
 
+  it('allows the Microsoft schema annotation namespace on the RESX root only with its exact URI', () => {
+    const schema = '<xsd:schema><xsd:element name="value" msdata:Ordinal="2"/></xsd:schema>';
+    const row = '<data name="key"><value>  Saved  </value></data>';
+    const doc = (uri: string) => `<root xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="${uri}">${schema}${row}</root>`;
+    expect(parseResx(doc('urn:schemas-microsoft-com:xml-msdata'))).toEqual({ rows: [['key', '  Saved  ']], rejected: 0 });
+    for (const uri of ['', 'urn:other', 'urn:schemas-microsoft-com:xml-msdata/']) {
+      expect(parseResx(doc(uri))).toEqual({ rows: [], rejected: 1 });
+    }
+    expect(parseResx(doc('urn:schemas-microsoft-com:xml-msdata').replace('<data name=', '<data msdata:Ordinal="1" name=')))
+      .toEqual({ rows: [], rejected: 1 });
+  });
+
   it('preserves value whitespace verbatim without xml:space, and empty values', () => {
     const noSpace = `<root><data name="p"><value>  padded  </value></data><data name="e"><value></value></data></root>`;
     expect(parseResx(noSpace).rows).toEqual([['p', '  padded  '], ['e', '']]);
