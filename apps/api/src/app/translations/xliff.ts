@@ -102,10 +102,11 @@ export function toXliff20(rows: XliffExportRow[], sourceLanguage: string, target
 const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // XLIFF 2.0 is read as a second, equally strict subset: file/unit/segment with a
 // single segment per unit, plain source and target text, and inline codes
-// <pc id="name">...</pc>, <sc id="name"/>, <ec startRef="name"/>, <ph id="name"/>
-// and <cp hex="XXXX"/> for a character XML cannot carry. Supported data
-// references are resolved against their owning unit and stored as escaped
-// payloads on the existing translation tokens.
+// <pc id="name">...</pc>, <sc id="name"/>, <ec startRef="name"/>, <ph id="name"/>,
+// <cp hex="XXXX"/> for a character XML cannot carry, and the <sm id="name"/> /
+// <em startRef="name"/> annotation markers. Supported data references are
+// resolved against their owning unit and stored as escaped payloads on the
+// existing translation tokens.
 const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns', 'xml:space']);
 const XLIFF_20_FILE_ATTRIBUTES = new Set(['id', 'original', 'xml:space', 'translate', 'canResegment', 'srcDir', 'trgDir']);
 const XLIFF_20_UNIT_ATTRIBUTES = new Set(['id', 'name', 'xml:space', 'translate', 'canResegment', 'type', 'srcDir', 'trgDir']);
@@ -141,7 +142,7 @@ const XLIFF_20_SEGMENT_STATES = new Set(['initial', 'translated', 'reviewed', 'f
 const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
 const XML_NAME_TOKEN_SOURCE = XML_NAME_TOKEN.source.slice(1, -1);
 const XLIFF_20_CODE_ID = String.raw`id="${XML_NAME_TOKEN_SOURCE}"`;
-const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}(?:[ \t]+equivEnd="[^"<>]*")?[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ec[ \t]+startRef="${XML_NAME_TOKEN_SOURCE}"${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<cp[ \t]+hex="[^"<>]*"[ \t]*\/>`;
+const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}(?:[ \t]+equivEnd="[^"<>]*")?[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ec[ \t]+startRef="${XML_NAME_TOKEN_SOURCE}"${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<cp[ \t]+hex="[^"<>]*"[ \t]*\/>|<sm[ \t]+id="${XML_NAME_TOKEN_SOURCE}"(?:[ \t]+type="(?:(?:generic|comment|term)|(?!xlf:)[A-Za-z0-9._-]+:[A-Za-z0-9._-]+)")?(?:[ \t]+translate="(?:yes|no)")?[ \t]*\/>|<em[ \t]+startRef="${XML_NAME_TOKEN_SOURCE}"[ \t]*\/>`;
 const XLIFF_20_INLINE_TOKEN = new RegExp(`^(?:${XLIFF_20_INLINE_TOKEN_SOURCE})$`, 'u');
 const XLIFF_20_INLINE_TOKEN_ALL = new RegExp(XLIFF_20_INLINE_TOKEN_SOURCE, 'gu');
 // A code point stands for a character XML cannot carry: one UTF-16 code unit
@@ -163,16 +164,17 @@ function xliff20Balanced(value: string, segmentId?: string): boolean {
     if (token.startsWith('</pc')) depth--;
     else if (token.startsWith('<pc')) depth++;
     if (depth < 0) return false;
-    const marker = /^<(pc|sc|ec|ph)[ \t]+(?:id|startRef)="([^"]+)"/.exec(token);
+    const marker = /^<(pc|sc|ec|ph|sm|em)[ \t]+(?:id|startRef)="([^"]+)"/.exec(token);
     if (!marker) continue;
     const [, tag, id] = marker;
-    if (tag === 'ec') {
+    // Annotation end markers close one start marker, like split codes.
+    if (tag === 'ec' || tag === 'em') {
       if (!open.delete(id)) return false;
       continue;
     }
     if (ids.has(id)) return false;
     ids.add(id);
-    if (tag === 'sc') open.add(id);
+    if (tag === 'sc' || tag === 'sm') open.add(id);
   }
   return depth === 0 && open.size === 0;
 }

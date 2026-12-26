@@ -1135,6 +1135,18 @@ msgstr "Do not replace"` };
   const pointBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20('Tap <cp hex="0041"/> here') } });
   check('XLIFF 2.0 refuses a code point for a character XML can carry and writes nothing', pointBad.status === 400 &&
     pointBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(pointState), JSON.stringify(pointBad.json));
+  const marked = 'Tap <sm id="m1" type="term"/>term<em startRef="m1"/> here';
+  const mark20 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20(marked) } });
+  const mark20Flat = await emptySourceExport();
+  check('XLIFF 2.0 keeps annotation markers as translation text', mark20.status === 201 && mark20Flat['xliff.code20'] === marked, JSON.stringify(mark20Flat['xliff.code20']));
+  const mark20Out = await (await fetch(`${API}${P}/export/he/xliff?version=2.0`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF 2.0 exports annotation markers as written', mark20Out.includes(`<target>${marked}</target>`), '');
+  const mark20Round = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: mark20Out } });
+  check('XLIFF 2.0 annotation marker export re-imports unchanged', mark20Round.status === 201 && mark20Round.json?.translationsUpserted === 0, JSON.stringify(mark20Round.json));
+  const markState = await emptySourceExport();
+  const markBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20('Tap <sm id="m1"/>a<em startRef="m2"/> here') } });
+  check('XLIFF 2.0 refuses an end marker without its start and writes nothing', markBad.status === 400 &&
+    markBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(markState), JSON.stringify(markBad.json));
   // The OASIS shape has an originalData block per unit, before its segment.
   // The branch keeps the extra keys out of the project's main scope.
   await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'xliff-codes' } });

@@ -1128,6 +1128,34 @@ describe('XLIFF 1.2 interchange', () => {
       .toEqual({ rows: [], rejected: 1, skipped: 0 });
   });
 
+  it('accepts XLIFF 2.0 annotation markers without changing the translation', () => {
+    const wrap = (target: string) => root20(unit20('k', '', target, 'Tap'));
+    for (const value of [
+      'Tap <sm id="m1" type="term"/>term<em startRef="m1"/> here',
+      '<sm id="m1"/>a<em startRef="m1"/>',
+      '<sm id="m1" type="comment" translate="no"/>a<em startRef="m1"/>',
+      '<sm id="m1" type="mycorp:branding"/>a<em startRef="m1"/>',
+      'A<pc id="1">b<sm id="m1" type="term"/>c<em startRef="m1"/></pc>',
+      '<sc id="1"/>x<sm id="m1"/>y<em startRef="m1"/>z<ec startRef="1"/>',
+    ]) {
+      const parsed = parseXliff(wrap(value));
+      expect(parsed).toEqual({ rows: [['k', value]], rejected: 0, skipped: 0 });
+      expect(parseXliff(toXliff20([['k', 'Tap', value]], 'en', 'he'))).toEqual(parsed);
+    }
+    for (const bad of [
+      '<em startRef="m1"/>stray', '<sm id="m1"/>unclosed', '<sm id="m1"/>a<em startRef="m2"/>',
+      '<sm id="m1" type="xlf:future"/>a<em startRef="m1"/>',
+      '<sm id="m1" ref="https://example.test/x"/>a<em startRef="m1"/>',
+      '<sm id="m1" value="term"/>a<em startRef="m1"/>', '<sm type="term"/>a<em startRef="m1"/>',
+      '<pc id="1">a</pc><sm id="1"/>b<em startRef="1"/>',
+    ]) {
+      expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    // 1.2 has no annotation markers.
+    expect(parseXliff('<xliff><trans-unit id="k"><source>s</source><target>a<sm id="m1"/>b<em startRef="m1"/></target></trans-unit></xliff>'))
+      .toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
+
   it('accepts XLIFF 2.0 automatic direction on paired and split inline codes', () => {
     const data = data20('<data id="d1">{open}</data>');
     const xml = "<pc dir = 'auto' id='wrap' dataRefStart='d1'>Words</pc> <sc id='span' dir='au&#116;o'/>text<ec dir='auto' startRef='span'/>";
