@@ -1084,6 +1084,24 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('accepts XLIFF 2.0 code points only for characters XML cannot carry', () => {
+    const wrap = (target: string) => root20(unit20('k', '', target, 'Ctrl+C'));
+    for (const value of ['Ctrl+C=<cp hex="0003"/>', 'a<cp hex="d800"/>b', 'x<cp hex="FFFE"/>',
+      'A<pc id="1">b<cp hex="0001"/></pc>']) {
+      const parsed = parseXliff(wrap(value));
+      expect(parsed).toEqual({ rows: [['k', value]], rejected: 0, skipped: 0 });
+      expect(parseXliff(toXliff20([['k', 'Ctrl+C', value]], 'en', 'he'))).toEqual(parsed);
+    }
+    for (const bad of ['A<cp hex="0041"/>', 'x<cp hex="000A"/>', 'x<cp hex="003"/>', 'x<cp hex="0003FF"/>',
+      'x<cp hex="zz"/>', 'x<cp/>', 'x<cp hex="0003" canCopy="yes"/>', 'x<cp hex="0003"></cp>',
+      'x<cp hex="0003" dataRef="d1"/>']) {
+      expect(parseXliff(wrap(bad))).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    // 1.2 has no code point element, so the 1.2 reader still refuses it.
+    expect(parseXliff('<xliff><trans-unit id="k"><source>s</source><target>x<cp hex="0003"/></target></trans-unit></xliff>'))
+      .toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
+
   it('accepts XLIFF 2.0 automatic direction on paired and split inline codes', () => {
     const data = data20('<data id="d1">{open}</data>');
     const xml = "<pc dir = 'auto' id='wrap' dataRefStart='d1'>Words</pc> <sc id='span' dir='au&#116;o'/>text<ec dir='auto' startRef='span'/>";

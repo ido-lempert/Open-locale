@@ -1123,6 +1123,18 @@ msgstr "Do not replace"` };
   check('XLIFF 2.0 export writes the codes back as markup', code20Out.includes(`<target>${coded20}</target>`), '');
   const code20Round = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: code20Out } });
   check('XLIFF 2.0 code export re-imports unchanged', code20Round.status === 201 && code20Round.json?.translationsUpserted === 0, JSON.stringify(code20Round.json));
+  const codedPoint = 'Ctrl+C=<cp hex="0003"/> and <pc id="4">x<cp hex="0001"/></pc>';
+  const point20 = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20(codedPoint) } });
+  const point20Flat = await emptySourceExport();
+  check('XLIFF 2.0 keeps a code point for a character XML cannot carry', point20.status === 201 && point20Flat['xliff.code20'] === codedPoint, JSON.stringify(point20Flat['xliff.code20']));
+  const point20Out = await (await fetch(`${API}${P}/export/he/xliff?version=2.0`, { headers: { Authorization: `Bearer ${at}` } })).text();
+  check('XLIFF 2.0 exports the code point as written', point20Out.includes(`<target>${codedPoint}</target>`), '');
+  const point20Round = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: point20Out } });
+  check('XLIFF 2.0 code point export re-imports unchanged', point20Round.status === 201 && point20Round.json?.translationsUpserted === 0, JSON.stringify(point20Round.json));
+  const pointState = await emptySourceExport();
+  const pointBad = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: doc20('Tap <cp hex="0041"/> here') } });
+  check('XLIFF 2.0 refuses a code point for a character XML can carry and writes nothing', pointBad.status === 400 &&
+    pointBad.json?.code === 'XLIFF_CATALOG_REJECTED' && JSON.stringify(await emptySourceExport()) === JSON.stringify(pointState), JSON.stringify(pointBad.json));
   // The OASIS shape has an originalData block per unit, before its segment.
   // The branch keeps the extra keys out of the project's main scope.
   await call(`${P}/branches`, { token: at, method: 'POST', body: { name: 'xliff-codes' } });
