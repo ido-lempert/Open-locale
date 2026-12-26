@@ -11,7 +11,7 @@ try {
   writeFileSync(join(dir, 'consumer.mts'), fixture);
   execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit', '--strict', '--skipLibCheck', '--lib', 'es2022,dom', '--module', 'nodenext', '--moduleResolution', 'nodenext', join(dir, 'consumer.mts')], { stdio: 'inherit' });
   console.log('PASS SDK package export resolves strict types and OTA narrowing');
-  writeFileSync(join(dir, 'runtime.mjs'), `import { createClient, OpenLocaleError } from '@open-locale/sdk'; if (typeof createClient !== 'function' || typeof OpenLocaleError !== 'function') throw new Error('Missing SDK exports');`);
+  writeFileSync(join(dir, 'runtime.mjs'), `import { createClient, OpenLocaleError, Xliff20ExportKeyNameError } from '@open-locale/sdk'; if (typeof createClient !== 'function' || typeof OpenLocaleError !== 'function') throw new Error('Missing SDK exports'); const e = new Xliff20ExportKeyNameError('/test'); if (!(e instanceof OpenLocaleError) || e.code !== 'XLIFF_20_EXPORT_KEY_NAME') throw new Error('Invalid XLIFF error export');`);
   execFileSync(process.execPath, [join(dir, 'runtime.mjs')], { stdio: 'inherit' });
   console.log('PASS SDK package export retains runtime ESM entry');
 } finally { rmSync(dir, { recursive: true, force: true }); }

@@ -8,6 +8,7 @@ import {
   formatMessage,
   formatPluralMessage,
   OpenLocaleError,
+  Xliff20ExportKeyNameError,
   type BranchOpts,
   type ClientOptions,
   type ImportOptions,
@@ -230,3 +231,11 @@ function messageFormatting(): void {
 }
 
 void otaNarrowing; void queryOptions; void requestSurface; void errorShape; void messageFormatting;
+
+function narrowXliffKeyName(error: unknown): string | null {
+  if (!(error instanceof Xliff20ExportKeyNameError)) return null;
+  const knownCode: 'XLIFF_20_EXPORT_KEY_NAME' = error.code;
+  const base: OpenLocaleError = error;
+  return base.path + knownCode;
+}
+void narrowXliffKeyName;

@@ -20,6 +20,34 @@ export class OpenLocaleError extends Error {
   }
 }
 
+export class Xliff20ExportKeyNameError extends OpenLocaleError {
+  constructor(path) {
+    super(422, 'XLIFF 2.0 cannot use some saved key names. Omit xliffVersion to use XLIFF 1.2 and keep the original names.', path);
+    this.name = 'Xliff20ExportKeyNameError';
+    this.code = 'XLIFF_20_EXPORT_KEY_NAME';
+  }
+}
+
+async function readSmallErrorCode(response) {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  const bytes = new Uint8Array(4096);
+  let length = 0;
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(0, length)))?.code;
+      if (value.byteLength > bytes.byteLength - length) {
+        void reader.cancel().catch(() => {});
+        return undefined;
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+  } catch { return undefined; }
+  finally { reader.releaseLock(); }
+}
+
 // SHA-256 covers the response bytes before UTF-8 decoding can strip a BOM or
 // replace malformed sequences. WebCrypto works in browsers and Node >=20;
 // node:crypto is the fallback when subtle is unavailable.
@@ -147,9 +175,13 @@ export function createClient({ url, token, fetchImpl } = {}) {
     return raw ? res : readJsonResponse(res, path);
   }
 
-  async function requestDownload(path) {
+  async function requestDownload(path, explicitXliff20 = false) {
     const res = await request(path, { raw: true });
     if (!res.ok) {
+      if (explicitXliff20 && res.status === 422) {
+        if (await readSmallErrorCode(res) === 'XLIFF_20_EXPORT_KEY_NAME') throw new Xliff20ExportKeyNameError(path);
+        throw new OpenLocaleError(res.status, `HTTP ${res.status}`, path);
+      }
       const json = await res.json().catch(() => null);
       const message = json?.message ?? `HTTP ${res.status}`;
       throw new OpenLocaleError(res.status, Array.isArray(message) ? message.join('; ') : String(message), path);
@@ -616,7 +648,7 @@ export function createClient({ url, token, fetchImpl } = {}) {
         }
         const download = `${path}${branchQuery(branch, { mode, encoding, includeUntranslated, version: xliffVersion })}`;
         if (!includeUntranslated && !xliffVersion && encoding !== 'ascii' && mode !== 'raw') return requestText(download);
-        const res = await requestDownload(download);
+        const res = await requestDownload(download, xliffVersion === '2.0');
         if (includeUntranslated || xliffVersion) {
           if (xliffVersion && res.headers.get('X-OpenLocale-XLIFF-Version') !== xliffVersion) {
             throw new OpenLocaleError(res.status, 'Export did not confirm XLIFF 2.0', path);

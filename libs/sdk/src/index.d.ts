@@ -11,6 +11,11 @@ export declare class OpenLocaleError extends Error {
   status: number; path: string;
   constructor(status: number, message: string, path: string);
 }
+/** The selected XLIFF 2.0 download cannot preserve every saved key name. */
+export declare class Xliff20ExportKeyNameError extends OpenLocaleError {
+  readonly code: 'XLIFF_20_EXPORT_KEY_NAME';
+  constructor(path: string);
+}
 export interface BranchOpts { branch?: string; }
 export interface KeysListOptions extends BranchOpts {
   /** Filter by key name. */

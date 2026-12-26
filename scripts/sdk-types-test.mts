@@ -1,5 +1,5 @@
 // Compile-only SDK result narrowing contract.
-import { createClient, type OtaPull } from '../libs/sdk/src/index.js';
+import { createClient, OpenLocaleError, Xliff20ExportKeyNameError, type OtaPull } from '../libs/sdk/src/index.js';
 const client = createClient({ url: 'https://example.invalid', token: 'test-only' });
 async function check(): Promise<void> {
   const result = await client.ota.latest('project', 'en');
@@ -50,3 +50,12 @@ async function checkTranslationReadThenWrite(): Promise<void> {
   void badRow; void badVersion;
 }
 void checkTranslationReadThenWrite;
+
+function handleXliffExport(error: unknown): string | undefined {
+  if (error instanceof Xliff20ExportKeyNameError) {
+    const code: 'XLIFF_20_EXPORT_KEY_NAME' = error.code;
+    const base: OpenLocaleError = error;
+    return `${base.status}:${code}`;
+  }
+}
+void handleXliffExport;

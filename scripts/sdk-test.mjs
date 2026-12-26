@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import EmbeddedPostgres from 'embedded-postgres';
-import { createClient, formatPluralMessage, OpenLocaleError } from '../libs/sdk/src/index.mjs';
+import { createClient, formatPluralMessage, OpenLocaleError, Xliff20ExportKeyNameError } from '../libs/sdk/src/index.mjs';
 
 const PG_PORT = Number(process.env.SDK_TEST_PG_PORT ?? 55471), API_PORT = 3021;
 const API = `http://127.0.0.1:${API_PORT}/api`;
@@ -986,6 +986,15 @@ try {
       invalidVersion.status === 400 && !(invalidVersion.headers.has('X-OpenLocale-XLIFF-Version')),
       JSON.stringify({defaultStatus: defaultResponse.status, badVersionStatus: invalidVersion.status}));
     await Promise.all([defaultResponse.arrayBuffer(), invalidVersion.arrayBuffer()]);
+    const incompatible = await ol.io.importEntries(proj.id,'en',{'key with spaces':'Saved source only'},{branch:handoffBranch});
+    const blocked = await observer.io.exportText(proj.id,'he','xliff',{branch:handoffBranch,xliffVersion:'2.0',includeUntranslated:true}).catch(e=>e);
+    check('read-only SDK receives a typed XLIFF 2.0 key-name failure without saved key names', incompatible.translationsUpserted===1 &&
+      blocked instanceof Xliff20ExportKeyNameError && blocked instanceof OpenLocaleError && blocked.status===422 &&
+      blocked.code==='XLIFF_20_EXPORT_KEY_NAME' && blocked.message.includes('Omit xliffVersion') && !blocked.message.includes('key with spaces'));
+    const retry = await observer.io.exportText(proj.id,'he','xliff',{branch:handoffBranch,includeUntranslated:true});
+    check('explicit SDK XLIFF 1.2 handoff preserves the incompatible key on the same branch',
+      retry.includes('version="1.2"') && retry.includes('id="key with spaces"') && retry.includes('Saved source only'));
+
   }
   const beforeTextRuns = await observer.io.listImportRuns(proj.id);
   const textPreview = await ol.io.importText(proj.id, 'he', 'xliff', textXliff, {branch:'sdk-branch', dryRun:true});

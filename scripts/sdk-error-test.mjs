@@ -1,7 +1,7 @@
 // Isolated SDK export error contract, no network or private data.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createClient, OpenLocaleError } from '../libs/sdk/src/index.mjs';
+import { createClient, OpenLocaleError, Xliff20ExportKeyNameError } from '../libs/sdk/src/index.mjs';
 let requested;
 const expectedPath = '/projects/project/export/he/po?branch=feature';
 let count = 0;
@@ -172,5 +172,31 @@ for (const value of ['שלום 😀', '\ufffd', '\u0000', '\u{10ffff}']) {
   const client = createClient({ url: 'https://example.invalid', token: 'test-only', fetchImpl: async () => new Response(bytes, { headers: { 'x-openlocale-bundle-sha256': digest } }) });
   assert.equal((await client.ota.latest('project', 'en')).bundle.translations.key, value);
   console.log('PASS OTA valid Unicode preserved'); count++;
+}
+const keyCode = 'XLIFF_20_EXPORT_KEY_NAME';
+const keyError = JSON.stringify({code:keyCode,message:'private-marker'});
+for (const [label,version,includeUntranslated,status,body,recognized] of [
+  ['file','2.0',false,422,keyError,true], ['handoff','2.0',true,422,keyError,true],
+  ['1.2',undefined,true,422,keyError,false], ['different status','2.0',true,400,keyError,false],
+  ['unknown code','2.0',false,422,JSON.stringify({code:'DIFFERENT',message:'private-marker'}),false],
+  ['invalid JSON','2.0',false,422,'<html>private-marker</html>',false],
+  ['oversized','2.0',true,422,JSON.stringify({code:keyCode,message:'x'.repeat(5000)}),false],
+]) {
+  let requests = 0;
+  const client = createClient({url:'https://example.invalid',token:'test-only',fetchImpl: async url => {
+    requests++;requested = new URL(url);
+    return new Response(body,{status});
+  }});
+  const error = await client.io.exportText('project','he','xliff',{branch:'feature',xliffVersion:version,includeUntranslated}).catch(e=>e);
+  assert(error instanceof OpenLocaleError);
+  assert.equal(error instanceof Xliff20ExportKeyNameError,recognized);
+  assert.equal(error.status,status);
+  assert.equal(error.path,requested.pathname.slice(4)+requested.search);
+  assert.equal(requests,1);
+  if (recognized) {
+    assert.equal(error.code,keyCode);assert.match(error.message,/Omit xliffVersion.*XLIFF 1\.2/);
+    assert(!error.message.includes('private-marker'));
+  } else if (version==='2.0'&&status===422) assert.equal(error.message,'HTTP 422');
+  console.log(`PASS XLIFF name error ${label}`);count++;
 }
 console.log(`SDK error contract ${count} checks passed`);
