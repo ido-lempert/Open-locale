@@ -97,7 +97,7 @@ export function toXliff20(rows: XliffExportRow[], sourceLanguage: string, target
 const XLIFF_20_NAMESPACE = 'urn:oasis:names:tc:xliff:document:2.0';
 // XLIFF 2.0 is read as a second, equally strict subset: file/unit/segment with a
 // single segment per unit, plain source and target text, and inline codes
-// <pc id="N">...</pc>, <sc id="N"/>, <ec startRef="N"/> and <ph id="N"/>.
+// <pc id="name">...</pc>, <sc id="name"/>, <ec startRef="name"/> and <ph id="name"/>.
 // Supported data references are resolved against their owning unit and stored
 // as escaped payloads on the existing translation tokens.
 const XLIFF_20_ROOT_ATTRIBUTES = new Set(['version', 'srcLang', 'trgLang', 'xmlns', 'xml:space']);
@@ -112,10 +112,11 @@ const XML_NAME_TOKEN = /^[-.0-9:A-Z_a-z\u00B7\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u
 export const isXliff20UnitId = (key: string): boolean => XML_NAME_TOKEN.test(key);
 const XLIFF_20_TEXT_ATTRIBUTES = new Set(['xml:space', 'xml:lang']);
 const XLIFF_20_CODE_PAYLOAD = String.raw`(?:[ \t]+equiv="[^"<>]*")?`;
-const XLIFF_20_CODE_ID = String.raw`id="[0-9]+"`;
-const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}(?:[ \t]+equivEnd="[^"<>]*")?[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ec[ \t]+startRef="[0-9]+"${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>`;
-const XLIFF_20_INLINE_TOKEN = new RegExp(`^(?:${XLIFF_20_INLINE_TOKEN_SOURCE})$`);
-const XLIFF_20_INLINE_TOKEN_ALL = new RegExp(XLIFF_20_INLINE_TOKEN_SOURCE, 'g');
+const XML_NAME_TOKEN_SOURCE = XML_NAME_TOKEN.source.slice(1, -1);
+const XLIFF_20_CODE_ID = String.raw`id="${XML_NAME_TOKEN_SOURCE}"`;
+const XLIFF_20_INLINE_TOKEN_SOURCE = String.raw`<pc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}(?:[ \t]+equivEnd="[^"<>]*")?[ \t]*>|<\/pc[ \t]*>|<sc[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ec[ \t]+startRef="${XML_NAME_TOKEN_SOURCE}"${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>|<ph[ \t]+${XLIFF_20_CODE_ID}${XLIFF_20_CODE_PAYLOAD}[ \t]*\/>`;
+const XLIFF_20_INLINE_TOKEN = new RegExp(`^(?:${XLIFF_20_INLINE_TOKEN_SOURCE})$`, 'u');
+const XLIFF_20_INLINE_TOKEN_ALL = new RegExp(XLIFF_20_INLINE_TOKEN_SOURCE, 'gu');
 const isXliff20InlineToken = (token: string) => XLIFF_20_INLINE_TOKEN.test(token);
 
 // <pc> is XML nesting. An sc/ec span instead refers to an earlier start
@@ -128,7 +129,7 @@ function xliff20Balanced(value: string): boolean {
     if (token.startsWith('</pc')) depth--;
     else if (token.startsWith('<pc')) depth++;
     if (depth < 0) return false;
-    const marker = /^<(sc|ec)[ \t]+(?:id|startRef)="([0-9]+)"/.exec(token);
+    const marker = /^<(sc|ec)[ \t]+(?:id|startRef)="([^"]+)"/.exec(token);
     if (!marker) continue;
     const [, tag, id] = marker;
     if (tag === 'sc') {
@@ -168,7 +169,7 @@ function readOriginalData(body: string): { rest: string; codes?: Map<string, str
     // Normalize raw XML line ends, quotes and legal literal greater-than signs
     // before storing the lexical XML text inside a token attribute.
     const data = (item[2] ?? '').replace(/\r\n?/g, '\n').replace(/"/g, '&quot;').replace(/>/g, '&gt;');
-    if (!/^[A-Za-z0-9_.:-]+$/.test(id) || !attributes || (space !== undefined && xmlUnescape(space) !== 'preserve') ||
+    if (!XML_NAME_TOKEN.test(id) || !attributes || (space !== undefined && xmlUnescape(space) !== 'preserve') ||
         codes.has(id) || !isXliff20DataText(data)) return null;
     codes.set(id, data);
   }
@@ -185,8 +186,8 @@ function resolveXliff20Codes(body: string, codes: ReadonlyMap<string, string> | 
     const attributes = readXmlAttributes(selfClosing ? tail.slice(0, -1) : tail, XLIFF_20_REF_ATTRIBUTES);
     if (!attributes || !XLIFF_20_REF_NAMES.some(ref => attributes.has(ref))) continue;
     const idAttr = name === 'ec' ? 'startRef' : 'id';
-    const id = attributes.get(idAttr);
-    if (!id || !/^[0-9]+$/.test(id) || attributes.has(name === 'ec' ? 'id' : 'startRef') || selfClosing === (name === 'pc')) return null;
+    const id = xmlUnescape(attributes.get(idAttr) ?? '');
+    if (!XML_NAME_TOKEN.test(id) || attributes.has(name === 'ec' ? 'id' : 'startRef') || selfClosing === (name === 'pc')) return null;
     const allowedRefs = name === 'pc' && !legacy ? ['dataRefStart', 'dataRefEnd'] : ['dataRef'];
     let token = `<${name} ${idAttr}="${id}"`;
     for (const attr of XLIFF_20_REF_NAMES) {
@@ -205,7 +206,7 @@ function resolveXliff20Codes(body: string, codes: ReadonlyMap<string, string> | 
 
 // Share identical payloads within a unit (including source and target), never
 // across units. A legacy pc `equiv` now exports as the standard start reference.
-const XLIFF_20_STORED_CODE_RE = /^<(pc|sc|ec|ph)[ \t]+((?:id|startRef)="[0-9]+")((?:[ \t]+equiv(?:End)?="[^"<>]*")*)[ \t]*(\/?)>$/;
+const XLIFF_20_STORED_CODE_RE = new RegExp(String.raw`^<(pc|sc|ec|ph)[ \t]+((?:id|startRef)="${XML_NAME_TOKEN_SOURCE}")((?:[ \t]+equiv(?:End)?="[^"<>]*")*)[ \t]*(\/?)>$`, 'u');
 const XLIFF_20_STORED_PAYLOAD_RE = /[ \t]+(equiv(?:End)?)="([^"]*)"/g;
 
 function readStoredXliff20Code(token: string) {

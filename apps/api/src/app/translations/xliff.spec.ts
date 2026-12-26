@@ -676,6 +676,26 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('round-trips XML name tokens as XLIFF 2.0 inline IDs and resolves named data references', () => {
+    const input = '<unit id="named"><originalData><data id="ד.1">{0}</data></originalData><segment><source>Tap</source>' +
+      '<target><pc id="tag.1">שם</pc> <sc id="scope:spán"/>It<ec startRef="scope:spán"/> <ph id="&#x70;lace" dataRef="&#x5d3;.1"/></target></segment></unit>';
+    const doc = protectedDoc20(`<file id="f">${input}</file>`);
+    const text = '<pc id="tag.1">שם</pc> <sc id="scope:spán"/>It<ec startRef="scope:spán"/> <ph id="place" equiv="{0}"/>';
+    expect(parseXliff(doc,'he')).toEqual({ rows: [['named',text]], rejected: 0, skipped: 0 });
+    const xml = toXliff20([['named','Tap',text]],'en','he');
+    expect(xml).toContain('<ph id="place" dataRef="d1"/>');
+    expect(xml).toContain('<sc id="scope:spán"/>It<ec startRef="scope:spán"/>');
+    expect(parseXliff(xml,'he')).toEqual({ rows: [['named',text]], rejected: 0, skipped: 0 });
+  });
+
+  it('rejects XLIFF 2.0 inline ids outside XML name tokens even when a data lookup succeeds', () => {
+    for (const id of ['two words','bad/slash','bad&#x22;name','bad&#x2000;name']) {
+      const input = `<unit id="bad"><originalData><data id="d1">{0}</data></originalData><segment><source>Tap</source><target><ph id="${id}" dataRef="d1"/></target></segment></unit>`;
+      expect(parseXliff(protectedDoc20(`<file id="f">${protectedUnit20('valid')}${input}</file>`),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+    expect(parseXliff(protectedDoc20('<file id="f"><unit id="bad"><segment><source>Tap</source><target><sc id="span.x"/><ec startRef="span.y"/></target></segment></unit></file>'),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
