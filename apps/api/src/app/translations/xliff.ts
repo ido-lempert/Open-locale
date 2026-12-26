@@ -143,21 +143,23 @@ const isXliff20InlineToken = (token: string) => XLIFF_20_INLINE_TOKEN.test(token
 // <pc> is XML nesting. An sc/ec span instead refers to an earlier start
 // in the same text element and can close independently of another span.
 function xliff20Balanced(value: string): boolean {
-  const starts = new Set<string>();
+  const ids = new Set<string>();
   const open = new Set<string>();
   let depth = 0;
   for (const [token] of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
     if (token.startsWith('</pc')) depth--;
     else if (token.startsWith('<pc')) depth++;
     if (depth < 0) return false;
-    const marker = /^<(sc|ec)[ \t]+(?:id|startRef)="([^"]+)"/.exec(token);
+    const marker = /^<(pc|sc|ec|ph)[ \t]+(?:id|startRef)="([^"]+)"/.exec(token);
     if (!marker) continue;
     const [, tag, id] = marker;
-    if (tag === 'sc') {
-      if (starts.has(id)) return false;
-      starts.add(id);
-      open.add(id);
-    } else if (!open.delete(id)) return false;
+    if (tag === 'ec') {
+      if (!open.delete(id)) return false;
+      continue;
+    }
+    if (ids.has(id)) return false;
+    ids.add(id);
+    if (tag === 'sc') open.add(id);
   }
   return depth === 0 && open.size === 0;
 }

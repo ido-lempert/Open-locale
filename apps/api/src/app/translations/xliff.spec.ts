@@ -676,6 +676,21 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('rejects duplicate inline IDs in each XLIFF 2.0 value without rejecting corresponding source and target IDs', () => {
+    const ph = '<ph id="a"/>';
+    const doc = (source: string, target: string) => protectedDoc20(
+      `<file id="f"><unit id="key"><segment><source>${source}</source><target>${target}</target></segment></unit></file>`);
+    expect(parseXliff(doc(ph, ph), 'he')).toEqual({ rows: [['key', ph]], rejected: 0, skipped: 0 });
+    for (const value of [ph + ph, `<pc id="a">Wrapped ${ph}</pc>`, `<sc id="a"/>Spanned ${ph}<ec startRef="a"/>`]) {
+      for (const text of [doc(value, ph), doc(ph, value), doc(ph, value.replace('id="a"', "id='&#97;'"))]) {
+        expect(parseXliff(text, 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+      }
+      const output = toXliff20([['key', 'Text', value]], 'en', 'he');
+      expect(output).toContain('<target>&lt;');
+      expect(parseXliff(output, 'he')).toEqual({ rows: [['key', value]], rejected: 0, skipped: 0 });
+    }
+  });
+
   it('round-trips XML name tokens as XLIFF 2.0 inline IDs and resolves named data references', () => {
     const input = '<unit id="named"><originalData><data id="ד.1">{0}</data></originalData><segment><source>Tap</source>' +
       '<target><pc id="tag.1">שם</pc> <sc id="scope:spán"/>It<ec startRef="scope:spán"/> <ph id="&#x70;lace" dataRef="&#x5d3;.1"/></target></segment></unit>';

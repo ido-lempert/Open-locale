@@ -1200,6 +1200,20 @@ msgstr "Do not replace"` };
     check('XLIFF 2.0 still rejects duplicate attributes in alternate inline spelling before writing',invalid.status===400&&
       invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
   }
+  {
+    const key = 'xliff.code20.unique';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const good = '<ph id="one"/> and <pc id="two">text</pc>';
+    const write = await call(scope,{token:at,method:'POST',body:{xliff:refDoc(refUnit(key, good))}});
+    const snapshot = await read();
+    const bad = good.replace('id="two"',"id='&#111;ne'");
+    const invalid = await call(scope,{token:at,method:'POST',body:{xliff:refDoc(refUnit(key, bad))}});
+    const after = await read();
+    check('XLIFF 2.0 rejects equivalent inline IDs within one value before writing',write.status===201&&snapshot.status===200&&
+      snapshot.json?.[key]===good&&invalid.status===400&&invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&
+      after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
+  }
   const refMissing = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, '<data id="d1">&lt;b&gt;</data>')) } });
   check('XLIFF 2.0 refuses a paired code whose end reference has no item', refMissing.status === 400 && refMissing.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(refMissing.json));
   const otherUnitRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, pairedData) + refUnit(phName, phRef)) } });
