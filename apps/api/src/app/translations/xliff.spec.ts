@@ -691,6 +691,23 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('does not let a XLIFF 2.0 segment ID collide with an inline code ID', () => {
+    const file = (segmentId: string, source: string, target: string, translate = 'yes') => protectedDoc20(
+      `<file id="f"><unit id="key" translate="${translate}"><originalData><data id="seg">{x}</data></originalData>` +
+      `<segment id="${segmentId}"><source>${source}</source><target>${target}</target></segment></unit></file>`);
+    const valid = '<ph id="code" dataRef="seg"/>';
+    expect(parseXliff(file('seg', valid, valid), 'he')).toEqual({
+      rows: [['key', '<ph id="code" equiv="{x}"/>']], rejected: 0, skipped: 0,
+    });
+    const literal = '&lt;ph id="seg"/&gt;';
+    expect(parseXliff(file('seg', literal, literal), 'he')).toEqual({ rows: [['key', '<ph id="seg"/>']], rejected: 0, skipped: 0 });
+    for (const value of ["<ph id='s&#101;g'/>", '<pc id="seg">text</pc>', '<sc id="seg"/>text<ec startRef="seg"/>']) {
+      for (const bad of [file('s&#101;g', value, valid), file('seg', valid, value, 'no')]) {
+        expect(parseXliff(bad, 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+      }
+    }
+  });
+
   it('round-trips XML name tokens as XLIFF 2.0 inline IDs and resolves named data references', () => {
     const input = '<unit id="named"><originalData><data id="ד.1">{0}</data></originalData><segment><source>Tap</source>' +
       '<target><pc id="tag.1">שם</pc> <sc id="scope:spán"/>It<ec startRef="scope:spán"/> <ph id="&#x70;lace" dataRef="&#x5d3;.1"/></target></segment></unit>';

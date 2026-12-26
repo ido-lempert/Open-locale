@@ -142,8 +142,8 @@ const isXliff20InlineToken = (token: string) => XLIFF_20_INLINE_TOKEN.test(token
 
 // <pc> is XML nesting. An sc/ec span instead refers to an earlier start
 // in the same text element and can close independently of another span.
-function xliff20Balanced(value: string): boolean {
-  const ids = new Set<string>();
+function xliff20Balanced(value: string, segmentId?: string): boolean {
+  const ids = new Set<string>(segmentId === undefined ? [] : [segmentId]);
   const open = new Set<string>();
   let depth = 0;
   for (const [token] of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
@@ -644,8 +644,9 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
           !between.test(unitBody.slice(segment.index + segment[0].length))) return { rows: [], rejected: 1, skipped: 0 };
       const segmentAttrs = readXmlAttributes(segment[1].endsWith('/') ? segment[1].slice(0, -1) : segment[1], XLIFF_20_SEGMENT_ATTRIBUTES);
       if (!segmentAttrs || !hasValidXliff20ResegmentMode(segmentAttrs)) return { rows: [], rejected: 1, skipped: 0 };
-      const segmentId = segmentAttrs.get('id');
-      if (segmentId !== undefined && !XML_NAME_TOKEN.test(xmlUnescape(segmentId))) return { rows: [], rejected: 1, skipped: 0 };
+      const rawSegmentId = segmentAttrs.get('id');
+      const segmentId = rawSegmentId === undefined ? undefined : xmlUnescape(rawSegmentId);
+      if (segmentId !== undefined && !XML_NAME_TOKEN.test(segmentId)) return { rows: [], rejected: 1, skipped: 0 };
       const state = segmentAttrs.get('state');
       if (state !== undefined && !XLIFF_20_SEGMENT_STATES.has(xmlUnescape(state))) return { rows: [], rejected: 1, skipped: 0 };
       const subState = segmentAttrs.get('subState');
@@ -664,11 +665,11 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       if (!hasDirectXmlRecords(segmentBody, 'source', 'target')) return { rows: [], rejected: 1, skipped: 0 };
       const source = readXmlTextElement(segmentBody, 'source', XLIFF_20_TEXT_ATTRIBUTES, true, isXliff20InlineToken);
       const target = readXmlTextElement(segmentBody, 'target', XLIFF_20_TARGET_ATTRIBUTES, true, isXliff20InlineToken);
-      if (source == null || target === null || !xliff20Balanced(source.value)) return { rows: [], rejected: 1, skipped: 0 };
+      if (source == null || target === null || !xliff20Balanced(source.value, segmentId)) return { rows: [], rejected: 1, skipped: 0 };
       // Whitespace is allowed around source and optional target, no other content.
       if (!between.test(segmentBody.slice(0, source.span[0])) ||
           !between.test(segmentBody.slice(source.span[1], target?.span[0])) ||
-          (target && (!between.test(segmentBody.slice(target.span[1])) || !xliff20Balanced(target.value)))) {
+          (target && (!between.test(segmentBody.slice(target.span[1])) || !xliff20Balanced(target.value, segmentId)))) {
         return { rows: [], rejected: 1, skipped: 0 };
       }
       if (!hasValidXmlWhitespaceMode(source.attributes) || !hasValidXmlWhitespaceMode(target?.attributes)) return whitespaceModeRejected();

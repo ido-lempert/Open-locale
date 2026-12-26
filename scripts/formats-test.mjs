@@ -1214,6 +1214,20 @@ msgstr "Do not replace"` };
       snapshot.json?.[key]===good&&invalid.status===400&&invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&
       after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
   }
+  {
+    const key = 'xliff.code20.id-scope';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const good = refDoc(refUnit(key, '<ph id="code"/>')).replace('<segment>', '<segment id="block">');
+    const write = await call(scope,{token:at,method:'POST',body:{xliff:good}});
+    const snapshot = await read();
+    const bad = good.replace('id="block"','id="c&#111;de"');
+    const invalid = await call(scope,{token:at,method:'POST',body:{xliff:bad}});
+    const after = await read();
+    check('XLIFF 2.0 rejects a segment ID matching an inline code ID before writing',write.status===201&&snapshot.status===200&&
+      snapshot.json?.[key]==='<ph id="code"/>'&&invalid.status===400&&invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&
+      after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
+  }
   const refMissing = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, '<data id="d1">&lt;b&gt;</data>')) } });
   check('XLIFF 2.0 refuses a paired code whose end reference has no item', refMissing.status === 400 && refMissing.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(refMissing.json));
   const otherUnitRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, pairedData) + refUnit(phName, phRef)) } });
