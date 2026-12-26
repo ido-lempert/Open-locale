@@ -1403,6 +1403,25 @@ msgstr "Do not replace"` };
     check('XLIFF 2.0 rejects reserved group type prefixes before saving',invalid.status===400&&
       invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
   }
+  {
+    const xliff = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he">' +
+      '<file id="f" srcDir="auto"><group id="g" trgDir="auto"><unit id="xliff.dir" srcDir="auto" trgDir="auto">' +
+      '<segment><source>Save</source><target>  שמור  </target></segment></unit></group></file></xliff>';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const write = await call(scope,{token:at,method:'POST',body:{xliff}});
+    const snapshot = await read();
+    const out = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    check('XLIFF 2.0 accepts explicit automatic direction defaults without changing target text or exporting overrides',
+      write.status===201&&snapshot.json?.['xliff.dir']==='  שמור  '&&out.ok&&
+      text.includes('id="xliff.dir"')&&text.includes('<target>  שמור  </target>')&&!text.includes('srcDir=')&&!text.includes('trgDir='),JSON.stringify(write.json));
+    const bad = xliff.replace('trgDir="auto"','trgDir="rtl"').replace('  שמור  ','Do not save');
+    const invalid = await call(scope,{token:at,method:'POST',body:{xliff:bad}});
+    const after = await read();
+    check('XLIFF 2.0 rejects explicit direction overrides before saving',invalid.status===400&&
+      invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

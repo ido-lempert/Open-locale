@@ -791,6 +791,20 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('accepts explicit automatic XLIFF 2.0 direction at file, group and unit scope', () => {
+    const attrs = 'srcDir="auto" trgDir="au&#116;o"';
+    const text = resegmentDoc(attrs, attrs, attrs).replace('  Saved  ', '  שמור  ');
+    expect(parseXliff(text, 'he')).toEqual({ rows: [['u', '  שמור  ']], rejected: 0, skipped: 0 });
+  });
+
+  it.each([0, 1, 2])('rejects XLIFF 2.0 direction overrides and invalid values at scope %i', scope => {
+    for (const attr of ['srcDir', 'trgDir']) for (const value of ['ltr', 'rtl', '', 'Auto']) {
+      const attrs = Array.from({length:3}, (_,i) => i === scope ? `${attr}="${value}"` : '');
+      attrs[2] += ' translate="no"';
+      expect(parseXliff(resegmentDoc(...attrs), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });
