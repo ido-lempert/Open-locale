@@ -1053,6 +1053,25 @@ describe('XLIFF 1.2 interchange', () => {
     }
   });
 
+  it('accepts explicit split-code overlap and isolation defaults in XLIFF 2.0', () => {
+    const xml = '<sc id="a" isolated="no" canOverlap="yes"/>A<sc id="b" canOverlap="yes"/>B' +
+      '<ec startRef="a" canOverlap="y&#101;s" isolated="n&#111;"/>C<ec startRef="b"/>';
+    const stored = '<sc id="a"/>A<sc id="b"/>B<ec startRef="a"/>C<ec startRef="b"/>';
+    const expected = { rows: [['a', stored]], rejected: 0, skipped: 0 };
+    expect(parseXliff(root20(unit20('a', '', xml, xml)), 'he')).toEqual(expected);
+    const out = toXliff20([['a', stored, stored]], 'en', 'he');
+    expect(out).not.toMatch(/(?:canOverlap|isolated)=/);
+    expect(parseXliff(out, 'he')).toEqual(expected);
+  });
+
+  it('still rejects non-default XLIFF 2.0 split-code flags or flags outside split markers', () => {
+    for (const value of ['<sc id="a" isolated="yes"/>A<ec startRef="a"/>',
+      '<sc id="a"/>A<ec startRef="a" canOverlap="no"/>', '<sc id="a" canOverlap="true"/>A<ec startRef="a"/>',
+      '<ph id="a" isolated="no"/>', '<pc id="a" canOverlap="yes">A</pc>']) {
+      expect(parseXliff(root20(unit20('a', '', value)), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('round-trips XLIFF 2.0 originalData with explicit automatic direction', () => {
     const data = data20('<data id="d1" dir="au&#116;o" xml:space="preserve">  {value}  </data>');
     const ph = '<ph id="1" dataRef="d1"/>';

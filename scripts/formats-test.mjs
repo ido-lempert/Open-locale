@@ -1266,6 +1266,26 @@ msgstr "Do not replace"` };
     check('XLIFF 2.0 rejects non-default editing hints rather than dropping their restrictions',invalid.status===400&&
       invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
   }
+  {
+    const key = 'xliff.code20.split-defaults';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const value = '<sc id="a" isolated="no" canOverlap="yes"/>A<sc id="b" canOverlap="yes"/>B' +
+      '<ec startRef="a" canOverlap="yes" isolated="no"/>C<ec startRef="b"/>';
+    const stored = '<sc id="a"/>A<sc id="b"/>B<ec startRef="a"/>C<ec startRef="b"/>';
+    const xliff = refDoc(refUnit(key, value));
+    const write = await call(scope,{token:at,method:'POST',body:{xliff}});
+    const snapshot = await read();
+    const out = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    check('XLIFF 2.0 accepts standard split-code flag defaults and keeps overlap order',
+      write.status===201&&snapshot.json?.[key]===stored&&out.ok&&text.includes(`<target>${stored}</target>`),JSON.stringify(write.json));
+    const bad = xliff.replace('isolated="no"','isolated="yes"');
+    const invalid = await call(scope,{token:at,method:'POST',body:{xliff:bad}});
+    const after = await read();
+    check('XLIFF 2.0 rejects an isolated split marker before saving',invalid.status===400&&
+      invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
+  }
   const refMissing = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, '<data id="d1">&lt;b&gt;</data>')) } });
   check('XLIFF 2.0 refuses a paired code whose end reference has no item', refMissing.status === 400 && refMissing.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(refMissing.json));
   const otherUnitRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, pairedData) + refUnit(phName, phRef)) } });
