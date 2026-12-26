@@ -3019,6 +3019,20 @@ msgstr "Do not replace"` };
       !Object.hasOwn(snapshot.json,'corelib.other')&&!Object.hasOwn(snapshot.json,'corelib.mime')&&
       out.ok&&text.includes('name="corelib.full"')&&!text.includes('System.Private.CoreLib'),JSON.stringify(write.json));
   }
+  {
+    const framework = 'System.String, mscorlib, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089';
+    const resx = `<root><data name="framework.old" type="${framework}"><value>  Older string  </value></data>` +
+      `<data name="framework.wrong" type="${framework.replace('mscorlib','System.Private.CoreLib')}"><value>Do not import</value></data></root>`;
+    const preview = await call(`${resxCommentBase}/import/en?dryRun=true`,{token:at,method:'POST',body:{resx}});
+    const write = await call(`${resxCommentBase}/import/en`,{token:at,method:'POST',body:{resx}});
+    const snapshot = await call(`${resxCommentBase}/export/en?flat=true`, {token:at});
+    const out = await fetch(`${API}${resxCommentBase}/export/en/resx`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    check('RESX accepts an older Framework string declaration and skips a mismatched assembly identity',
+      [preview,write].every(r=>r.status===201&&r.json?.translationsUpserted===1&&r.json?.nonTranslatableSkipped===1) &&
+      snapshot.status===200&&snapshot.json?.['framework.old']==='  Older string  '&&!Object.hasOwn(snapshot.json,'framework.wrong')&&
+      out.ok&&text.includes('name="framework.old"')&&!text.includes('type="System.String'),JSON.stringify(write.json));
+  }
   const twoValues = '<root><data name="quoted.key"><value>first</value><value>second</value></data></root>';
   const duplicateValuePreview = await call(`${resxCommentBase}/import/en?dryRun=true`, { token: at, method: 'POST', body: { resx: twoValues } });
   const duplicateValueImport = await call(`${resxCommentBase}/import/en`, { token: at, method: 'POST', body: { resx: twoValues } });

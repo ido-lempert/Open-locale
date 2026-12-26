@@ -108,6 +108,18 @@ describe('RESX (.NET) interchange', () => {
     expect(parseResx(toResx(rows))).toEqual({ rows, rejected: 0 });
   });
 
+  it('accepts versioned Framework string declarations with the matching assembly identity', () => {
+    const framework = 'System.String, mscorlib, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089';
+    const make = (name: string, type: string) => `<data name="${name}" type="${type}"><value>  Old catalog  </value></data>`;
+    const crossFramework = framework.replace('b77a5c561934e089', '7cec85d7bea7798e');
+    const crossCore = framework.replace('mscorlib', 'System.Private.CoreLib');
+    const doc = '<root>' + make('framework2', framework) + make('framework4', framework.replace('2.0.0.0', '4.0.0.0')) +
+      make('wrong-framework-identity', crossFramework) + make('wrong-modern-identity', crossCore) +
+      make('extra-field', framework + ', Retargetable=Yes') + make('missing-field', framework.replace(', Culture=neutral', '')) + '</root>';
+    expect(parseResx(doc)).toEqual({ rows: [['framework2', '  Old catalog  '], ['framework4', '  Old catalog  ']],
+      rejected: 0, nonTranslatableSkipped: 4 });
+  });
+
   it('skips every non-allowlisted type and MIME declaration instead of importing its text', () => {
     for (const attrs of ['type=""','type="System.Int32, mscorlib"','type="System.String, Example.Assembly"',
       'type="System.String" mimetype="text/plain"']) {

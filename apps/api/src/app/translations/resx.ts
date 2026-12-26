@@ -55,13 +55,18 @@ const STRING_TYPES = new Set([
   'System.String',
   'System.String, mscorlib',
   'System.String, System.Private.CoreLib',
-  'System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089',
 ]);
-const CORELIB_DISPLAY_STRING = /^System\.String, System\.Private\.CoreLib, Version=[0-9]{1,5}(?:\.[0-9]{1,5}){3}, Culture=neutral, PublicKeyToken=7cec85d7bea7798e$/;
+const STRING_DISPLAY_NAME = /^System\.String, (mscorlib|System\.Private\.CoreLib), Version=[0-9]{1,5}(?:\.[0-9]{1,5}){3}, Culture=neutral, PublicKeyToken=([0-9a-f]{16})$/;
+const STRING_ASSEMBLY_NAMES: ReadonlyMap<string, string> = new Map([
+  ['mscorlib', 'b77a5c561934e089'],
+  ['System.Private.CoreLib', '7cec85d7bea7798e'],
+]);
 
 function isDeclaredString(rawType: string): boolean {
   const type = xmlUnescape(rawType);
-  return STRING_TYPES.has(type) || CORELIB_DISPLAY_STRING.test(type);
+  if (STRING_TYPES.has(type)) return true;
+  const display = STRING_DISPLAY_NAME.exec(type);
+  return display !== null && STRING_ASSEMBLY_NAMES.get(display[1]) === display[2];
 }
 
 const VALUE_ATTRIBUTES = new Set(['xml:space']);
