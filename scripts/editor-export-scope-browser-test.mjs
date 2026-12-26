@@ -272,6 +272,41 @@ try {
     }));
   await page.$eval('[name=exportNotice]',e=>e.scrollIntoView({block:'center'}));
   await page.screenshot({path:'/downloads/editor-xliff20-confirmed-desktop.png'});
+  await call(`${P}/import/en`,{entries:{'key with spaces':'Saved source'}},token);
+  await call(`${P}/import/he`,{entries:{'key with spaces':'Saved text'}},token);
+  const beforeNameError = await page.evaluate(()=>window.__downloads.length);
+  for (const [control,size,width,height] of [['[name=exportFile]','desktop',1280,900],[button,'mobile',390,844]]) {
+    await page.setViewport({width,height});
+    await page.$eval(control,el=>el.scrollIntoView({block:'center'}));
+    const blocked=page.waitForResponse(r=>r.url().includes('/export/he/xliff?')&&new URL(r.url()).searchParams.get('version')==='2.0');
+    await page.click(control);
+    const response=await blocked;
+    await page.waitForFunction(()=>!document.querySelector('[name=exportPending]')&&document.querySelector('[name=exportError]'));
+    await page.$eval('[name=exportError]',(e,mobile)=>{e.scrollIntoView({block:'center'});window.scrollBy(0,mobile?-235:-95);},size==='mobile');
+    const fit=await page.$eval('[name=exportError]',e=>{
+      const r=e.getBoundingClientRect();
+      return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&
+        e.textContent.includes('Select XLIFF 1.2 and run the same export')&&!e.textContent.includes('key with spaces');
+    });
+    check(`real XLIFF 2.0 key-name block explains safe recovery on ${size} without downloading`, response.status()===422&&fit&&
+      await page.evaluate(n=>window.__downloads.length===n,beforeNameError));
+    if(size==='mobile'&&fit)await page.screenshot({path:'/downloads/editor-xliff20-key-name-mobile.png'});
+  }
+  await page.setViewport({width:1280,height:900});
+  await page.select('[name=xliffExportVersion]','1.2');
+  check('choosing 1.2 clears the key-name warning without automatically retrying', !await page.$('[name=exportError]')&&
+    await page.evaluate(n=>window.__downloads.length===n,beforeNameError));
+  await page.$eval(button,el=>el.scrollIntoView({block:'center'}));
+  await page.click(button);
+  await page.waitForFunction(n=>window.__downloads.length===n+1,{timeout:5000},beforeNameError);
+  check('an explicit retry as XLIFF 1.2 handoff preserves the saved key name',await page.evaluate(async()=>{
+    const text=await window.__downloads.at(-1).blob.text();
+    return text.includes('version="1.2"')&&text.includes('id="key with spaces"')&&
+      document.querySelector('[name=exportNotice]')?.textContent.includes('XLIFF 1.2 exported for translation');
+  }));
+  await page.$eval('[name=exportNotice]',e=>e.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/downloads/editor-xliff12-key-name-retry-desktop.png'});
+  await prisma.key.deleteMany({where:{projectId:project.id,name:'key with spaces'}});
   await call(`${P}/import/en`,{entries:{'@fixture-note':'Fixture text'}},token);
   const selectedBeforeArb = 'en';
   await page.select('[name=ioLocale]',selectedBeforeArb);

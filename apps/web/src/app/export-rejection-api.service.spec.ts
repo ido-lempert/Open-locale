@@ -1,5 +1,5 @@
 import { TextDecoder as NodeTextDecoder } from 'node:util';
-import { AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, ApiService, ArbReservedKeyExportError, ExportRepresentationError, ExportRequestError } from './api.service';
+import { AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, ApiService, ArbReservedKeyExportError, ExportRepresentationError, ExportRequestError, Xliff20ExportKeyNameError } from './api.service';
 
 describe('ARB export rejection identity', () => {
   const originalFetch = globalThis.fetch;
@@ -55,6 +55,27 @@ describe('Android XML positional export rejection', () => {
     if (recognized) await expect(result).rejects.toBeInstanceOf(AndroidXmlExportPositionalError);
     else await expect(result).rejects.not.toBeInstanceOf(AndroidXmlExportPositionalError);
     await expect(result).rejects.not.toThrow('private fixture text');
+  });
+});
+
+describe('XLIFF 2.0 key-name export rejection', () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = originalFetch; });
+  it.each([
+    ['file','2.0',422,'XLIFF_20_EXPORT_KEY_NAME',true],
+    ['handoff','2.0',422,'XLIFF_20_EXPORT_KEY_NAME',true],
+    ['file',undefined,422,'XLIFF_20_EXPORT_KEY_NAME',false],
+    ['handoff',undefined,422,'XLIFF_20_EXPORT_KEY_NAME',false],
+    ['file','2.0',400,'XLIFF_20_EXPORT_KEY_NAME',false],
+    ['handoff','2.0',422,'DIFFERENT',false],
+  ] as const)('uses a distinct error only for the exact %s request and response', async (kind,version,status,code,recognized) => {
+    globalThis.fetch = jest.fn().mockResolvedValue({ok:false,status,json:async()=>({code,message:'private fixture name'})});
+    const api = new ApiService();
+    const result = kind === 'file' ? api.exportText('p','he','xliff','main',undefined,version) : api.exportXliffHandoff('p','he','main',version);
+    if (recognized) await expect(result).rejects.toBeInstanceOf(Xliff20ExportKeyNameError);
+    else await expect(result).rejects.not.toBeInstanceOf(Xliff20ExportKeyNameError);
+    await expect(result).rejects.toBeInstanceOf(ExportRequestError);
+    await expect(result).rejects.not.toThrow('private fixture name');
   });
 });
 

@@ -1,4 +1,4 @@
-import { ExportRepresentationError, ExportRequestError } from '../api.service';
+import { ExportRepresentationError, ExportRequestError, Xliff20ExportKeyNameError } from '../api.service';
 import { EditorComponent } from './editor.component';
 const wait=()=>{let resolve!:(v:any)=>void,reject!:(e:Error)=>void;const promise=new Promise<any>((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 const make=(api:any)=>new EditorComponent(api,{snapshot:{paramMap:{get:()=> 'p'}}} as any);
@@ -82,6 +82,19 @@ describe('captured export continuation',()=>{
    expect(click).not.toHaveBeenCalled();
    c.onXliffVersionPick('1.2'); expect(c.exportErrorMessage()).toBe('');
    await c.exportFile(); expect(click).toHaveBeenCalledTimes(1);
+ });
+ it.each(['exportFile','exportXliffHandoffFile'] as const)('offers a manual 1.2 retry for a 2.0 key-name block in %s',async(method)=>{
+   const blocked=new Xliff20ExportKeyNameError();blocked.message='PRIVATE';
+   const api={exportText:jest.fn(),exportXliffHandoff:jest.fn()};
+   const request=method==='exportFile'?api.exportText:api.exportXliffHandoff;
+   request.mockRejectedValueOnce(blocked).mockResolvedValue('<xliff/>');
+   const c=make(api);c.project.set({slug:'test',baseLocale:'en'} as any);c.onFormatPick('xliff');c.onIoLocalePick('he');
+   c.onXliffVersionPick('2.0');await c[method]();
+   expect(c.exportErrorMessage()).toContain('Select XLIFF 1.2 and run the same export');
+   expect(c.exportErrorMessage()).not.toMatch(/PRIVATE|XML 1.0/);
+   expect(click).not.toHaveBeenCalled();expect(request).toHaveBeenCalledTimes(1);
+   c.onXliffVersionPick('1.2');expect(c.exportErrorMessage()).toBe('');
+   await c[method]();expect(click).toHaveBeenCalledTimes(1);expect(request.mock.calls.at(-1)?.at(-1)).toBeUndefined();
  });
  it('changing the version away and back discards a pending export',async()=>{
    const held=wait(),c=make({exportText:jest.fn().mockReturnValue(held.promise)});

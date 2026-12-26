@@ -208,13 +208,18 @@ export class AndroidXmlExportPositionalError extends ExportRequestError {
   constructor() { super(422); }
 }
 
+export class Xliff20ExportKeyNameError extends ExportRequestError {
+  constructor() { super(422); }
+}
+
 async function rejectExport(response: Response, format: string): Promise<never> {
-  if ((format === 'arb' || format === 'android') && response.status === 422) {
+  if ((format === 'arb' || format === 'android' || format === 'xliff-2.0') && response.status === 422) {
     const body: unknown = await response.json().catch(() => null);
     if (typeof body === 'object' && body !== null && 'code' in body) {
       if (format === 'arb' && body.code === 'ARB_RESERVED_KEY') throw new ArbReservedKeyExportError();
       if (format === 'android' && body.code === 'ANDROID_XML_EXPORT_KEY_NAME') throw new AndroidXmlExportKeyNameError();
       if (format === 'android' && body.code === 'ANDROID_XML_EXPORT_POSITIONAL') throw new AndroidXmlExportPositionalError();
+      if (format === 'xliff-2.0' && body.code === 'XLIFF_20_EXPORT_KEY_NAME') throw new Xliff20ExportKeyNameError();
     }
   }
   throw new ExportRequestError(response.status);
@@ -698,7 +703,7 @@ export class ApiService {
     const res = await fetch(`${this.base}/projects/${projectId}/export/${locale}/${kind}${query}${versionQuery}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok) return rejectExport(res, kind);
+    if (!res.ok) return rejectExport(res, explicitly20 ? 'xliff-2.0' : kind);
     requireExportRepresentation(res, encoding);
     return explicitly20 ? readConfirmedXliff20(res) : res.text();
   }
@@ -709,7 +714,7 @@ export class ApiService {
     const res = await fetch(`${this.base}/projects/${projectId}/export/${encodeURIComponent(locale)}/xliff?${query}`, {
       headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
     });
-    if (!res.ok) throw new ExportRequestError(res.status);
+    if (!res.ok) return rejectExport(res, xliffVersion === '2.0' ? 'xliff-2.0' : 'xliff');
     if (res.headers.get('X-OpenLocale-XLIFF-Include-Untranslated') !== 'true') throw new ExportRepresentationError('xliff-handoff');
     return xliffVersion === '2.0' ? readConfirmedXliff20(res) : res.text();
   }

@@ -6,7 +6,7 @@ import { hintsForTarget, GlossaryHint } from '../glossary-match';
 import { detectImportFormat, IoFormat } from '../import-format';
 import { hasDuplicateJsonNames } from '../json-object-names';
 import { mergeFormsForSave, pluralCategories } from '../plural-forms';
-import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PhpCatalogRejection, PlistCatalogRejection, PropertiesCatalogRejection, QtCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, XliffCatalogRejection, XliffEquivalenceModeRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection, YamlDirectiveRejection } from '../api.service';
+import { AndroidXmlApostropheRejection, AndroidXmlCatalogRejection, AndroidXmlExportKeyNameError, AndroidXmlExportPositionalError, AndroidXmlNamespaceRejection, AndroidXmlReferenceRejection, ApiService, ArbCatalogRejection, ArbLocaleRejection, ArbReservedKeyExportError, BranchInfo, CsvCatalogRejection, ExportRepresentationError, ExportRequestError, GettextCatalogRejection, GettextCharsetRejection, ImportTextRejection, IosStringsCatalogRejection, IosStringsdictCatalogRejection, JsonImportDepthRejection, JsonImportKeyCollision, PoPluralRejection, PotTemplateRejection, PhpCatalogRejection, PlistCatalogRejection, PropertiesCatalogRejection, QtCatalogRejection, ResxCatalogRejection, ResxWhitespaceModeRejection, ScreenshotMeta, TmSuggestion, GlossaryTermItem, CommentEntry, HistoryEntry, Key, Project, TranslationStatus, Xliff20ExportKeyNameError, XliffCatalogRejection, XliffEquivalenceModeRejection, XliffTargetLocaleMismatch, XliffWhitespaceModeRejection, XmlImportCharacterRejection, YamlCatalogRejection, YamlDirectiveRejection } from '../api.service';
 
 interface ImportScope { generation: number; keysGeneration: number; branch: string; locale: string; format: IoFormat; }
 
@@ -1658,6 +1658,8 @@ export class EditorComponent implements OnInit, OnDestroy {
           ? 'Some saved key names are not valid Android resource names. Choose JSON to keep the saved names. No file was downloaded.'
           : fmt === 'android' && (kind === 'file' || kind === 'bundle') && error instanceof AndroidXmlExportPositionalError
           ? 'Android requires positions for multiple format arguments in plain strings. Review arguments such as %1$s and %2$d, or choose JSON to keep the saved text. No file was downloaded.'
+          : scope.xliffVersion === '2.0' && error instanceof Xliff20ExportKeyNameError
+          ? 'XLIFF 2.0 cannot use some saved key names. No file was downloaded. Select XLIFF 1.2 and run the same export to keep the original names.'
           : xml && error instanceof ExportRequestError && error.status === 422
           ? kind === 'tmx'
             ? 'TMX export unavailable. Translation memory contains text XML 1.0 cannot represent. No file was downloaded.'
