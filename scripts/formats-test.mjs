@@ -1260,6 +1260,31 @@ msgstr "Do not replace"` };
       !rejected.headers.has('X-OpenLocale-XLIFF-Version') && (await rejected.text()).includes('XLIFF_20_EXPORT_KEY_NAME') &&
       fallback.status===200 && (await fallback.text()).includes('id="target/with/slash"'));
   }
+  {
+    const splitSpans20 = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' +
+      '<unit id="xliff.nested.spans"><segment><source><sc id="1"/>A<sc id="2"/>B<ec startRef="2"/>C<ec startRef="1"/></source>' +
+      '<target><sc id="1"/>א<sc id="2"/>ב<ec startRef="2"/>ג<ec startRef="1"/></target></segment></unit>' +
+      '<unit id="xliff.crossing.spans"><segment><source><sc id="1"/>A<sc id="2"/>B<ec startRef="1"/>C<ec startRef="2"/></source>' +
+      '<target><sc id="1"/>א<sc id="2"/>ב<ec startRef="1"/>ג<ec startRef="2"/></target></segment></unit></file></xliff>';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const write = await call(scope,{token:at,method:'POST',body:{xliff:splitSpans20}});
+    const snapshot = await read();
+    const exported = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`, {headers:{Authorization:`Bearer ${at}`}});
+    const xml = await exported.text();
+    const round = await call(scope,{token:at,method:'POST',body:{xliff:xml}});
+    check('XLIFF 2.0 nested and overlapping spanning codes retain marker order through export and reimport',
+      write.status===201 && write.json?.translationsUpserted===2 && snapshot.status===200 && exported.ok &&
+      ['xliff.nested.spans','xliff.crossing.spans'].every(key=>typeof snapshot.json?.[key]==='string' &&
+        xml.split(`<unit id="${key}">`)[1]?.split('</unit>')[0].includes(`<target>${snapshot.json[key]}</target>`)) &&
+      round.status===201 && round.json?.translationsUpserted===0,JSON.stringify(write.json));
+    const invalid = splitSpans20.replace('<target><sc id="1"/>א<sc id="2"/>ב<ec startRef="2"/>ג<ec startRef="1"/>',
+      '<target><ec startRef="1"/>Do not save<sc id="1"/>');
+    const bad = await call(scope,{token:at,method:'POST',body:{xliff:invalid}});
+    const after = await read();
+    check('XLIFF 2.0 rejects an end marker before its start without changing the branch', bad.status===400 &&
+      bad.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(bad.json));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

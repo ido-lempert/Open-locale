@@ -648,6 +648,34 @@ describe('XLIFF 1.2 interchange', () => {
     for (const text of invalid) expect(parseXliff(protectedDoc20(`<file id="f">${text}</file>`),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
   });
 
+  it('preserves nested and overlapping XLIFF 2.0 split codes without reordering their markers', () => {
+    for (const text of [
+      '<sc id="1"/>A<sc id="2"/>B<ec startRef="2"/>C<ec startRef="1"/>',
+      '<sc id="1"/>A<sc id="2"/>B<ec startRef="1"/>C<ec startRef="2"/>',
+    ]) {
+      const input = protectedDoc20(`<file id="f"><unit id="key"><segment><source>${text}</source><target>${text}</target></segment></unit></file>`);
+      expect(parseXliff(input,'he')).toEqual({rows:[['key',text]],rejected:0,skipped:0});
+      const exported = toXliff20([['key',text,text]],'en','he');
+      expect(exported).toContain(`<target>${text}</target>`);
+      expect(parseXliff(exported,'he')).toEqual({rows:[['key',text]],rejected:0,skipped:0});
+    }
+  });
+
+  it('rejects invalid split code order and reuse on import and exports old invalid tokens as literal text', () => {
+    for (const text of [
+      '<ec startRef="1"/>before<sc id="1"/>',
+      '<sc id="1"/>A<ec startRef="1"/><sc id="1"/>B<ec startRef="1"/>',
+      '<sc id="1"/>A<ec startRef="1"/><ec startRef="1"/>',
+      '<sc id="1"/>A<sc id="2"/>B<ec startRef="2"/>',
+    ]) {
+      const input = protectedDoc20(`<file id="f">${protectedUnit20('good')}<unit id="key"><segment><source>Text</source><target>${text}</target></segment></unit></file>`);
+      expect(parseXliff(input,'he')).toEqual({rows:[],rejected:1,skipped:0});
+      const exported = toXliff20([['key','Text',text]],'en','he');
+      expect(exported).not.toMatch(/<target><(?:sc|ec)/);
+      expect(parseXliff(exported,'he')).toEqual({rows:[['key',text]],rejected:0,skipped:0});
+    }
+  });
+
   it('rejects other declared dialects instead of reporting an empty import', () => {
     for (const text of [`<xliff version = '2.1'></xliff>`, `<xliff xmlns = 'urn:oasis:names:tc:xliff:document:2.0'></xliff>`, '<xliff version="1.2" version="2.0"></xliff>']) {
       expect(parseXliff(text)).toEqual({ rows: [], rejected: 1, skipped: 0 });

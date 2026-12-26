@@ -118,19 +118,26 @@ const XLIFF_20_INLINE_TOKEN = new RegExp(`^(?:${XLIFF_20_INLINE_TOKEN_SOURCE})$`
 const XLIFF_20_INLINE_TOKEN_ALL = new RegExp(XLIFF_20_INLINE_TOKEN_SOURCE, 'g');
 const isXliff20InlineToken = (token: string) => XLIFF_20_INLINE_TOKEN.test(token);
 
-// <pc> wraps translation text and must close; a start code and its end code must
-// name the same id, in order.
+// <pc> is XML nesting. An sc/ec span instead refers to an earlier start
+// in the same text element and can close independently of another span.
 function xliff20Balanced(value: string): boolean {
-  const starts = [...value.matchAll(/<sc[ \t]+id="([0-9]+)"/g)].map((m) => m[1]);
-  const ends = [...value.matchAll(/<ec[ \t]+startRef="([0-9]+)"/g)].map((m) => m[1]);
-  if (starts.join(',') !== ends.join(',')) return false;
+  const starts = new Set<string>();
+  const open = new Set<string>();
   let depth = 0;
-  for (const token of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
-    if (token[0].startsWith('</pc')) depth--;
-    else if (token[0].startsWith('<pc')) depth++;
+  for (const [token] of value.matchAll(XLIFF_20_INLINE_TOKEN_ALL)) {
+    if (token.startsWith('</pc')) depth--;
+    else if (token.startsWith('<pc')) depth++;
     if (depth < 0) return false;
+    const marker = /^<(sc|ec)[ \t]+(?:id|startRef)="([0-9]+)"/.exec(token);
+    if (!marker) continue;
+    const [, tag, id] = marker;
+    if (tag === 'sc') {
+      if (starts.has(id)) return false;
+      starts.add(id);
+      open.add(id);
+    } else if (!open.delete(id)) return false;
   }
-  return depth === 0;
+  return depth === 0 && open.size === 0;
 }
 
 const XLIFF_20_TRIVIA_RE = /^(?:[ \t\r\n]|<\?[^<>]*?\?>)*$/;
