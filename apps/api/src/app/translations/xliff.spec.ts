@@ -970,6 +970,21 @@ describe('XLIFF 1.2 interchange', () => {
     expect(parseXliff(output, 'he')).toEqual(expected);
   });
 
+  it('normalizes plain XLIFF 2.0 inline XML quotes, whitespace and numeric references', () => {
+    const value = "Keep <pc\n id = 'wrap.1'>words</pc\n> <sc id='span.&#49;' />text<ec startRef = 'span.1'/> <ph\t id = 'p.1'/>";
+    const stored = 'Keep <pc id="wrap.1">words</pc> <sc id="span.1"/>text<ec startRef="span.1"/> <ph id="p.1"/>';
+    const expected = { rows: [['a', stored]], rejected: 0, skipped: 0 };
+    expect(parseXliff(root20(unit20('a', '', value, value)), 'he')).toEqual(expected);
+    expect(parseXliff(toXliff20([['a', stored, stored]], 'en', 'he'), 'he')).toEqual(expected);
+  });
+
+  it('rejects malformed attributes or shape in noncanonical XLIFF 2.0 inline XML', () => {
+    for (const value of ["<ph id='x' id='y'/>", "<ph id='two&#32;parts'/>", "<ph id='p' extra='note'/>",
+      "<sc startRef='a'/>text<ec id='a'/>", "<pc id='p'/>", "<ph id='p'>wrong shape</ph>"]) {
+      expect(parseXliff(root20(unit20('a', '', value)), 'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
+    }
+  });
+
   it('round-trips XLIFF 2.0 originalData with explicit automatic direction', () => {
     const data = data20('<data id="d1" dir="au&#116;o" xml:space="preserve">  {value}  </data>');
     const ph = '<ph id="1" dataRef="d1"/>';

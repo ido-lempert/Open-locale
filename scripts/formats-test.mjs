@@ -1180,6 +1180,26 @@ msgstr "Do not replace"` };
     check('XLIFF 2.0 originalData rejects forced direction without updating stored payloads',invalid.status===400&&
       invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
   }
+  {
+    const key = 'xliff.code20.xml-spelling';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const stored = '<pc id="wrap">Words</pc> <sc id="span.1"/>text<ec startRef="span.1"/> <ph id="p"/>';
+    const written = "<pc id = 'wrap'>Words</pc\n> <sc id='span.&#49;' />text<ec startRef = 'span.1'/> <ph\n id = 'p'/>";
+    const xliff = refDoc(refUnit(key, written));
+    const write = await call(scope,{token:at,method:'POST',body:{xliff}});
+    const snapshot = await read();
+    const out = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`,{headers:{Authorization:`Bearer ${at}`}});
+    const text = await out.text();
+    const round = await call(scope,{token:at,method:'POST',body:{xliff:text}});
+    check('XLIFF 2.0 round-trips alternate inline XML spelling as canonical markup',write.status===201&&snapshot.json?.[key]===stored&&
+      out.ok&&text.includes(`<target>${stored}</target>`)&&round.status===201&&round.json?.translationsUpserted===0,JSON.stringify(write.json));
+    const bad = xliff.replace("id = 'p'/>", "id = 'p' id = 'duplicate'/>").replace('Words','Do not write');
+    const invalid = await call(scope,{token:at,method:'POST',body:{xliff:bad}});
+    const after = await read();
+    check('XLIFF 2.0 still rejects duplicate attributes in alternate inline spelling before writing',invalid.status===400&&
+      invalid.json?.code==='XLIFF_CATALOG_REJECTED'&&after.status===200&&JSON.stringify(snapshot.json)===JSON.stringify(after.json),JSON.stringify(invalid.json));
+  }
   const refMissing = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, '<data id="d1">&lt;b&gt;</data>')) } });
   check('XLIFF 2.0 refuses a paired code whose end reference has no item', refMissing.status === 400 && refMissing.json?.code === 'XLIFF_CATALOG_REJECTED', JSON.stringify(refMissing.json));
   const otherUnitRef = await call(`${P}/import/he`, { token: at, method: 'POST', body: { xliff: refDoc(refUnit(refName, pairedRef, pairedData) + refUnit(phName, phRef)) } });
