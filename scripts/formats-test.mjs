@@ -1205,6 +1205,30 @@ msgstr "Do not replace"` };
       invalid.json?.code==='XLIFF_CATALOG_REJECTED' && afterInvalid.status===200 &&
       JSON.stringify(afterInvalid.json)===JSON.stringify(after.json), JSON.stringify(invalid.json));
   }
+  {
+    const scopedNotes20 = '<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en" trgLang="he"><file id="f">' +
+      '<notes><note id="n" category="UI">File annotation</note></notes><group id="g"><notes><note id="n" priority="10">Group annotation</note></notes>' +
+      '<unit id="xliff.noted20"><notes><note id="n" appliesTo="target"><![CDATA[Unit annotation <target>]]></note></notes>' +
+      '<segment><source>Save</source><target>  שמור  </target></segment></unit></group></file></xliff>';
+    const scope = `${P}/import/he?branch=xliff-codes`;
+    const read = () => call(`${P}/export/he?flat=true&branch=xliff-codes`, {token:at});
+    const preview = await call(`${scope}&dryRun=true`, {token:at,method:'POST',body:{xliff:scopedNotes20}});
+    const afterPreview = await read();
+    const write = await call(scope, {token:at,method:'POST',body:{xliff:scopedNotes20}});
+    const after = await read();
+    const exported = await fetch(`${API}${P}/export/he/xliff?version=2.0&branch=xliff-codes`, {headers:{Authorization:`Bearer ${at}`}});
+    const xml = await exported.text();
+    check('XLIFF 2.0 imports the translation, not plain file, group or unit notes',
+      [preview,write].every(r=>r.status===201 && r.json?.translationsUpserted===1) &&
+      afterPreview.status===200 && !Object.hasOwn(afterPreview.json,'xliff.noted20') && after.status===200 &&
+      after.json?.['xliff.noted20']==='  שמור  ' && exported.ok && xml.includes('<target>  שמור  </target>') && !xml.includes('annotation'),
+      JSON.stringify(write.json));
+    const invalid = await call(scope, {token:at,method:'POST',body:{xliff:scopedNotes20.replace('priority="10"','priority="11"').replace('  שמור  ','Do not save')}});
+    const afterInvalid = await read();
+    check('malformed XLIFF 2.0 notes reject before changes are saved', invalid.status===400 &&
+      invalid.json?.code==='XLIFF_CATALOG_REJECTED' && afterInvalid.status===200 &&
+      JSON.stringify(afterInvalid.json)===JSON.stringify(after.json), JSON.stringify(invalid.json));
+  }
   const isolatedPreview = await call(`${P}/import/he?dryRun=true`, { token: at, method: 'POST', body: { xliff: inlineDoc('s', 'Line <it id="7" pos="open"/> break') } });
   check('XLIFF previews an isolated tag as translation text without writing', isolatedPreview.status === 201 && isolatedPreview.json?.dryRun === true && isolatedPreview.json?.translationsUpserted === 1,
     JSON.stringify(isolatedPreview.json));

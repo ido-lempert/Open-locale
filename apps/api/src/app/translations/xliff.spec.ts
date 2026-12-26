@@ -457,7 +457,7 @@ describe('XLIFF 1.2 interchange', () => {
       doc(`<unit><segment><source>Source</source><target>Target</target></segment></unit>`),
       doc(unit('a') + unit('a')),
       doc(`<unit id="a"><segment><source>Source</source><target>Target</target></segment><segment><source>Source</source><target>Other</target></segment></unit>`),
-      doc(`<unit id="a"><notes><note>n</note></notes><segment><source>Source</source><target>Target</target></segment></unit>`),
+      doc(`<unit id="a"><notes><note><b>n</b></note></notes><segment><source>Source</source><target>Target</target></segment></unit>`),
       doc(`<unit id="a"><segment><source>Source</source><target>Target</target></segment><ignorable><source>i</source></ignorable></unit>`),
       doc(`<unit id="a" unknown="x"><segment><source>Source</source><target>Target</target></segment></unit>`),
       doc(`<unit id="a"><segment xml:space="preserve"><source>Source</source><target>Target</target></segment></unit>`),
@@ -604,6 +604,36 @@ describe('XLIFF 1.2 interchange', () => {
       const bad = `<unit id="bad" translate="no"><segment id="${id}"><source>Tap</source><target>Ignore</target></segment></unit>`;
       expect(parseXliff(protectedDoc20(`<file id="f">${good}${bad}</file>`),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
     }
+  });
+
+  it('ignores plain XLIFF 2.0 notes at file, group and unit scope without changing text or protection', () => {
+    const file = '<file id="f"><notes><note id="common">File &amp; note</note></notes>' +
+      '<group id="outer" translate="no"><notes><note id="common" appliesTo="source" priority="10" category="layout"/></notes>' +
+      protectedUnit20('protected') + '<group id="inner" translate="yes"><unit id="kept">' +
+      '<notes><note id="common" appliesTo="target" priority="+02"><![CDATA[Literal <target> is not a translation]]></note></notes>' +
+      '<originalData><data id="d1">{0}</data></originalData><segment><source>Tap</source><target>  Keep <ph id="1" dataRef="d1"/>  </target></segment>' +
+      '</unit></group></group></file>';
+    expect(parseXliff(protectedDoc20(file),'he')).toEqual({
+      rows: [['kept','  Keep <ph id="1" equiv="{0}"/>  ']], rejected: 0, skipped: 0, nonTranslatableSkipped: 1,
+    });
+  });
+
+  it('rejects malformed and misplaced XLIFF 2.0 notes before reading sibling units', () => {
+    const unit = protectedUnit20('good');
+    const block = '<notes><note>Plain text</note></notes>';
+    const invalid = [
+      '<notes><note id="x"/><note id="&#120;"/></notes>' + unit,
+      '<notes><note priority="11"/></notes>' + unit,
+      '<notes><note appliesTo="both"/></notes>' + unit,
+      '<notes><note other="unsupported"/></notes>' + unit,
+      '<notes><note>&undefined;</note></notes>' + unit,
+      '<notes>not a note<note/></notes>' + unit,
+      '<notes/>' + unit, block + block + unit, unit + block,
+      '<group id="g">' + unit + block + '</group>',
+      '<group id="g">' + block + block + unit + '</group>',
+      '<unit id="x" translate="no"><notes><note><target>Not a translation</target></note></notes><segment><source>Tap</source></segment></unit>' + unit,
+    ];
+    for (const text of invalid) expect(parseXliff(protectedDoc20(`<file id="f">${text}</file>`),'he')).toEqual({ rows: [], rejected: 1, skipped: 0 });
   });
 
   it('rejects other declared dialects instead of reporting an empty import', () => {

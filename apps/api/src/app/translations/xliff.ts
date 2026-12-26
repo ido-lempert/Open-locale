@@ -441,6 +441,40 @@ function readUnits(text: string, explicitBody: boolean): XliffUnit[] | typeof IN
   return groups.length === 1 ? units : null;
 }
 
+const XLIFF_20_NOTE_ATTRIBUTES = new Set(['id', 'appliesTo', 'category', 'priority']);
+
+// Read at most one leading notes block. The caller still checks all remaining
+// children, so a second or misplaced block cannot disappear as trivia.
+function readXliff20NotesEnd(text: string, start = 0): number | null {
+  const block = /(?:[ \t\r\n]|<\?[^<>]*?\?>)*<notes[ \t\r\n]*>([\s\S]*?)<\/notes[ \t\r\n]*>/y;
+  block.lastIndex = start;
+  const matched = block.exec(text);
+  if (!matched) return start;
+  const inner = matched[1];
+  const ids = new Set<string>();
+  let end = 0;
+  for (const note of inner.matchAll(NOTE_RE)) {
+    if (!XLIFF_20_TRIVIA_RE.test(inner.slice(end, note.index))) return null;
+    const attrs = readXmlAttributes(note[1], XLIFF_20_NOTE_ATTRIBUTES);
+    if (!attrs) return null;
+    const id = attrs.get('id');
+    if (id !== undefined) {
+      const decoded = xmlUnescape(id);
+      if (!XML_NAME_TOKEN.test(decoded) || ids.has(decoded)) return null;
+      ids.add(decoded);
+    }
+    const appliesTo = attrs.get('appliesTo');
+    if (appliesTo !== undefined && !/^(?:source|target)$/.test(xmlUnescape(appliesTo))) return null;
+    const priority = attrs.get('priority');
+    if (priority !== undefined && !/^[ \t\r\n]*\+?0*(?:[1-9]|10)[ \t\r\n]*$/.test(xmlUnescape(priority))) return null;
+    const value = note[2] ?? '';
+    if (hasUnresolvableEntity(value)) return null;
+    for (const char of value) if (!isXmlChar(char.codePointAt(0)!)) return null;
+    end = note.index + note[0].length;
+  }
+  return end > 0 && XLIFF_20_TRIVIA_RE.test(inner.slice(end)) ? block.lastIndex : null;
+}
+
 const XLIFF_20_GROUP_ATTRIBUTES = new Set(['id', 'name', 'translate', 'xml:space']);
 
 // Accept only units and plain structural groups at each level. The lexical
@@ -482,7 +516,13 @@ function readXliff20Units(text: string, fileTranslate: string): XliffUnit[] | ty
       groupIds.add(id);
       const translate = xmlUnescape(attrs.get('translate') ?? inheritedTranslate);
       if (translate !== 'yes' && translate !== 'no') return null;
-      if (!empty) translationScopes.push(translate);
+      if (!empty) {
+        translationScopes.push(translate);
+        const notesEnd = readXliff20NotesEnd(text, group.lastIndex);
+        if (notesEnd === null) return null;
+        cursor = notesEnd;
+        continue;
+      }
     }
     cursor = group.lastIndex;
   }
@@ -490,7 +530,7 @@ function readXliff20Units(text: string, fileTranslate: string): XliffUnit[] | ty
 }
 
 // XLIFF 2.0 subset reader. Every construct outside the subset rejects the
-// document instead of being dropped: notes, ignorable content, metadata,
+// document instead of being dropped: ignorable content, extension metadata,
 // several segments per unit, and unsupported markup and attributes fail closed. An empty target still counts as a translation.
 function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expectedTargetLanguage?: string): {
   rows: [string, string][]; rejected: number; skipped: number; nonTranslatableSkipped?: number; targetLanguageMismatch?: 'file' | 'target'; invalidWhitespaceMode?: true;
@@ -524,7 +564,10 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
     if (fileTranslate !== 'yes' && fileTranslate !== 'no') return { rows: [], rejected: 1, skipped: 0 };
     // Early Open-locale exports put this block on the file. Read those for
     // backward compatibility, but never merge legacy and unit-local tables.
-    const legacy = readOriginalData(file[2] ?? '');
+    const fileBody = file[2] ?? '';
+    const fileNotes = readXliff20NotesEnd(fileBody);
+    if (fileNotes === null) return { rows: [], rejected: 1, skipped: 0 };
+    const legacy = readOriginalData(fileBody.slice(fileNotes));
     if (!legacy) return { rows: [], rejected: 1, skipped: 0 };
     const units = readXliff20Units(legacy.rest, fileTranslate);
     if (units === INVALID_WHITESPACE_MODE) return whitespaceModeRejected();
@@ -540,7 +583,10 @@ function parseXliff20(text: string, rootAttrs: ReadonlyMap<string, string>, expe
       const key = xmlUnescape(id);
       if (seen.has(key)) return { rows: [], rejected: 1, skipped: 0 };
       seen.add(key);
-      const original = readOriginalData(unit.body ?? '');
+      const body = unit.body ?? '';
+      const unitNotes = readXliff20NotesEnd(body);
+      if (unitNotes === null) return { rows: [], rejected: 1, skipped: 0 };
+      const original = readOriginalData(body.slice(unitNotes));
       if (!original || (legacy.codes && original.codes)) return { rows: [], rejected: 1, skipped: 0 };
       const unitBody = original.rest;
       const segments = [...unitBody.matchAll(/<segment(?=[ \t\r\n/>])([^<>]*?)(?:\/>|>([\s\S]*?)<\/segment[ \t\r\n]*>)/g)];
@@ -603,6 +649,10 @@ export function parseXliff(text: string, expectedTargetLanguage?: string): {
     }
     let unit20 = 2;
     while (path[unit20] === 'group') unit20++;
+    if (hasFile) {
+      const note20 = path[unit20] === 'unit' ? unit20 + 1 : unit20;
+      if (path.length === note20 + 2 && path[note20] === 'notes' && path[note20 + 1] === 'note') return true;
+    }
     if (hasFile && path[unit20] === 'unit' && path.length === unit20 + 3) {
       return (path[unit20 + 1] === 'segment' && (path[unit20 + 2] === 'source' || path[unit20 + 2] === 'target')) ||
         (path[unit20 + 1] === 'originalData' && path[unit20 + 2] === 'data');
